@@ -572,6 +572,8 @@ export const adminApi = {
     call<{ ok: boolean; schedule: PaymentScheduleRow }>("schedule_save", body, token, EXPERT_CARDS_API),
   paymentPlanExtract: (token: string, body: { slug: string; phase: string; file_name: string; content_type: string; file_base64: string }) =>
     call<PaymentPlanExtract>("extract", body, token, "/api/payment-plan-extract"),
+  linkQuestions: (token: string) => call<{ questions: LinkQuestion[] }>("link_questions", {}, token, EXPERT_CARDS_API),
+  linkQuestionDecide: (token: string, id: number, answer: "yes" | "no") => call<{ ok: boolean }>("link_question_decide", { id, answer }, token, EXPERT_CARDS_API),
   mcpLinks: (token: string) => call<{ links: AdminMcpLink[]; users: AdminUser[] }>("mcp_links", {}, token, EXPERT_CARDS_API),
   mcpLinkCreate: (token: string, userId: string, label: string) =>
     call<{ ok: boolean; link: AdminMcpLink; url: string }>("mcp_link_create", { user_id: userId, label }, token, EXPERT_CARDS_API),
@@ -681,6 +683,20 @@ export interface PaymentPlanExtract {
   summary?: PaymentScheduleRow["summary"] | null;
   problem?: { code: string; detail: string | null } | null;
   file: PaymentPlanFile | null;
+}
+/** «ربط المراحل»: is this name a phase (or a copy) of that main project? */
+export interface LinkQuestion {
+  id: number;
+  kind: "phase" | "same" | "new_master" | "alias";
+  child_name: string;
+  master_name: string;
+  phase: string | null;
+  question: string;
+  note: string | null;
+  status: "pending" | "yes" | "no";
+  decided_at: string | null;
+  child_units: number;
+  master_units: number;
 }
 export interface AdminMcpLink { id: number; user_id?: string; user_name?: string; label: string; created_at: string; revoked_at: string | null; last_used_at: string | null }
 
@@ -1138,6 +1154,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   no_plan_in_file: "الملف ده مفيهوش خطة سداد",
   link_not_found: "اللينك مش موجود",
   user_not_found: "المستخدم ده مش موجود أو متقفل",
+  question_not_found: "السؤال ده مش موجود — حدّث الصفحة",
+  master_missing: "المشروع الأساسي مش موجود",
   developer_not_found: "المطور مش موجود",
   profile_invalid: "بيانات المطور مش مظبوطة",
   sources_not_in_card: "المصادر الداخلية مش بتتكتب جوه الكارت",
