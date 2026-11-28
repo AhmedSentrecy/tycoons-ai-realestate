@@ -76,7 +76,7 @@ function resaleAnswer(card) {
   const resale = card.resale || {};
   const p = resale.price_per_sqm_egp || {};
   if (!Number(p.average)) return "";
-  const range = Number(p.low) && Number(p.high) ? `من ${egp(p.low)} لـ ${egp(p.high)} جنيه للمتر، والمتوسط حوالي ${egp(p.average)}` : `حوالي ${egp(p.average)} جنيه للمتر`;
+  const range = Number(p.low) && Number(p.high) && Number(p.low) !== Number(p.high) ? `من ${egp(p.low)} لـ ${egp(p.high)} جنيه للمتر، والمتوسط حوالي ${egp(p.average)}` : `حوالي ${egp(p.average)} جنيه للمتر`;
   const basis = clean(card.evidence?.resale?.basis) || clean(resale.basis);
   const parts = [`سعر الريسيل ${range}`, basis].filter(Boolean);
   if (clean(resale.rent_yield_on_full_price)) parts.push(clean(resale.rent_yield_on_full_price));

@@ -100,7 +100,7 @@ for s, units in co.items():
 # ready resale
 for s, area, price in RESALE:
     v = r1000(price/area)
-    x = entry(s); x["resale"] = {"price_per_sqm_egp": {"low": v, "average": v, "high": v}, "note": "وحدة جاهزة"}
+    x = entry(s); x["resale"] = {"price_per_sqm_egp": {"low": v, "average": v, "high": v}}
     x["ev_resale"] = {"basis": "سعر البيع المطلوب لوحدة جاهزة في المشروع (نوفمبر 2026)", "listings": 1}
     x["resale_fact"] = f"الريسيل الجاهز: حوالي {k(v)} للمتر."
 
