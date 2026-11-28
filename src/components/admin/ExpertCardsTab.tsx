@@ -17,7 +17,8 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 /** What a project's details still lack, shown under its name: rent, resale, yield example. */
 function missingParts(card: ExpertCard | null | undefined): string[] {
   const gaps: string[] = [];
-  if (!card?.rent?.segments?.length) gaps.push("إيجار");
+  const extra = card as (ExpertCard & { rent_season?: { units?: unknown[] }; office_rent?: unknown }) | null | undefined;
+  if (!card?.rent?.segments?.length && !extra?.rent_season?.units?.length && !extra?.office_rent) gaps.push("إيجار");
   if (!card?.resale?.price_per_sqm_egp) gaps.push("ريسيل");
   if (!card?.yield_example) gaps.push("عائد");
   return gaps;

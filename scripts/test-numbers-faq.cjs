@@ -48,6 +48,7 @@ for (const card of cards) {
   }
   // Plans, offers (prefix "<project> (dev): " dropped, source kept), developer record.
   if (card.payment_plans?.phases?.length) assert.ok(byName(items, "إيه أنظمة السداد"), `${card.project.slug}: payment plans question`);
+  if (card.rent_season?.units?.length) assert.ok(byName(items, "إيجار الشاليه"), `${card.project.slug}: season rent question`);
   if (card.price_per_sqm_now) assert.ok(byName(items, "سعر المتر في"), `${card.project.slug}: price per meter question`);
   const offers = byName(items, "إيه العروض الحالية");
   assert.equal(offers.answer, "خصم 15% على 12 سنة (حسب المطور، 2026-11-16)");

@@ -98,6 +98,17 @@ function plansAnswer(card) {
   return `${lines.join(". ")}.${delivery ? ` ${delivery}.` : ""}${source ? ` (${source})` : ""}`;
 }
 
+/** Coastal rent: per night and for the whole season (June–September plus part of April–May). */
+function seasonAnswer(card) {
+  const units = card?.rent_season?.units;
+  if (!Array.isArray(units) || !units.length) return "";
+  const million = (value) => `${(Number(value) / 1e6).toFixed(2).replace(/\.?0+$/, "")} مليون`;
+  const lines = [...units].sort((a, b) => a.bedrooms - b.bedrooms).map((unit) =>
+    `شاليه ${bedroomsAr(unit.bedrooms)}: الليلة حوالي ${egp(unit.night_average_egp)} جنيه (من ${egp(unit.night_low_egp)} لـ ${egp(unit.night_high_egp)})، والموسم كله حوالي ${million(unit.season_average_egp)} (من ${million(unit.season_low_egp)} لـ ${million(unit.season_high_egp)})`);
+  const season = clean(card.rent_season.season);
+  return `${lines.join("؛ و")}.${season ? ` الموسم: ${season}.` : ""}`;
+}
+
 /** «سعر المتر دلوقتي» from the project's details: average with a low and a high per unit kind. */
 function priceNowAnswer(card) {
   const kinds = card?.price_per_sqm_now;
@@ -134,6 +145,7 @@ function numbersFaq({ projectName, developer, card, facts = [] }) {
 
   if (card) {
     add(`إيجار الشقق في ${name} كام؟`, rentAnswer(card));
+    add(`إيجار الشاليه في ${name} في الموسم كام؟`, seasonAnswer(card));
     // The card's spoken sentence says «الشقة دي», so the page names the example unit first.
     const example = clean(card.yield_example?.unit);
     const spoken = clean(card.yield_example?.spoken);
