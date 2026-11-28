@@ -58,7 +58,8 @@ function testProjectExpertCards() {
   const full = projectExpertFull(ICITY_NEW_CAIRO);
   assert.ok(full.available_units.units.length > 0);
   assert.ok(full.rent.segments.some((s) => s.bedrooms === 3 && s.furnished === false && s.average_egp > 0));
-  assert.equal(full.yield_example.paid_until_handover_egp, 1861906);
+  assert.equal(full.yield_example.rent_vs_paid_until_handover.paid_until_handover_egp, 1861906);
+  assert.ok(full.yield_example.gross_yield.average, "yield on the full price");
   assert.ok(full.ask_only_if_client_asks.length > 0);
   assert.ok(full.payment_plans.phases.some((p) => p.phase === "Club Park"));
   assert.ok(JSON.stringify(summary).length < JSON.stringify(full).length / 2);

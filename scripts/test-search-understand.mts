@@ -48,7 +48,8 @@ assert.match(rent.lines.join(" "), /31,900/);
 assert.match(rent.lines.join(" "), /25,000 لـ 55,000/);
 const rent3 = expertAnswer(ICITY, "rent", 3, false);
 assert.equal(rent3?.lines.length, 1);
-assert.match(expertAnswer(ICITY, "yield")?.lines[0] ?? "", /1.86 مليون/);
+assert.match(expertAnswer(ICITY, "yield")?.lines[0] ?? "", /العائد على سعر الوحدة/);
+assert.doesNotMatch(expertAnswer(ICITY, "yield")?.lines[0] ?? "", /اللي دفعته/, "the box shows the yield on the full price, not rent vs paid");
 assert.match(expertAnswer(ICITY, "payment")?.lines.join(" ") ?? "", /Club Park/);
 // Name only → project overview box (plans, delivery, typical rent, advantage), never the disadvantage.
 const overview = expertAnswer(ICITY, "none");
