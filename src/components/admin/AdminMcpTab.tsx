@@ -1,32 +1,36 @@
 import { useCallback, useEffect, useState } from "react";
 import { Copy, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { adminApi, type AdminMcpLink } from "../../lib/adminApi";
+import { adminApi, type AdminMcpLink, type AdminUser } from "../../lib/adminApi";
 import { useAdmin } from "./AdminContext";
 import { Badge, EmptyState, inputClass } from "./ui";
 
 export const ADMIN_MCP_HELP =
-  "لينك بيوصل ChatGPT أو Claude أو Codex بالأدمن، علشان تراجع وتوافق وتسحب داتا الواتساب من الشات من غير كريديت الـ API.";
+  "للمالك بس: تعمل لينك لأي مستخدم، يوصل ChatGPT أو Claude أو Codex بالأدمن بنفس صلاحيات المستخدم ده، من غير كريديت الـ API.";
 
 const day = (value: string | null) => (value ? new Date(value).toLocaleString("ar-EG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "لسه");
 
 export function AdminMcpTab() {
   const { token, notify, handleError } = useAdmin();
   const [links, setLinks] = useState<AdminMcpLink[]>([]);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [userId, setUserId] = useState("");
   const [label, setLabel] = useState("ChatGPT");
   const [fresh, setFresh] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    adminApi.mcpLinks(token).then((data) => setLinks(data.links)).catch(handleError);
+    adminApi.mcpLinks(token).then((data) => { setLinks(data.links); setUsers(data.users); }).catch(handleError);
   }, [token, handleError]);
   useEffect(() => { load(); }, [load]);
 
   async function create() {
     setBusy(true);
     try {
-      const result = await adminApi.mcpLinkCreate(token, label.trim() || "MCP");
+      const target = userId || users[0]?.id || "";
+      const result = await adminApi.mcpLinkCreate(token, target, label.trim() || "MCP");
       setFresh(result.url);
-      setLinks((value) => [result.link, ...value]);
+      const name = users.find((item) => item.id === target);
+      setLinks((value) => [{ ...result.link, user_name: name?.display_name || name?.username }, ...value]);
     } catch (error) {
       handleError(error);
     } finally {
@@ -53,16 +57,22 @@ export function AdminMcpTab() {
         <h2 className="text-xl font-black text-[#0a1628]">Admin MCP</h2>
         <p className="mt-2 text-sm leading-relaxed text-[#556070]">{ADMIN_MCP_HELP}</p>
         <ol className="mt-3 list-decimal space-y-1 pe-5 text-sm leading-relaxed text-[#556070]">
-          <li>اكتب اسم للينك (مثلاً ChatGPT) ودوس «اعمل لينك جديد». اللينك بيظهر مرة واحدة بس، انسخه.</li>
+          <li>اختار المستخدم، واكتب اسم للينك (مثلاً ChatGPT)، ودوس «اعمل لينك جديد». اللينك بيظهر مرة واحدة بس، انسخه وابعته له.</li>
+          <li>اللينك بيشتغل بصلاحيات المستخدم ده بس: اللي مش مسموحله في الأدمن مش هيقدر يعمله من الشات.</li>
           <li>Claude: Settings ← Connectors ← Add custom connector، وحط اللينك.</li>
           <li>ChatGPT: Settings ← Apps ← Create، وحط اللينك واختار No authentication.</li>
           <li>الشات بيقرالك ويعرض قبل أي تعديل، ومش بيعمل حاجة غير لما تقوله «اه».</li>
           <li>للجدول اليومي: اعمل Scheduled task في الشات يقول «اسحب تحديثات الواتساب ولخصلي».</li>
         </ol>
-        <p className="mt-2 text-xs text-[#b54708]">اللينك زي الباسورد: بيشتغل بصلاحياتك. لو حد شافه اقفله من هنا.</p>
+        <p className="mt-2 text-xs text-[#b54708]">اللينك زي الباسورد. لو اتسرب أو المستخدم مشي، اقفله من هنا.</p>
       </div>
 
       <div className="flex flex-wrap items-end gap-2 rounded-2xl border border-[#e3e9f2] bg-white p-4">
+        <label className="text-sm font-bold">المستخدم
+          <select className={inputClass} value={userId || users[0]?.id || ""} onChange={(event) => setUserId(event.target.value)}>
+            {users.map((item) => <option key={item.id} value={item.id}>{item.display_name || item.username}{item.role === "owner" ? " (أنا)" : ""}</option>)}
+          </select>
+        </label>
         <label className="text-sm font-bold">اسم اللينك
           <input className={inputClass} value={label} onChange={(event) => setLabel(event.target.value)} />
         </label>
@@ -87,7 +97,7 @@ export function AdminMcpTab() {
       {!links.length && <EmptyState title="مفيش لينكات لسه" text="اعمل لينك وحطه في ChatGPT أو Claude." />}
       {links.map((link) => (
         <div key={link.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#e3e9f2] bg-white p-4">
-          <b>{link.label}</b>
+          <b>{link.user_name ?? ""} · {link.label}</b>
           <Badge tone={link.revoked_at ? "muted" : "ok"}>{link.revoked_at ? "متقفل" : "شغال"}</Badge>
           <span className="text-xs text-[#6b7585]">اتعمل {day(link.created_at)} · آخر استخدام {day(link.last_used_at)}</span>
           {!link.revoked_at && (

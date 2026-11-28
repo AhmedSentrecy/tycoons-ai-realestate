@@ -236,31 +236,44 @@ async function scheduleUploadSign(body: Json) {
 
 const MCP_BASE = "https://tycoons-inv.com/mcp/admin/";
 
-async function mcpLinks(user: { id: string; role: string }) {
-  let query = db.from("admin_mcp_links").select("id,user_id,label,created_at,revoked_at,last_used_at").order("created_at", { ascending: false });
-  if (user.role !== "owner") query = query.eq("user_id", user.id);
-  const { data, error } = await query;
-  fail(error);
-  return { links: data ?? [] };
+// Owner only: the owner makes a link for any active admin user; the link acts with that user's own permissions.
+function ownerOnly(user: { role: string }) {
+  if (user.role !== "owner") throw new HttpError(403, "owner_only");
 }
 
-async function mcpLinkCreate(user: { id: string }, body: Json) {
+async function mcpLinks(user: { id: string; role: string }) {
+  ownerOnly(user);
+  const { data, error } = await db.from("admin_mcp_links").select("id,user_id,label,created_at,revoked_at,last_used_at").order("created_at", { ascending: false });
+  fail(error);
+  const { data: users, error: usersError } = await db.from("admin_users").select("id,username,display_name,role,active").eq("active", true).order("display_name");
+  fail(usersError);
+  const names = new Map((users ?? []).map((item) => [item.id, item.display_name || item.username]));
+  return { links: (data ?? []).map((link) => ({ ...link, user_name: names.get(link.user_id) ?? "مستخدم متقفل" })), users: users ?? [] };
+}
+
+async function mcpLinkCreate(user: { id: string; role: string }, body: Json) {
+  ownerOnly(user);
+  const forId = text(body.user_id) || user.id;
+  const { data: target, error: targetError } = await db.from("admin_users").select("id,active").eq("id", forId).maybeSingle();
+  fail(targetError);
+  if (!target?.active) throw new HttpError(404, "user_not_found");
   const label = text(body.label).slice(0, 80) || "ChatGPT / Claude";
   const key = Array.from(crypto.getRandomValues(new Uint8Array(24))).map((b) => b.toString(16).padStart(2, "0")).join("");
   const hash = await sha256(key);
   const expires = new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString();
-  const { error: sessionError } = await db.from("media_admin_sessions").insert({ token_hash: hash, user_id: user.id, expires_at: expires });
+  const { error: sessionError } = await db.from("media_admin_sessions").insert({ token_hash: hash, user_id: target.id, expires_at: expires });
   fail(sessionError);
-  const { data, error } = await db.from("admin_mcp_links").insert({ user_id: user.id, label, token_hash: hash }).select("id,label,created_at").maybeSingle();
+  const { data, error } = await db.from("admin_mcp_links").insert({ user_id: target.id, label, token_hash: hash }).select("id,user_id,label,created_at,revoked_at,last_used_at").maybeSingle();
   fail(error);
   return { ok: true, link: data, url: `${MCP_BASE}${key}` };
 }
 
 async function mcpLinkRevoke(user: { id: string; role: string }, body: Json) {
+  ownerOnly(user);
   const id = Number(body.id);
   const { data: link, error } = await db.from("admin_mcp_links").select("id,user_id,token_hash,revoked_at").eq("id", id).maybeSingle();
   fail(error);
-  if (!link || (user.role !== "owner" && link.user_id !== user.id)) throw new HttpError(404, "link_not_found");
+  if (!link) throw new HttpError(404, "link_not_found");
   const { error: deleteError } = await db.from("media_admin_sessions").delete().eq("token_hash", link.token_hash);
   fail(deleteError);
   const { error: revokeError } = await db.from("admin_mcp_links").update({ revoked_at: new Date().toISOString() }).eq("id", id);

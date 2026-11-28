@@ -572,8 +572,9 @@ export const adminApi = {
     call<{ ok: boolean; schedule: PaymentScheduleRow }>("schedule_save", body, token, EXPERT_CARDS_API),
   paymentPlanExtract: (token: string, body: { slug: string; phase: string; file_name: string; content_type: string; file_base64: string }) =>
     call<PaymentPlanExtract>("extract", body, token, "/api/payment-plan-extract"),
-  mcpLinks: (token: string) => call<{ links: AdminMcpLink[] }>("mcp_links", {}, token, EXPERT_CARDS_API),
-  mcpLinkCreate: (token: string, label: string) => call<{ ok: boolean; link: AdminMcpLink; url: string }>("mcp_link_create", { label }, token, EXPERT_CARDS_API),
+  mcpLinks: (token: string) => call<{ links: AdminMcpLink[]; users: AdminUser[] }>("mcp_links", {}, token, EXPERT_CARDS_API),
+  mcpLinkCreate: (token: string, userId: string, label: string) =>
+    call<{ ok: boolean; link: AdminMcpLink; url: string }>("mcp_link_create", { user_id: userId, label }, token, EXPERT_CARDS_API),
   mcpLinkRevoke: (token: string, id: number) => call<{ ok: boolean }>("mcp_link_revoke", { id }, token, EXPERT_CARDS_API),
   developerProfiles: (token: string) => call<{ developers: DeveloperProfileRow[] }>("developers", {}, token, EXPERT_CARDS_API),
   developerProfileSave: (token: string, developer: string, nameAr: string, profile: DeveloperProfile, status: ExpertCardStatus) =>
@@ -681,7 +682,7 @@ export interface PaymentPlanExtract {
   problem?: { code: string; detail: string | null } | null;
   file: PaymentPlanFile | null;
 }
-export interface AdminMcpLink { id: number; user_id?: string; label: string; created_at: string; revoked_at: string | null; last_used_at: string | null }
+export interface AdminMcpLink { id: number; user_id?: string; user_name?: string; label: string; created_at: string; revoked_at: string | null; last_used_at: string | null }
 
 /** A company figure: the value, and «حسب الشركة» when the company says it. */
 export interface DeveloperFigure { value: string; basis?: string }
@@ -1136,6 +1137,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   read_failed: "ماقدرناش نقرا الملف، جرب صورة أوضح أو PDF",
   no_plan_in_file: "الملف ده مفيهوش خطة سداد",
   link_not_found: "اللينك مش موجود",
+  user_not_found: "المستخدم ده مش موجود أو متقفل",
   developer_not_found: "المطور مش موجود",
   profile_invalid: "بيانات المطور مش مظبوطة",
   sources_not_in_card: "المصادر الداخلية مش بتتكتب جوه الكارت",

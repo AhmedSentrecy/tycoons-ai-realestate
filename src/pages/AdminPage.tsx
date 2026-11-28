@@ -261,7 +261,7 @@ const NAV_GROUPS: { label: string; tabs: { tab: Tab; label: string; hint?: strin
     { tab: "whatsapp", label: "دوسات الواتساب", ownerOnly: true },
     { tab: "agents", label: "استخدام الـ AI", ownerOnly: true },
     { tab: "users", label: "المستخدمين", ownerOnly: true },
-    { tab: "adminmcp", label: "Admin MCP", hint: "وصّل ChatGPT أو Claude بالأدمن" },
+    { tab: "adminmcp", label: "Admin MCP", hint: "لينك ChatGPT أو Claude لأي مستخدم بصلاحياته", ownerOnly: true },
   ] },
 ];
 
@@ -521,7 +521,7 @@ function Dashboard({ token, user, onSignOut }: { token: string; user: AdminUser;
           {tab === "expertcards" && <ExpertCardsTab />}
           {tab === "developerinfo" && <DeveloperInfoTab />}
           {tab === "salesfacts" && <SalesFactsTab projects={projects} />}
-          {tab === "adminmcp" && <AdminMcpTab />}
+          {tab === "adminmcp" && isOwner && <AdminMcpTab />}
           {tab === "launches" && <HomepageLaunchesTab projects={projects} />}
           {tab === "articles" && <ArticlesTab projects={projects} focusProjectId={articleFocus} onFocusHandled={() => setArticleFocus(null)} />}
           {tab === "faq" && <ProjectFaqTab projects={projects} />}
