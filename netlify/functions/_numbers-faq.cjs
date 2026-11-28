@@ -45,7 +45,7 @@ function rentEvidence(card) {
   const counts = Array.isArray(evidence.segments) ? evidence.segments : [];
   // Older cards kept basis/listings inside rent; evidence wins when both exist.
   const listingsOf = (seg) => {
-    const match = counts.find((e) => Number(e.bedrooms) === Number(seg.bedrooms) && Boolean(e.furnished) === Boolean(seg.furnished));
+    const match = counts.find((e) => Number(e.bedrooms) === Number(seg.bedrooms) && Boolean(e.furnished) === Boolean(seg.furnished) && (e.unit_type || "apt") === (seg.unit_type || "apt"));
     return Number(match?.listings ?? seg.listings) || 0;
   };
   return { basis: clean(evidence.basis) || clean(rent.basis), listingsOf };
@@ -59,8 +59,8 @@ function rentAnswer(card) {
     .filter((seg) => Number(seg.average_egp) > 0)
     .map((seg) => {
       const rooms = bedroomsAr(seg.bedrooms);
-      const kind = `شقة ${rooms}${seg.furnished ? " مفروشة" : " مش مفروشة"}`.trim();
-      const range = Number(seg.low_egp) && Number(seg.high_egp) ? `من ${egp(seg.low_egp)} لـ ${egp(seg.high_egp)} جنيه في الشهر، والمتوسط حوالي ${egp(seg.average_egp)}` : `حوالي ${egp(seg.average_egp)} جنيه في الشهر`;
+      const kind = `${seg.unit_type === "villa" ? "فيلا أو تاون" : "شقة"} ${rooms}${seg.furnished ? " مفروشة" : " مش مفروشة"}`.trim();
+      const range = Number(seg.low_egp) && Number(seg.high_egp) && Number(seg.low_egp) !== Number(seg.high_egp) ? `من ${egp(seg.low_egp)} لـ ${egp(seg.high_egp)} جنيه في الشهر، والمتوسط حوالي ${egp(seg.average_egp)}` : `حوالي ${egp(seg.average_egp)} جنيه في الشهر`;
       const n = listingsOf(seg);
       const count = n === 1 ? "إعلان واحد" : n === 2 ? "إعلانين" : n >= 3 && n <= 10 ? `${n} إعلانات` : `${n} إعلان`;
       const sample = n ? ` (${count}${n < 3 ? "، عينة صغيرة" : ""})` : "";
@@ -144,7 +144,9 @@ function numbersFaq({ projectName, developer, card, facts = [] }) {
   const deals = own.filter((fact) => fact.category === "offer" || fact.category === "urgency" || fact.category === "eoi");
 
   if (card) {
-    add(`إيجار الشقق في ${name} كام؟`, rentAnswer(card));
+    const rentKinds = new Set((card.rent?.segments || []).map((seg) => (seg.unit_type === "villa" ? "villa" : "apt")));
+    const rentWhat = rentKinds.has("villa") ? (rentKinds.has("apt") ? "الشقق والفلل" : "الفلل والتاون") : "الشقق";
+    add(`إيجار ${rentWhat} في ${name} كام؟`, rentAnswer(card));
     add(`إيجار الشاليه في ${name} في الموسم كام؟`, seasonAnswer(card));
     // The card's spoken sentence says «الشقة دي», so the page names the example unit first.
     const example = clean(card.yield_example?.unit);

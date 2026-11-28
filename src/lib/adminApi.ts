@@ -622,7 +622,7 @@ export type SalesFactSource = "whatsapp" | "web" | "inventory" | "owner" | "rese
 /** «كروت الخبير»: the reviewed card per project (Supabase project_experts). Sales text + `evidence` (website only). */
 export type ExpertCardStatus = "active" | "draft" | "archived";
 export interface ExpertCardPhase { phase: string; down_payment: string; years: number; cash_discount?: string; note?: string }
-export interface ExpertCardRent { bedrooms: number; furnished: boolean; low_egp: number; average_egp: number; high_egp: number }
+export interface ExpertCardRent { bedrooms: number; furnished: boolean; unit_type?: "villa"; low_egp: number; average_egp: number; high_egp: number }
 export interface ExpertCard {
   card_version?: string;
   project: { slug: string; name_ar: string; name_en: string; [key: string]: unknown };

@@ -80,4 +80,23 @@ assert.deepEqual(plain.map((item) => item.question), ["إيه العروض ال�
 assert.deepEqual(numbersFaq({ projectName: "X", card: null, facts: [] }), []);
 assert.equal(numbersFaqHtml([], { projectName: "X", updated: "", escapeHtml }), "");
 
+// One listing is enough; villas are named as villas, and a single figure has no range.
+const villa = numbersFaq({
+  projectName: "Zed East",
+  developer: "Ora",
+  card: {
+    project: { name_ar: "زد إيست" },
+    summary: { key_facts: [] },
+    rent: { segments: [{ bedrooms: 3, furnished: false, unit_type: "villa", low_egp: 90000, average_egp: 90000, high_egp: 90000 }] },
+    evidence: { rent: { basis: "متوسط الأسعار المطلوبة في السوق للإيجار في المشروع (نوفمبر 2026)", segments: [{ bedrooms: 3, furnished: false, unit_type: "villa", listings: 1 }] } },
+  },
+  facts: [],
+});
+const villaRent = villa.find((item) => item.question.startsWith("إيجار الفلل والتاون"));
+assert.ok(villaRent, "villa rent question");
+assert.match(villaRent.answer, /فيلا أو تاون/);
+assert.doesNotMatch(villaRent.answer, /شقة/);
+assert.match(villaRent.answer, /حوالي 90,000 جنيه في الشهر/);
+assert.match(villaRent.answer, /إعلان واحد/);
+
 console.log("Numbers FAQ checks passed");
