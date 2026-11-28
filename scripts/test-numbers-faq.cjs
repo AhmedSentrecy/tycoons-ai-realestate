@@ -32,7 +32,7 @@ for (const card of cards) {
     assert.ok(rent.answer.includes(card.evidence.rent.basis), `${card.project.slug}: rent basis shown on the website`);
     assert.match(rent.answer, /إعلان/, `${card.project.slug}: listings count shown on the website`);
   }
-  // Yield: the card's own sentence (on the amount paid until handover), when the card has an example.
+  // Yield: the card's own sentence (on the unit's full price), when the card has an example.
   if (card.yield_example) {
     assert.ok(byName(items, "العائد").answer.endsWith(card.yield_example.spoken), "yield: the card's own sentence");
     assert.ok(byName(items, "العائد").answer.startsWith(`مثال: ${card.yield_example.unit}`), "yield: names the example unit");
@@ -48,6 +48,7 @@ for (const card of cards) {
   }
   // Plans, offers (prefix "<project> (dev): " dropped, source kept), developer record.
   if (card.payment_plans?.phases?.length) assert.ok(byName(items, "إيه أنظمة السداد"), `${card.project.slug}: payment plans question`);
+  if (card.rent_season?.units?.length) assert.ok(byName(items, "إيجار الشاليه"), `${card.project.slug}: season rent question`);
   if (card.price_per_sqm_now) assert.ok(byName(items, "سعر المتر في"), `${card.project.slug}: price per meter question`);
   const offers = byName(items, "إيه العروض الحالية");
   assert.equal(offers.answer, "خصم 15% على 12 سنة (حسب المطور، 2026-11-16)");

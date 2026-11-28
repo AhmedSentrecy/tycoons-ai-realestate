@@ -3,6 +3,7 @@ import { Plus, RefreshCw, Save, Trash2 } from "lucide-react";
 import { adminApi, type ExpertCard, type ExpertCardPhase, type ExpertCardRent, type ExpertCardRow, type ExpertCardStatus } from "../../lib/adminApi";
 import { useAdmin } from "./AdminContext";
 import { Badge, EmptyState, inputClass } from "./ui";
+import { PaymentPlanSection } from "./PaymentPlanSection";
 
 const STATUS_LABELS: Record<ExpertCardStatus, string> = {
   active: "شغال (سارة والموقع بيستخدموه)",
@@ -17,7 +18,8 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 /** What a project's details still lack, shown under its name: rent, resale, yield example. */
 function missingParts(card: ExpertCard | null | undefined): string[] {
   const gaps: string[] = [];
-  if (!card?.rent?.segments?.length) gaps.push("إيجار");
+  const extra = card as (ExpertCard & { rent_season?: { units?: unknown[] }; office_rent?: unknown }) | null | undefined;
+  if (!card?.rent?.segments?.length && !extra?.rent_season?.units?.length && !extra?.office_rent) gaps.push("إيجار");
   if (!card?.resale?.price_per_sqm_egp) gaps.push("ريسيل");
   if (!card?.yield_example) gaps.push("عائد");
   return gaps;
@@ -271,6 +273,8 @@ export default function ExpertCardsTab() {
               <textarea className={`${inputClass} min-h-[90px]`} value={card.yield_example.spoken ?? ""} onChange={(event) => update((draft) => { draft.yield_example = { ...(draft.yield_example ?? {}), spoken: event.target.value }; })} />
             </label>
           )}
+
+          <PaymentPlanSection key={slug} slug={slug} phases={phases.map((item) => item.phase)} />
 
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" disabled={saving} onClick={() => void save()} className="inline-flex items-center gap-2 rounded-full bg-[#0a1628] px-5 py-2 font-black text-white disabled:opacity-60">

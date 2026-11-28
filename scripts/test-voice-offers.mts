@@ -40,7 +40,7 @@ const card = withExpert.project_experts[0];
 assert.equal(card.project, "ماونتن فيو آي سيتي التجمع");
 assert.equal(card.disadvantage.say_only_if_client_asks, true);
 assert.ok(card.rent.segments.some((s: any) => s.bedrooms === 3 && s.furnished === false));
-assert.match(card.yield_spoken, /المدفوع|دفعت/);
+assert.match(card.yield_spoken, /العائد على سعر الوحدة/);
 assert.match(withExpert.expert_instruction, /إلا لو العميل سأل/);
 assert.equal("available_units" in card, false, "the voice card leaves out unit lists");
 assert.equal(withVoiceOffers({ options: [{ project_slug: "creek-town--il-cazar-developments" }] }, beforeEnd).hasOwnProperty("project_experts"), false);

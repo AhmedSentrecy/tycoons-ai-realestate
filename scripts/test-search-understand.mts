@@ -48,7 +48,8 @@ assert.match(rent.lines.join(" "), /31,900/);
 assert.match(rent.lines.join(" "), /25,000 لـ 55,000/);
 const rent3 = expertAnswer(ICITY, "rent", 3, false);
 assert.equal(rent3?.lines.length, 1);
-assert.match(expertAnswer(ICITY, "yield")?.lines[0] ?? "", /1.86 مليون/);
+assert.match(expertAnswer(ICITY, "yield")?.lines[0] ?? "", /العائد على سعر الوحدة/);
+assert.doesNotMatch(expertAnswer(ICITY, "yield")?.lines[0] ?? "", /اللي دفعته/, "the box shows the yield on the full price, not rent vs paid");
 assert.match(expertAnswer(ICITY, "payment")?.lines.join(" ") ?? "", /Club Park/);
 // Name only → project overview box (plans, delivery, typical rent, advantage), never the disadvantage.
 const overview = expertAnswer(ICITY, "none");
@@ -79,7 +80,7 @@ assert.equal(namesProject(OCTOBER, "آي سيتي التجمع"), false);
 assert.equal(namesProject(ICITY, "اي سيتي اكتوبر"), false);
 assert.match(expertAnswer(OCTOBER, "rent")?.lines[0] ?? "", /27,500 جنيه في الشهر، من 22,000 لـ 35,000/);
 assert.match(expertAnswer(OCTOBER, "payment")?.lines.join(" ") ?? "", /على 14 سنة/);
-assert.match(expertAnswer(OCTOBER, "yield")?.lines[0] ?? "", /2.24 مليون/);
+assert.match(expertAnswer(OCTOBER, "yield")?.lines[0] ?? "", /العائد على سعر الوحدة/);
 const octoberText = JSON.stringify([projectExpertFull(OCTOBER), ...["none", "rent", "yield", "payment", "delivery"].map((q) => expertAnswer(OCTOBER, q as "rent"))]);
 assert.doesNotMatch(octoberText, /Property Finder|Bayut|Aqarmap|Nawy|Dubizzle|3117|3766/i);
 assert.doesNotMatch(JSON.stringify(expertAnswer(OCTOBER, "none")), /منافسة من الريسيل/);

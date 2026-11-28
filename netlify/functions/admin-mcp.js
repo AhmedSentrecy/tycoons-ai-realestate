@@ -1,0 +1,351 @@
+// Admin MCP: the Tycoons admin from ChatGPT, Claude, Claude Code or Codex.
+//
+// URL:  https://tycoons-inv.com/mcp/admin/<key>
+// The key is made in the admin («Admin MCP» → «اعمل لينك جديد»). It is an admin session token, so every tool
+// runs with that admin's permissions through the same Edge Functions the admin page uses (wa-inbox,
+// expert-cards, tycoons-admin). Revoking the link in the admin ends it at once.
+// Works in Claude (custom connector) and ChatGPT (custom MCP server, "No authentication"), because the key
+// lives in the URL itself, like the War Room MCP.
+//
+// Reading files is done by the chat itself: for a payment plan, the chat reads the image / PDF / Excel the
+// user gives it and calls payment_plan_save with the schedule. No OpenAI credit is used for that.
+import { createHash } from "node:crypto";
+
+import { checkPlan, PlanError } from "../../server/expert-cards/plan.ts";
+
+const SERVER_NAME = "tycoons-admin";
+const SERVER_VERSION = "1.0.0";
+const SUPABASE_URL = process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
+const PUBLISHABLE_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_6VFTijqKQB6RD7nIsSj_JQ_eEdoibGg";
+const LATEST_PROTOCOL_VERSION = "2025-11-25";
+const SUPPORTED_PROTOCOL_VERSIONS = new Set(["2025-03-26", "2025-06-18", LATEST_PROTOCOL_VERSION]);
+const MAX_BODY_BYTES = 512 * 1024;
+const ALLOWED_ORIGINS = new Set(["https://claude.ai", "https://chatgpt.com", "https://chat.openai.com"]);
+const FUNCTIONS = {
+  admin: `${SUPABASE_URL}/functions/v1/tycoons-admin`,
+  wa: `${SUPABASE_URL}/functions/v1/wa-inbox`,
+  cards: `${SUPABASE_URL}/functions/v1/expert-cards`,
+};
+
+class ToolInputError extends Error {}
+const clean = (value, max = 500) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
+const ids = (value) => (Array.isArray(value) ? value.map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 200) : []);
+
+/** Calls one admin Edge Function action with the link's key as the admin session. */
+async function callAdmin(fn, action, payload, key) {
+  const response = await fetch(FUNCTIONS[fn], {
+    method: "POST",
+    headers: { "content-type": "application/json", apikey: PUBLISHABLE_KEY, "x-admin-token": key },
+    body: JSON.stringify({ action, ...payload }),
+    signal: AbortSignal.timeout(25000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) throw new ToolInputError("The MCP link is no longer valid. Make a new one in the admin («Admin MCP»).");
+  if (!response.ok) throw new ToolInputError(`${action} failed: ${data.error || response.status}${data.detail ? ` (${data.detail})` : ""}`);
+  return data;
+}
+
+// ------------------------------------------------------------------ tools
+
+const summaryOfCard = (row) => ({
+  slug: row.slug,
+  project: row.project_name,
+  developer: row.developer,
+  status: row.status,
+  card_version: row.card_version,
+  has_rent: Boolean(row.card?.rent?.segments?.length || row.card?.rent_season?.units?.length || row.card?.office_rent),
+  has_resale: Boolean(row.card?.resale?.price_per_sqm_egp),
+  has_yield: Boolean(row.card?.yield_example),
+  payment_schedules: (row.card?.payment_schedules || []).map((item) => `${item.phase}: ${item.status}`),
+});
+
+const TOOLS = [
+  {
+    name: "whatsapp_updates_list",
+    description: "Project updates read from the WhatsApp groups (payment plans, offers, launches, prices, delivery). status: pending (default), applied, ignored.",
+    inputSchema: { type: "object", properties: { status: { type: "string", enum: ["pending", "applied", "ignored"] } } },
+    run: async (args, key) => {
+      const data = await callAdmin("wa", "updates_list", { status: clean(args.status, 20) || "pending" }, key);
+      return { counts: data.counts, items: (data.items || []).slice(0, 80), projects: data.projects };
+    },
+  },
+  {
+    name: "whatsapp_update_apply",
+    description: "Apply one WhatsApp project update to its project (values: down_payment_text, installments_text, delivery_text, finishing, valid_until, details). Optional offer publishes an offer. Ask the user before calling.",
+    inputSchema: { type: "object", required: ["id"], properties: { id: { type: "integer" }, values: { type: "object" }, offer: { type: "object" } } },
+    run: (args, key) => callAdmin("wa", "updates_apply", { id: Number(args.id), values: args.values || {}, ...(args.offer ? { offer: args.offer } : {}) }, key),
+  },
+  {
+    name: "whatsapp_updates_ignore",
+    description: "Ignore WhatsApp project updates by id. Ask the user before calling.",
+    inputSchema: { type: "object", required: ["ids"], properties: { ids: { type: "array", items: { type: "integer" } } } },
+    run: (args, key) => callAdmin("wa", "updates_ignore", { ids: ids(args.ids) }, key),
+  },
+  {
+    name: "whatsapp_units_list",
+    description: "Units read from the WhatsApp groups waiting for review. status: pending (default), approved, rejected.",
+    inputSchema: { type: "object", properties: { status: { type: "string" } } },
+    run: async (args, key) => {
+      const data = await callAdmin("wa", "list", { status: clean(args.status, 20) || "pending" }, key);
+      return { counts: data.counts, items: (data.items || []).slice(0, 60), doubts: data.doubts || {} };
+    },
+  },
+  {
+    name: "whatsapp_units_approve",
+    description: "Approve WhatsApp units that are ready (complete) by id; incomplete ones are skipped with a reason. Ask the user before calling.",
+    inputSchema: { type: "object", required: ["ids"], properties: { ids: { type: "array", items: { type: "integer" } } } },
+    run: (args, key) => callAdmin("wa", "approve_ready", { ids: ids(args.ids) }, key),
+  },
+  {
+    name: "whatsapp_units_reject",
+    description: "Reject WhatsApp units by id. Ask the user before calling.",
+    inputSchema: { type: "object", required: ["ids"], properties: { ids: { type: "array", items: { type: "integer" } } } },
+    run: (args, key) => callAdmin("wa", "reject", { ids: ids(args.ids) }, key),
+  },
+  {
+    name: "offers_list",
+    description: "«Offers and news»: offers, news and other selling points with their end dates. Filter by status (active, draft, archived) or category.",
+    inputSchema: { type: "object", properties: { status: { type: "string" }, category: { type: "string" } } },
+    run: (args, key) => callAdmin("wa", "facts_list", { status: clean(args.status, 20), category: clean(args.category, 30) }, key),
+  },
+  {
+    name: "offer_save",
+    description: "Add or edit one «Offers and news» item (fields as returned by offers_list; id to edit). Always set valid_until for an offer that ends. Ask the user before calling.",
+    inputSchema: { type: "object", required: ["fact"], properties: { fact: { type: "object" } } },
+    run: (args, key) => callAdmin("wa", "facts_save", { ...(args.fact || {}) }, key),
+  },
+  {
+    name: "offers_status",
+    description: "Change the status of «Offers and news» items (active, draft, archived). Ask the user before calling.",
+    inputSchema: { type: "object", required: ["ids", "status"], properties: { ids: { type: "array", items: { type: "integer" } }, status: { type: "string" } } },
+    run: (args, key) => callAdmin("wa", "facts_status", { ids: ids(args.ids), status: clean(args.status, 20) }, key),
+  },
+  {
+    name: "project_details_list",
+    description: "«تفاصيل المشروع»: every project's details in short (what is missing, payment plan status per phase).",
+    inputSchema: { type: "object", properties: { developer: { type: "string" } } },
+    run: async (args, key) => {
+      const data = await callAdmin("cards", "list", {}, key);
+      const developer = clean(args.developer, 80).toLowerCase();
+      return { projects: (data.cards || []).filter((row) => !developer || String(row.developer || "").toLowerCase().includes(developer)).map(summaryOfCard) };
+    },
+  },
+  {
+    name: "project_details_get",
+    description: "One project's full details card by slug (as saved; the website evidence is inside card.evidence).",
+    inputSchema: { type: "object", required: ["slug"], properties: { slug: { type: "string" } } },
+    run: async (args, key) => {
+      const data = await callAdmin("cards", "list", {}, key);
+      const row = (data.cards || []).find((item) => item.slug === clean(args.slug, 200));
+      if (!row) throw new ToolInputError("No project details with that slug. Call project_details_list first.");
+      return row;
+    },
+  },
+  {
+    name: "project_details_save",
+    description: "Replace one project's details card (send the whole card from project_details_get with your changes). Sales text must not say how figures were collected; that goes in card.evidence. Ask the user before calling.",
+    inputSchema: { type: "object", required: ["slug", "card"], properties: { slug: { type: "string" }, card: { type: "object" }, status: { type: "string", enum: ["active", "draft", "archived"] } } },
+    run: (args, key) => callAdmin("cards", "save", { slug: clean(args.slug, 200), card: args.card, status: clean(args.status, 20) || "active" }, key),
+  },
+  {
+    name: "developer_info_list",
+    description: "«معلومات المطور»: one profile per developer (founded, chairman/CEO, 2025 sales and deliveries «حسب الشركة»).",
+    inputSchema: { type: "object", properties: {} },
+    run: (_args, key) => callAdmin("cards", "developers", {}, key),
+  },
+  {
+    name: "developer_info_save",
+    description: "Replace one developer's profile (developer exactly as in developer_info_list). Write «حسب الشركة» in basis for company figures. Ask the user before calling.",
+    inputSchema: { type: "object", required: ["developer", "name_ar", "profile"], properties: { developer: { type: "string" }, name_ar: { type: "string" }, profile: { type: "object" }, status: { type: "string" } } },
+    run: (args, key) => callAdmin("cards", "developer_save", { developer: clean(args.developer, 120), name_ar: clean(args.name_ar, 120), profile: args.profile, status: clean(args.status, 20) || "active" }, key),
+  },
+  {
+    name: "payment_plan_list",
+    description: "«خطة السداد» per phase: status (ready, not_ready, needs_review), the schedule and what it means (paid until handover %, first yearly installment after handover %). Optional slug.",
+    inputSchema: { type: "object", properties: { slug: { type: "string" } } },
+    run: (args, key) => callAdmin("cards", "schedules", { slug: clean(args.slug, 200) }, key),
+  },
+  {
+    name: "payment_plan_save",
+    description:
+      "Save one phase's payment schedule. Read the plan the user gives you (image, PDF, Excel) yourself, then send percentages of the unit price: down_payment_pct, handover_after_years, yearly_pct (year 1, year 2, ... after the down payment; annual extra payments inside their year), handover_payment_pct (0 if none), frequency (monthly/quarterly/semiannual/annual), backloaded. They must add up to 100. Show the user the schedule and ask before calling. status ready when the user confirms it, needs_review if unsure, not_ready to mark a phase without a plan.",
+    inputSchema: {
+      type: "object",
+      required: ["slug", "phase", "status"],
+      properties: {
+        slug: { type: "string" },
+        phase: { type: "string" },
+        status: { type: "string", enum: ["ready", "needs_review", "not_ready"] },
+        plan: {
+          type: "object",
+          properties: {
+            down_payment_pct: { type: "number" },
+            handover_after_years: { type: "number" },
+            yearly_pct: { type: "array", items: { type: "number" } },
+            handover_payment_pct: { type: "number" },
+            frequency: { type: "string" },
+            backloaded: { type: "boolean" },
+            cash_discount_pct: { type: "number" },
+            notes: { type: "string" },
+          },
+        },
+        note: { type: "string" },
+      },
+    },
+    run: (args, key) => {
+      if (args.status !== "not_ready") {
+        try {
+          checkPlan(args.plan);
+        } catch (error) {
+          if (error instanceof PlanError) throw new ToolInputError(`The schedule does not check out: ${error.code}${error.detail ? ` (total ${error.detail}%)` : ""}. Fix it so it adds up to 100%.`);
+          throw error;
+        }
+      }
+      return callAdmin("cards", "schedule_save", { slug: clean(args.slug, 200), phase: clean(args.phase, 120), status: args.status, plan: args.plan, note: clean(args.note, 500), extracted_by: "mcp" }, key);
+    },
+  },
+  {
+    name: "change_requests_list",
+    description: "Changes waiting for the owner's approval (pending) or the history.",
+    inputSchema: { type: "object", properties: { status: { type: "string", enum: ["pending", "history"] } } },
+    run: (args, key) => callAdmin("admin", "requests", { status: clean(args.status, 20) || "pending" }, key),
+  },
+  {
+    name: "change_request_decide",
+    description: "Approve, reject or cancel one change request. Ask the user before calling.",
+    inputSchema: { type: "object", required: ["id", "decision"], properties: { id: { type: "integer" }, decision: { type: "string", enum: ["approve", "reject", "cancel"] }, note: { type: "string" } } },
+    run: (args, key) => callAdmin("admin", "decide", { id: Number(args.id), decision: args.decision, note: clean(args.note, 500) }, key),
+  },
+  {
+    name: "rebuild_site",
+    description: "«حدّث الموقع»: rebuild tycoons-inv.com so the website shows the latest data (at most once every 3 minutes). Ask the user before calling.",
+    inputSchema: { type: "object", properties: {} },
+    run: (_args, key) => callAdmin("admin", "rebuild", {}, key),
+  },
+];
+const TOOL_DEFINITIONS = TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+const TOOL_BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool]));
+
+const INSTRUCTIONS =
+  "Tycoons admin. Read freely; before any tool that changes data (apply, ignore, approve, reject, save, status, decide, rebuild) show the user what will change and wait for a clear yes. " +
+  "Payment plans: read the file the user gives you, show the schedule as % per year, check it adds up to 100% with the down payment and any handover payment, then payment_plan_save. " +
+  "Sales text in project details never names listing websites or explains how figures were collected. Offers that end need valid_until. Dates are Cairo time.";
+
+// ------------------------------------------------------------------ JSON-RPC
+
+const jsonRpcResult = (id, result) => ({ jsonrpc: "2.0", id, result });
+const jsonRpcError = (id, code, message) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
+const toolResult = (data) => ({ content: [{ type: "text", text: JSON.stringify(data) }], structuredContent: data, isError: false });
+const toolError = (error) => ({
+  content: [{ type: "text", text: error instanceof ToolInputError ? error.message : "Tool failed. Try again or check the Netlify function log." }],
+  isError: true,
+});
+
+function headers(protocolVersion = LATEST_PROTOCOL_VERSION, origin = null) {
+  return {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "X-Robots-Tag": "noindex, nofollow",
+    "MCP-Protocol-Version": protocolVersion,
+    ...(origin
+      ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept, MCP-Protocol-Version, MCP-Session-Id" }
+      : {}),
+  };
+}
+
+export async function handleRpc(body, key, protocolHeader, run = (tool, args) => tool.run(args, key)) {
+  if (!body || typeof body !== "object" || Array.isArray(body) || body.jsonrpc !== "2.0" || typeof body.method !== "string") {
+    return { status: 400, body: jsonRpcError(body?.id, -32600, "Invalid Request") };
+  }
+  const isNotification = body.id === undefined;
+  let protocolVersion = LATEST_PROTOCOL_VERSION;
+  if (body.method === "initialize") {
+    const requested = clean(body.params?.protocolVersion, 32);
+    protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.has(requested) ? requested : LATEST_PROTOCOL_VERSION;
+  } else if (protocolHeader) {
+    if (!SUPPORTED_PROTOCOL_VERSIONS.has(protocolHeader)) return { status: 400, body: jsonRpcError(body.id, -32600, "Unsupported MCP-Protocol-Version") };
+    protocolVersion = protocolHeader;
+  }
+  if (isNotification) return { status: 202, body: null, protocolVersion };
+  if (body.method === "initialize") {
+    return {
+      status: 200,
+      protocolVersion,
+      body: jsonRpcResult(body.id, {
+        protocolVersion,
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: SERVER_NAME, title: "Tycoons Admin", version: SERVER_VERSION },
+        instructions: INSTRUCTIONS,
+      }),
+    };
+  }
+  if (body.method === "ping") return { status: 200, protocolVersion, body: jsonRpcResult(body.id, {}) };
+  if (body.method === "tools/list") return { status: 200, protocolVersion, body: jsonRpcResult(body.id, { tools: TOOL_DEFINITIONS }) };
+  if (body.method === "tools/call") {
+    const tool = TOOL_BY_NAME.get(clean(body.params?.name, 100));
+    if (!tool) return { status: 200, protocolVersion, body: jsonRpcResult(body.id, toolError(new ToolInputError(`Unknown tool: ${clean(body.params?.name, 100) || "missing"}`))) };
+    const args = body.params?.arguments && typeof body.params.arguments === "object" ? body.params.arguments : {};
+    try {
+      return { status: 200, protocolVersion, body: jsonRpcResult(body.id, toolResult(await run(tool, args))) };
+    } catch (error) {
+      if (!(error instanceof ToolInputError)) console.error(`[Admin MCP] ${tool.name} failed`, error);
+      return { status: 200, protocolVersion, body: jsonRpcResult(body.id, toolError(error)) };
+    }
+  }
+  return { status: 200, protocolVersion, body: jsonRpcError(body.id, -32601, "Method not found") };
+}
+
+/** The key must belong to a live, not revoked Admin MCP link. Marks it used. */
+async function linkIsLive(key) {
+  if (!/^[a-f0-9]{48}$/.test(key || "")) return false;
+  const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!service) return false;
+  const hash = createHash("sha256").update(key).digest("hex");
+  const headersFor = { apikey: service, Authorization: `Bearer ${service}` };
+  const rows = await fetch(`${SUPABASE_URL}/rest/v1/admin_mcp_links?token_hash=eq.${hash}&revoked_at=is.null&select=id&limit=1`, { headers: headersFor })
+    .then((r) => r.json()).catch(() => []);
+  if (!Array.isArray(rows) || !rows[0]) return false;
+  fetch(`${SUPABASE_URL}/rest/v1/admin_mcp_links?id=eq.${rows[0].id}`, {
+    method: "PATCH",
+    headers: { ...headersFor, "content-type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({ last_used_at: new Date().toISOString() }),
+  }).catch(() => {});
+  return true;
+}
+
+export default async function adminMcp(request, context) {
+  const origin = request.headers.get("origin");
+  const sameOrigin = origin && origin === new URL(request.url).origin;
+  const originOk = !origin || sameOrigin || ALLOWED_ORIGINS.has(origin) || /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(origin);
+  const corsOrigin = origin && originOk ? origin : null;
+  if (!originOk) return new Response(JSON.stringify(jsonRpcError(null, -32600, "Origin not allowed")), { status: 403, headers: headers() });
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: headers(undefined, corsOrigin) });
+
+  const key = context?.params?.key || new URL(request.url).pathname.split("/").filter(Boolean).pop();
+  if (!(await linkIsLive(key))) return new Response(JSON.stringify({ error: "not_found" }), { status: 404, headers: headers(undefined, corsOrigin) });
+  if (request.method !== "POST") {
+    return new Response(JSON.stringify(jsonRpcError(null, -32600, "Only POST is supported")), { status: 405, headers: { ...headers(undefined, corsOrigin), Allow: "POST, OPTIONS" } });
+  }
+  if (!(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
+    return new Response(JSON.stringify(jsonRpcError(null, -32600, "Content-Type must be application/json")), { status: 415, headers: headers(undefined, corsOrigin) });
+  }
+  const raw = await request.text().catch(() => "");
+  if (!raw || Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) {
+    return new Response(JSON.stringify(jsonRpcError(null, -32700, raw ? "Request body is too large" : "Empty request body")), { status: raw ? 413 : 400, headers: headers(undefined, corsOrigin) });
+  }
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return new Response(JSON.stringify(jsonRpcError(null, -32700, "Parse error")), { status: 400, headers: headers(undefined, corsOrigin) });
+  }
+  const result = await handleRpc(body, key, request.headers.get("mcp-protocol-version"));
+  return new Response(result.body === null ? null : JSON.stringify(result.body), { status: result.status, headers: headers(result.protocolVersion, corsOrigin) });
+}
+
+export { TOOL_DEFINITIONS };
+export const config = {
+  path: "/mcp/admin/:key",
+  rateLimit: { windowLimit: 120, windowSize: 60, aggregateBy: ["ip", "domain"] },
+};

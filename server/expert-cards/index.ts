@@ -5,12 +5,18 @@
 //   save -> replaces one card (by slug) and its status; card_version becomes today's date (Cairo)
 //   developers -> «معلومات المطور»: one profile per developer (public.developer_profiles)
 //   developer_save -> replaces one developer's profile; every project of that developer reads it
+//   schedules -> «خطة السداد» per phase (public.payment_schedules) for one project or all
+//   schedule_save -> saves one phase's schedule, computes paid until handover and the yearly installment after it,
+//                    and writes them into the project's details (the yield example uses the first ready schedule)
+//   schedule_upload_sign -> signed upload URL for the plan's file (image / PDF / Excel) in storage bucket payment-plans
+//   mcp_links / mcp_link_create / mcp_link_revoke -> «Admin MCP» links (the key is an admin session token)
 // Sara reads project_experts_public straight away; the site (search, voice assistant, MCP, project
 // pages) picks the change up after «حدّث الموقع».
 // Sales text must not say how a figure was collected (that goes in card.evidence, website only),
 // so a save whose sales text says «إعلان / اتقفلت / مطلوبة في / listings / confidence» is refused.
 // Deploy with verify_jwt = false (the admin token is checked here).
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { checkPlan, PlanError } from "./plan.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const cors = {
@@ -124,6 +130,157 @@ async function saveDeveloper(user: { id: string }, body: Json) {
   return { ok: true, developer: data };
 }
 
+// ------------------------------------------------------------------ payment schedules
+
+/** A plan error from plan.ts becomes a 400 with its code. */
+function checkedPlan(input: unknown) {
+  try {
+    return checkPlan(input);
+  } catch (error) {
+    if (error instanceof PlanError) throw new HttpError(400, error.code, error.detail);
+    throw error;
+  }
+}
+const num = (value: unknown) => {
+  const n = typeof value === "number" ? value : Number(String(value ?? "").replace(/[^\d.\-]/g, ""));
+  return Number.isFinite(n) ? n : null;
+};
+
+const millions = (n: number) => `${(n / 1e6).toFixed(2).replace(/\.?0+$/, "")} مليون`;
+
+/** Writes a ready schedule into the project's details: phase status and, for the yield example, the real figures. */
+async function applyScheduleToCard(slug: string) {
+  const { data: row, error } = await db.from("project_experts").select("card").eq("slug", slug).maybeSingle();
+  fail(error);
+  if (!row) return;
+  const { data: schedules, error: scheduleError } = await db.from("payment_schedules").select("phase,status,plan,summary,updated_at").eq("slug", slug).order("updated_at", { ascending: false });
+  fail(scheduleError);
+  const card = { ...(row.card as Json) };
+  const ready = (schedules ?? []).filter((item) => item.status === "ready");
+  card.payment_schedules = (schedules ?? []).map((item) => ({ phase: item.phase, status: item.status, ...(item.status === "ready" ? { plan: item.plan, summary: item.summary } : {}) }));
+  const example = isObject(card.yield_example) ? { ...(card.yield_example as Json) } : null;
+  const first = ready[0];
+  if (example && first) {
+    const price = num(example.price_egp);
+    const rent = isObject(example.annual_rent_egp) ? num((example.annual_rent_egp as Json).average) : null;
+    const summary = first.summary as Json;
+    if (price && rent !== null) {
+      const paid = Math.round((price * Number(summary.paid_until_handover_pct)) / 100 / 1000) * 1000;
+      const installment = Math.round((price * Number(summary.first_year_after_handover_pct)) / 100 / 1000) * 1000;
+      const net = installment - rent;
+      example.after_handover = {
+        phase: first.phase,
+        paid_until_handover_egp: paid,
+        yearly_installment_egp: installment,
+        yearly_rent_average_egp: rent,
+        yearly_installment_after_rent_egp: net,
+        spoken: net > 0
+          ? `حسب خطة السداد (${first.phase}): لحد الاستلام هتكون دافع حوالي ${millions(paid)}، وأول سنة بعد الاستلام القسط حوالي ${millions(installment)}، والإيجار حوالي ${millions(rent)}، يعني القسط بعد الإيجار حوالي ${millions(net)} في السنة.`
+          : `حسب خطة السداد (${first.phase}): لحد الاستلام هتكون دافع حوالي ${millions(paid)}، وأول سنة بعد الاستلام القسط حوالي ${millions(installment)} والإيجار حوالي ${millions(rent)}، يعني الإيجار بيغطي القسط.`,
+      };
+      if (isObject(example.rent_vs_paid_until_handover)) {
+        example.rent_vs_paid_until_handover = { ...(example.rent_vs_paid_until_handover as Json), paid_until_handover_egp: paid, paid_basis: `حسب خطة السداد (${first.phase})` };
+      }
+    }
+    card.yield_example = example;
+  } else if (example && !first && "after_handover" in example) {
+    delete example.after_handover;
+    card.yield_example = example;
+  }
+  const { error: saveError } = await db.from("project_experts").update({ card, updated_at: new Date().toISOString() }).eq("slug", slug);
+  fail(saveError);
+}
+
+async function schedules(body: Json) {
+  let query = db.from("payment_schedules").select("id,slug,phase,status,plan,summary,source_files,extracted_by,note,reviewed_at,updated_at").order("slug").order("phase");
+  const slug = text(body.slug);
+  if (slug) query = query.eq("slug", slug);
+  const { data, error } = await query;
+  fail(error);
+  return { schedules: data ?? [] };
+}
+
+async function saveSchedule(user: { id: string }, body: Json) {
+  const slug = text(body.slug);
+  const phase = text(body.phase).slice(0, 120) || "كل المراحل";
+  if (!slug) throw new HttpError(400, "slug_required");
+  const { data: exists, error: existsError } = await db.from("project_experts").select("slug").eq("slug", slug).maybeSingle();
+  fail(existsError);
+  if (!exists) throw new HttpError(404, "card_not_found");
+  const status = ["ready", "not_ready", "needs_review"].includes(text(body.status)) ? text(body.status) : "needs_review";
+  const checked = status === "not_ready" && !isObject(body.plan) ? { plan: {}, summary: {} } : checkedPlan(body.plan);
+  const files = Array.isArray(body.source_files) ? body.source_files.filter(isObject).slice(0, 10) : undefined;
+  const now = new Date().toISOString();
+  const { data, error } = await db.from("payment_schedules").upsert({
+    slug, phase, status, plan: checked.plan, summary: checked.summary,
+    ...(files ? { source_files: files } : {}),
+    extracted_by: ["api", "mcp", "manual"].includes(text(body.extracted_by)) ? text(body.extracted_by) : "manual",
+    note: text(body.note).slice(0, 600) || null, reviewed_by: user.id, reviewed_at: now, updated_at: now,
+  }, { onConflict: "slug,phase" }).select("id,slug,phase,status,plan,summary,source_files,extracted_by,note,reviewed_at,updated_at").maybeSingle();
+  fail(error);
+  await applyScheduleToCard(slug);
+  return { ok: true, schedule: data };
+}
+
+async function scheduleUploadSign(body: Json) {
+  const slug = text(body.slug).replace(/[^a-z0-9-]/gi, "");
+  const name = text(body.file_name).replace(/[^\w.\-]+/g, "_").slice(-80) || "plan";
+  if (!slug) throw new HttpError(400, "slug_required");
+  const path = `${slug}/${Date.now()}-${name}`;
+  const { data, error } = await db.storage.from("payment-plans").createSignedUploadUrl(path);
+  fail(error);
+  return { path, signed_url: data?.signedUrl, token: data?.token };
+}
+
+// ------------------------------------------------------------------ Admin MCP links
+
+const MCP_BASE = "https://tycoons-inv.com/mcp/admin/";
+
+// Owner only: the owner makes a link for any active admin user; the link acts with that user's own permissions.
+function ownerOnly(user: { role: string }) {
+  if (user.role !== "owner") throw new HttpError(403, "owner_only");
+}
+
+async function mcpLinks(user: { id: string; role: string }) {
+  ownerOnly(user);
+  const { data, error } = await db.from("admin_mcp_links").select("id,user_id,label,created_at,revoked_at,last_used_at").order("created_at", { ascending: false });
+  fail(error);
+  const { data: users, error: usersError } = await db.from("admin_users").select("id,username,display_name,role,active").eq("active", true).order("display_name");
+  fail(usersError);
+  const names = new Map((users ?? []).map((item) => [item.id, item.display_name || item.username]));
+  return { links: (data ?? []).map((link) => ({ ...link, user_name: names.get(link.user_id) ?? "مستخدم متقفل" })), users: users ?? [] };
+}
+
+async function mcpLinkCreate(user: { id: string; role: string }, body: Json) {
+  ownerOnly(user);
+  const forId = text(body.user_id) || user.id;
+  const { data: target, error: targetError } = await db.from("admin_users").select("id,active").eq("id", forId).maybeSingle();
+  fail(targetError);
+  if (!target?.active) throw new HttpError(404, "user_not_found");
+  const label = text(body.label).slice(0, 80) || "ChatGPT / Claude";
+  const key = Array.from(crypto.getRandomValues(new Uint8Array(24))).map((b) => b.toString(16).padStart(2, "0")).join("");
+  const hash = await sha256(key);
+  const expires = new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString();
+  const { error: sessionError } = await db.from("media_admin_sessions").insert({ token_hash: hash, user_id: target.id, expires_at: expires });
+  fail(sessionError);
+  const { data, error } = await db.from("admin_mcp_links").insert({ user_id: target.id, label, token_hash: hash }).select("id,user_id,label,created_at,revoked_at,last_used_at").maybeSingle();
+  fail(error);
+  return { ok: true, link: data, url: `${MCP_BASE}${key}` };
+}
+
+async function mcpLinkRevoke(user: { id: string; role: string }, body: Json) {
+  ownerOnly(user);
+  const id = Number(body.id);
+  const { data: link, error } = await db.from("admin_mcp_links").select("id,user_id,token_hash,revoked_at").eq("id", id).maybeSingle();
+  fail(error);
+  if (!link) throw new HttpError(404, "link_not_found");
+  const { error: deleteError } = await db.from("media_admin_sessions").delete().eq("token_hash", link.token_hash);
+  fail(deleteError);
+  const { error: revokeError } = await db.from("admin_mcp_links").update({ revoked_at: new Date().toISOString() }).eq("id", id);
+  fail(revokeError);
+  return { ok: true };
+}
+
 /** Words in the sales part of the card (everything but evidence) that explain how a figure was collected. */
 export function collectionWords(card: Json): string[] {
   const { evidence: _evidence, sources: _sources, ...sales } = card;
@@ -167,6 +324,12 @@ Deno.serve(async (req) => {
       case "save": return reply(await save(user, body));
       case "developers": return reply(await developers());
       case "developer_save": return reply(await saveDeveloper(user, body));
+      case "schedules": return reply(await schedules(body));
+      case "schedule_save": return reply(await saveSchedule(user, body));
+      case "schedule_upload_sign": return reply(await scheduleUploadSign(body));
+      case "mcp_links": return reply(await mcpLinks(user));
+      case "mcp_link_create": return reply(await mcpLinkCreate(user, body));
+      case "mcp_link_revoke": return reply(await mcpLinkRevoke(user, body));
       default: return reply({ error: "unknown_action" }, 400);
     }
   } catch (error) {
