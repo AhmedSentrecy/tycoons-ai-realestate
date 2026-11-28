@@ -22,6 +22,7 @@ const egp = (value) => new Intl.NumberFormat("en-US").format(Math.round(Number(v
 const safe = (value) => !LISTING_SITES.test(String(value ?? ""));
 
 function bedroomsAr(count) {
+  if (count === 0 || count === "0") return "استوديو";
   const n = Number(count);
   if (n === 1) return "غرفة واحدة";
   if (n === 2) return "غرفتين";
@@ -45,7 +46,7 @@ function rentEvidence(card) {
   const counts = Array.isArray(evidence.segments) ? evidence.segments : [];
   // Older cards kept basis/listings inside rent; evidence wins when both exist.
   const listingsOf = (seg) => {
-    const match = counts.find((e) => Number(e.bedrooms) === Number(seg.bedrooms) && Boolean(e.furnished) === Boolean(seg.furnished));
+    const match = counts.find((e) => Number(e.bedrooms) === Number(seg.bedrooms) && Boolean(e.furnished) === Boolean(seg.furnished) && (e.unit_type || "apt") === (seg.unit_type || "apt"));
     return Number(match?.listings ?? seg.listings) || 0;
   };
   return { basis: clean(evidence.basis) || clean(rent.basis), listingsOf };
@@ -59,8 +60,8 @@ function rentAnswer(card) {
     .filter((seg) => Number(seg.average_egp) > 0)
     .map((seg) => {
       const rooms = bedroomsAr(seg.bedrooms);
-      const kind = `شقة ${rooms}${seg.furnished ? " مفروشة" : " مش مفروشة"}`.trim();
-      const range = Number(seg.low_egp) && Number(seg.high_egp) ? `من ${egp(seg.low_egp)} لـ ${egp(seg.high_egp)} جنيه في الشهر، والمتوسط حوالي ${egp(seg.average_egp)}` : `حوالي ${egp(seg.average_egp)} جنيه في الشهر`;
+      const kind = `${seg.unit_type === "villa" ? "فيلا أو تاون" : "شقة"} ${rooms}${seg.furnished ? " مفروشة" : " مش مفروشة"}`.trim();
+      const range = Number(seg.low_egp) && Number(seg.high_egp) && Number(seg.low_egp) !== Number(seg.high_egp) ? `من ${egp(seg.low_egp)} لـ ${egp(seg.high_egp)} جنيه في الشهر، والمتوسط حوالي ${egp(seg.average_egp)}` : `حوالي ${egp(seg.average_egp)} جنيه في الشهر`;
       const n = listingsOf(seg);
       const count = n === 1 ? "إعلان واحد" : n === 2 ? "إعلانين" : n >= 3 && n <= 10 ? `${n} إعلانات` : `${n} إعلان`;
       const sample = n ? ` (${count}${n < 3 ? "، عينة صغيرة" : ""})` : "";
@@ -75,7 +76,7 @@ function resaleAnswer(card) {
   const resale = card.resale || {};
   const p = resale.price_per_sqm_egp || {};
   if (!Number(p.average)) return "";
-  const range = Number(p.low) && Number(p.high) ? `من ${egp(p.low)} لـ ${egp(p.high)} جنيه للمتر، والمتوسط حوالي ${egp(p.average)}` : `حوالي ${egp(p.average)} جنيه للمتر`;
+  const range = Number(p.low) && Number(p.high) && Number(p.low) !== Number(p.high) ? `من ${egp(p.low)} لـ ${egp(p.high)} جنيه للمتر، والمتوسط حوالي ${egp(p.average)}` : `حوالي ${egp(p.average)} جنيه للمتر`;
   const basis = clean(card.evidence?.resale?.basis) || clean(resale.basis);
   const parts = [`سعر الريسيل ${range}`, basis].filter(Boolean);
   if (clean(resale.rent_yield_on_full_price)) parts.push(clean(resale.rent_yield_on_full_price));
@@ -103,10 +104,13 @@ function seasonAnswer(card) {
   const units = card?.rent_season?.units;
   if (!Array.isArray(units) || !units.length) return "";
   const million = (value) => `${(Number(value) / 1e6).toFixed(2).replace(/\.?0+$/, "")} مليون`;
+  // Sokhna/Galala rent spreads over the year (winter and summer); the North Coast has one summer season.
+  const whole = card.rent_season.period === "year" ? "والسنة كلها" : "والموسم كله";
+  const range = (low, high, show) => (Number(low) && Number(high) && Number(low) !== Number(high) ? ` (من ${show(low)} لـ ${show(high)})` : "");
   const lines = [...units].sort((a, b) => a.bedrooms - b.bedrooms).map((unit) =>
-    `شاليه ${bedroomsAr(unit.bedrooms)}: الليلة حوالي ${egp(unit.night_average_egp)} جنيه (من ${egp(unit.night_low_egp)} لـ ${egp(unit.night_high_egp)})، والموسم كله حوالي ${million(unit.season_average_egp)} (من ${million(unit.season_low_egp)} لـ ${million(unit.season_high_egp)})`);
+    `شاليه ${bedroomsAr(unit.bedrooms)}: الليلة حوالي ${egp(unit.night_average_egp)} جنيه${range(unit.night_low_egp, unit.night_high_egp, egp)}، ${whole} حوالي ${million(unit.season_average_egp)}${range(unit.season_low_egp, unit.season_high_egp, million)}`);
   const season = clean(card.rent_season.season);
-  return `${lines.join("؛ و")}.${season ? ` الموسم: ${season}.` : ""}`;
+  return `${lines.join("؛ و")}.${season ? ` ${card.rent_season.period === "year" ? "الإشغال" : "الموسم"}: ${season}.` : ""}`;
 }
 
 /** «سعر المتر دلوقتي» from the project's details: average with a low and a high per unit kind. */
@@ -144,8 +148,10 @@ function numbersFaq({ projectName, developer, card, facts = [] }) {
   const deals = own.filter((fact) => fact.category === "offer" || fact.category === "urgency" || fact.category === "eoi");
 
   if (card) {
-    add(`إيجار الشقق في ${name} كام؟`, rentAnswer(card));
-    add(`إيجار الشاليه في ${name} في الموسم كام؟`, seasonAnswer(card));
+    const rentKinds = new Set((card.rent?.segments || []).map((seg) => (seg.unit_type === "villa" ? "villa" : "apt")));
+    const rentWhat = rentKinds.has("villa") ? (rentKinds.has("apt") ? "الشقق والفلل" : "الفلل والتاون") : "الشقق";
+    add(`إيجار ${rentWhat} في ${name} كام؟`, rentAnswer(card));
+    add(`إيجار الشاليه في ${name} ${card.rent_season?.period === "year" ? "في السنة" : "في الموسم"} كام؟`, seasonAnswer(card));
     // The card's spoken sentence says «الشقة دي», so the page names the example unit first.
     const example = clean(card.yield_example?.unit);
     const spoken = clean(card.yield_example?.spoken);

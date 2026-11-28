@@ -234,6 +234,9 @@ export default function ExpertCardsTab() {
                   <label className="flex items-center gap-2 text-sm">
                     <input type="checkbox" checked={seg.furnished} onChange={(event) => update((draft) => { draft.rent!.segments![index].furnished = event.target.checked; })} /> مفروشة
                   </label>
+                  <label className="inline-flex items-center gap-1 text-sm">
+                    <input type="checkbox" checked={seg.unit_type === "villa"} onChange={(event) => update((draft) => { const target = draft.rent!.segments![index]; if (event.target.checked) target.unit_type = "villa"; else delete target.unit_type; })} /> فيلا أو تاون
+                  </label>
                   <input className={inputClass} placeholder="أقل سعر" value={String(seg.low_egp)} onChange={(event) => update((draft) => { draft.rent!.segments![index].low_egp = num(event.target.value); })} />
                   <input className={inputClass} placeholder="المتوسط" value={String(seg.average_egp)} onChange={(event) => update((draft) => { draft.rent!.segments![index].average_egp = num(event.target.value); })} />
                   <input className={inputClass} placeholder="أعلى سعر" value={String(seg.high_egp)} onChange={(event) => update((draft) => { draft.rent!.segments![index].high_egp = num(event.target.value); })} />
