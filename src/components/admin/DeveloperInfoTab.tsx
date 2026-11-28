@@ -80,6 +80,7 @@ export default function DeveloperInfoTab() {
 
   async function save() {
     if (!profile || !developer) return;
+    if (!nameAr.trim()) { handleError(new Error("اكتب اسم المطور بالعربي")); return; }
     setSaving(true);
     try {
       const result = await adminApi.developerProfileSave(token, developer, nameAr, profile, status);

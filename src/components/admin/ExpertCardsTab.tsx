@@ -78,7 +78,7 @@ export default function ExpertCardsTab() {
   const groups = useMemo(() => {
     const byDeveloper = new Map<string, ExpertCardRow[]>();
     for (const item of rows) {
-      const key = item.developer || item.card?.project?.developer || "مطور مش محدد";
+      const key = String(item.developer || item.card?.project?.developer || "مطور مش محدد");
       byDeveloper.set(key, [...(byDeveloper.get(key) ?? []), item]);
     }
     return [...byDeveloper.entries()].sort((a, b) => b[1].length - a[1].length);
