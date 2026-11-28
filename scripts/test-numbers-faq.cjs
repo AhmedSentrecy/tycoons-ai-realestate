@@ -32,7 +32,7 @@ for (const card of cards) {
     assert.ok(rent.answer.includes(card.evidence.rent.basis), `${card.project.slug}: rent basis shown on the website`);
     assert.match(rent.answer, /إعلان/, `${card.project.slug}: listings count shown on the website`);
   }
-  // Yield: the card's own sentence (on the amount paid until handover), when the card has an example.
+  // Yield: the card's own sentence (on the unit's full price), when the card has an example.
   if (card.yield_example) {
     assert.ok(byName(items, "العائد").answer.endsWith(card.yield_example.spoken), "yield: the card's own sentence");
     assert.ok(byName(items, "العائد").answer.startsWith(`مثال: ${card.yield_example.unit}`), "yield: names the example unit");

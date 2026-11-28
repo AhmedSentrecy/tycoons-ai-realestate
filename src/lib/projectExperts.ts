@@ -37,7 +37,7 @@ const BY_SLUG = new Map(CARDS.flatMap((card) => [card.project.slug, ...(card.pro
 
 export const PROJECT_EXPERT_NOTICE =
   "Reviewed Tycoons expert card for this project. Quote rent as low, average and high only, without explaining how the figures were collected. " +
-  "Yield is on the amount paid until handover only. Never volunteer the disadvantage or ask_only_if_client_asks items unless the client asks about that topic.";
+  "Yield is the year's rent divided by the unit's full price. Rent against the amount paid until handover is not a yield and is said only if the client asks. Never volunteer the disadvantage or ask_only_if_client_asks items unless the client asks about that topic.";
 
 export type ProjectExpertSummary = {
   project: string;

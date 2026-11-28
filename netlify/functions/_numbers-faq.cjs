@@ -6,7 +6,7 @@
 // Rules kept from the expert cards:
 // - The disadvantage and ask_only_if_client_asks are NEVER published here.
 // - No listing-website names: rent/resale are "متوسط الأسعار المطلوبة في السوق" with their date.
-// - Rent is quoted low / average / high; yield is on the amount paid until handover only (the card's own sentence).
+// - Rent is quoted low / average / high; yield is the year's rent on the unit's full price (the card's own sentence).
 // - The documentation (basis, number of listings, sample size) comes from card.evidence, which only the website
 //   shows; Sara, WhatsApp, the MCP and the voice assistant get the card without it.
 

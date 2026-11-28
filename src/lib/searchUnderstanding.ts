@@ -179,7 +179,7 @@ export function expertAnswer(
   if (question === "yield") {
     const spoken = (card.yield_example as { spoken?: string } | undefined)?.spoken;
     if (!spoken) return null;
-    return { project, title: `العائد في ${project}`, lines: [spoken], note: "العائد محسوب على المدفوع لحد الاستلام، وبالإيجارات المطلوبة في الإعلانات. مش وعد بعائد." };
+    return { project, title: `العائد في ${project}`, lines: [spoken], note: "العائد محسوب على سعر الوحدة كامل، وبمتوسط الإيجارات في السوق. مش وعد بعائد." };
   }
 
   const plans = card.payment_plans as { phases?: Phase[]; delivery?: string; source?: string } | undefined;

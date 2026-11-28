@@ -171,7 +171,7 @@ async function run() {
   const icityProperty = structured(icityDetails.body.result).property;
   assert.ok(icityProperty.project_expert, "details should carry the full project_expert card");
   assert.ok(icityProperty.project_expert.available_units.units.length > 0);
-  assert.ok(icityProperty.project_expert.yield_example.gross_yield_on_paid.average);
+  assert.ok(icityProperty.project_expert.yield_example.gross_yield.average);
   assert.ok(icityProperty.project_expert.ask_only_if_client_asks.length > 0);
 
   const firstId = searchData.results[0].unit_id;
