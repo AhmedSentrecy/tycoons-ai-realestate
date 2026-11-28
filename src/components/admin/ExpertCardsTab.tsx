@@ -3,6 +3,7 @@ import { Plus, RefreshCw, Save, Trash2 } from "lucide-react";
 import { adminApi, type ExpertCard, type ExpertCardPhase, type ExpertCardRent, type ExpertCardRow, type ExpertCardStatus } from "../../lib/adminApi";
 import { useAdmin } from "./AdminContext";
 import { Badge, EmptyState, inputClass } from "./ui";
+import { PaymentPlanSection } from "./PaymentPlanSection";
 
 const STATUS_LABELS: Record<ExpertCardStatus, string> = {
   active: "شغال (سارة والموقع بيستخدموه)",
@@ -272,6 +273,8 @@ export default function ExpertCardsTab() {
               <textarea className={`${inputClass} min-h-[90px]`} value={card.yield_example.spoken ?? ""} onChange={(event) => update((draft) => { draft.yield_example = { ...(draft.yield_example ?? {}), spoken: event.target.value }; })} />
             </label>
           )}
+
+          <PaymentPlanSection key={slug} slug={slug} phases={phases.map((item) => item.phase)} />
 
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" disabled={saving} onClick={() => void save()} className="inline-flex items-center gap-2 rounded-full bg-[#0a1628] px-5 py-2 font-black text-white disabled:opacity-60">

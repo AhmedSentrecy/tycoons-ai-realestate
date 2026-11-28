@@ -20,7 +20,7 @@ const db = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
 const MODEL = "claude-sonnet-5-5";
 const SHEET_REPEAT_DAYS = 7;
 const MAX_SHEET_CHARS = 120_000;
-const KEYWORDS = /sold|reserved|available|price|مباع|اتباع|خلص|محجوز|متاح|سعر|اسعار|أسعار|متر|مليون|مقدم|تقسيط|استلام|شيت|لانش|launch/i;
+const KEYWORDS = /sold|reserved|available|price|مباع|اتباع|خلص|محجوز|متاح|سعر|اسعار|أسعار|متر|مليون|مقدم|تقسيط|استلام|شيت|لانش|launch|payment ?plan|backloaded|back ?loaded|installments?|down ?payment|quarterly|خط[ةه] ال?سداد|جدول ال?سداد|نظام ال?سداد|أنظمة ال?سداد|انظمة ال?سداد|سداد|أقساط|اقساط|قسط|دفعات|دفعة|سنوي|ربع ?سنوي|نص ?سنوي|على الاستلام|سنين/i;
 
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim());
 const reply = (data: unknown, status = 200) =>

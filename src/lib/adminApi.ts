@@ -567,6 +567,14 @@ export const adminApi = {
   expertCards: (token: string) => call<{ cards: ExpertCardRow[] }>("list", {}, token, EXPERT_CARDS_API),
   expertCardSave: (token: string, slug: string, card: ExpertCard, status: ExpertCardStatus) =>
     call<{ ok: boolean; card: ExpertCardRow }>("save", { slug, card, status }, token, EXPERT_CARDS_API),
+  paymentSchedules: (token: string, slug = "") => call<{ schedules: PaymentScheduleRow[] }>("schedules", { slug }, token, EXPERT_CARDS_API),
+  paymentScheduleSave: (token: string, body: { slug: string; phase: string; status: PaymentScheduleStatus; plan?: PaymentPlanValues; source_files?: PaymentPlanFile[]; extracted_by?: "api" | "manual"; note?: string }) =>
+    call<{ ok: boolean; schedule: PaymentScheduleRow }>("schedule_save", body, token, EXPERT_CARDS_API),
+  paymentPlanExtract: (token: string, body: { slug: string; phase: string; file_name: string; content_type: string; file_base64: string }) =>
+    call<PaymentPlanExtract>("extract", body, token, "/api/payment-plan-extract"),
+  mcpLinks: (token: string) => call<{ links: AdminMcpLink[] }>("mcp_links", {}, token, EXPERT_CARDS_API),
+  mcpLinkCreate: (token: string, label: string) => call<{ ok: boolean; link: AdminMcpLink; url: string }>("mcp_link_create", { label }, token, EXPERT_CARDS_API),
+  mcpLinkRevoke: (token: string, id: number) => call<{ ok: boolean }>("mcp_link_revoke", { id }, token, EXPERT_CARDS_API),
   developerProfiles: (token: string) => call<{ developers: DeveloperProfileRow[] }>("developers", {}, token, EXPERT_CARDS_API),
   developerProfileSave: (token: string, developer: string, nameAr: string, profile: DeveloperProfile, status: ExpertCardStatus) =>
     call<{ ok: boolean; developer: DeveloperProfileRow }>("developer_save", { developer, name_ar: nameAr, profile, status }, token, EXPERT_CARDS_API),
@@ -637,6 +645,43 @@ export interface ExpertCardRow {
   updated_at: string;
   reviewed_at: string | null;
 }
+
+/** «خطة السداد» of one phase: % of the unit price; down payment + yearly + on handover = 100%. */
+export interface PaymentPlanValues {
+  down_payment_pct: number;
+  handover_after_years: number;
+  yearly_pct: number[];
+  handover_payment_pct: number;
+  frequency: "monthly" | "quarterly" | "semiannual" | "annual";
+  backloaded: boolean;
+  cash_discount_pct: number | null;
+  notes: string;
+}
+export type PaymentScheduleStatus = "ready" | "not_ready" | "needs_review";
+export interface PaymentPlanFile { path: string; name: string; type: string; uploaded_at: string }
+export interface PaymentScheduleRow {
+  id: number;
+  slug: string;
+  phase: string;
+  status: PaymentScheduleStatus;
+  plan: Partial<PaymentPlanValues>;
+  summary: { total_pct?: number; paid_until_handover_pct?: number; first_year_after_handover_pct?: number; years?: number };
+  source_files: PaymentPlanFile[];
+  extracted_by: string | null;
+  note: string | null;
+  reviewed_at: string | null;
+  updated_at: string;
+}
+export interface PaymentPlanExtract {
+  ok: boolean;
+  error?: string;
+  notes?: string;
+  plan?: PaymentPlanValues;
+  summary?: PaymentScheduleRow["summary"] | null;
+  problem?: { code: string; detail: string | null } | null;
+  file: PaymentPlanFile | null;
+}
+export interface AdminMcpLink { id: number; user_id?: string; label: string; created_at: string; revoked_at: string | null; last_used_at: string | null }
 
 /** A company figure: the value, and «حسب الشركة» when the company says it. */
 export interface DeveloperFigure { value: string; basis?: string }
@@ -1083,6 +1128,14 @@ const ERROR_MESSAGES: Record<string, string> = {
   card_invalid: "الكارت ناقص (لازم يبقى فيه المشروع والحقائق المهمة)",
   card_slug_mismatch: "الكارت ده مش بتاع المشروع ده",
   card_not_found: "الكارت مش موجود",
+  plan_invalid: "خطة السداد مش مظبوطة",
+  plan_down_payment: "المقدم لازم يبقى نسبة من 0 لـ 100",
+  plan_handover: "سنين الاستلام لازم تبقى من 0 لـ 15",
+  plan_yearly: "اكتب نسبة كل سنة (أرقام بس)",
+  plan_total_not_100: "المقدم ونسب السنين ودفعة الاستلام لازم يكملوا 100%",
+  read_failed: "ماقدرناش نقرا الملف، جرب صورة أوضح أو PDF",
+  no_plan_in_file: "الملف ده مفيهوش خطة سداد",
+  link_not_found: "اللينك مش موجود",
   developer_not_found: "المطور مش موجود",
   profile_invalid: "بيانات المطور مش مظبوطة",
   sources_not_in_card: "المصادر الداخلية مش بتتكتب جوه الكارت",
