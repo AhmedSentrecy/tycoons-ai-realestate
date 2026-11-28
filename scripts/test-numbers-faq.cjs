@@ -20,7 +20,7 @@ for (const card of cards) {
 
   // Rent: every segment's low / average / high exactly as in the card.
   // Cards without rent (D2N: commercial, no rent figures yet) get no rent question.
-  const rent = byName(items, "إيجار الشقق");
+  const rent = items.find((item) => /^إيجار (الشقق|الفلل)/.test(item.question));
   if (!card.rent) assert.equal(rent, undefined, `${card.project.slug}: no rent question without rent`);
   else {
     assert.ok(rent, `${card.project.slug}: rent question`);
