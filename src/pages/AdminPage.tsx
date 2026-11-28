@@ -19,6 +19,7 @@ import WhatsAppInboxTab from "../components/admin/WhatsAppInboxTab";
 import ProjectUpdatesTab from "../components/admin/ProjectUpdatesTab";
 import SalesFactsTab from "../components/admin/SalesFactsTab";
 import ExpertCardsTab from "../components/admin/ExpertCardsTab";
+import DeveloperInfoTab from "../components/admin/DeveloperInfoTab";
 import ApprovalsTab from "../components/admin/ApprovalsTab";
 import ArticlesTab from "../components/admin/ArticlesTab";
 import HomepageLaunchesTab from "../components/admin/HomepageLaunchesTab";
@@ -228,7 +229,7 @@ function LoginScreen({ onLogin }: { onLogin: (token: string, user: AdminUser) =>
   );
 }
 
-type Tab = "projects" | "media" | "units" | "developers" | "launches" | "articles" | "faq" | "approvals" | "users" | "agents" | "whatsapp" | "wainbox" | "waupdates" | "salesfacts" | "expertcards";
+type Tab = "projects" | "media" | "units" | "developers" | "launches" | "articles" | "faq" | "approvals" | "users" | "agents" | "whatsapp" | "wainbox" | "waupdates" | "salesfacts" | "expertcards" | "developerinfo";
 
 /**
  * The admin tabs in 4 groups, so related pages sit next to each other and the bar never needs a
@@ -239,8 +240,9 @@ const NAV_GROUPS: { label: string; tabs: { tab: Tab; label: string; hint?: strin
   { label: "المشاريع", tabs: [
     { tab: "projects", label: "المشاريع" },
     { tab: "waupdates", label: "تحديثات المشاريع" },
-    { tab: "expertcards", label: "كروت الخبير", hint: "ملف ثابت لكل مشروع: السداد والإيجار والعائد" },
-    { tab: "salesfacts", label: "معلومات البيع", hint: "عروض وأخبار ليها ميعاد وبتخلص" },
+    { tab: "developerinfo", label: "معلومات المطور", hint: "مرة واحدة لكل مطور: التأسيس والإدارة والمبيعات والتسليمات" },
+    { tab: "expertcards", label: "تفاصيل المشروع", hint: "ثابتة لكل مشروع: السداد وسعر المتر والإيجار والعائد" },
+    { tab: "salesfacts", label: "Offers and news", hint: "عروض وأخبار ليها ميعاد وبتخلص" },
     { tab: "launches", label: "بتتطرح دلوقتي" },
     { tab: "faq", label: "أسئلة المشاريع" },
   ] },
@@ -515,6 +517,7 @@ function Dashboard({ token, user, onSignOut }: { token: string; user: AdminUser;
           )}
           {tab === "waupdates" && <ProjectUpdatesTab projects={projects} onChanged={refresh} />}
           {tab === "expertcards" && <ExpertCardsTab />}
+          {tab === "developerinfo" && <DeveloperInfoTab />}
           {tab === "salesfacts" && <SalesFactsTab projects={projects} />}
           {tab === "launches" && <HomepageLaunchesTab projects={projects} />}
           {tab === "articles" && <ArticlesTab projects={projects} focusProjectId={articleFocus} onFocusHandled={() => setArticleFocus(null)} />}

@@ -72,18 +72,43 @@ const DEVELOPER_WORDS = ["mv", "ماونتن فيو", "mountain view", "مدين
 const AREA_WORDS = [
   "التجمع الخامس", "التجمع", "نيو كايرو", "القاهره الجديده", "new cairo", "اكتوبر", "october",
   "مستقبل سيتي", "المستقبل سيتي", "mostakbal city", "الشروق", "shorouk", "هليوبوليس الجديده", "new heliopolis",
+  "الشيخ زايد", "زايد", "نيو زايد", "sheikh zayed", "new zayed", "الساحل الشمالي", "الساحل", "north coast",
+  "العين السخنه", "السخنه", "sokhna", "راس الحكمه", "ras el hekma", "العاصمه الاداريه", "العاصمه", "new capital",
+  "اسكندريه", "alexandria", "الجونه", "el gouna",
   ...DEVELOPER_WORDS,
 ];
 
-function projectTerms(card: ExpertCard): string[] {
+/**
+ * The project's names without area and developer words. A name that is only a brand once its area word is
+ * gone («لافيستا رأس الحكمة» → «لافيستا») counts only when the buyer also names that area, so «لافيستا 7»
+ * does not open Ras El Hikma. Other names keep working without the area («آي سيتي» → iCity).
+ */
+const BRANDS = new Set(
+  ["لافيستا", "la vista", "بالم هيلز", "palm hills", "palmhills", "هاسيندا", "hacienda", "سوديك", "sodic", "هايد بارك", "hyde park", "hydepark",
+    "تطوير مصر", "tatweer", "الباتيو", "el patio", "باتيو", "patio", "حسن علام", "مراكز", "marakez", "اورا", "ora", "اوراسكوم", "orascom", "الاهلي صبور"].map(normalizeText),
+);
+function projectTerms(card: ExpertCard): { term: string; needs: string[] }[] {
   const names = [card.project.name_ar, card.project.name_en, ...(card.project.aliases ?? [])];
   const terms = names.map((name) => {
     let value = ` ${normalizeText(name)} `;
-    for (const word of AREA_WORDS) value = value.replace(` ${normalizeText(word)} `, " ");
-    return value.replace(/\s+/g, " ").trim();
+    const needs: string[] = [];
+    for (const word of AREA_WORDS) {
+      const area = ` ${normalizeText(word)} `;
+      if (!value.includes(area)) continue;
+      value = value.replace(area, " ");
+      if (!DEVELOPER_WORDS.includes(word)) needs.push(normalizeText(word));
+    }
+    const term = value.replace(/\s+/g, " ").trim();
+    return { term, needs: BRANDS.has(term) ? needs : [] };
   });
   // Short names count when they carry a digit (D2N).
-  return [...new Set(terms.filter((term) => term.length >= 4 || (term.length >= 3 && /\d/.test(term))))];
+  const seen = new Set<string>();
+  return terms.filter(({ term, needs }) => {
+    const key = `${term}|${needs.join(",")}`;
+    if (seen.has(key) || !(term.length >= 4 || (term.length >= 3 && /\d/.test(term)))) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /** True when the buyer's text names this project (not just its area or developer). */
@@ -97,7 +122,7 @@ export function namesProject(projectSlug: string | null | undefined, query: stri
     .map(normalizeText)
     .some((word) => text.includes(` ${word} `) && !own.includes(` ${word} `));
   if (otherArea) return false;
-  return projectTerms(card).some((term) => text.includes(` ${term} `));
+  return projectTerms(card).some(({ term, needs }) => text.includes(` ${term} `) && needs.every((area) => text.includes(` ${area} `)));
 }
 
 /** "على 8 سنين" / "على 14 سنة". */

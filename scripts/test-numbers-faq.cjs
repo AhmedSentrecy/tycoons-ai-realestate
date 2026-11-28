@@ -47,10 +47,11 @@ for (const card of cards) {
     if (card.evidence?.resale?.basis) assert.ok(resale.includes(card.evidence.resale.basis), `${card.project.slug}: resale basis shown on the website`);
   }
   // Plans, offers (prefix "<project> (dev): " dropped, source kept), developer record.
-  assert.ok(byName(items, "إيه أنظمة السداد"));
+  if (card.payment_plans?.phases?.length) assert.ok(byName(items, "إيه أنظمة السداد"), `${card.project.slug}: payment plans question`);
+  if (card.price_per_sqm_now) assert.ok(byName(items, "سعر المتر في"), `${card.project.slug}: price per meter question`);
   const offers = byName(items, "إيه العروض الحالية");
   assert.equal(offers.answer, "خصم 15% على 12 سنة (حسب المطور، 2026-11-16)");
-  assert.match(byName(items, `${dev} سلّمت`).answer, new RegExp(String(card.developer_summary.founded)));
+  if (card.developer_summary?.founded) assert.match(byName(items, `${dev} سلّمت`).answer, new RegExp(String(card.developer_summary.founded)));
   assert.match(byName(items, `${dev} سلّمت`).answer, /Club Park/);
 
   // Never published: the disadvantage, the ask-only answers, listing-site names.

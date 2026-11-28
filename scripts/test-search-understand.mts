@@ -92,4 +92,10 @@ if (namesProject("d2n--madinet-masr", "d2n")) {
   assert.equal(namesProject("taj-city-origami--madinet-masr", "تاج سيتي مدينة مصر"), true, "developer name never rules a project out");
 }
 
+// A name that is only a brand without its area («لافيستا رأس الحكمة») needs the area.
+if (namesProject("la-vista-7--la-vista-developments", "لافيستا 7")) {
+  assert.equal(namesProject("la-vista-ras-el-hikma--la-vista-developments", "لافيستا 7"), false, "«لافيستا 7» does not open Ras El Hikma");
+  assert.equal(namesProject("la-vista-ras-el-hikma--la-vista-developments", "لافيستا راس الحكمة"), true);
+}
+
 console.log("Smart search understanding and expert answer checks passed");

@@ -14,12 +14,21 @@ const day = (value: string | null) => (value ? new Date(value).toLocaleDateStrin
 const num = (value: string) => Number(String(value).replace(/[^\d.]/g, "")) || 0;
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
+/** What a project's details still lack, shown under its name: rent, resale, yield example. */
+function missingParts(card: ExpertCard | null | undefined): string[] {
+  const gaps: string[] = [];
+  if (!card?.rent?.segments?.length) gaps.push("إيجار");
+  if (!card?.resale?.price_per_sqm_egp) gaps.push("ريسيل");
+  if (!card?.yield_example) gaps.push("عائد");
+  return gaps;
+}
+
 /** Short explanation shown at the top of the tab (and in the admin menu). */
 export const EXPERT_CARDS_HELP =
   "ملف ثابت لكل مشروع: أنظمة السداد، والإيجار، والعائد، والريسيل، والميزة والعيب. سارة والمساعد الصوتي والبحث وصفحة المشروع بياخدوا أرقامهم منه.";
 
 /**
- * «كروت الخبير»: edit the reviewed card of each project (Supabase project_experts) without code.
+ * «تفاصيل المشروع» (was «كروت الخبير»): edit the reviewed card of each project (Supabase project_experts) without code.
  * Sales text (what Sara and the voice assistant say) is edited here; «مصدر الرقم للموقع» is the
  * website-only note (card.evidence). Sara reads the change at once; the site after «حدّث الموقع».
  */
@@ -65,6 +74,15 @@ export default function ExpertCardsTab() {
   }
 
   const row = useMemo(() => rows.find((item) => item.slug === slug) ?? null, [rows, slug]);
+  // Projects grouped by developer, the developer with most projects first.
+  const groups = useMemo(() => {
+    const byDeveloper = new Map<string, ExpertCardRow[]>();
+    for (const item of rows) {
+      const key = item.developer || item.card?.project?.developer || "مطور مش محدد";
+      byDeveloper.set(key, [...(byDeveloper.get(key) ?? []), item]);
+    }
+    return [...byDeveloper.entries()].sort((a, b) => b[1].length - a[1].length);
+  }, [rows]);
   const update = (change: (draft: ExpertCard) => void) => setCard((current) => {
     if (!current) return current;
     const next = clone(current);
@@ -77,7 +95,7 @@ export default function ExpertCardsTab() {
     setSaving(true);
     try {
       const result = await adminApi.expertCardSave(token, slug, card, status);
-      setRows((current) => current.map((item) => (item.slug === slug ? result.card : item)));
+      setRows((current) => current.map((item) => (item.slug === slug ? { ...item, ...result.card } : item)));
       setCard(clone(result.card.card));
       notify("اتحفظ. سارة بتشوف التعديل على طول، والموقع والبحث والمساعد الصوتي بعد ما تدوس «حدّث الموقع».");
     } catch (error) {
@@ -94,28 +112,41 @@ export default function ExpertCardsTab() {
   return (
     <section className="space-y-5" dir="rtl">
       <div className="rounded-2xl border border-[#e3e9f2] bg-white p-5">
-        <h2 className="text-xl font-black text-[#0a1628]">كروت الخبير</h2>
+        <h2 className="text-xl font-black text-[#0a1628]">تفاصيل المشروع</h2>
         <p className="mt-2 text-sm leading-relaxed text-[#556070]">{EXPERT_CARDS_HELP}</p>
         <p className="mt-1 text-sm leading-relaxed text-[#556070]">
-          العروض المؤقتة اللي ليها ميعاد وبتخلص مكانها «معلومات البيع». كلام البيع هنا بيبقى أرقام بس، ومصدر الرقم بيتكتب في «مصدر الرقم للموقع» علشان يظهر في الموقع بس.
+          العروض المؤقتة اللي ليها ميعاد وبتخلص مكانها «Offers and news». كلام البيع هنا بيبقى أرقام بس، ومصدر الرقم بيتكتب في «مصدر الرقم للموقع» علشان يظهر في الموقع بس.
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        {rows.map((item) => (
-          <button
-            key={item.slug}
-            type="button"
-            onClick={() => pick(item)}
-            className={`rounded-full border px-4 py-2 text-sm font-bold ${item.slug === slug ? "border-[#0a1628] bg-[#0a1628] text-white" : "border-[#d8e0ea] bg-white text-[#0a1628]"}`}
-          >
-            {item.card?.project?.name_ar || item.project_name}
-          </button>
-        ))}
+      <div className="flex justify-end">
         <button type="button" onClick={() => void load()} className="inline-flex items-center gap-1 rounded-full border border-[#d8e0ea] px-3 py-2 text-sm">
           <RefreshCw className="h-4 w-4" /> تحديث
         </button>
       </div>
+      {groups.map(([developer, items]) => (
+        <div key={developer} className="rounded-2xl border border-[#e3e9f2] bg-white p-4">
+          <h3 className="mb-2 text-sm font-black text-[#556070]">{developer} · {items.length} مشروع</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            {items.map((item) => {
+              const gaps = missingParts(item.card);
+              return (
+                <button
+                  key={item.slug}
+                  type="button"
+                  onClick={() => pick(item)}
+                  className={`rounded-2xl border px-4 py-2 text-start text-sm font-bold ${item.slug === slug ? "border-[#0a1628] bg-[#0a1628] text-white" : "border-[#d8e0ea] bg-white text-[#0a1628]"}`}
+                >
+                  {item.card?.project?.name_ar || item.project_name}
+                  <span className={`block text-xs font-normal ${gaps.length ? "text-[#b54708]" : "text-[#126a3b]"} ${item.slug === slug ? "!text-white/80" : ""}`}>
+                    {gaps.length ? `ناقص ${gaps.join(" و")}` : "كامل"}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
 
       {!loading && !rows.length && <EmptyState title="مفيش كروت لسه" text="الكروت بتتعمل بعد مراجعة أرقام المشروع." />}
 

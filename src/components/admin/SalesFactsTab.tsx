@@ -51,8 +51,11 @@ const day = (value: string | null) => (value ? new Date(value).toLocaleDateStrin
 
 const EMPTY: SalesFactInput = { category: "offer", statement_ar: "", source_type: "owner", status: "active", source_date: today() };
 
+/** An active offer with no end date: it stays on until someone ends it. */
+const openEnded = (fact: SalesFact) => fact.category === "offer" && fact.status === "active" && !fact.valid_until;
+
 /**
- * «معلومات البيع»: every selling point Sara may say, one row each, with its source and end date.
+ * «Offers and news» (was «معلومات البيع»): every selling point Sara may say, one row each, with its source and end date.
  * Nothing is deleted — «خلصت» keeps it for articles. Sara's file is built from the active rows
  * (plus price-per-meter comparisons computed live from the units on the site).
  */
@@ -64,6 +67,8 @@ export default function SalesFactsTab({ projects }: { projects: AdminProject[] }
   const [counts, setCounts] = useState<{ status?: Record<string, number>; category_active?: Record<string, number> }>({});
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
+  // Offers with no end date: shown to everyone until someone ends them, so they need a periodic check.
+  const [needsReview, setNeedsReview] = useState(false);
   const [editing, setEditing] = useState<SalesFactInput | null>(null);
   const [busy, setBusy] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -105,11 +110,12 @@ export default function SalesFactsTab({ projects }: { projects: AdminProject[] }
 
   const shown = useMemo(() => {
     const words = query.trim().toLowerCase();
-    if (!words) return facts;
-    return facts.filter((fact) =>
+    const base = needsReview ? facts.filter(openEnded) : facts;
+    if (!words) return base;
+    return base.filter((fact) =>
       [fact.statement_ar, fact.project_name, fact.developer, fact.source_label, fact.note].some((value) => (value ?? "").toLowerCase().includes(words)),
     );
-  }, [facts, query]);
+  }, [facts, query, needsReview]);
 
   async function setFactStatus(fact: SalesFact, next: SalesFactStatus) {
     setBusy(true);
@@ -162,11 +168,11 @@ export default function SalesFactsTab({ projects }: { projects: AdminProject[] }
       <div className="rounded-3xl border border-[#e3e9f2] bg-white p-4">
         <div className="flex flex-wrap items-center gap-2">
           <div className="me-auto">
-            <h2 className="text-xl font-black">معلومات البيع</h2>
+            <h2 className="text-xl font-black">Offers and news</h2>
             <p className="text-xs text-[#556070]">
               العروض والأخبار اللي ليها ميعاد وبتخلص (عرض جديد، آخر وحدات، تسليم مرحلة، EOI)، كل معلومة بمصدرها وآخر يوم ليها. اللي بتخلص ما بتتمسحش — بتفضل محفوظة للمقالات والمحتوى.
               <br />
-              الأرقام الثابتة للمشروع (السداد والإيجار والعائد والريسيل) مكانها «كروت الخبير».
+              الأرقام الثابتة للمشروع (السداد والإيجار والعائد والريسيل) مكانها «تفاصيل المشروع»، وأرقام الشركة (المبيعات والتسليمات) مكانها «معلومات المطور».
             </p>
           </div>
           <button onClick={reload} className="rounded-full border border-[#c9d3e1] p-2" title="تحديث">
@@ -203,6 +209,9 @@ export default function SalesFactsTab({ projects }: { projects: AdminProject[] }
               {CATEGORY_LABELS[value]}
             </Chip>
           ))}
+          <Chip active={needsReview} onClick={() => setNeedsReview((value) => !value)}>
+            محتاج مراجعة: عروض من غير تاريخ نهاية ({facts.filter(openEnded).length})
+          </Chip>
         </div>
         <input
           value={query}
@@ -233,6 +242,7 @@ export default function SalesFactsTab({ projects }: { projects: AdminProject[] }
                     {fact.valid_until && (
                       <span className={`font-bold ${ended ? "text-red-600" : "text-[#7a5a14]"}`}>لحد {day(fact.valid_until)}</span>
                     )}
+                    {openEnded(fact) && <span className="font-bold text-[#b54708]">عرض حالي من غير تاريخ نهاية</span>}
                     <span className="me-auto text-[#7b8594]">
                       {SOURCE_LABELS[fact.source_type]}
                       {fact.source_date ? ` · ${day(fact.source_date)}` : ""}

@@ -98,6 +98,16 @@ function plansAnswer(card) {
   return `${lines.join(". ")}.${delivery ? ` ${delivery}.` : ""}${source ? ` (${source})` : ""}`;
 }
 
+/** «سعر المتر دلوقتي» from the project's details: average with a low and a high per unit kind. */
+function priceNowAnswer(card) {
+  const kinds = card?.price_per_sqm_now;
+  if (!kinds || typeof kinds !== "object") return "";
+  const lines = Object.entries(kinds)
+    .filter(([, value]) => value && value.average)
+    .map(([kind, value]) => `${clean(kind)}: حوالي ${egp(value.average)} جنيه للمتر${value.low && value.high && value.high - value.low > 3000 ? ` (من ${egp(value.low)} لـ ${egp(value.high)})` : ""}`);
+  return lines.length ? `سعر المتر دلوقتي: ${lines.join("، و")}.` : "";
+}
+
 function developerAnswer(card, facts, projectName) {
   const dev = card?.developer_summary || {};
   const parts = [];
@@ -130,6 +140,7 @@ function numbersFaq({ projectName, developer, card, facts = [] }) {
     add(`العائد من إيجار شقة في ${name} كام؟`, spoken ? `${example ? `مثال: ${example}. ` : ""}${spoken}` : "");
     add(`سعر الريسيل في ${name} كام للمتر؟`, resaleAnswer(card));
     add(`إيه أنظمة السداد في ${name}؟`, plansAnswer(card));
+    add(`سعر المتر في ${name} كام دلوقتي؟`, priceNowAnswer(card));
   }
   if (deals.length) add(`إيه العروض الحالية في ${name}؟`, deals.map((fact) => factText(fact, projectName)).join(". "));
   const rentFacts = own.filter((fact) => fact.category === "rental");

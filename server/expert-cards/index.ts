@@ -1,8 +1,10 @@
 // Supabase Edge Function: expert-cards
-// Admin API for «كروت الخبير» (public.project_experts). Same login sessions as tycoons-admin
+// Admin API for «تفاصيل المشروع» (public.project_experts) and «معلومات المطور» (public.developer_profiles). Same login sessions as tycoons-admin
 // (x-admin-token -> media_admin_sessions).
 //   list -> every card with its project name and status (the internal `sources` stay here, never sent)
 //   save -> replaces one card (by slug) and its status; card_version becomes today's date (Cairo)
+//   developers -> «معلومات المطور»: one profile per developer (public.developer_profiles)
+//   developer_save -> replaces one developer's profile; every project of that developer reads it
 // Sara reads project_experts_public straight away; the site (search, voice assistant, MCP, project
 // pages) picks the change up after «حدّث الموقع».
 // Sales text must not say how a figure was collected (that goes in card.evidence, website only),
@@ -66,7 +68,11 @@ async function list() {
   fail(error);
   const ids = (data ?? []).map((row) => row.project_id).filter(Boolean);
   const { data: projects, error: projectError } = ids.length ? await db.from("projects").select("id,name,developer").in("id", ids) : { data: [], error: null };
+  // The developer's profile (when there is one) is what the sales channels say, not the card's own copy.
+  const { data: profiles, error: profileError } = await db.from("developer_profiles").select("developer,profile,status");
+  fail(profileError);
   fail(projectError);
+  const profileOf = new Map((profiles ?? []).filter((row) => row.status === "active").map((row) => [row.developer, row.profile]));
   const names = new Map((projects ?? []).map((row) => [row.id, row]));
   return {
     cards: (data ?? []).map((row) => ({
@@ -74,13 +80,48 @@ async function list() {
       project_id: row.project_id,
       project_name: text(names.get(row.project_id)?.name) || text((row.card as Json)?.project && ((row.card as Json).project as Json).name_en),
       developer: text(names.get(row.project_id)?.developer) || null,
-      card: row.card,
+      card: profileOf.has(names.get(row.project_id)?.developer)
+        ? { ...(row.card as Json), developer_summary: profileOf.get(names.get(row.project_id)?.developer) }
+        : row.card,
       card_version: row.card_version,
       status: row.status,
       updated_at: row.updated_at,
       reviewed_at: row.reviewed_at,
     })),
   };
+}
+
+async function developers() {
+  const { data, error } = await db.from("developer_profiles").select("developer,name_ar,profile,status,updated_at,reviewed_at").order("developer");
+  fail(error);
+  const { data: cards, error: cardError } = await db.from("project_experts").select("project_id");
+  fail(cardError);
+  const ids = (cards ?? []).map((row) => row.project_id).filter(Boolean);
+  const { data: projects, error: projectError } = ids.length ? await db.from("projects").select("id,developer").in("id", ids) : { data: [], error: null };
+  fail(projectError);
+  const count = new Map<string, number>();
+  for (const row of projects ?? []) count.set(row.developer, (count.get(row.developer) ?? 0) + 1);
+  return { developers: (data ?? []).map((row) => ({ ...row, projects_with_details: count.get(row.developer) ?? 0 })) };
+}
+
+async function saveDeveloper(user: { id: string }, body: Json) {
+  const developer = text(body.developer);
+  if (!developer) throw new HttpError(400, "developer_required");
+  const profile = body.profile;
+  if (!isObject(profile)) throw new HttpError(400, "profile_invalid");
+  if ("sources" in profile) throw new HttpError(400, "sources_not_in_card");
+  const nameAr = text(body.name_ar);
+  if (!nameAr) throw new HttpError(400, "name_required");
+  const status = STATUSES.includes(text(body.status)) ? text(body.status) : "active";
+  const now = new Date().toISOString();
+  const { data, error } = await db.from("developer_profiles")
+    .update({ name_ar: nameAr, profile, status, updated_at: now, reviewed_at: now, note: `edited in admin by ${user.id}` })
+    .eq("developer", developer)
+    .select("developer,name_ar,profile,status,updated_at,reviewed_at")
+    .maybeSingle();
+  fail(error);
+  if (!data) throw new HttpError(404, "developer_not_found");
+  return { ok: true, developer: data };
 }
 
 /** Words in the sales part of the card (everything but evidence) that explain how a figure was collected. */
@@ -124,6 +165,8 @@ Deno.serve(async (req) => {
     switch (text(body.action)) {
       case "list": return reply(await list());
       case "save": return reply(await save(user, body));
+      case "developers": return reply(await developers());
+      case "developer_save": return reply(await saveDeveloper(user, body));
       default: return reply({ error: "unknown_action" }, 400);
     }
   } catch (error) {
