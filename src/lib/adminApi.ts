@@ -567,6 +567,9 @@ export const adminApi = {
   expertCards: (token: string) => call<{ cards: ExpertCardRow[] }>("list", {}, token, EXPERT_CARDS_API),
   expertCardSave: (token: string, slug: string, card: ExpertCard, status: ExpertCardStatus) =>
     call<{ ok: boolean; card: ExpertCardRow }>("save", { slug, card, status }, token, EXPERT_CARDS_API),
+  developerProfiles: (token: string) => call<{ developers: DeveloperProfileRow[] }>("developers", {}, token, EXPERT_CARDS_API),
+  developerProfileSave: (token: string, developer: string, nameAr: string, profile: DeveloperProfile, status: ExpertCardStatus) =>
+    call<{ ok: boolean; developer: DeveloperProfileRow }>("developer_save", { developer, name_ar: nameAr, profile, status }, token, EXPERT_CARDS_API),
   waUpdatesIgnore: (token: string, ids: number[]) => call<{ ok: boolean; ignored: number }>("updates_ignore", { ids }, token, WA_INBOX_API),
   waGroupToggle: (token: string, groupId: string, track: boolean) =>
     call<{ groups: WaGroup[] }>("group_toggle", { group_id: groupId, track }, token, WA_INBOX_API),
@@ -633,6 +636,29 @@ export interface ExpertCardRow {
   status: ExpertCardStatus;
   updated_at: string;
   reviewed_at: string | null;
+}
+
+/** A company figure: the value, and «حسب الشركة» when the company says it. */
+export interface DeveloperFigure { value: string; basis?: string }
+/** «معلومات المطور»: one per developer; every project of that developer reads it (developer_summary). */
+export interface DeveloperProfile {
+  founded?: number;
+  chairman?: string;
+  ceo?: string;
+  sales_2025?: DeveloperFigure;
+  units_sold_2025?: DeveloperFigure;
+  deliveries_2025?: DeveloperFigure;
+  delivered_units_total?: DeveloperFigure;
+  [key: string]: unknown;
+}
+export interface DeveloperProfileRow {
+  developer: string;
+  name_ar: string;
+  profile: DeveloperProfile;
+  status: ExpertCardStatus;
+  updated_at: string;
+  reviewed_at: string | null;
+  projects_with_details: number;
 }
 
 /** One selling point Sara may say (sales_facts). Expired facts stay for articles. */
@@ -1057,6 +1083,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   card_invalid: "الكارت ناقص (لازم يبقى فيه المشروع والحقائق المهمة)",
   card_slug_mismatch: "الكارت ده مش بتاع المشروع ده",
   card_not_found: "الكارت مش موجود",
+  developer_not_found: "المطور مش موجود",
+  profile_invalid: "بيانات المطور مش مظبوطة",
   sources_not_in_card: "المصادر الداخلية مش بتتكتب جوه الكارت",
   collection_words_in_sales_text: "كلام البيع فيه شرح لمصدر الرقم (إعلان، اتقفلت، مطلوبة في…). اكتب الشرح ده في «مصدر الرقم للموقع» بس",
   invalid_password: "اسم المستخدم أو كلمة السر غلط",
