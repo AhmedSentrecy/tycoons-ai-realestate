@@ -80,7 +80,8 @@ assert.equal(namesProject(OCTOBER, "آي سيتي التجمع"), false);
 assert.equal(namesProject(ICITY, "اي سيتي اكتوبر"), false);
 assert.match(expertAnswer(OCTOBER, "rent")?.lines[0] ?? "", /27,500 جنيه في الشهر، من 22,000 لـ 35,000/);
 assert.match(expertAnswer(OCTOBER, "payment")?.lines.join(" ") ?? "", /على 14 سنة/);
-assert.match(expertAnswer(OCTOBER, "yield")?.lines[0] ?? "", /العائد على سعر الوحدة/);
+// iCity October is delivered and its yield on today's price is under 4%: not said until the launch price is in (Ahmed, 28 Nov).
+assert.doesNotMatch(JSON.stringify(expertAnswer(OCTOBER, "yield") ?? ""), /العائد على سعر الوحدة/);
 const octoberText = JSON.stringify([projectExpertFull(OCTOBER), ...["none", "rent", "yield", "payment", "delivery"].map((q) => expertAnswer(OCTOBER, q as "rent"))]);
 assert.doesNotMatch(octoberText, /Property Finder|Bayut|Aqarmap|Nawy|Dubizzle|3117|3766/i);
 assert.doesNotMatch(JSON.stringify(expertAnswer(OCTOBER, "none")), /منافسة من الريسيل/);
