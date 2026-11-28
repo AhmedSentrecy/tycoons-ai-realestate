@@ -131,7 +131,8 @@ interface ProjectRow { id: string; name: string; developer: string | null; locat
 const live = (project: ProjectRow) => Number(Boolean(text(project.slug)));
 
 async function allProjects(): Promise<ProjectRow[]> {
-  const { data, error } = await db.from("projects").select("id,name,developer,location,area_group,slug").limit(5000);
+  // Phases merged into their main project are not matched by name; their names are aliases of the main project.
+  const { data, error } = await db.from("projects").select("id,name,developer,location,area_group,slug").is("merged_into", null).limit(5000);
   fail(error);
   return (data ?? []) as ProjectRow[];
 }

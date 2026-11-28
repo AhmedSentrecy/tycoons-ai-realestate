@@ -205,6 +205,18 @@ const TOOLS = [
     },
   },
   {
+    name: "phase_links_list",
+    description: "«ربط المراحل»: names that may be a phase (or a copy) of a main project, waiting for yes / no.",
+    inputSchema: { type: "object", properties: {} },
+    run: (_args, key) => callAdmin("cards", "link_questions", {}, key),
+  },
+  {
+    name: "phase_link_decide",
+    description: "Answer one «ربط المراحل» question: yes moves the units into the main project with the phase name and redirects the old page; no keeps it a project of its own. Ask the user before calling.",
+    inputSchema: { type: "object", required: ["id", "answer"], properties: { id: { type: "integer" }, answer: { type: "string", enum: ["yes", "no"] } } },
+    run: (args, key) => callAdmin("cards", "link_question_decide", { id: Number(args.id), answer: args.answer }, key),
+  },
+  {
     name: "change_requests_list",
     description: "Changes waiting for the owner's approval (pending) or the history.",
     inputSchema: { type: "object", properties: { status: { type: "string", enum: ["pending", "history"] } } },

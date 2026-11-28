@@ -20,7 +20,14 @@ function projectAliases(projects, unitsByProject) {
     ["hyde-park-new-cairo-new-launch", "hydepark-new-cairo--hydepark-developments"],
     ["hyde-park-new-cairo-new-launch--hyde-park-developments", "hydepark-new-cairo--hydepark-developments"],
   ]);
+  // A phase merged into its main project (projects.merged_into): its old page goes to the main project.
+  const byId = new Map(projects.map((project) => [project.id, project]));
   for (const project of projects) {
+    const target = project.merged_into ? byId.get(project.merged_into) : null;
+    if (target && project.slug && target.slug && project.slug !== target.slug) aliases.set(String(project.slug).trim(), String(target.slug).trim());
+  }
+  for (const project of projects) {
+    if (project.merged_into) continue;
     const name = slugify(project.name);
     const developer = slugify(project.developer);
     // The same developer is stored as "City Edge" on some rows and "City Edge Developments"

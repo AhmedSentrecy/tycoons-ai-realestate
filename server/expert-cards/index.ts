@@ -10,6 +10,7 @@
 //                    and writes them into the project's details (the yield example uses the first ready schedule)
 //   schedule_upload_sign -> signed upload URL for the plan's file (image / PDF / Excel) in storage bucket payment-plans
 //   mcp_links / mcp_link_create / mcp_link_revoke -> «Admin MCP» links (the key is an admin session token)
+//   link_questions / link_question_decide -> «ربط المراحل»: yes moves a phase (or a duplicate) into its main project
 // Sara reads project_experts_public straight away; the site (search, voice assistant, MCP, project
 // pages) picks the change up after «حدّث الموقع».
 // Sales text must not say how a figure was collected (that goes in card.evidence, website only),
@@ -281,6 +282,68 @@ async function mcpLinkRevoke(user: { id: string; role: string }, body: Json) {
   return { ok: true };
 }
 
+// ------------------------------------------------------------------ «ربط المراحل» (project phases)
+
+// Same key as the WhatsApp reader (server/wa-inbox aliasKey).
+const aliasKey = (value: unknown) => text(value).split(" @ ")[0].toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\u0600-\u06ff]+/g, "");
+const slugify = (value: unknown) => text(value).toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+
+async function linkQuestions() {
+  const { data, error } = await db.from("project_link_questions")
+    .select("id,kind,child_id,child_name,master_id,master_name,phase,question,note,status,decided_at,created_at")
+    .order("status").order("id").limit(500);
+  fail(error);
+  const ids = [...new Set((data ?? []).flatMap((row) => [row.child_id, row.master_id]).filter(Boolean))];
+  const counts = new Map<string, number>();
+  if (ids.length) {
+    const { data: units, error: unitError } = await db.from("units").select("project_id").in("project_id", ids).eq("availability_status", "available").limit(20000);
+    fail(unitError);
+    for (const unit of units ?? []) counts.set(unit.project_id, (counts.get(unit.project_id) ?? 0) + 1);
+  }
+  return {
+    questions: (data ?? []).map((row) => ({ ...row, child_units: counts.get(row.child_id) ?? 0, master_units: counts.get(row.master_id) ?? 0 })),
+  };
+}
+
+async function decideLinkQuestion(user: { id: string }, body: Json) {
+  const id = Number(body.id);
+  const answer = text(body.answer);
+  if (!["yes", "no"].includes(answer)) throw new HttpError(400, "answer_required");
+  const { data: question, error } = await db.from("project_link_questions").select("*").eq("id", id).maybeSingle();
+  fail(error);
+  if (!question) throw new HttpError(404, "question_not_found");
+  if (question.status !== "pending") throw new HttpError(409, "already_decided");
+  if (answer === "yes") {
+    let masterId = question.master_id as string | null;
+    if (question.kind === "new_master") {
+      // The main project is not in the projects yet (e.g. Swan Lake Residence): add it next to its phase.
+      const { data: child, error: childError } = await db.from("projects").select("developer,location,area_group,sub_area").eq("id", question.child_id).maybeSingle();
+      fail(childError);
+      if (!child) throw new HttpError(404, "project_not_found");
+      const { data: created, error: createError } = await db.from("projects").insert({
+        name: question.master_name, developer: child.developer, location: child.location, area_group: child.area_group, sub_area: child.sub_area,
+        status: "available", slug: `${slugify(question.master_name)}--${slugify(child.developer)}`,
+      }).select("id").single();
+      fail(createError);
+      masterId = created.id;
+    }
+    if (!masterId) throw new HttpError(400, "master_missing");
+    if (question.kind !== "alias") {
+      const { error: mergeError } = await db.rpc("merge_project", { p_child: question.child_id, p_master: masterId, p_phase: question.kind === "same" ? null : question.phase });
+      fail(mergeError);
+    }
+    const key = aliasKey(question.child_name);
+    if (key) {
+      const { error: aliasError } = await db.from("wa_project_aliases").upsert({ alias_key: key, alias: question.child_name, project_id: masterId, created_by: user.id }, { onConflict: "alias_key" });
+      fail(aliasError);
+    }
+    await db.from("project_link_questions").update({ master_id: masterId }).eq("id", id);
+  }
+  const { error: saveError } = await db.from("project_link_questions").update({ status: answer, decided_by: user.id, decided_at: new Date().toISOString() }).eq("id", id);
+  fail(saveError);
+  return { ok: true };
+}
+
 /** Words in the sales part of the card (everything but evidence) that explain how a figure was collected. */
 export function collectionWords(card: Json): string[] {
   const { evidence: _evidence, sources: _sources, ...sales } = card;
@@ -330,6 +393,8 @@ Deno.serve(async (req) => {
       case "mcp_links": return reply(await mcpLinks(user));
       case "mcp_link_create": return reply(await mcpLinkCreate(user, body));
       case "mcp_link_revoke": return reply(await mcpLinkRevoke(user, body));
+      case "link_questions": return reply(await linkQuestions());
+      case "link_question_decide": return reply(await decideLinkQuestion(user, body));
       default: return reply({ error: "unknown_action" }, 400);
     }
   } catch (error) {

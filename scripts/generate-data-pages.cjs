@@ -50,7 +50,7 @@ async function main() {
   }
   await writePage("en/index.html", require("./lib/english-home.cjs")(shell));
   const [projects, units] = await Promise.all([
-    fetchRows("projects", "id,name,slug,developer,location,description,status,min_price,down_payment_text,installments_text,delivery_text,hero_text,seo_title,seo_description,seo_keywords,targeting,article_sections,faq,highlights,image_url,gallery_urls,video_url,last_updated_at,logo_path,logo_on_dark"),
+    fetchRows("projects", "id,name,slug,developer,location,description,status,merged_into,min_price,down_payment_text,installments_text,delivery_text,hero_text,seo_title,seo_description,seo_keywords,targeting,article_sections,faq,highlights,image_url,gallery_urls,video_url,last_updated_at,logo_path,logo_on_dark"),
     fetchRows("units", "id,project_id,project_name,developer,location,unit_type,bedrooms_text,area_sqm,starting_price,down_payment_text,installments_text,delivery_text,finishing,availability_status,description,image_url,gallery_urls,brochure_url,video_url,created_at,last_updated_at", { availability_status: "eq.available", project_id: "not.is.null" }),
     fetchDevelopers(),
   ]);
@@ -96,8 +96,10 @@ async function main() {
       existing.add(group.slug);
     }
   }
+  // Phases merged into their main project keep only a redirect (see projectAliases).
+  const mergedProjects = projects.filter((project) => project.merged_into && String(project.slug || "").trim());
   const normalizedProjects = projects
-    .filter((project) => String(project.slug || "").trim())
+    .filter((project) => String(project.slug || "").trim() && !project.merged_into)
     .map((project) => ({ ...project, slug: String(project.slug).trim() }))
     // Developer logo (Supabase brand-logos) on every project; pages render without it.
     .map((project) => ({ ...project, logo: projectLogo(project) }));
@@ -230,7 +232,7 @@ async function main() {
     unitCount += 1;
   }
 
-  const aliases = projectAliases(normalizedProjects, unitsByProject);
+  const aliases = projectAliases([...normalizedProjects, ...mergedProjects], unitsByProject);
   const redirects = [
     "/sales-war-room/* /index.html 200!",
     "/admin /index.html 200!",
