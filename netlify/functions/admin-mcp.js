@@ -10,6 +10,8 @@
 // Reading files is done by the chat itself: for a payment plan, the chat reads the image / PDF / Excel the
 // user gives it and calls payment_plan_save with the schedule. No OpenAI credit is used for that.
 import { createHash } from "node:crypto";
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 
 import { checkPlan, PlanError } from "../../server/expert-cards/plan.ts";
 
@@ -43,6 +45,137 @@ async function callAdmin(fn, action, payload, key) {
   if (response.status === 401) throw new ToolInputError("The MCP link is no longer valid. Make a new one in the admin («Admin MCP»).");
   if (!response.ok) throw new ToolInputError(`${action} failed: ${data.error || response.status}${data.detail ? ` (${data.detail})` : ""}`);
   return data;
+}
+
+
+// ------------------------------------------------------------------ images
+// Project photos go to the same place as the admin's «الصور» tab: Supabase bucket property-images, through
+// tycoons-admin sign_upload + save_media (logged in the change history like any admin save).
+// The chat gives a public https link (developer website, Drive "anyone with the link", an image it made), or
+// in ChatGPT a file the user attached (openai/fileParams → { download_url }). This function downloads it,
+// checks it really is an image, uploads it and adds it to the project's gallery. Big photos are made smaller
+// the same night by the «Compress new property photos» GitHub Action (scripts/compress-storage-images.mjs).
+
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_GALLERY = 60;
+
+/** The real type from the first bytes (the server's content-type header can lie). */
+export function sniffImageType(bytes) {
+  const b = bytes;
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  if (b.length > 12 && String.fromCharCode(...b.slice(0, 4)) === "RIFF" && String.fromCharCode(...b.slice(8, 12)) === "WEBP") return "image/webp";
+  return null;
+}
+
+/** Private, loopback, link-local and other non-public addresses (no fetching our own network). */
+export function isPrivateAddress(address) {
+  const version = isIP(address);
+  if (version === 4) {
+    const [a, b] = address.split(".").map(Number);
+    return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 198 && (b === 18 || b === 19));
+  }
+  if (version === 6) {
+    const lower = address.toLowerCase();
+    if (lower.startsWith("::ffff:")) return isPrivateAddress(lower.slice(7));
+    return lower === "::" || lower === "::1" || /^f[cd]/.test(lower) || /^fe[89ab]/.test(lower) || lower.startsWith("ff");
+  }
+  return true;
+}
+
+async function checkPublicHttps(raw) {
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new ToolInputError("The image link is not a valid URL.");
+  }
+  if (url.protocol !== "https:") throw new ToolInputError("The image link must start with https://");
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  if (!host || host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) throw new ToolInputError("That image link is not public.");
+  const addresses = isIP(host) ? [{ address: host }] : await lookup(host, { all: true }).catch(() => []);
+  if (!addresses.length) throw new ToolInputError("Could not reach the image link (unknown host).");
+  if (addresses.some((row) => isPrivateAddress(row.address))) throw new ToolInputError("That image link is not public.");
+  return url;
+}
+
+/** Downloads one public image (at most 3 redirects, 10 MB, 8 seconds) and returns its bytes and real type. */
+async function downloadImage(raw) {
+  const deadline = AbortSignal.timeout(8000);
+  let url = await checkPublicHttps(raw);
+  for (let hop = 0; hop < 4; hop++) {
+    const response = await fetch(url, { redirect: "manual", signal: deadline, headers: { "user-agent": "TycoonsAdminMCP/1.0", accept: "image/*" } })
+      .catch((error) => { throw new ToolInputError(error?.name === "TimeoutError" ? "The image link took too long to download." : "Could not download the image link."); });
+    if (response.status >= 300 && response.status < 400 && response.headers.get("location")) {
+      url = await checkPublicHttps(new URL(response.headers.get("location"), url).toString());
+      continue;
+    }
+    if (!response.ok) throw new ToolInputError(`The image link answered ${response.status}. Use a direct, public link to the image file.`);
+    if (Number(response.headers.get("content-length") || 0) > MAX_IMAGE_BYTES) throw new ToolInputError("The image is bigger than 10 MB. Use a smaller one.");
+    const reader = response.body.getReader();
+    const chunks = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > MAX_IMAGE_BYTES) {
+        reader.cancel().catch(() => {});
+        throw new ToolInputError("The image is bigger than 10 MB. Use a smaller one.");
+      }
+      chunks.push(value);
+    }
+    const bytes = Buffer.concat(chunks);
+    const type = sniffImageType(bytes);
+    if (!type) throw new ToolInputError("That link is not a JPG, PNG or WebP image (it may be a web page). Use the direct link to the image file.");
+    return { bytes, type };
+  }
+  throw new ToolInputError("The image link redirects too many times.");
+}
+
+const normalName = (value) => String(value || "").toLowerCase().replace(/[\u064B-\u0652\u0640]/g, "").replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const galleryOf = (project) => String(project.gallery_urls || "").split(",").map((url) => url.trim()).filter(Boolean);
+
+/** One project by id, slug or name. Several matches → asks the chat to pick one. */
+async function findProject(query, key) {
+  const wanted = clean(query, 200);
+  if (!wanted) throw new ToolInputError("Send the project name, slug or id.");
+  const data = await callAdmin("admin", "projects", {}, key);
+  const projects = data.projects || [];
+  const exact = projects.find((row) => row.id === wanted || row.slug === wanted);
+  if (exact) return exact;
+  const name = normalName(wanted);
+  const same = projects.filter((row) => normalName(row.name) === name);
+  if (same.length === 1) return same[0];
+  const partial = same.length ? same : projects.filter((row) => normalName(row.name).includes(name) || normalName(row.slug).includes(name));
+  if (partial.length === 1) return partial[0];
+  if (!partial.length) throw new ToolInputError(`No project matches "${wanted}". Check the name in project_media_get or project_details_list.`);
+  throw new ToolInputError(`Several projects match "${wanted}": ${partial.slice(0, 12).map((row) => `${row.name} (${row.developer || "?"}) slug=${row.slug}`).join("; ")}. Call again with the slug.`);
+}
+
+const mediaSummary = (project) => ({
+  id: project.id,
+  name: project.name,
+  slug: project.slug,
+  developer: project.developer,
+  page: project.slug ? `https://tycoons-inv.com/projects/${project.slug}` : null,
+  cover: project.image_url || null,
+  gallery: galleryOf(project),
+  video_url: project.video_url || null,
+  brochure_url: project.brochure_url || null,
+});
+
+/** Saves cover + gallery and keeps the video and brochure as they are. */
+function saveProjectMedia(project, cover, gallery, key) {
+  return callAdmin("admin", "save_media", {
+    target: "project",
+    id: project.id,
+    image_url: cover || "",
+    gallery_urls: gallery,
+    video_url: project.video_url || "",
+    brochure_url: project.brochure_url || "",
+  }, key);
 }
 
 // ------------------------------------------------------------------ tools
@@ -226,7 +359,75 @@ const TOOLS = [
     name: "change_request_decide",
     description: "Approve, reject or cancel one change request. Ask the user before calling.",
     inputSchema: { type: "object", required: ["id", "decision"], properties: { id: { type: "integer" }, decision: { type: "string", enum: ["approve", "reject", "cancel"] }, note: { type: "string" } } },
-    run: (args, key) => callAdmin("admin", "decide", { id: Number(args.id), decision: args.decision, note: clean(args.note, 500) }, key),
+    run: (args, key) => callAdmin("admin", "request_decide", { id: Number(args.id), decision: args.decision, note: clean(args.note, 500) }, key),
+  },
+  {
+    name: "project_media_get",
+    description: "A project's photos on the website: the cover and the gallery links (plus video and brochure). project = name, slug or id.",
+    inputSchema: { type: "object", required: ["project"], properties: { project: { type: "string" } } },
+    run: async (args, key) => mediaSummary(await findProject(args.project, key)),
+  },
+  {
+    name: "project_image_upload",
+    description:
+      "Upload one photo to a project's gallery on the website. Give image_url (a direct public https link to a JPG, PNG or WebP file, at most 10 MB) or, in ChatGPT, image (a file the user attached). " +
+      "Use the developer's real photos and renders; never present an AI-made picture as the real project. set_as_cover makes it the main photo. " +
+      "Show the user the photo and the project and ask before calling. Then call rebuild_site (after asking) so the page shows it.",
+    inputSchema: {
+      type: "object",
+      required: ["project"],
+      properties: {
+        project: { type: "string", description: "Project name, slug or id" },
+        image_url: { type: "string", description: "Direct https link to the image file" },
+        image: { type: "object", description: "A file attached in ChatGPT", properties: { download_url: { type: "string" }, file_id: { type: "string" } } },
+        set_as_cover: { type: "boolean" },
+      },
+    },
+    _meta: { "openai/fileParams": ["image"] },
+    run: async (args, key) => {
+      const link = clean(args.image?.download_url, 2000) || clean(args.image_url, 2000);
+      if (!link) throw new ToolInputError("Send image_url (a direct https link to the image) or attach the image.");
+      await checkPublicHttps(link);
+      const project = await findProject(args.project, key);
+      const gallery = galleryOf(project);
+      if (gallery.length >= MAX_GALLERY) throw new ToolInputError(`The gallery already has ${MAX_GALLERY} photos. Remove some with project_image_remove first.`);
+      const { bytes, type } = await downloadImage(link);
+      const signed = await callAdmin("admin", "sign_upload", { kind: "image", target: "project", id: project.id, content_type: type, size: bytes.length }, key);
+      const put = await fetch(signed.upload_url, {
+        method: "PUT",
+        headers: { "content-type": type, apikey: PUBLISHABLE_KEY, "x-upsert": "false", "cache-control": "max-age=31536000" },
+        body: bytes,
+        signal: AbortSignal.timeout(15000),
+      }).catch(() => null);
+      if (!put || !put.ok) throw new ToolInputError(`Uploading the photo to storage failed${put ? ` (${put.status})` : ""}. Try again.`);
+      const cover = args.set_as_cover === true || !project.image_url ? signed.public_url : project.image_url;
+      const nextGallery = [...gallery.filter((url) => url !== signed.public_url), signed.public_url];
+      const saved = await saveProjectMedia(project, cover, nextGallery, key);
+      return {
+        uploaded: signed.public_url,
+        size_kb: Math.round(bytes.length / 1024),
+        type,
+        is_cover: cover === signed.public_url,
+        project: mediaSummary({ ...project, image_url: cover, gallery_urls: nextGallery.join(", ") }),
+        applied: saved.applied ?? true,
+        next: "Ask the user, then call rebuild_site so the website shows the new photo.",
+      };
+    },
+  },
+  {
+    name: "project_image_remove",
+    description: "Remove one photo (by its link from project_media_get) from a project's gallery. If it was the cover, the next photo becomes the cover. Ask the user before calling.",
+    inputSchema: { type: "object", required: ["project", "image_url"], properties: { project: { type: "string" }, image_url: { type: "string" } } },
+    run: async (args, key) => {
+      const project = await findProject(args.project, key);
+      const target = clean(args.image_url, 2000);
+      const gallery = galleryOf(project);
+      if (!gallery.includes(target) && project.image_url !== target) throw new ToolInputError("That photo is not in this project. Copy the link from project_media_get.");
+      const nextGallery = gallery.filter((url) => url !== target);
+      const cover = project.image_url === target ? nextGallery[0] || "" : project.image_url;
+      await saveProjectMedia(project, cover, nextGallery, key);
+      return { removed: target, project: mediaSummary({ ...project, image_url: cover, gallery_urls: nextGallery.join(", ") }) };
+    },
   },
   {
     name: "rebuild_site",
@@ -235,13 +436,14 @@ const TOOLS = [
     run: (_args, key) => callAdmin("admin", "rebuild", {}, key),
   },
 ];
-const TOOL_DEFINITIONS = TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+const TOOL_DEFINITIONS = TOOLS.map(({ name, description, inputSchema, _meta }) => ({ name, description, inputSchema, ...(_meta ? { _meta } : {}) }));
 const TOOL_BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool]));
 
 const INSTRUCTIONS =
   "Tycoons admin. Read freely; before any tool that changes data (apply, ignore, approve, reject, save, status, decide, rebuild) show the user what will change and wait for a clear yes. " +
   "Payment plans: read the file the user gives you, show the schedule as % per year, check it adds up to 100% with the down payment and any handover payment, then payment_plan_save. " +
-  "Sales text in project details never names listing websites or explains how figures were collected. Offers that end need valid_until. Dates are Cairo time.";
+  "Sales text in project details never names listing websites or explains how figures were collected. Offers that end need valid_until. Dates are Cairo time. " +
+  "Photos: project_image_upload takes a direct public image link or an attached file; use real developer photos, show the user the photo first, then rebuild_site.";
 
 // ------------------------------------------------------------------ JSON-RPC
 
