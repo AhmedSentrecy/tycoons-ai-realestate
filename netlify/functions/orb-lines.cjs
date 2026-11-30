@@ -30,9 +30,9 @@
 const crypto = require("node:crypto");
 const { parsePath, extractFacts, fallbackLines, checkLine, TOPICS } = require("./_orb-facts.cjs");
 
-// orb-2: Sonnet / GPT-6 Luna, Arabic fixes. A new version makes every page write its lines again
+// orb-3: no fact ids or English words in Arabic lines. orb-2: Sonnet / GPT-6 Luna, Arabic fixes. A new version makes every page write its lines again
 // (slowly: the daily budget spreads it over days).
-const VERSION = "orb-2";
+const VERSION = "orb-3";
 const DEFAULT_SUPABASE_URL = "https://coqnjymekrkoausiiytm.supabase.co";
 const PENDING_WAIT_MS = 2 * 60 * 1000;
 const FAILED_RETRY_MS = 6 * 60 * 60 * 1000;
@@ -210,6 +210,18 @@ function cairoStarts(now) {
 // Lines and facts about when a price or unit was added or updated: never said (dates already show on the page).
 const UPDATE_DATE = /بتاريخ|آخر تحديث|اتحدث|اتحدّث|اتضاف|تم تحديث|تمت إضافة|last updated|updated on|added on/i;
 
+// Internal fact ids the AI sometimes copies into the text ("(f4)", "f3").
+const FACT_ID = /(^|[^A-Za-z0-9])f\d{1,2}(?![A-Za-z0-9])/;
+// In an Arabic line, any English word (unit codes like "APT", "Typical", "3BR", English names) drops the line.
+const LATIN_WORD = /[A-Za-z]{2,}|\d+[A-Za-z]+/;
+
+/** True when the line may be shown: no fact ids, and no English words in an Arabic line. */
+function cleanText(text, en) {
+  const t = String(text).replace(/m²|m2/g, "");
+  if (FACT_ID.test(t)) return false;
+  return en || !LATIN_WORD.test(t);
+}
+
 const ARABIC_YEARS = (whole) => (whole === "1" ? "سنة ونص" : whole === "2" ? "سنتين ونص" : `${whole} سنين ونص`);
 
 /** Egyptian spoken forms for durations: "4.5 سنوات" → "4 سنين ونص", "4 سنوات" → "4 سنين". */
@@ -226,7 +238,7 @@ function mergeLines(output, facts, fallback, en = false) {
   let dropped = 0;
   for (const line of Array.isArray(output?.lines) ? output.lines : []) {
     const used = (line.fact_ids || []).map((id) => byId.get(id)).filter(Boolean);
-    if (!used.length || !TOPICS.includes(line.topic) || !checkLine(line.text, used.map((f) => f.text)) || UPDATE_DATE.test(line.text)) { dropped += 1; continue; }
+    if (!used.length || !TOPICS.includes(line.topic) || !checkLine(line.text, used.map((f) => f.text)) || UPDATE_DATE.test(line.text) || !cleanText(line.text, en)) { dropped += 1; continue; }
     const text = String(line.text).trim();
     kept.push({ topic: line.topic, text: en ? text : fixArabic(text), facts: used.map((f) => f.id), ai: true });
   }
@@ -401,3 +413,4 @@ exports.costUsd = costUsd;
 exports.cairoStarts = cairoStarts;
 exports.providerOrder = providerOrder;
 exports.fixArabic = fixArabic;
+exports.cleanText = cleanText;
