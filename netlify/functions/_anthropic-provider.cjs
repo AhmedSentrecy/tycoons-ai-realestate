@@ -12,7 +12,10 @@
 
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION = "2023-06-01";
-const DEFAULT_MODEL = "claude-sonnet-5-5";
+// Nov 2026: Opus writes the articles, Sonnet does the web research (reads many search results)
+// and the lighter jobs that ask for it with request.claude_model (translation, keyword spellings).
+const DEFAULT_MODEL = "claude-opus-5-5";
+const DEFAULT_RESEARCH_MODEL = "claude-sonnet-5-5";
 // Tried in order: if Claude rejects a tool definition (400, free), the next form is sent.
 // Newer versions call search "direct" (without the code-execution filter) to keep the same behaviour.
 const WEB_SEARCH_VARIANTS = [
@@ -23,7 +26,7 @@ const WEB_SEARCH_VARIANTS = [
 ];
 
 const articleModel = () => process.env.ANTHROPIC_ARTICLE_MODEL || DEFAULT_MODEL;
-const researchModel = () => process.env.ANTHROPIC_RESEARCH_MODEL || articleModel();
+const researchModel = () => process.env.ANTHROPIC_RESEARCH_MODEL || DEFAULT_RESEARCH_MODEL;
 
 /** Keywords the structured-output grammar does not accept; counts move into the description. */
 function claudeSchema(node) {
@@ -55,7 +58,7 @@ function toClaudeRequest(request, { forceSchema = true } = {}) {
   const schema = request.text?.format?.schema;
   const search = Array.isArray(request.tools) && request.tools.some((tool) => tool?.type === "web_search");
   const body = {
-    model: search ? researchModel() : articleModel(),
+    model: search ? researchModel() : (typeof request.claude_model === "string" && /^claude-[a-z0-9.-]+$/.test(request.claude_model) ? request.claude_model : articleModel()),
     max_tokens: Math.max(2000, Math.min(32000, Number(request.max_output_tokens) || 8000)),
     system,
     messages: user,

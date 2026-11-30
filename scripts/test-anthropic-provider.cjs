@@ -45,7 +45,7 @@ function walk(node, visit) {
   eq(calls[0].url, "https://api.anthropic.com/v1/messages", "Messages API");
   eq(calls[0].options.headers["x-api-key"], "test-key", "api key header");
   eq(calls[0].options.headers["anthropic-version"], "2023-06-01", "version header");
-  eq(calls[0].body.model, "claude-sonnet-5-5", "default model Sonnet 5.5");
+  eq(calls[0].body.model, "claude-opus-5-5", "default article model Opus 5.5");
   eq(calls[0].body.output_config.format.type, "json_schema", "json schema output");
   ok(!calls[0].body.tools, "no tools on drafts");
   ok(systemText(calls[0].body).includes("Use only the supplied public facts"), "system rules kept");
@@ -65,11 +65,15 @@ function walk(node, visit) {
   eq(cachedPayload.usage.cache_read_input_tokens, 900, "cache reads reported");
   global.fetch = draftFetch;
 
-  process.env.ANTHROPIC_ARTICLE_MODEL = "claude-opus-5-5";
+  process.env.ANTHROPIC_ARTICLE_MODEL = "claude-sonnet-5-5";
   calls = [];
   await claudeResponses(buildOpenAiRequest(draftInput, [project], []), 60000);
-  eq(calls[0].body.model, "claude-opus-5-5", "model from env");
+  eq(calls[0].body.model, "claude-sonnet-5-5", "model from env");
   delete process.env.ANTHROPIC_ARTICLE_MODEL;
+  calls = [];
+  await claudeResponses({ ...buildOpenAiRequest(draftInput, [project], []), claude_model: "claude-sonnet-5-5" }, 60000);
+  eq(calls[0].body.model, "claude-sonnet-5-5", "a light job asks for Sonnet (translation, keyword spellings)");
+  ok(!("claude_model" in calls[0].body), "claude_model is not sent to Claude");
 
   // 3. Research: web search tool, JSON as text, pause_turn continued, unsearched URLs dropped.
   const facts = { facts: [
@@ -90,6 +94,7 @@ function walk(node, visit) {
   const researchPayload = await claudeResponses(buildResearchRequest(researchInput, [project]), 50000);
   eq(calls.length, 2, "pause_turn continued once");
   eq(calls[0].body.tools[0].type, "web_search_20250305", "web search tool");
+  eq(calls[0].body.model, "claude-sonnet-5-5", "web research runs on Sonnet");
   eq(calls[0].body.tools[0].max_uses, 8, "max searches kept");
   eq(calls[0].body.tools[0].user_location, { type: "approximate", country: "EG" }, "Egypt location");
   ok(!calls[0].body.output_config, "no structured output with web search (citations)");

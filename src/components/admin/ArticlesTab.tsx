@@ -163,6 +163,15 @@ function SeoScorePanel({ checks }: { checks: SeoCheck[] }) {
 
 // What Google showed for this article: the chosen keyword with real monthly searches in Egypt,
 // and the headings / length of the pages ranking first (their text is never kept).
+// Where the focus keyword came from; saved with every guide (article_seo_briefs) to compare later.
+const SOURCE_LABELS: Record<string, string> = {
+  dataforseo: "من أرقام جوجل (DataForSEO)",
+  search_console: "من Search Console (ظهور موقعنا)",
+  google_autocomplete: "من اقتراحات جوجل (مجاني)",
+  google_trends: "من Google Trends (مجاني)",
+  ai: "من غير أرقام بحث",
+};
+
 function SeoBriefPanel({ brief }: { brief: SeoBrief }) {
   const format = (value: number) => new Intl.NumberFormat("en-EG").format(value);
   return (
@@ -170,12 +179,14 @@ function SeoBriefPanel({ brief }: { brief: SeoBrief }) {
       <div className="flex flex-wrap items-center gap-2">
         <strong>تحليل جوجل:</strong>
         <span>الكلمة المفتاحية <b>«{brief.keyword}»</b></span>
-        <Badge tone={brief.source === "dataforseo" ? "ok" : "gold"}>{brief.source === "dataforseo" ? "من أرقام جوجل (DataForSEO)" : "من غير أرقام بحث"}</Badge>
+        <Badge tone={brief.source === "dataforseo" ? "ok" : "gold"}>{SOURCE_LABELS[brief.source] ?? "من غير أرقام بحث"}</Badge>
         <span className="text-xs text-[#556070]">الطول المستهدف: {format(brief.target_words)} كلمة</span>
       </div>
       {brief.notes.includes("dataforseo_not_configured") && <p className="mt-1 text-xs text-amber-700">بيانات DataForSEO مش متحطة في Netlify، فالكلمة اتختارت من غير أرقام بحث.</p>}
       {brief.notes.filter((note) => /_failed/.test(note)).map((note) => <p key={note} className="mt-1 text-xs text-amber-700" dir="auto">{/40100|401\b/.test(note) ? "DataForSEO رفض الدخول: راجع DATAFORSEO_LOGIN و DATAFORSEO_PASSWORD (الـ API password من صفحة API Access، مش باسورد الحساب). " : /40200|402\b/.test(note) ? "رصيد DataForSEO خلص. " : ""}({note})</p>)}
       {brief.volumes.length > 0 && <table className="mt-2 w-full text-xs"><thead><tr className="text-[#556070]"><th className="text-start">الكلمة</th><th className="text-start">بحث/شهر في مصر</th></tr></thead><tbody>{brief.volumes.slice(0, 8).map((row) => <tr key={row.keyword} className={row.keyword === brief.keyword ? "font-black" : ""}><td className="text-start"><span dir="auto">{row.keyword}</span></td><td className="text-start">{format(row.volume)}</td></tr>)}</tbody></table>}
+      {(brief.questions?.length ?? 0) > 0 && <details className="mt-2 text-xs"><summary className="cursor-pointer font-bold">أسئلة الناس في جوجل ({brief.questions?.length}) — {brief.question_source === "dataforseo" ? "«الناس بتسأل كمان»" : "اقتراحات جوجل"}</summary><ul className="mt-1 list-disc ps-5">{brief.questions?.map((question) => <li key={question} dir="auto">{question}</li>)}</ul></details>}
+      {(brief.gsc_queries?.length ?? 0) > 0 && <details className="mt-2 text-xs"><summary className="cursor-pointer font-bold">كلمات بتجيبلنا ظهور في Search Console ({brief.gsc_queries?.length})</summary><table className="mt-1 w-full"><tbody>{brief.gsc_queries?.slice(0, 10).map((row) => <tr key={row.query}><td className="text-start" dir="auto">{row.query}</td><td className="text-start">{format(row.impressions)} ظهور</td><td className="text-start">مركز {row.position}</td></tr>)}</tbody></table></details>}
       {brief.competitors.length > 0 && <details className="mt-2 text-xs"><summary className="cursor-pointer font-bold">أول نتايج في جوجل ({brief.competitors.length})</summary><ul className="mt-1 space-y-2">{brief.competitors.map((page) => <li key={page.url}><a href={page.url} target="_blank" rel="noopener noreferrer" className="font-bold text-[#b47c17] underline" dir="auto">#{page.rank} {page.domain}</a> — {page.words ? `${format(page.words)} كلمة` : "الطول غير معروف"}{page.headings.length > 0 && <span className="block text-[#556070]" dir="auto">{page.headings.slice(0, 12).map((heading) => heading.text).join(" • ")}</span>}</li>)}</ul></details>}
     </div>
   );
@@ -410,13 +421,15 @@ export default function ArticlesTab({ projects, focusProjectId = null, onFocusHa
         focus_keyword: result.focus_keyword ?? "", key_takeaways: Array.isArray(result.key_takeaways) ? result.key_takeaways : [],
         faq: Array.isArray(result.faq) ? result.faq : [], review_issues: result.review_issues ?? [],
       };
-      const { article } = await adminApi.articleSave(token, selectedId, next, loadedArticle?.revision ?? null, translationChoice ?? undefined);
+      // An English guide translated from the published Arabic one is linked to it (hreflang) on save.
+      const pair = translationChoice ?? (result.translation_of && !loadedArticle?.translation_key ? result.translation_of : undefined);
+      const { article } = await adminApi.articleSave(token, selectedId, next, loadedArticle?.revision ?? null, pair);
       if (operation !== operationId.current) return;
       const normalized = withSeoDefaults(article);
       setSelectedId(article.id); setLoadedArticle(normalized); setValues(normalized); setSavedFingerprint(articleFingerprint(normalized)); setReviewConfirmed(false); setTranslationChoice(null);
       setResearch({ ...result.research, generated_as: "research" }); setDroppedFacts([]); setSeoBrief(result.seo_brief ?? null);
       await refresh();
-      notify("اتكتب المقال واتحفظ كمسودة. راجعه وانشره بنفسك.");
+      notify(result.translation_of ? "اتترجم المقال من النسخة العربي المنشورة واتحفظ كمسودة مربوطة بيها. راجعه وانشره بنفسك." : "اتكتب المقال واتحفظ كمسودة. راجعه وانشره بنفسك.");
     } catch (error) { if (operation === operationId.current) handleError(error); } finally { endOperation(operation); }
   }
 
