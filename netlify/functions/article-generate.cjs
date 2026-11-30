@@ -3,7 +3,7 @@
 const crypto = require("node:crypto");
 const { claudeResponses } = require("./_anthropic-provider.cjs");
 const { seoBrief } = require("./_seo-brief.cjs");
-const { RESEARCH_FALLBACK_MODEL, IDEMPOTENCY_RE, jsonResponse, parseRequest, safeProject, safeUnit, sourceRefs, webSourceRefs, buildOpenAiRequest, buildResearchRequest, buildRewriteRequest, buildProjectFaqRequest, parseOpenAiOutput, groundInputForFacts, sanitizeResearchFacts } = require("./_article-generation.cjs");
+const { buildTranslateRequest, englishLinks, RESEARCH_FALLBACK_MODEL, IDEMPOTENCY_RE, jsonResponse, parseRequest, safeProject, safeUnit, sourceRefs, webSourceRefs, buildOpenAiRequest, buildResearchRequest, buildRewriteRequest, buildProjectFaqRequest, parseOpenAiOutput, groundInputForFacts, sanitizeResearchFacts } = require("./_article-generation.cjs");
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const SUPABASE_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || "sb_publishable_6VFTijqKQB6RD7nIsSj_JQ_eEdoibGg";
@@ -128,7 +128,8 @@ function openAiCall(request, timeoutMs, safetyId) {
       "content-type": "application/json",
       "OpenAI-Safety-Identifier": `tycoons-admin-${safetyId}`,
     },
-    body: JSON.stringify(request),
+    // claude_model is only for the Claude path; OpenAI rejects unknown fields.
+    body: JSON.stringify({ ...request, claude_model: undefined }),
   }, timeoutMs, true);
 }
 
@@ -200,18 +201,78 @@ async function rewrite(input, safetyId) {
 // web research on that keyword → draft in the ranking pages' order. Saved as a draft only.
 const SOFT_RESEARCH_ERRORS = new Set(["generation_shape_invalid", "generation_invalid", "generation_empty", "generation_refused", "generation_incomplete", "generation_incomplete_max_output_tokens"]);
 
-async function write(input, safetyId) {
-  const { projects, units } = await loadPublicFacts({ ...input, action: "draft" });
-  const brief = await seoBrief(projects[0], input.language, (request) => providerCall(request, 60000, safetyId));
+// Every guide's SEO brief is kept (article_seo_briefs) with where its keyword came from, so the
+// free sources can later be compared with DataForSEO on Search Console results. Never blocks.
+async function recordBrief(input, brief, extra = {}) {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!key || !brief?.keyword) return;
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/article_seo_briefs`, {
+      method: "POST",
+      headers: { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({
+        project_id: input.projectId || null, language: input.language === "en" ? "en" : "ar", keyword: brief.keyword,
+        source: extra.source || brief.source || "ai", question_source: brief.question_source || null,
+        brief: { volumes: brief.volumes, variants: brief.variants, questions: brief.questions, gsc_queries: brief.gsc_queries, suggestions: brief.suggestions, notes: brief.notes, keyword_source: brief.source, ...(extra.translation_of ? { translation_of: extra.translation_of } : {}) },
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch { /* the article still gets written */ }
+}
+
+async function siteProjects(brief, project) {
   // The same developer's other projects on our site: each has its own page, so the guide never
   // targets their names (no two pages competing for one search).
   try {
-    const developer = String(projects[0]?.developer || "").trim();
+    const developer = String(project?.developer || "").trim();
     const rows = developer ? await fetchJson(`${SUPABASE_URL}/rest/v1/projects?select=name&developer=eq.${encodeURIComponent(developer)}&status=eq.available&limit=40`, { headers: { apikey: SUPABASE_KEY, Accept: "application/json" } }) : [];
-    brief.site_projects = (Array.isArray(rows) ? rows : []).map((row) => String(row?.name || "").trim()).filter((name) => name && name !== projects[0]?.name).slice(0, 20);
+    brief.site_projects = (Array.isArray(rows) ? rows : []).map((row) => String(row?.name || "").trim()).filter((name) => name && name !== project?.name).slice(0, 20);
   } catch {
     brief.site_projects = [];
   }
+}
+
+/** The published Arabic guide of a project, or null. */
+async function publishedArabic(projectId) {
+  if (!projectId) return null;
+  try {
+    const rows = await fetchJson(`${SUPABASE_URL}/rest/v1/published_editorial_articles?select=id,title,excerpt,body_markdown,key_takeaways,faq,source_refs&project_id=eq.${encodeURIComponent(projectId)}&language=eq.ar&target_type=eq.project&order=published_at.desc&limit=1`, { headers: { apikey: SUPABASE_KEY, Accept: "application/json" } });
+    const row = Array.isArray(rows) ? rows[0] : null;
+    return row?.body_markdown ? row : null;
+  } catch {
+    return null;
+  }
+}
+
+const SAMPLE_SECTIONS = /\n+##\s+(?:عينة حديثة من الوحدات المتاحة|Recent sample of available units|حقائق تجارية موثقة للمراجعة|Sourced commercial facts for review)\n(?:-[^\n]*\n?)*/g;
+
+// English guide of a project that already has a published Arabic guide: translated (Sonnet), no
+// new web research, so the numbers can never differ between the two languages.
+async function translate(input, arabic, safetyId) {
+  const { projects, units } = await loadPublicFacts({ ...input, action: "draft" });
+  const brief = await seoBrief(projects[0], "en", (request) => providerCall(request, 60000, safetyId));
+  await siteProjects(brief, projects[0]);
+  const draftInput = { ...input, language: "en", action: "draft", topic: brief.keyword, seoBrief: brief };
+  const groundedInput = groundInputForFacts(draftInput, projects);
+  const response = await providerCall(buildTranslateRequest(groundedInput, projects, units, arabic), 60000, safetyId);
+  const parsed = parseOpenAiOutput(response, "draft", { input: groundedInput, projects, units });
+  parsed.body_markdown = englishLinks(parsed.body_markdown).replace(SAMPLE_SECTIONS, "\n").trim();
+  const webRefs = (Array.isArray(arabic.source_refs) ? arabic.source_refs : []).filter((ref) => ref?.type === "web");
+  const result = { ...parsed, source_refs: [...sourceRefs(projects, units), ...webRefs], generated_as: "draft" };
+  const { assessArticleReview } = await import("../../server/tycoons-admin/article-review.mjs");
+  result.review_issues = [...(parsed.review_issues || []), ...assessArticleReview({ ...result, language: "en", target_type: input.targetType, project_id: input.projectId, area_name: input.areaName }, { projects, units })];
+  await recordBrief(draftInput, brief, { translation_of: arabic.id });
+  return { ...result, research: { facts: [], excluded: [], notes: "translated_from_arabic" }, seo_brief: brief, translation_of: arabic.id, generated_as: "draft" };
+}
+
+async function write(input, safetyId) {
+  if (input.language === "en") {
+    const arabic = await publishedArabic(input.projectId);
+    if (arabic) return translate(input, arabic, safetyId);
+  }
+  const { projects, units } = await loadPublicFacts({ ...input, action: "draft" });
+  const brief = await seoBrief(projects[0], input.language, (request) => providerCall(request, 60000, safetyId));
+  await siteProjects(brief, projects[0]);
   const hints = [...new Set((brief.competitors || []).flatMap((page) => (page.headings || []).map((heading) => heading.text)))].slice(0, 12).join("، ");
   const researchInput = { ...input, action: "research", topic: `${brief.keyword}${hints ? ` — ${input.language === "en" ? "also cover" : "غطّي كمان"}: ${hints}` : ""}`.slice(0, 600) };
   let researched = { facts: [], excluded: [], notes: "" };
@@ -225,7 +286,8 @@ async function write(input, safetyId) {
   const draftInput = { ...input, action: "draft", topic: brief.keyword, researchFacts: sanitizeResearchFacts(researched.facts), seoBrief: brief };
   const draft = await draftFrom(draftInput, projects, units, safetyId);
   // The live price table on the guide page replaces the frozen "sample" lists for this flow.
-  draft.body_markdown = String(draft.body_markdown || "").replace(/\n+##\s+(?:عينة حديثة من الوحدات المتاحة|Recent sample of available units|حقائق تجارية موثقة للمراجعة|Sourced commercial facts for review)\n(?:-[^\n]*\n?)*/g, "\n").trim();
+  draft.body_markdown = String(draft.body_markdown || "").replace(SAMPLE_SECTIONS, "\n").trim();
+  await recordBrief(input, brief);
   return { ...draft, research: { facts: researched.facts, excluded: researched.excluded || [], notes: researched.notes || "" }, seo_brief: brief, generated_as: "draft" };
 }
 

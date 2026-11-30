@@ -11,6 +11,13 @@
 // FIRECRAWL_API_KEY is set, each step falls back to Firecrawl: Google Trends picks the most
 // searched spelling (relative, no volumes), Firecrawl Search gives the top results, and
 // Firecrawl Scrape gives each page's headings and length. brief.source / brief.notes say which.
+// Free sources (Nov 2026), used when DataForSEO has no balance, in this order:
+//   Search Console (our own impressions for the spellings, when GSC_SERVICE_ACCOUNT_JSON is set),
+//   then Google's search suggestions (what Egyptians type, ordered by popularity), then Trends.
+// The real buyer questions come from DataForSEO's "People also ask" or, free, from suggestions.
+// brief.source is saved with every article (article_seo_briefs) to compare free vs paid later.
+
+const { gscConfigured, gscQuery, isoDay } = require("./_gsc.cjs");
 
 const DFS_URL = "https://api.dataforseo.com/v3";
 const EGYPT = 2818;
@@ -95,6 +102,72 @@ async function firecrawlSerp(keyword, language) {
   return web.filter((item) => typeof item?.url === "string").map((item, index) => ({ rank: index + 1, url: item.url, title: item.title }));
 }
 
+/** Google's search suggestions for Egypt (free, no key). Ordered by Google, most popular first. */
+async function googleSuggest(query, language, fetchImpl = fetch) {
+  const url = `https://suggestqueries.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&gl=eg&hl=${language === "en" ? "en" : "ar"}&q=${encodeURIComponent(query)}`;
+  const response = await fetchImpl(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000) });
+  if (!response.ok) throw Object.assign(new Error("suggest_failed"), { reason: String(response.status) });
+  const data = JSON.parse(await response.text());
+  return (Array.isArray(data?.[1]) ? data[1] : []).map((item) => cleanKeyword(item)).filter(Boolean).slice(0, 10);
+}
+
+/** Loose match for Arabic and English spellings (hamza, taa marbuta, alef maqsura, case, spaces). */
+const norm = (value) => String(value || "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[\u064b-\u0652]/g, "").replace(/\s+/g, " ").trim();
+
+/** The candidate spelling Google suggests first (exact suggestion beats a longer one), or "". */
+function pickBySuggestions(candidates, lists) {
+  let best = { keyword: "", score: -1 };
+  for (const candidate of candidates) {
+    const c = norm(candidate);
+    if (!c) continue;
+    let score = -1;
+    for (const list of lists) {
+      list.forEach((item, index) => {
+        const s = norm(item);
+        const points = s === c ? 100 - index : s.startsWith(`${c} `) ? 50 - index : -1;
+        score = Math.max(score, points);
+      });
+    }
+    if (score > best.score) best = { keyword: candidate, score };
+  }
+  return best.score > 0 ? best.keyword : "";
+}
+
+/** Buyer questions from suggestions on question starters around the keyword (free). */
+async function suggestionQuestions(keyword, language, fetchImpl = fetch) {
+  const starters = language === "en"
+    ? [`is ${keyword}`, `${keyword} location`, `${keyword} developer`, `${keyword} review`, `where is ${keyword}`]
+    : [`هل ${keyword}`, `${keyword} فين`, `${keyword} مميزات`, `${keyword} عيوب`, `مين مطور ${keyword}`, `${keyword} ازاي`];
+  const lists = await Promise.all(starters.map((query) => googleSuggest(query, language, fetchImpl).catch(() => [])));
+  const head = norm(keyword).split(" ")[0];
+  const seen = new Set([norm(keyword)]);
+  const out = [];
+  for (const item of lists.flat()) {
+    const n = norm(item);
+    if (!n.includes(head) || seen.has(n)) continue;
+    seen.add(n);
+    out.push(item);
+  }
+  return out.slice(0, 10);
+}
+
+/** Our Search Console queries (last 90 days) that contain the project name: [{query, impressions, clicks, position}]. */
+async function searchConsoleQueries(project, candidates, fetchImpl = fetch, now = Date.now()) {
+  if (!gscConfigured()) return null;
+  const terms = [...new Set([cleanKeyword(project.name), ...candidates.filter(isArabic).slice(0, 2)].filter((term) => term.length >= 3))].slice(0, 3);
+  const rows = [];
+  for (const term of terms) {
+    const result = await gscQuery({
+      startDate: isoDay(now - 90 * 86400000), endDate: isoDay(now - 2 * 86400000), dimensions: ["query"], rowLimit: 50,
+      dimensionFilterGroups: [{ filters: [{ dimension: "query", operator: "contains", expression: term.toLowerCase() }] }],
+    }, fetchImpl);
+    for (const row of result || []) rows.push({ query: cleanKeyword(row.keys?.[0]), impressions: Number(row.impressions) || 0, clicks: Number(row.clicks) || 0, position: Math.round((Number(row.position) || 0) * 10) / 10 });
+  }
+  const byQuery = new Map();
+  for (const row of rows) if (row.query && !byQuery.has(row.query)) byQuery.set(row.query, row);
+  return [...byQuery.values()].sort((a, b) => b.impressions - a.impressions).slice(0, 15);
+}
+
 const cleanKeyword = (value) => String(value || "").replace(/[\u0000-\u001f"<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
 const isArabic = (value) => /[؀-ۿ]/.test(value);
 
@@ -110,6 +183,9 @@ function buildKeywordVariantsRequest(project) {
       properties: { ar: { type: "array", maxItems: 6, items: { type: "string" } }, en: { type: "array", maxItems: 6, items: { type: "string" } } },
     } } },
     max_output_tokens: 1200,
+    // A light job: Sonnet on Claude; on the OpenAI backup the article model.
+    claude_model: "claude-sonnet-5-5",
+    model: process.env.OPENAI_ARTICLE_MODEL || "gpt-6.1-sol",
   };
 }
 
@@ -139,7 +215,7 @@ function pageOutline(result) {
   return { headings, words };
 }
 
-async function seoBrief(project, language, askAi) {
+async function seoBrief(project, language, askAi, fetchImpl = fetch) {
   const variants = parseVariants(await askAi(buildKeywordVariantsRequest(project)).catch(() => null), project);
   const candidates = language === "en" ? variants.en : variants.ar;
   const fallback = candidates[0] || cleanKeyword(project.name);
@@ -147,11 +223,10 @@ async function seoBrief(project, language, askAi) {
   // names run about 700-1150 words, so a tight, complete guide beats a padded one.
   const range = language === "en" ? [600, 1000] : [900, 1400];
   // variants: the other spellings, used once each in the second paragraph (also when no volumes exist).
-  const brief = { keyword: fallback, language, source: "ai", volumes: [], variants: candidates.slice(0, 6), competitors: [], serp_titles: [], target_words: range[0] + 200, notes: [] };
+  const brief = { keyword: fallback, language, source: "ai", volumes: [], variants: candidates.slice(0, 6), competitors: [], serp_titles: [], questions: [], gsc_queries: [], suggestions: [], target_words: range[0] + 200, notes: [] };
   const dfsOn = dfsConfigured();
   const fcOn = fcConfigured();
   if (!dfsOn) brief.notes.push("dataforseo_not_configured");
-  if (!dfsOn && !fcOn) return brief;
 
   // 1. Focus keyword: DataForSEO volumes, else Google Trends (Firecrawl), else the first AI variant.
   let keywordDone = false;
@@ -167,6 +242,33 @@ async function seoBrief(project, language, askAi) {
       if (best) { brief.keyword = best.keyword; brief.source = "dataforseo"; keywordDone = true; }
     } catch (error) {
       brief.notes.push(`search_volume_failed${error?.reason ? `: ${error.reason}` : error?.name === "TimeoutError" ? ": timeout" : ""}`);
+    }
+  }
+  // Free 1: our own Search Console impressions for these spellings.
+  if (!keywordDone) {
+    try {
+      const rows = await searchConsoleQueries(project, candidates, fetchImpl);
+      if (rows === null) brief.notes.push("search_console_not_configured");
+      else {
+        brief.gsc_queries = rows;
+        const wanted = new Set(candidates.map(norm));
+        const best = rows.find((row) => row.impressions > 0 && wanted.has(norm(row.query)));
+        if (best) { brief.keyword = candidates.find((item) => norm(item) === norm(best.query)) || best.query; brief.source = "search_console"; keywordDone = true; }
+      }
+    } catch (error) {
+      brief.notes.push(`search_console_failed${error?.reason ? `: ${error.reason}` : ""}`);
+    }
+  }
+  // Free 2: Google's suggestions (what Egyptians type, most popular first).
+  if (!keywordDone) {
+    try {
+      const queries = [...new Set([...candidates.slice(0, 4), cleanKeyword(project.name)])].filter(Boolean);
+      const lists = await Promise.all(queries.map((query) => googleSuggest(query, language, fetchImpl).catch(() => [])));
+      brief.suggestions = [...new Set(lists.flat())].slice(0, 20);
+      const picked = pickBySuggestions(candidates, lists);
+      if (picked) { brief.keyword = picked; brief.source = "google_autocomplete"; keywordDone = true; }
+    } catch (error) {
+      brief.notes.push(`suggestions_failed${error?.reason ? `: ${error.reason}` : ""}`);
     }
   }
   if (!keywordDone && fcOn) {
@@ -186,6 +288,10 @@ async function seoBrief(project, language, askAi) {
       const serp = await dfs("/serp/google/organic/live/advanced", { keyword: brief.keyword, location_code: EGYPT, language_code: language === "en" ? "en" : "ar", device: "mobile", depth: 10 });
       organic = (serp[0]?.items || []).filter((item) => item?.type === "organic" && typeof item.url === "string")
         .map((item) => ({ rank: Number(item.rank_group) || 0, url: item.url, title: item.title }));
+      // Google's own "People also ask" questions for the keyword (no extra cost: same results page).
+      brief.questions = (serp[0]?.items || []).filter((item) => item?.type === "people_also_ask")
+        .flatMap((item) => (item.items || []).map((question) => cleanKeyword(question?.title).slice(0, 140))).filter(Boolean).slice(0, 10);
+      if (brief.questions.length) brief.question_source = "dataforseo";
     } catch (error) {
       brief.notes.push(`serp_failed${error?.reason ? `: ${error.reason}` : error?.name === "TimeoutError" ? ": timeout" : ""}`);
     }
@@ -197,6 +303,11 @@ async function seoBrief(project, language, askAi) {
     } catch (error) {
       brief.notes.push(`firecrawl_search_failed${error?.reason ? `: ${error.reason}` : ""}`);
     }
+  }
+  // Free questions when DataForSEO gave none.
+  if (!brief.questions.length) {
+    brief.questions = await suggestionQuestions(brief.keyword, language, fetchImpl).catch(() => []);
+    if (brief.questions.length) brief.question_source = "google_autocomplete";
   }
   if (organic) {
     // Every result title (portals included): the writer checks that the keyword really means this
@@ -225,4 +336,4 @@ async function seoBrief(project, language, askAi) {
   return brief;
 }
 
-module.exports = { seoBrief, buildKeywordVariantsRequest, parseVariants, pageOutline, markdownOutline, dfsConfigured, fcConfigured };
+module.exports = { googleSuggest, pickBySuggestions, suggestionQuestions, searchConsoleQueries, seoBrief, buildKeywordVariantsRequest, parseVariants, pageOutline, markdownOutline, dfsConfigured, fcConfigured };

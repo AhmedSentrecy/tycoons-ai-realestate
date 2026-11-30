@@ -11,7 +11,7 @@ const project = { id: "11111111-1111-4111-8111-111111111111", name: "Bloomfields
 const variantsAnswer = { output_text: JSON.stringify({ ar: ["بلوم فيلدز", "كمبوند بلوم فيلدز", "اسعار بلوم فيلدز", "بلوم فيلدز 2026"], en: ["bloomfields", "bloomfields mostakbal city"] }), status: "completed", output: [] };
 
 (async () => {
-  const { seoBrief, parseVariants, pageOutline } = require("../netlify/functions/_seo-brief.cjs");
+  const { seoBrief, parseVariants, pageOutline, pickBySuggestions } = require("../netlify/functions/_seo-brief.cjs");
   const variants = parseVariants(variantsAnswer, project);
   eq(variants.ar, ["بلوم فيلدز", "كمبوند بلوم فيلدز"], "price and year variants dropped");
   ok(variants.en.includes("Bloomfields") || variants.en.includes("bloomfields"), "English name kept");
@@ -25,8 +25,34 @@ const variantsAnswer = { output_text: JSON.stringify({ ar: ["بلوم فيلدز
   delete process.env.FIRECRAWL_API_KEY;
   // Without DataForSEO credentials: the first AI variant.
   delete process.env.DATAFORSEO_LOGIN; delete process.env.DATAFORSEO_PASSWORD;
+  delete process.env.GSC_SERVICE_ACCOUNT_JSON;
+  const realFetch = global.fetch;
+  global.fetch = async () => { throw new Error("offline"); };
   const offline = await seoBrief(project, "ar", async () => variantsAnswer);
-  eq([offline.keyword, offline.source, offline.notes], ["بلوم فيلدز", "ai", ["dataforseo_not_configured"]], "works without DataForSEO");
+  eq([offline.keyword, offline.source, offline.notes], ["بلوم فيلدز", "ai", ["dataforseo_not_configured", "search_console_not_configured"]], "works with no data source at all");
+
+  // Free: Google's suggestions pick the spelling Egyptians type (most popular first), and give questions.
+  const suggestCalls = [];
+  global.fetch = async (url) => {
+    const target = new URL(String(url));
+    if (target.hostname !== "suggestqueries.google.com") throw new Error(`unexpected ${url}`);
+    const q = target.searchParams.get("q");
+    suggestCalls.push(q);
+    const lists = {
+      "كمبوند بلوم فيلدز": ["كمبوند بلوم فيلدز", "كمبوند بلوم فيلدز مستقبل سيتي"],
+      "هل كمبوند بلوم فيلدز": ["هل كمبوند بلوم فيلدز تشطيب كامل"],
+      "كمبوند بلوم فيلدز فين": ["كمبوند بلوم فيلدز فين بالظبط"],
+    };
+    return { ok: true, status: 200, text: async () => JSON.stringify([q, lists[q] || []]) };
+  };
+  const free = await seoBrief(project, "ar", async () => variantsAnswer);
+  eq([free.keyword, free.source], ["كمبوند بلوم فيلدز", "google_autocomplete"], "free: the spelling Google suggests");
+  ok(suggestCalls.every((q) => q), "only Google suggestions were called");
+  eq(free.question_source, "google_autocomplete", "free questions from suggestions");
+  ok(free.questions.includes("هل كمبوند بلوم فيلدز تشطيب كامل") && free.questions.includes("كمبوند بلوم فيلدز فين بالظبط"), "real buyer questions collected");
+  eq(pickBySuggestions(["بلوم فيلدز", "كمبوند بلوم فيلدز"], [["كمبوند بلوم فيلدز"], ["بلوم فيلدز الجديده"]]), "كمبوند بلوم فيلدز", "an exact suggestion beats a longer one");
+  eq(pickBySuggestions(["مشروع مجهول"], [["حاجة تانية"]]), "", "no suggestion → no pick");
+  global.fetch = realFetch;
 
   // With DataForSEO: the most searched Arabic spelling, then the top pages' headings.
   process.env.DATAFORSEO_LOGIN = "login"; process.env.DATAFORSEO_PASSWORD = "secret";
@@ -42,6 +68,7 @@ const variantsAnswer = { output_text: JSON.stringify({ ar: ["بلوم فيلدز
       { type: "organic", rank_group: 3, url: "https://aqarsky.com/p", title: "كمبوند بلوم فيلدز" },
       { type: "organic", rank_group: 4, url: "https://diarna.net/p", title: "بلوم فيلدز" },
       { type: "local_pack", url: "https://maps", title: "x" },
+      { type: "people_also_ask", items: [{ title: "بلوم فيلدز تبع مين؟" }, { title: "بلوم فيلدز فين؟" }] },
     ] }]);
     if (path.endsWith("/content_parsing/live")) return dfsTask([{ items: [{ page_content: { main_topic: [{ h_title: body.url.includes("aqarsky") ? "عيوب بلوم فيلدز" : "موقع بلوم فيلدز", level: 2, primary_content: [{ text: "كلمة ".repeat(2000) }] }] } }] }]);
     throw new Error(`unexpected ${url}`);
@@ -57,6 +84,7 @@ const variantsAnswer = { output_text: JSON.stringify({ ar: ["بلوم فيلدز
   ok(!JSON.stringify(brief).includes("كلمة كلمة"), "competitor text never kept");
   eq(brief.target_words, 1400, "target = 1.1 × the longest competitor, capped at the Arabic guide maximum (1400)");
   ok(brief.serp_titles.includes("كمبوند بلوم فيلدز") && brief.variants.length > 0, "SERP titles and spelling variants kept for the writer");
+  eq([brief.questions, brief.question_source], [["بلوم فيلدز تبع مين؟", "بلوم فيلدز فين؟"], "dataforseo"], "Google's People also ask questions kept");
   const en = await seoBrief(project, "en", async () => variantsAnswer);
   eq(en.keyword, "bloomfields", "English article uses the English spelling");
 
@@ -159,6 +187,59 @@ const variantsAnswer = { output_text: JSON.stringify({ ar: ["بلوم فيلدز
   ok(systemText(claude.at(-1)).includes("Leave unit_evidence and claim_evidence empty"), "no frozen price lists asked");
   ok(finish.response.source_refs.some((ref) => ref.type === "web" && ref.url === "https://tatweermisr.com/bloomfields"), "web source cited");
   ok(claude.some((body) => body.tools) && systemText(claude.at(-1)).includes('focus_keyword is exactly "كمبوند بلوم فيلدز"'), "research then a draft with the brief");
+
+  // English guide when the Arabic one is published: translated on Sonnet, no new web research,
+  // linked to the Arabic guide, internal links switched to /en/, and the brief recorded.
+  {
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service";
+    const enAdmin = [];
+    const enClaude = [];
+    const recorded = [];
+    let enBackground = null;
+    const arabicGuide = { id: "11111111-aaaa-bbbb-cccc-000000000001", title: "كمبوند بلوم فيلدز", excerpt: "دليل", body_markdown: "كمبوند بلوم فيلدز في [مستقبل سيتي](/ar/areas/mostakbal-city) من [تطوير مصر](/ar/developers/tatweer-misr).\n\n## قبل ما تحجز\n\nكلمنا.", key_takeaways: ["أ"], faq: [{ question: "فين؟", answer: "مستقبل سيتي." }], source_refs: [{ type: "web", id: "w1", url: "https://tatweermisr.com/bloomfields", label: "Tatweer Misr" }] };
+    const enDraft = { ...draft, focus_keyword: "bloomfields", title: "Bloomfields in Mostakbal City by Tatweer Misr", slug: "bloomfields-mostakbal-city", excerpt: "Bloomfields is a Tatweer Misr project in Mostakbal City.", meta_title: "Bloomfields 2026 | Bloomfields", meta_description: "Bloomfields in Mostakbal City by Tatweer Misr: location, developer, unit types and who it suits in 2026.", body_markdown: "Bloomfields is in [Mostakbal City](/ar/areas/mostakbal-city), see [Bloomfields](/projects/bloomfields).\n\n## Before you book\n\nTalk to us.", faq: [{ question: "Where is bloomfields?", answer: "Mostakbal City." }, { question: "q2", answer: "a2" }, { question: "q3", answer: "a3" }] };
+    global.fetch = async (url, options = {}) => {
+      const target = String(url);
+      if (target.includes("/functions/v1/tycoons-admin")) {
+        const body = JSON.parse(options.body); enAdmin.push(body);
+        return reply(body.action === "article_generation_claim" ? { state: "claimed", lock_token: lock, attempt: 1 } : { ok: true });
+      }
+      if (target.includes("article-generate-background")) { enBackground = JSON.parse(options.body); return reply({}, 202); }
+      if (target.includes("/rest/v1/published_editorial_articles")) return reply([arabicGuide]);
+      if (target.includes("/rest/v1/article_seo_briefs")) { recorded.push(JSON.parse(options.body)); return reply({}, 201); }
+      if (target.includes("/rest/v1/projects")) return reply([project]);
+      if (target.includes("/rest/v1/units")) return reply([]);
+      if (target.includes("dataforseo")) {
+        const path = new URL(target).pathname;
+        if (path.endsWith("/search_volume/live")) return dfsTask([{ keyword: "bloomfields", search_volume: 4400 }]);
+        if (path.endsWith("/organic/live/advanced")) return dfsTask([{ items: [] }]);
+      }
+      if (target.includes("api.anthropic.com")) {
+        const body = JSON.parse(options.body);
+        enClaude.push(body);
+        if (body.output_config?.format?.schema?.properties?.ar) return reply({ id: "m", stop_reason: "end_turn", usage: {}, content: [{ type: "text", text: JSON.stringify({ ar: ["كمبوند بلوم فيلدز"], en: ["bloomfields"] }) }] });
+        return reply({ id: "m", stop_reason: "end_turn", usage: {}, content: [{ type: "text", text: JSON.stringify(enDraft) }] });
+      }
+      throw new Error(`unexpected ${target}`);
+    };
+    const enEvent = { httpMethod: "POST", headers: { host: "deploy-preview-105--x.netlify.app", "x-admin-token": token, "x-idempotency-key": "write:enabcdefghijklmn" }, body: JSON.stringify({ action: "write", language: "en", target_type: "project", project_id: project.id }) };
+    await handler(enEvent);
+    const quietEn = console.error; console.error = () => {};
+    await backgroundHandler({ httpMethod: "POST", headers: { "x-admin-token": token }, body: JSON.stringify(enBackground) });
+    console.error = quietEn;
+    const enFinish = enAdmin.find((call) => call.action === "article_generation_finish");
+    ok(enFinish && enFinish.response, `translation finished with a result (${enFinish && enFinish.error})`);
+    eq(enFinish.response.translation_of, arabicGuide.id, "English draft linked to the published Arabic guide");
+    ok(!enClaude.some((body) => body.tools), "no new web research for the translation");
+    const translateCall = enClaude.at(-1);
+    eq(translateCall.model, "claude-sonnet-5-5", "translation runs on Sonnet");
+    ok(JSON.stringify(translateCall.messages).includes("BEGIN_ARABIC_ARTICLE") && systemText(translateCall).includes("TRANSLATION MODE"), "the Arabic guide is translated, not rewritten from research");
+    ok(enFinish.response.body_markdown.includes("](/en/areas/mostakbal-city)") && !enFinish.response.body_markdown.includes("/ar/"), "internal links switched to the English pages");
+    ok(enFinish.response.source_refs.some((ref) => ref.url === "https://tatweermisr.com/bloomfields"), "the Arabic guide's web sources kept");
+    eq(recorded.map((row) => [row.language, row.keyword, row.source, row.brief.translation_of]), [["en", "bloomfields", "dataforseo", arabicGuide.id]], "brief recorded with its keyword source");
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  }
+
   const parse = require("../netlify/functions/_article-generation.cjs").parseRequest;
   assert.throws(() => parse({ body: JSON.stringify({ action: "write", language: "ar", target_type: "area", area_name: "x" }) }), /project_required/); checks += 1;
 

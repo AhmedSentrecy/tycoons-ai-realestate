@@ -165,14 +165,18 @@ export interface ResearchResult { facts: ResearchFact[]; excluded: ResearchFact[
 export interface SeoBrief {
   keyword: string;
   language: "ar" | "en";
-  source: "dataforseo" | "ai";
+  source: "dataforseo" | "search_console" | "google_autocomplete" | "google_trends" | "ai";
   volumes: { keyword: string; volume: number }[];
+  questions?: string[];
+  question_source?: "dataforseo" | "google_autocomplete";
+  gsc_queries?: { query: string; impressions: number; clicks: number; position: number }[];
   competitors: { rank: number; url: string; domain: string; title: string; words: number; headings: { level: number; text: string }[] }[];
   target_words: number;
   notes: string[];
 }
 export type ArticleDraftResult = Pick<ArticleValues, "title" | "slug" | "excerpt" | "body_markdown" | "meta_title" | "meta_description" | "focus_keyword" | "key_takeaways" | "faq" | "source_refs" | "review_issues"> & { generated_as: "draft" };
-export type ArticleWriteResult = ArticleDraftResult & { research: Omit<ResearchResult, "generated_as">; seo_brief: SeoBrief };
+// translation_of: the Arabic guide this English draft was translated from (linked as its hreflang pair on save).
+export type ArticleWriteResult = ArticleDraftResult & { research: Omit<ResearchResult, "generated_as">; seo_brief: SeoBrief; translation_of?: string };
 
 export const UNIT_FIELDS = [
   "unit_type",

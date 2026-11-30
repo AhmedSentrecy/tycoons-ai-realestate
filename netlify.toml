@@ -819,3 +819,7 @@
 # Daily IndexNow ping (Bing / ChatGPT search freshness) for URLs changed in the last 36h.
 [functions."indexnow-ping"]
   schedule = "@daily"
+
+# Weekly Search Console numbers for each guide keyword (free vs DataForSEO comparison).
+[functions."gsc-sync"]
+  schedule = "17 3 * * 0"
