@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { renderProject, renderCollection, groupProjects } = require("../netlify/functions/_seo-utils.cjs");
 const { parsePath, extractFacts, fallbackLines, checkLine, developerFacts, numbersIn } = require("../netlify/functions/_orb-facts.cjs");
-const { getLines, runJob, mergeLines, costUsd, cairoStarts, providerOrder, fixArabic } = require("../netlify/functions/orb-lines.cjs");
+const { getLines, runJob, mergeLines, costUsd, cairoStarts, providerOrder, fixArabic, cleanText } = require("../netlify/functions/orb-lines.cjs");
 
 let checks = 0;
 const ok = (value, message) => { assert.ok(value, message); checks += 1; };
@@ -85,6 +85,12 @@ eq(fixArabic("تقسيط 2.5 سنة و8 سنوات"), "تقسيط سنتين و�
 eq(fixArabic("٤٫٥ سنوات"), "4 سنين ونص", "Arabic digits too");
 const dated = mergeLines({ lines: [{ fact_ids: [facts[0].id], topic: "price", text: "خد بالك: السعر اتضاف آخر مرة بتاريخ 14 سنة" }] }, facts, free);
 eq(dated.kept, 0, "lines about when a price was added or updated are dropped");
+ok(!cleanText("خد بالك: التسليم خلال 4 سنين. (f4)", false), "fact ids are dropped");
+ok(!cleanText("Delivery in 4 years f3", true), "fact ids are dropped in English too");
+ok(!cleanText("خد بالك: Garden APT 102 م² متاحة", false), "unit codes in Arabic are dropped");
+ok(!cleanText("الوحدة 3BR متاحة", false), "3BR is dropped");
+ok(cleanText("شقة 120 m² بمقدم 571,500 جنيه وقسط شهري 85,725", false), "EGP down payment / instalment lines stay, m² is fine");
+ok(cleanText("A 3-bedroom flat from 9,000,000 EGP", true), "English lines keep English");
 eq(costUsd("anthropic", 1e6, 0, { ORB_ANTHROPIC_INPUT_USD_PER_MILLION: "0.2" }), 0.2, "price override");
 eq(cairoStarts(Date.parse("2026-11-20T23:30:00Z")).day, "2026-11-20T22:00:00.000Z", "Cairo day starts at local midnight");
 eq(providerOrder({ ANTHROPIC_API_KEY: "a", OPENAI_API_KEY: "o" }), ["anthropic", "openai"], "Claude first by default");
