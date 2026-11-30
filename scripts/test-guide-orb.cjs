@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { renderProject, renderCollection, groupProjects } = require("../netlify/functions/_seo-utils.cjs");
 const { parsePath, extractFacts, fallbackLines, checkLine, developerFacts, numbersIn } = require("../netlify/functions/_orb-facts.cjs");
-const { getLines, runJob, mergeLines, costUsd, cairoStarts, providerOrder } = require("../netlify/functions/orb-lines.cjs");
+const { getLines, runJob, mergeLines, costUsd, cairoStarts, providerOrder, fixArabic } = require("../netlify/functions/orb-lines.cjs");
 
 let checks = 0;
 const ok = (value, message) => { assert.ok(value, message); checks += 1; };
@@ -76,8 +76,15 @@ eq(merged.dropped, 2, "invented numbers and unknown facts dropped");
 ok(merged.lines[0].ai && merged.lines.slice(1).every((l) => !l.facts.includes(facts[0].id)), "free lines fill the facts the AI did not use");
 
 // ---------- cost ----------
-eq(costUsd("anthropic", 2000, 800, {}), 0.0006, "Haiku 5.5: 2,000 in + 800 out = $0.0006");
-eq(costUsd("openai", 2000, 800, {}), 0.0021, "gpt-5-mini: 2,000 in + 800 out = $0.0021");
+eq(costUsd("anthropic", 2000, 800, {}), 0.012, "Sonnet 5.5 (default): 2,000 in + 800 out = $0.012");
+eq(costUsd("openai", 2000, 800, {}), 0.0006, "GPT-6 Luna (default): 2,000 in + 800 out = $0.0006");
+eq(costUsd("openai", 2000, 800, { ORB_OPENAI_MODEL: "gpt-6.1-terra" }), 0.006, "GPT-6.1 Terra: 2,000 in + 800 out = $0.006");
+eq(costUsd("openai", 2000, 800, {}, "some-new-model"), 0.012, "unknown model counted at the dearest price");
+eq(fixArabic("التسليم خلال 4.5 سنوات."), "التسليم خلال 4 سنين ونص.", "half years in spoken Arabic");
+eq(fixArabic("تقسيط 2.5 سنة و8 سنوات"), "تقسيط سنتين ونص و8 سنين", "سنتين ونص and سنين");
+eq(fixArabic("٤٫٥ سنوات"), "4 سنين ونص", "Arabic digits too");
+const dated = mergeLines({ lines: [{ fact_ids: [facts[0].id], topic: "price", text: "خد بالك: السعر اتضاف آخر مرة بتاريخ 14 سنة" }] }, facts, free);
+eq(dated.kept, 0, "lines about when a price was added or updated are dropped");
 eq(costUsd("anthropic", 1e6, 0, { ORB_ANTHROPIC_INPUT_USD_PER_MILLION: "0.2" }), 0.2, "price override");
 eq(cairoStarts(Date.parse("2026-11-20T23:30:00Z")).day, "2026-11-20T22:00:00.000Z", "Cairo day starts at local midnight");
 eq(providerOrder({ ANTHROPIC_API_KEY: "a", OPENAI_API_KEY: "o" }), ["anthropic", "openai"], "Claude first by default");
@@ -106,7 +113,7 @@ function fakeFetch({ anthropic, openai, calls }) {
     if (String(url).startsWith("https://tycoons-inv.com/")) return { ok: true, status: 200, headers: { get: () => "text/html; charset=utf-8" }, text: async () => html };
     if (String(url).includes("api.anthropic.com")) {
       const body = JSON.parse(init.body);
-      assert.equal(body.model, "claude-haiku-5-5");
+      assert.equal(body.model, "claude-sonnet-5-5");
       ok(body.system.includes("ممنوع تضيف أي رقم"), "prompt forbids new numbers");
       return anthropic();
     }
@@ -164,12 +171,21 @@ const env = { ANTHROPIC_API_KEY: "a", OPENAI_API_KEY: "o", URL: "https://tycoons
   const spy = fakeFetch({ calls: [], anthropic: () => ({ ok: false, status: 400, headers: { get: () => null }, json: async () => ({ error: { message: "Your credit balance is too low" } }) }), openai: openaiReply });
   job = await runJob(`/projects/${slug}`, { env, now: NOW, db: db2, fetchImpl: async (url, init) => { if (String(url).includes("openai")) openaiBody = JSON.parse(init.body); return spy(url, init); } });
   ok(job.done && job.provider === "openai", "OpenAI backup wrote the lines");
-  eq(openaiBody.reasoning, { effort: "minimal" }, "OpenAI asked to answer fast");
+  eq(openaiBody.reasoning, { effort: "none" }, "GPT-6 asked to answer fast");
+  eq(openaiBody.model, "gpt-6-luna", "GPT-6 Luna is the OpenAI backup");
   eq(db2.usage.map((u) => [u.provider, u.ok]), [["anthropic", false], ["openai", true]], "both attempts logged");
   ok(/credit balance/.test(db2.usage[0].error), "the reason Claude failed is logged");
   eq(db2.usage[1].cost_usd, costUsd("openai", 2000, 500, {}), "OpenAI cost logged");
 
-  // Over the daily budget: no AI call.
+  // Claude over its own daily budget: OpenAI still writes (each AI has its own budget).
+  const db4 = fakeDb();
+  db4.spentSince = async (iso, provider) => (provider === "anthropic" ? 0.6 : 0);
+  await getLines(`/projects/${slug}`, { env, now: NOW, db: db4, fetchImpl: fakeFetch({ calls: [], anthropic: noAi, openai: noAi }) });
+  job = await runJob(`/projects/${slug}`, { env, now: NOW, db: db4, fetchImpl: fakeFetch({ calls: [], anthropic: () => { throw new Error("Claude is over budget"); }, openai: openaiReply }) });
+  ok(job.done && job.provider === "openai", "Claude over its budget: OpenAI writes");
+  eq(db4.usage.map((u) => u.provider), ["openai"], "Claude not called over its budget");
+
+  // Both AIs over the daily budget ($0.5 each): no AI call.
   const db3 = fakeDb({ spent: 1.5 });
   await getLines(`/projects/${slug}`, { env, now: NOW, db: db3, fetchImpl: fakeFetch({ calls: [], anthropic: noAi, openai: noAi }) });
   job = await runJob(`/projects/${slug}`, { env, now: NOW, db: db3, fetchImpl: fakeFetch({ calls: [], anthropic: noAi, openai: noAi }) });
