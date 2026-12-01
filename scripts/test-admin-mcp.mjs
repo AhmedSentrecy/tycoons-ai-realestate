@@ -1,6 +1,6 @@
 // Admin MCP: protocol, tool list and the payment plan check (no network: tools are not run).
 import assert from "node:assert/strict";
-import { handleRpc, TOOL_DEFINITIONS, TOOL_BY_NAME, WRITE_TOOLS, PROPOSER_INSTRUCTIONS, proposerRun, isPrivateAddress, sniffImageType } from "../netlify/functions/admin-mcp.js";
+import { handleRpc, TOOL_DEFINITIONS, TOOL_BY_NAME, WRITE_TOOLS, PROPOSER_INSTRUCTIONS, proposerRun, isPrivateAddress, sniffImageType, sniffVideoType, ownStorageKey } from "../netlify/functions/admin-mcp.js";
 
 const init = await handleRpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }, "k");
 assert.equal(init.status, 200);
@@ -45,6 +45,20 @@ for (const image_url of ["http://example.com/a.jpg", "https://localhost/a.jpg", 
 const none = await handleRpc({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "project_image_upload", arguments: { project: "x" } } }, "k", null, realRun);
 assert.match(none.body.result.content[0].text, /Send image_url/);
 
+// Videos: real type from the bytes; our own WhatsApp files are recognised for an in-storage copy.
+assert.equal(sniffVideoType(Buffer.from([0, 0, 0, 0x20, ...Buffer.from("ftypisom"), 0, 0])), "video/mp4");
+assert.equal(sniffVideoType(Buffer.from([0, 0, 0, 0x14, ...Buffer.from("ftypqt  "), 0, 0])), "video/quicktime");
+assert.equal(sniffVideoType(Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0])), "video/webm");
+assert.equal(sniffVideoType(Buffer.from("<!doctype html><html>")), null);
+assert.equal(ownStorageKey("https://coqnjymekrkoausiiytm.supabase.co/storage/v1/object/public/property-images/wa-temp/7001.mp4"), "wa-temp/7001.mp4");
+assert.equal(ownStorageKey("https://example.com/a.mp4"), null);
+assert.equal(ownStorageKey("https://coqnjymekrkoausiiytm.supabase.co/storage/v1/object/public/property-images/../x.mp4"), null);
+assert.ok(TOOL_DEFINITIONS.some((tool) => tool.name === "project_video_upload"));
+for (const video_url of ["http://example.com/a.mp4", "https://127.0.0.1/a.mp4"]) {
+  const res = await handleRpc({ jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "project_video_upload", arguments: { project: "x", video_url } } }, "k", null, realRun);
+  assert.equal(res.body.result.isError, true, video_url);
+}
+
 // ChatGPT proposer link: changes become proposals, owner-only tools are refused, reads still run.
 {
   const calls = [];
@@ -61,7 +75,7 @@ assert.match(none.body.result.content[0].text, /Send image_url/);
     return new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } });
   };
   try {
-    for (const name of ["whatsapp_units_approve", "offer_save", "project_details_save", "project_create"]) assert.ok(WRITE_TOOLS.has(name), name);
+    for (const name of ["whatsapp_units_approve", "offer_save", "project_details_save", "project_create", "project_video_upload"]) assert.ok(WRITE_TOOLS.has(name), name);
     const approve = await proposerRun(TOOL_BY_NAME.get("whatsapp_units_approve"), { ids: [1, 2] }, "k");
     assert.equal(approve.proposed, true);
     assert.equal(approve.proposal_id, 41);

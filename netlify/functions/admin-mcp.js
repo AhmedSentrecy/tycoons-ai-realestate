@@ -105,38 +105,118 @@ async function checkPublicHttps(raw) {
   return url;
 }
 
-/** Downloads one public image (at most 3 redirects, 10 MB, 8 seconds) and returns its bytes and real type. */
-async function downloadImage(raw) {
-  const deadline = AbortSignal.timeout(8000);
+/** Downloads one public file (at most 3 redirects) and returns its bytes and real type. */
+async function downloadFile(raw, { maxBytes, accept, sniff, label, timeoutMs }) {
+  const deadline = AbortSignal.timeout(timeoutMs);
+  const tooBig = `The ${label} is bigger than ${Math.round(maxBytes / 1024 / 1024)} MB. Use a smaller one.`;
   let url = await checkPublicHttps(raw);
   for (let hop = 0; hop < 4; hop++) {
-    const response = await fetch(url, { redirect: "manual", signal: deadline, headers: { "user-agent": "TycoonsAdminMCP/1.0", accept: "image/*" } })
-      .catch((error) => { throw new ToolInputError(error?.name === "TimeoutError" ? "The image link took too long to download." : "Could not download the image link."); });
+    const response = await fetch(url, { redirect: "manual", signal: deadline, headers: { "user-agent": "TycoonsAdminMCP/1.0", accept } })
+      .catch((error) => { throw new ToolInputError(error?.name === "TimeoutError" ? `The ${label} link took too long to download.` : `Could not download the ${label} link.`); });
     if (response.status >= 300 && response.status < 400 && response.headers.get("location")) {
       url = await checkPublicHttps(new URL(response.headers.get("location"), url).toString());
       continue;
     }
-    if (!response.ok) throw new ToolInputError(`The image link answered ${response.status}. Use a direct, public link to the image file.`);
-    if (Number(response.headers.get("content-length") || 0) > MAX_IMAGE_BYTES) throw new ToolInputError("The image is bigger than 10 MB. Use a smaller one.");
+    if (!response.ok) throw new ToolInputError(`The ${label} link answered ${response.status}. Use a direct, public link to the ${label} file.`);
+    if (Number(response.headers.get("content-length") || 0) > maxBytes) throw new ToolInputError(tooBig);
     const reader = response.body.getReader();
     const chunks = [];
     let size = 0;
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await reader.read().catch((error) => {
+        throw new ToolInputError(error?.name === "TimeoutError" ? `The ${label} link took too long to download.` : `Could not download the ${label} link.`);
+      });
       if (done) break;
       size += value.length;
-      if (size > MAX_IMAGE_BYTES) {
+      if (size > maxBytes) {
         reader.cancel().catch(() => {});
-        throw new ToolInputError("The image is bigger than 10 MB. Use a smaller one.");
+        throw new ToolInputError(tooBig);
       }
       chunks.push(value);
     }
     const bytes = Buffer.concat(chunks);
-    const type = sniffImageType(bytes);
-    if (!type) throw new ToolInputError("That link is not a JPG, PNG or WebP image (it may be a web page). Use the direct link to the image file.");
+    const type = sniff(bytes);
+    if (!type) return { bytes, type: null };
     return { bytes, type };
   }
-  throw new ToolInputError("The image link redirects too many times.");
+  throw new ToolInputError(`The ${label} link redirects too many times.`);
+}
+
+/** Downloads one public image (at most 3 redirects, 10 MB, 8 seconds) and returns its bytes and real type. */
+async function downloadImage(raw) {
+  const { bytes, type } = await downloadFile(raw, { maxBytes: MAX_IMAGE_BYTES, accept: "image/*", sniff: sniffImageType, label: "image", timeoutMs: 8000 });
+  if (!type) throw new ToolInputError("That link is not a JPG, PNG or WebP image (it may be a web page). Use the direct link to the image file.");
+  return { bytes, type };
+}
+
+// ------------------------------------------------------------------ videos
+// A project's video (projects.video_url, the admin's «الصور» tab). WhatsApp files are already in our own bucket
+// (property-images/wa-temp/...), so those are copied inside storage (fast, no download). Other public links are
+// downloaded (50 MB, 20 seconds) and uploaded through tycoons-admin sign_upload like the admin page does.
+
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const OWN_PUBLIC_PREFIX = `${SUPABASE_URL}/storage/v1/object/public/property-images/`;
+const VIDEO_TYPES_BY_EXT = { mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", mov: "video/quicktime" };
+
+/** The real video type from the first bytes: MP4 / MOV (ftyp box) or WebM (EBML header). */
+export function sniffVideoType(bytes) {
+  const b = bytes;
+  if (b.length > 12 && String.fromCharCode(...b.slice(4, 8)) === "ftyp") {
+    return String.fromCharCode(...b.slice(8, 12)) === "qt  " ? "video/quicktime" : "video/mp4";
+  }
+  if (b.length > 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return "video/webm";
+  return null;
+}
+
+/** A file already in our property-images bucket: its storage key, or null. */
+export function ownStorageKey(link) {
+  if (!String(link || "").startsWith(OWN_PUBLIC_PREFIX)) return null;
+  const key = decodeURIComponent(String(link).slice(OWN_PUBLIC_PREFIX.length).split("?")[0]);
+  if (!key || key.includes("..")) return null;
+  return key;
+}
+
+async function storageService(path, init = {}) {
+  const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!service) throw new ToolInputError("The server is missing its Supabase key. Check the Netlify settings.");
+  return fetch(`${SUPABASE_URL}/storage/v1/${path}`, {
+    ...init,
+    headers: { apikey: service, Authorization: `Bearer ${service}`, ...(init.headers || {}) },
+    signal: AbortSignal.timeout(20000),
+  });
+}
+
+/** Puts the video in the project's folder and returns its public link. */
+async function storeProjectVideo(project, link, key) {
+  const own = ownStorageKey(link);
+  if (own) {
+    const ext = own.split(".").pop().toLowerCase();
+    const type = VIDEO_TYPES_BY_EXT[ext];
+    if (!type) throw new ToolInputError("That file is not an MP4, MOV or WebM video.");
+    const head = await storageService(`object/info/property-images/${own.split("/").map(encodeURIComponent).join("/")}`).catch(() => null);
+    const info = head && head.ok ? await head.json().catch(() => ({})) : {};
+    const size = Number(info.size || info.metadata?.size || info.metadata?.contentLength || 1);
+    if (size > MAX_VIDEO_BYTES) throw new ToolInputError("The video is bigger than 50 MB. Use a shorter or smaller one.");
+    const signed = await callAdmin("admin", "sign_upload", { kind: "video", target: "project", id: project.id, content_type: type, size }, key);
+    const copied = await storageService("object/copy", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ bucketId: "property-images", sourceKey: own, destinationKey: signed.path }),
+    }).catch(() => null);
+    if (!copied || !copied.ok) throw new ToolInputError(`Copying the video in storage failed${copied ? ` (${copied.status})` : ""}. Try again.`);
+    return { url: signed.public_url, type, size_kb: Math.round(size / 1024), copied: true };
+  }
+  const { bytes, type } = await downloadFile(link, { maxBytes: MAX_VIDEO_BYTES, accept: "video/*", sniff: sniffVideoType, label: "video", timeoutMs: 20000 });
+  if (!type) throw new ToolInputError("That link is not an MP4, MOV or WebM video (it may be a web page). Use the direct link to the video file.");
+  const signed = await callAdmin("admin", "sign_upload", { kind: "video", target: "project", id: project.id, content_type: type, size: bytes.length }, key);
+  const put = await fetch(signed.upload_url, {
+    method: "PUT",
+    headers: { "content-type": type, apikey: PUBLISHABLE_KEY, "x-upsert": "false", "cache-control": "max-age=31536000" },
+    body: bytes,
+    signal: AbortSignal.timeout(25000),
+  }).catch(() => null);
+  if (!put || !put.ok) throw new ToolInputError(`Uploading the video to storage failed${put ? ` (${put.status})` : ""}. Try again.`);
+  return { url: signed.public_url, type, size_kb: Math.round(bytes.length / 1024), copied: false };
 }
 
 const normalName = (value) => String(value || "").toLowerCase().replace(/[\u064B-\u0652\u0640]/g, "").replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -172,13 +252,13 @@ const mediaSummary = (project) => ({
 });
 
 /** Saves cover + gallery and keeps the video and brochure as they are. */
-function saveProjectMedia(project, cover, gallery, key) {
+function saveProjectMedia(project, cover, gallery, key, videoUrl = project.video_url) {
   return callAdmin("admin", "save_media", {
     target: "project",
     id: project.id,
     image_url: cover || "",
     gallery_urls: gallery,
-    video_url: project.video_url || "",
+    video_url: videoUrl || "",
     brochure_url: project.brochure_url || "",
   }, key);
 }
@@ -420,6 +500,38 @@ const TOOLS = [
     },
   },
   {
+    name: "project_video_upload",
+    description:
+      "Set a project's video on the website (one video per project; it replaces the current one). Give video_url: a direct public https link to an MP4, MOV or WebM file " +
+      "(at most 50 MB), or a WhatsApp file link from our own storage (…/property-images/wa-temp/…), which is copied without downloading. " +
+      "Use the developer's real construction or compound video. Ask the user before calling. Then call rebuild_site (after asking) so the page shows it.",
+    inputSchema: {
+      type: "object",
+      required: ["project", "video_url"],
+      properties: {
+        project: { type: "string", description: "Project name, slug or id" },
+        video_url: { type: "string", description: "Direct https link to the video file" },
+      },
+    },
+    run: async (args, key) => {
+      const link = clean(args.video_url, 2000);
+      if (!link) throw new ToolInputError("Send video_url: a direct https link to the video file.");
+      await checkPublicHttps(link);
+      const project = await findProject(args.project, key);
+      const stored = await storeProjectVideo(project, link, key);
+      const saved = await saveProjectMedia(project, project.image_url, galleryOf(project), key, stored.url);
+      return {
+        uploaded: stored.url,
+        size_kb: stored.size_kb,
+        type: stored.type,
+        replaced: project.video_url || null,
+        project: mediaSummary({ ...project, video_url: stored.url }),
+        applied: saved.applied ?? true,
+        next: "Ask the user, then call rebuild_site so the website shows the new video.",
+      };
+    },
+  },
+  {
     name: "project_image_remove",
     description: "Remove one photo (by its link from project_media_get) from a project's gallery. If it was the cover, the next photo becomes the cover. Ask the user before calling.",
     inputSchema: { type: "object", required: ["project", "image_url"], properties: { project: { type: "string" }, image_url: { type: "string" } } },
@@ -492,7 +604,7 @@ const TOOL_BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool]));
 export const WRITE_TOOLS = new Set([
   "whatsapp_update_apply", "whatsapp_updates_ignore", "whatsapp_units_approve", "whatsapp_units_reject",
   "offer_save", "offers_status", "project_details_save", "developer_info_save", "payment_plan_save",
-  "phase_link_decide", "project_image_upload", "project_image_remove", "project_create",
+  "phase_link_decide", "project_image_upload", "project_image_remove", "project_create", "project_video_upload",
 ]);
 /** Tools a proposer link may not use at all (decisions and publishing stay with the owner). */
 const OWNER_ONLY_TOOLS = new Set(["change_request_decide", "proposal_decide", "rebuild_site"]);
@@ -513,6 +625,14 @@ async function precheckProposal(tool, args, key) {
     await downloadImage(link);
     const project = await findProject(args.project, key);
     return { project: project.name, slug: project.slug, photos_now: galleryOf(project).length };
+  }
+  if (tool.name === "project_video_upload") {
+    const link = clean(args.video_url, 2000);
+    if (!link) throw new ToolInputError("Send video_url: a direct public https link to the video file.");
+    await checkPublicHttps(link);
+    if (ownStorageKey(link)) throw new ToolInputError("WhatsApp video links are temporary; send a lasting public link (the developer's site, Drive «anyone with the link», YouTube is not a file).");
+    const project = await findProject(args.project, key);
+    return { project: project.name, slug: project.slug, video_now: project.video_url || null };
   }
   if (["project_image_remove", "project_create"].includes(tool.name) && args.project) {
     const project = await findProject(args.project, key);
@@ -650,6 +770,7 @@ const INSTRUCTIONS =
   "Payment plans: read the file the user gives you, show the schedule as % per year, check it adds up to 100% with the down payment and any handover payment, then payment_plan_save. " +
   "Sales text in project details never names listing websites or explains how figures were collected. Offers that end need valid_until. Dates are Cairo time. " +
   "Photos: project_image_upload takes a direct public image link or an attached file; use real developer photos, show the user the photo first, then rebuild_site. " +
+  "Videos: project_video_upload sets the project's one video (MP4/MOV/WebM, 50 MB) from a direct link or a WhatsApp file in our storage. " +
   "ChatGPT proposals: proposals_list shows them; proposal_decide approves (runs the change) or rejects one.";
 
 const PROPOSER_INSTRUCTIONS =
