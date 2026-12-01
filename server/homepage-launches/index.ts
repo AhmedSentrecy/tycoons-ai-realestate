@@ -99,6 +99,8 @@ Deno.serve(async (req: Request) => {
     const user = await requireUser(req);
     const action = text(body.action);
     if (action === "homepage_launches") return reply(await list());
+    // ChatGPT's proposer link reads only (see tycoons-admin, Admin MCP proposals).
+    if (action === "homepage_launches_save" && user.role === "proposer") return reply({ error: "proposer_read_only" }, 403);
     if (action === "homepage_launches_save") return reply(await save(user, body));
     return reply({ error: "unknown_action" }, 400);
   } catch (error) {

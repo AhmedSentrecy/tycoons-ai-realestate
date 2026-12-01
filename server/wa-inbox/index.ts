@@ -107,6 +107,8 @@ async function requireIntake(req: Request) {
   throw new HttpError(401, "intake_key_invalid");
 }
 
+const PROPOSER_READS = new Set(["list", "groups", "research_settings", "updates_list", "offers_list", "facts_list", "sara_file"]);
+
 async function requireUser(req: Request): Promise<AdminUser> {
   const token = text(req.headers.get("x-admin-token"));
   if (token.length < 32) throw new HttpError(401, "login_required");
@@ -2662,6 +2664,8 @@ Deno.serve(async (req: Request) => {
       return reply(action === "intake" ? await intake(body) : await intakeBatch(body));
     }
     const user = await requireUser(req);
+    // ChatGPT's proposer link reads only; its changes go through Admin MCP proposals (tycoons-admin).
+    if (user.role === "proposer" && !PROPOSER_READS.has(action)) return reply({ error: "proposer_read_only" }, 403);
     switch (action) {
       case "list": return reply(await list(body));
       case "save": return reply(await save(body, user));

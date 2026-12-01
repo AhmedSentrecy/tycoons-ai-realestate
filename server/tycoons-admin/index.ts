@@ -6,6 +6,9 @@
 //   written to admin_change_requests as a log entry (who, what, before). Only users, settings
 //   and the AI usage report stay owner-only. Requests left pending from the old approval flow
 //   can still be applied or cancelled by the owner.
+// - proposer (ChatGPT through its Admin MCP link): read only. It cannot change anything here;
+//   the Admin MCP saves each change it wants as a proposal (admin_mcp_proposals) and the owner
+//   approves or rejects it from his own link (proposal_decide). Nothing it sends reaches the site.
 //
 // Security
 // - Service-role key stays inside this function. Passwords: PBKDF2-SHA256 (210k), per-user salt.
@@ -68,7 +71,7 @@ interface AdminUser {
   id: string;
   username: string;
   display_name: string;
-  role: "owner" | "editor";
+  role: "owner" | "editor" | "proposer";
 }
 
 const reply = (data: unknown, status = 200) =>
@@ -1212,6 +1215,15 @@ async function decideRequest(user: AdminUser, body: Json) {
   return { ok: true, result };
 }
 
+// ---------- proposer (ChatGPT's Admin MCP link) ----------
+// A proposer link never writes here. The Admin MCP (netlify/functions/admin-mcp.js) stores the change it
+// wanted in admin_mcp_proposals; the owner's link replays it after approval with the owner's permissions.
+
+const PROPOSER_ACTIONS = new Set([
+  "me", "logout", "projects", "units", "articles", "article", "editorial_workflow", "editorial_job",
+  "developers", "requests", "settings", "project_research_faq",
+]);
+
 // ---------- users ----------
 
 async function listUsers(user: AdminUser) {
@@ -1227,7 +1239,7 @@ async function createUser(user: AdminUser, body: Json) {
   if (!/^[a-z0-9._-]{3,32}$/.test(username)) throw new HttpError(400, "invalid_username");
   const password = text(body.password) || generatePassword();
   const { error } = await db.from("admin_users").insert({
-    username, display_name: text(body.display_name).slice(0, 80), role: "editor", created_by: user.id, ...(await hashPassword(password)),
+    username, display_name: text(body.display_name).slice(0, 80), role: text(body.role) === "proposer" ? "proposer" : "editor", created_by: user.id, ...(await hashPassword(password)),
   });
   if (error) throw new HttpError(409, error.code === "23505" ? "username_taken" : "create_user_failed");
   return { ok: true, username, password };
@@ -1336,6 +1348,7 @@ Deno.serve(async (req: Request) => {
     if (action === "login") return reply(await login(req, body));
 
     const { user, tokenHash } = await requireUser(req);
+    if (user.role === "proposer" && !PROPOSER_ACTIONS.has(action)) return reply({ error: "proposer_read_only" }, 403);
     switch (action) {
       case "me": return reply({ user, ...(await settings()) });
       case "logout":

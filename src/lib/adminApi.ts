@@ -14,7 +14,7 @@ export const ADMIN_TOKEN_KEY = "tycoons_admin_token";
 
 export type MediaTarget = "project" | "unit";
 export type MediaKind = "image" | "video" | "brochure";
-export type AdminRole = "owner" | "editor";
+export type AdminRole = "owner" | "editor" | "proposer";
 export type UnitStatus = "available" | "sold" | "not_confirmed" | "review_only" | "new_launch";
 
 export interface AdminUser {

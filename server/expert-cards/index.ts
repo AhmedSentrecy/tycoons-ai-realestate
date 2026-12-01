@@ -53,6 +53,8 @@ const sha256 = async (value: string) =>
   Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)))).map((b) => b.toString(16).padStart(2, "0")).join("");
 const isObject = (value: unknown): value is Json => !!value && typeof value === "object" && !Array.isArray(value);
 
+const PROPOSER_READS = new Set(["list", "developers", "schedules", "link_questions"]);
+
 async function requireUser(req: Request) {
   const token = text(req.headers.get("x-admin-token"));
   if (token.length < 32) throw new HttpError(401, "login_required");
@@ -382,6 +384,8 @@ Deno.serve(async (req) => {
   try {
     const body = (await req.json().catch(() => ({}))) as Json;
     const user = await requireUser(req);
+    // ChatGPT's proposer link reads only; its changes go through Admin MCP proposals (tycoons-admin).
+    if (user.role === "proposer" && !PROPOSER_READS.has(text(body.action))) return reply({ error: "proposer_read_only" }, 403);
     switch (text(body.action)) {
       case "list": return reply(await list());
       case "save": return reply(await save(user, body));
