@@ -1,6 +1,6 @@
 // Admin MCP: protocol, tool list and the payment plan check (no network: tools are not run).
 import assert from "node:assert/strict";
-import { handleRpc, TOOL_DEFINITIONS, isPrivateAddress, sniffImageType } from "../netlify/functions/admin-mcp.js";
+import { handleRpc, TOOL_DEFINITIONS, TOOL_BY_NAME, WRITE_TOOLS, PROPOSER_INSTRUCTIONS, proposerRun, isPrivateAddress, sniffImageType } from "../netlify/functions/admin-mcp.js";
 
 const init = await handleRpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }, "k");
 assert.equal(init.status, 200);
@@ -44,5 +44,42 @@ for (const image_url of ["http://example.com/a.jpg", "https://localhost/a.jpg", 
 }
 const none = await handleRpc({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "project_image_upload", arguments: { project: "x" } } }, "k", null, realRun);
 assert.match(none.body.result.content[0].text, /Send image_url/);
+
+// ChatGPT proposer link: changes become proposals, owner-only tools are refused, reads still run.
+{
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init?.body || "{}");
+    calls.push({ url: String(url), action: body.action, body });
+    const data = body.action === "proposal_submit" ? { ok: true, proposal: { id: 41, status: "pending" } } : { items: [], counts: {} };
+    return new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    for (const name of ["whatsapp_units_approve", "offer_save", "project_details_save", "project_create"]) assert.ok(WRITE_TOOLS.has(name), name);
+    const approve = await proposerRun(TOOL_BY_NAME.get("whatsapp_units_approve"), { ids: [1, 2] }, "k");
+    assert.equal(approve.proposed, true);
+    assert.equal(approve.proposal_id, 41);
+    assert.deepEqual(calls.map((c) => c.action), ["proposal_submit"], "approve never reaches wa-inbox");
+    assert.equal(calls[0].body.tool, "whatsapp_units_approve");
+    assert.deepEqual(calls[0].body.args, { ids: [1, 2] });
+
+    calls.length = 0;
+    for (const name of ["rebuild_site", "change_request_decide", "proposal_decide"]) {
+      await assert.rejects(() => proposerRun(TOOL_BY_NAME.get(name), { id: 1, decision: "approve" }, "k"), /owner only/, name);
+    }
+    await assert.rejects(() => proposerRun(TOOL_BY_NAME.get("payment_plan_save"), { slug: "x", phase: "y", status: "ready", plan: { down_payment_pct: 10, handover_after_years: 1, yearly_pct: [10, 10] } }, "k"), /plan_total_not_100/);
+    await assert.rejects(() => proposerRun(TOOL_BY_NAME.get("project_image_upload"), { project: "x" }, "k"), /image_url/);
+    assert.equal(calls.length, 0, "refused calls send nothing");
+
+    const read = await proposerRun(TOOL_BY_NAME.get("offers_list"), {}, "k");
+    assert.ok(read);
+    assert.deepEqual(calls.map((c) => c.action), ["facts_list"], "reads still run");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  const proposerInit = await handleRpc({ jsonrpc: "2.0", id: 9, method: "initialize", params: {} }, "k", null, undefined, { instructions: PROPOSER_INSTRUCTIONS });
+  assert.match(proposerInit.body.result.instructions, /saved as a proposal/);
+}
 
 console.log(`Admin MCP: ${names.length} tools, protocol and payment plan check passed`);

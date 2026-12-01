@@ -7,6 +7,11 @@
 // Works in Claude (custom connector) and ChatGPT (custom MCP server, "No authentication"), because the key
 // lives in the URL itself, like the War Room MCP.
 //
+// Proposer links (1 Dec 2026): a link made for the «ChatGPT (اقتراحات)» user (admin_users.role = 'proposer')
+// reads like any link, but never changes anything. Every change tool it calls is checked and saved as a
+// proposal (tycoons-admin proposal_submit). The owner's own link lists them (proposals_list) and approves or
+// rejects each one (proposal_decide); approving runs the same tool with the owner's permissions.
+//
 // Reading files is done by the chat itself: for a payment plan, the chat reads the image / PDF / Excel the
 // user gives it and calls payment_plan_save with the schedule. No OpenAI credit is used for that.
 import { createHash } from "node:crypto";
@@ -430,6 +435,48 @@ const TOOLS = [
     },
   },
   {
+    name: "project_create",
+    description:
+      "Create a new project on the website (name, developer, area_group, sub_area; finishing and description optional). " +
+      "Check project_media_get / project_details_list first that it does not exist under another spelling. Ask the user before calling.",
+    inputSchema: {
+      type: "object",
+      required: ["name", "developer", "area_group"],
+      properties: {
+        name: { type: "string", description: "Project name only, without the developer" },
+        developer: { type: "string", description: "Developer name exactly as on the website" },
+        new_developer: { type: "boolean", description: "true only if the developer is not on the website yet" },
+        area_group: { type: "string", enum: ["New Cairo", "Mostakbal City", "New Capital", "Sheikh Zayed", "October", "North Coast", "New Alamein", "Ain Sokhna", "Other"] },
+        sub_area: { type: "string" },
+        finishing: { type: "string" },
+        description: { type: "string" },
+      },
+    },
+    run: (args, key) => callAdmin("admin", "project_create", {
+      values: {
+        name: clean(args.name, 200),
+        developer: clean(args.developer, 120),
+        new_developer: args.new_developer === true,
+        area_group: clean(args.area_group, 40),
+        sub_area: clean(args.sub_area, 120),
+        finishing: clean(args.finishing, 300),
+        description: clean(args.description, 2000),
+      },
+    }, key),
+  },
+  {
+    name: "proposals_list",
+    description: "Changes ChatGPT proposed and that wait for the owner (pending, default) or were decided (history). A proposer link sees its own.",
+    inputSchema: { type: "object", properties: { status: { type: "string", enum: ["pending", "history"] } } },
+    run: (args, key) => callAdmin("admin", "proposals", { status: clean(args.status, 20) || "pending" }, key),
+  },
+  {
+    name: "proposal_decide",
+    description: "Owner only: approve (runs the proposed change now with the owner's permissions) or reject one ChatGPT proposal. Ask the user before calling.",
+    inputSchema: { type: "object", required: ["id", "decision"], properties: { id: { type: "integer" }, decision: { type: "string", enum: ["approve", "reject"] }, note: { type: "string" } } },
+    run: (args, key) => decideProposal(args, key),
+  },
+  {
     name: "rebuild_site",
     description: "«حدّث الموقع»: rebuild tycoons-inv.com so the website shows the latest data (at most once every 3 minutes). Ask the user before calling.",
     inputSchema: { type: "object", properties: {} },
@@ -439,11 +486,107 @@ const TOOLS = [
 const TOOL_DEFINITIONS = TOOLS.map(({ name, description, inputSchema, _meta }) => ({ name, description, inputSchema, ...(_meta ? { _meta } : {}) }));
 const TOOL_BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool]));
 
+// ------------------------------------------------------------------ proposals (ChatGPT proposer link)
+
+/** Tools that change data. A proposer link turns these into proposals; reads run as usual. */
+export const WRITE_TOOLS = new Set([
+  "whatsapp_update_apply", "whatsapp_updates_ignore", "whatsapp_units_approve", "whatsapp_units_reject",
+  "offer_save", "offers_status", "project_details_save", "developer_info_save", "payment_plan_save",
+  "phase_link_decide", "project_image_upload", "project_image_remove", "project_create",
+]);
+/** Tools a proposer link may not use at all (decisions and publishing stay with the owner). */
+const OWNER_ONLY_TOOLS = new Set(["change_request_decide", "proposal_decide", "rebuild_site"]);
+
+/** Checks what can be checked before saving, so the owner only sees proposals that can work. */
+async function precheckProposal(tool, args, key) {
+  if (tool.name === "payment_plan_save" && args.status !== "not_ready") {
+    try {
+      checkPlan(args.plan);
+    } catch (error) {
+      if (error instanceof PlanError) throw new ToolInputError(`The schedule does not check out: ${error.code}${error.detail ? ` (total ${error.detail}%)` : ""}. Fix it so it adds up to 100%.`);
+      throw error;
+    }
+  }
+  if (tool.name === "project_image_upload") {
+    const link = clean(args.image_url, 2000);
+    if (!link) throw new ToolInputError("Send image_url: a direct, public https link to the image file (attached files expire before the owner approves).");
+    await downloadImage(link);
+    const project = await findProject(args.project, key);
+    return { project: project.name, slug: project.slug, photos_now: galleryOf(project).length };
+  }
+  if (["project_image_remove", "project_create"].includes(tool.name) && args.project) {
+    const project = await findProject(args.project, key);
+    return { project: project.name, slug: project.slug };
+  }
+  return {};
+}
+
+function proposalSummary(tool, args, checked) {
+  const what = clean(args.summary || args.reason, 300);
+  const target = checked.project || clean(args.project || args.slug || args.name || args.developer, 120);
+  return clean(`${tool.name}${target ? ` — ${target}` : ""}${what ? `: ${what}` : ""}`, 500);
+}
+
+/** Proposer link: reads run, changes become proposals, owner-only tools are refused. */
+export async function proposerRun(tool, args, key) {
+  if (OWNER_ONLY_TOOLS.has(tool.name)) {
+    throw new ToolInputError(`${tool.name} is for the owner only. Your changes are saved as proposals; the owner approves them and updates the site.`);
+  }
+  if (!WRITE_TOOLS.has(tool.name)) return tool.run(args, key);
+  const checked = await precheckProposal(tool, args, key);
+  const saved = await callAdmin("admin", "proposal_submit", { tool: tool.name, args, summary: proposalSummary(tool, args, checked) }, key);
+  return {
+    proposed: true,
+    proposal_id: saved.proposal?.id,
+    status: "pending",
+    checked,
+    message: "Saved as a proposal. Nothing changed on the website; the owner approves or rejects it.",
+  };
+}
+
+async function decideProposal(args, key) {
+  const id = Number(args.id);
+  if (!Number.isInteger(id) || id <= 0) throw new ToolInputError("Send the proposal id from proposals_list.");
+  const note = clean(args.note, 500);
+  const { proposal } = await callAdmin("admin", "proposal_get", { id }, key);
+  if (proposal.status !== "pending") throw new ToolInputError(`Proposal ${id} is already ${proposal.status}.`);
+  if (args.decision === "reject") return callAdmin("admin", "proposal_mark", { id, status: "rejected", note }, key);
+  if (args.decision !== "approve") throw new ToolInputError("decision must be approve or reject.");
+  const tool = TOOL_BY_NAME.get(proposal.tool);
+  if (!tool || !WRITE_TOOLS.has(tool.name)) {
+    await callAdmin("admin", "proposal_mark", { id, status: "failed", note: "unknown tool" }, key);
+    throw new ToolInputError(`Proposal ${id} asks for an unknown tool (${proposal.tool}); marked failed.`);
+  }
+  let result;
+  try {
+    result = await tool.run(proposal.args || {}, key);
+  } catch (error) {
+    const reason = error instanceof ToolInputError ? error.message : "the change failed";
+    await callAdmin("admin", "proposal_mark", { id, status: "failed", note: clean(reason, 500) }, key).catch(() => {});
+    throw new ToolInputError(`Proposal ${id} could not be applied: ${reason}`);
+  }
+  await callAdmin("admin", "proposal_mark", { id, status: "approved", note, result: result && typeof result === "object" ? result : { result } }, key);
+  return { approved: true, proposal_id: id, tool: tool.name, result, next: "When you finish approving, ask the user, then call rebuild_site." };
+}
+
+async function roleOf(key) {
+  const data = await callAdmin("admin", "me", {}, key);
+  return data.user?.role || "editor";
+}
+
 const INSTRUCTIONS =
   "Tycoons admin. Read freely; before any tool that changes data (apply, ignore, approve, reject, save, status, decide, rebuild) show the user what will change and wait for a clear yes. " +
   "Payment plans: read the file the user gives you, show the schedule as % per year, check it adds up to 100% with the down payment and any handover payment, then payment_plan_save. " +
   "Sales text in project details never names listing websites or explains how figures were collected. Offers that end need valid_until. Dates are Cairo time. " +
-  "Photos: project_image_upload takes a direct public image link or an attached file; use real developer photos, show the user the photo first, then rebuild_site.";
+  "Photos: project_image_upload takes a direct public image link or an attached file; use real developer photos, show the user the photo first, then rebuild_site. " +
+  "ChatGPT proposals: proposals_list shows them; proposal_decide approves (runs the change) or rejects one.";
+
+const PROPOSER_INSTRUCTIONS =
+  "Tycoons admin — proposal link. You can read everything. You cannot change the website: every change tool (save, apply, ignore, approve, reject, status, upload, remove, create) " +
+  "is checked and saved as a proposal that the owner approves or rejects, so you may call them without asking first. Each proposal must be correct and complete on its own: " +
+  "never invent figures; put your sources and reasoning in the tool's evidence/notes fields or in a short summary argument. " +
+  "Photos: give image_url as a direct public https link to a real developer photo (no other websites' logos, watermarks or phone numbers). " +
+  "Payment plans must add up to 100%. Offers that end need valid_until. Sales text never names listing websites. Use proposals_list to see what you already proposed and do not repeat it.";
 
 // ------------------------------------------------------------------ JSON-RPC
 
@@ -468,7 +611,7 @@ function headers(protocolVersion = LATEST_PROTOCOL_VERSION, origin = null) {
   };
 }
 
-export async function handleRpc(body, key, protocolHeader, run = (tool, args) => tool.run(args, key)) {
+export async function handleRpc(body, key, protocolHeader, run = (tool, args) => tool.run(args, key), options = {}) {
   if (!body || typeof body !== "object" || Array.isArray(body) || body.jsonrpc !== "2.0" || typeof body.method !== "string") {
     return { status: 400, body: jsonRpcError(body?.id, -32600, "Invalid Request") };
   }
@@ -490,7 +633,7 @@ export async function handleRpc(body, key, protocolHeader, run = (tool, args) =>
         protocolVersion,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: SERVER_NAME, title: "Tycoons Admin", version: SERVER_VERSION },
-        instructions: INSTRUCTIONS,
+        instructions: options.instructions || INSTRUCTIONS,
       }),
     };
   }
@@ -554,11 +697,25 @@ export default async function adminMcp(request, context) {
   } catch {
     return new Response(JSON.stringify(jsonRpcError(null, -32700, "Parse error")), { status: 400, headers: headers(undefined, corsOrigin) });
   }
-  const result = await handleRpc(body, key, request.headers.get("mcp-protocol-version"));
+  // The link's role decides what tools/call does (proposer → proposals) and which instructions the chat gets.
+  let role = null;
+  const needsRole = body?.method === "initialize" || body?.method === "tools/call";
+  if (needsRole) {
+    try {
+      role = await roleOf(key);
+    } catch {
+      role = null;
+    }
+  }
+  if (needsRole && !role) {
+    return new Response(JSON.stringify(jsonRpcError(body?.id, -32603, "Could not check the MCP link. Try again.")), { status: 503, headers: headers(undefined, corsOrigin) });
+  }
+  const run = role === "proposer" ? (tool, args) => proposerRun(tool, args, key) : (tool, args) => tool.run(args, key);
+  const result = await handleRpc(body, key, request.headers.get("mcp-protocol-version"), run, { instructions: role === "proposer" ? PROPOSER_INSTRUCTIONS : INSTRUCTIONS });
   return new Response(result.body === null ? null : JSON.stringify(result.body), { status: result.status, headers: headers(result.protocolVersion, corsOrigin) });
 }
 
-export { TOOL_DEFINITIONS };
+export { TOOL_DEFINITIONS, TOOL_BY_NAME, PROPOSER_INSTRUCTIONS };
 export const config = {
   path: "/mcp/admin/:key",
   rateLimit: { windowLimit: 120, windowSize: 60, aggregateBy: ["ip", "domain"] },

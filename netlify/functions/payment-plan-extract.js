@@ -64,7 +64,8 @@ export async function adminUser(token) {
   if (!session?.user_id || new Date(session.expires_at).getTime() < Date.now()) return null;
   const users = await (await rest(`/rest/v1/admin_users?id=eq.${session.user_id}&select=id,role,active&limit=1`)).json().catch(() => []);
   const user = Array.isArray(users) ? users[0] : null;
-  return user?.active ? user : null;
+  // ChatGPT's proposer link reads only; this endpoint spends OpenAI credit, so it is not allowed.
+  return user?.active && user.role !== "proposer" ? user : null;
 }
 
 async function spreadsheetText(buffer, contentType, name) {

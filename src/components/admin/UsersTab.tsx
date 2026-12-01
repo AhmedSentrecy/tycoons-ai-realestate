@@ -77,7 +77,7 @@ export default function UsersTab() {
                 {item.last_login_at ? `آخر دخول: ${new Date(item.last_login_at).toLocaleString("ar-EG")}` : "لسه مدخلش"}
               </p>
             </div>
-            <Badge tone={item.role === "owner" ? "gold" : "muted"}>{item.role === "owner" ? "المالك" : "مستخدم"}</Badge>
+            <Badge tone={item.role === "owner" ? "gold" : "muted"}>{item.role === "owner" ? "المالك" : item.role === "proposer" ? "اقتراحات بس" : "مستخدم"}</Badge>
             {!item.active && <Badge tone="error">مقفول</Badge>}
             {item.id !== user.id && (
               <>

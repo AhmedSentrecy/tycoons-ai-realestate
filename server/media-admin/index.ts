@@ -120,10 +120,15 @@ async function requireSession(req: Request) {
   if (token.length < 32) throw new HttpError(401, "login_required");
   const { data } = await db
     .from("media_admin_sessions")
-    .select("token_hash, expires_at")
+    .select("token_hash, expires_at, user_id")
     .eq("token_hash", await sha256(token))
     .maybeSingle();
   if (!data || new Date(data.expires_at).getTime() < Date.now()) throw new HttpError(401, "login_required");
+  // ChatGPT's proposer link (admin_users.role = 'proposer') must never write through this older endpoint.
+  if (data.user_id) {
+    const { data: user } = await db.from("admin_users").select("role").eq("id", data.user_id).maybeSingle();
+    if (user?.role === "proposer") throw new HttpError(403, "proposer_read_only");
+  }
   return data.token_hash as string;
 }
 
