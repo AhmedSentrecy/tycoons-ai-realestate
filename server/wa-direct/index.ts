@@ -259,7 +259,12 @@ async function processSiteMessage(event: Json) {
     if (bytes.length > SITE_MAX_BYTES) throw new Error("file_over_50mb");
     const ext = SITE_EXT[mime] || (fileName.match(/\.([a-z0-9]{2,5})$/i)?.[1] ?? "bin").toLowerCase();
     const path = `${SITE_FOLDER}/${logId}.${ext}`;
-    const up = await db.storage.from("property-images").upload(path, bytes, { contentType: mime || "application/octet-stream", upsert: true });
+    // Storage sometimes answers a passing error (HTTP 520): try up to 3 times before giving up.
+    let up = await db.storage.from("property-images").upload(path, bytes, { contentType: mime || "application/octet-stream", upsert: true });
+    for (let attempt = 2; up.error && attempt <= 3; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
+      up = await db.storage.from("property-images").upload(path, bytes, { contentType: mime || "application/octet-stream", upsert: true });
+    }
     if (up.error) throw new Error(`upload_${up.error.message}`);
     await logUpdate(logId, { media_temp_url: db.storage.from("property-images").getPublicUrl(path).data.publicUrl });
   } catch (err) {
