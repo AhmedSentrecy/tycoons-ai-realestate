@@ -3,7 +3,7 @@
 const crypto = require("node:crypto");
 const { claudeResponses } = require("./_anthropic-provider.cjs");
 const { seoBrief } = require("./_seo-brief.cjs");
-const { buildTranslateRequest, englishLinks, RESEARCH_FALLBACK_MODEL, IDEMPOTENCY_RE, jsonResponse, parseRequest, safeProject, safeUnit, sourceRefs, webSourceRefs, buildOpenAiRequest, buildResearchRequest, buildRewriteRequest, buildProjectFaqRequest, parseOpenAiOutput, groundInputForFacts, sanitizeResearchFacts } = require("./_article-generation.cjs");
+const { GUIDE_WORDS, bodyWords, buildExpandRequest, normalizeDraftDigits, buildTranslateRequest, englishLinks, RESEARCH_FALLBACK_MODEL, IDEMPOTENCY_RE, jsonResponse, parseRequest, safeProject, safeUnit, sourceRefs, webSourceRefs, buildOpenAiRequest, buildResearchRequest, buildRewriteRequest, buildProjectFaqRequest, parseOpenAiOutput, groundInputForFacts, sanitizeResearchFacts } = require("./_article-generation.cjs");
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const SUPABASE_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || "sb_publishable_6VFTijqKQB6RD7nIsSj_JQ_eEdoibGg";
@@ -244,6 +244,39 @@ async function publishedArabic(projectId) {
   }
 }
 
+const { unitPath } = require("./_unit-url.cjs");
+
+/** /units/<uuid> links → the readable /units/<8hex>-<type>-<bedrooms>-<project> form the site uses. */
+function readableUnitLinks(markdown, units = [], projects = []) {
+  const slugOf = new Map(projects.map((project) => [String(project.id), project.slug]));
+  const byId = new Map(units.map((unit) => [String(unit.id).toLowerCase(), unit]));
+  return String(markdown || "").replace(/\]\(\/units\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/gi, (match, id) => {
+    const unit = byId.get(id.toLowerCase());
+    return unit ? `](${unitPath({ id: unit.id, unit_type: unit.unit_type, bedrooms_text: unit.bedrooms, project_slug: slugOf.get(String(unit.project_id)) })})` : match;
+  });
+}
+
+/**
+ * Slugs are unique across all articles (both languages). A new guide whose slug is already taken by
+ * another article (e.g. the English draft of the same project) gets a language suffix, then a
+ * number, so saving never fails on the slug. Needs the service role; without it the slug is kept.
+ */
+async function uniqueSlug(slug, language) {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const base = String(slug || "").trim();
+  if (!key || !base) return base;
+  const taken = async (value) => {
+    const rows = await fetchJson(`${SUPABASE_URL}/rest/v1/editorial_articles?select=id&slug=eq.${encodeURIComponent(value)}&limit=1`, { headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: "application/json" } });
+    return Array.isArray(rows) && rows.length > 0;
+  };
+  try {
+    if (!(await taken(base))) return base;
+    const suffix = language === "en" ? "en" : "ar";
+    for (const candidate of [`${base}-${suffix}`, ...[2, 3, 4, 5].map((n) => `${base}-${suffix}-${n}`)]) if (!(await taken(candidate))) return candidate;
+  } catch { /* keep the slug; the save reports a clash */ }
+  return base;
+}
+
 const SAMPLE_SECTIONS = /\n+##\s+(?:عينة حديثة من الوحدات المتاحة|Recent sample of available units|حقائق تجارية موثقة للمراجعة|Sourced commercial facts for review)\n(?:-[^\n]*\n?)*/g;
 
 // English guide of a project that already has a published Arabic guide: translated (Sonnet), no
@@ -256,7 +289,9 @@ async function translate(input, arabic, safetyId) {
   const groundedInput = groundInputForFacts(draftInput, projects);
   const response = await providerCall(buildTranslateRequest(groundedInput, projects, units, arabic), 60000, safetyId);
   const parsed = parseOpenAiOutput(response, "draft", { input: groundedInput, projects, units });
-  parsed.body_markdown = englishLinks(parsed.body_markdown).replace(SAMPLE_SECTIONS, "\n").trim();
+  Object.assign(parsed, normalizeDraftDigits(parsed));
+  parsed.body_markdown = readableUnitLinks(englishLinks(parsed.body_markdown).replace(SAMPLE_SECTIONS, "\n").trim(), units, projects);
+  parsed.slug = await uniqueSlug(parsed.slug, "en");
   const webRefs = (Array.isArray(arabic.source_refs) ? arabic.source_refs : []).filter((ref) => ref?.type === "web");
   const result = { ...parsed, source_refs: [...sourceRefs(projects, units), ...webRefs], generated_as: "draft" };
   const { assessArticleReview } = await import("../../server/tycoons-admin/article-review.mjs");
@@ -286,7 +321,8 @@ async function write(input, safetyId) {
   const draftInput = { ...input, action: "draft", topic: brief.keyword, researchFacts: sanitizeResearchFacts(researched.facts), seoBrief: brief };
   const draft = await draftFrom(draftInput, projects, units, safetyId);
   // The live price table on the guide page replaces the frozen "sample" lists for this flow.
-  draft.body_markdown = String(draft.body_markdown || "").replace(SAMPLE_SECTIONS, "\n").trim();
+  draft.body_markdown = readableUnitLinks(String(draft.body_markdown || "").replace(SAMPLE_SECTIONS, "\n").trim(), units, projects);
+  draft.slug = await uniqueSlug(draft.slug, input.language);
   await recordBrief(input, brief);
   return { ...draft, research: { facts: researched.facts, excluded: researched.excluded || [], notes: researched.notes || "" }, seo_brief: brief, generated_as: "draft" };
 }
@@ -307,8 +343,20 @@ async function draftFrom(input, projects, units, safetyId) {
     const requiredUnits = /مقارن|compar/i.test(input.topic) ? 2 : 1;
     if (units.filter(unit => Number.isFinite(unit.area_sqm)).length < requiredUnits) throw Object.assign(new Error("generation_source_insufficient"), { status: 422 });
   }
-  const response = await providerCall(buildOpenAiRequest(groundedInput, projects, units), 60000, safetyId);
-  const parsed = parseOpenAiOutput(response, groundedInput.action, { input: groundedInput, projects, units });
+  const request = buildOpenAiRequest(groundedInput, projects, units);
+  const response = await providerCall(request, 60000, safetyId);
+  let parsed = parseOpenAiOutput(response, groundedInput.action, { input: groundedInput, projects, units });
+  if (input.action === "draft") parsed = normalizeDraftDigits(parsed);
+  // A project guide that comes back short gets one expand pass (same facts, deeper sections).
+  if (input.action === "draft" && input.seoBrief) {
+    const [minWords, maxWords] = input.language === "en" ? GUIDE_WORDS.en : GUIDE_WORDS.ar;
+    if (bodyWords(parsed.body_markdown) < minWords * 0.92) {
+      try {
+        const longer = normalizeDraftDigits(parseOpenAiOutput(await providerCall(buildExpandRequest(request, parsed, minWords, maxWords), 60000, safetyId), "draft", { input: groundedInput, projects, units }));
+        if (bodyWords(longer.body_markdown) > bodyWords(parsed.body_markdown)) parsed = { ...longer, expanded_from_words: bodyWords(parsed.body_markdown) };
+      } catch { /* keep the first draft */ }
+    }
+  }
   const result = { ...parsed, source_refs: [...sourceRefs(projects, units), ...(input.action === "draft" ? webSourceRefs(input.researchFacts) : [])], generated_as: "draft" };
   if (input.action === "draft") {
     const { assessArticleReview } = await import("../../server/tycoons-admin/article-review.mjs");

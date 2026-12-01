@@ -430,6 +430,21 @@ function seoDraftRules(language) {
 // "اكتب المقال" (Nov 2026): one project guide, written like the repo guides of 5 Nov 2026 and shown
 // as the project page's own guide once published (see _localized-project-content.cjs). The rules match
 // the tycoons-project-guides skill; server/tycoons-admin/article-review.mjs checks them in code.
+const GUIDE_WORDS = { ar: [1200, 1400], en: [800, 1000] };
+
+// SEO + GEO + AEO together (Nov 2026): what makes Google rank the guide, AI answers quote it,
+// and Google pick it as the direct answer. Mirrors the admin's three scores (ArticlesTab).
+function geoAeoRules(keyword, language) {
+  const ar = language !== "en";
+  return [
+    `GEO (AI answers must be able to quote us): the opening paragraph is a 2 to 3 sentence definition under 70 words naming the searched name, the developer and the area. Write the searched name itself (${ar ? `«${keyword}»` : `"${keyword}"`}) at least 6 times across the body, never only «${ar ? "المشروع" : "the project"}» for a whole section. Every paragraph has one idea and stays under 60 words. Use at least two bullet lists (e.g. roads, unit types, drawbacks, who it suits). Give every concrete, sourced number the facts allow (land area in ${ar ? "فدان" : "feddan"}, road names or kilometre marks, stated distances).`,
+    `key_takeaways: 4 or 5 sentences, each under 25 words, each one naming the searched name and understandable on its own outside the article.`,
+    `AEO (Google's direct answer and "People also ask"): inside the location, developer and unit-type sections add H3 subheadings written as the buyer's own question with the searched name, e.g. ${ar ? `«### ${keyword} فين بالظبط؟»، «### مين مطور ${keyword}؟»، «### إيه أنواع الوحدات في ${keyword}؟»` : `"### Where exactly is ${keyword}?", "### Who is the developer of ${keyword}?", "### What unit types does ${keyword} have?"`}; the first sentence under each question answers it directly in under 30 words, then explain. excerpt: one or two sentences under 45 words that contain the focus_keyword and answer what the project is.`,
+    `faq answers: the first sentence answers the question directly in under 30 words (no lead-in), at most 3 sentences in total; at least half of the questions contain the searched name.`,
+    ...(ar ? ["Arabic letters only in Arabic text: write every project, developer, brand and place name in Arabic letters in the body, headings, takeaways and FAQ (e.g. «رملة» not Ramla, «إيون تاورز» not AEON Towers); Latin letters are allowed only in the title's final «— <Latin project name>» and inside link URLs. All digits are Western digits (0-9), never ٠-٩."] : ["All digits are Western digits (0-9)."]),
+  ];
+}
+
 const GUIDE_HEADINGS = {
   ar: (name, dev) => [`## موقع ${name} وإزاي توصله`, `## المطور: ${dev}`, "## المخطط العام والتصميم", "## الخدمات والمرافق", `## أنواع الوحدات في ${name}`, `## عيوب ${name}: نقط لازم تعرفها قبل الشراء`, `## ${name} مناسب لمين؟`, "## قبل ما تحجز"],
   en: (name, dev) => [`## Where is ${name} and how to get there`, `## Developer: ${dev}`, "## Master plan and design", "## Services and amenities", `## Unit types in ${name}`, `## Drawbacks of ${name}: what to know before buying`, `## Who is ${name} for?`, "## Before you book"],
@@ -448,8 +463,9 @@ function seoBriefRules(brief, project, language) {
   const headings = GUIDE_HEADINGS[ar ? "ar" : "en"](headingName, devName);
   const variants = [...new Set([...(brief.volumes || []).map((row) => row.keyword), ...(brief.variants || [])])].filter((keyword) => keyword && keyword !== brief.keyword && (ar ? /[\u0600-\u06ff]/.test(keyword) : !/[\u0600-\u06ff]/.test(keyword))).slice(0, 3);
   const outline = (Array.isArray(brief.competitors) ? brief.competitors : []).flatMap((page) => (page.headings || []).map((heading) => heading.text)).slice(0, 60);
-  const [minWords, maxWords] = ar ? [900, 1400] : [600, 1000];
-  const target = Math.min(maxWords, Math.max(minWords, Number(brief.target_words) || minWords + 200));
+  // Guides aim for the longest allowed length (Ahmed, Nov 2026): Arabic 1200-1400, English 800-1000.
+  const [minWords, maxWords] = ar ? GUIDE_WORDS.ar : GUIDE_WORDS.en;
+  const target = Math.min(maxWords, Math.max(maxWords - 60, Number(brief.target_words) || 0));
   const siblings = (brief.site_projects || []).filter((item) => item && item !== name).slice(0, 12);
   return [
     `PROJECT GUIDE. The focus_keyword is exactly "${brief.keyword}" (${brief.source === "dataforseo" ? "the most searched spelling in Egypt" : brief.source === "search_console" ? "the spelling that already brings our site the most Google impressions" : brief.source === "google_autocomplete" ? "the spelling Google suggests first in Egypt" : brief.source === "google_trends" ? "the most searched spelling in Egypt on Google Trends" : "chosen spelling"}). Use it verbatim as focus_keyword and put it: at the start of meta_title, at the start of meta_description, in the first sentence of the body, in the location heading, and in at least one FAQ question. Never stuff it.`,
@@ -465,6 +481,7 @@ function seoBriefRules(brief, project, language) {
     ...(Array.isArray(brief.questions) && brief.questions.length ? [`Real questions Egyptians ask Google about it (${brief.question_source === "dataforseo" ? "Google's People also ask" : "Google suggestions"}): ${brief.questions.slice(0, 10).join(" • ")}. Put the ones the supplied facts can answer first in faq, phrased naturally in the article's language; answer each directly in the first sentence so Google and AI answers can quote it; skip any the facts cannot answer.`] : []),
     `faq: 6 to 9 real buyer questions with self-contained answers of 1 to 3 sentences, in the same register as the body: ${ar ? "فين بالظبط؟ / مين المطور؟ / مساحته كام فدان؟ (only if research_facts states it) / إيه أنواع الوحدات؟ / إيه عيوبه؟ / مناسب لمين؟ / قريب من إيه؟" : "where exactly? / who is the developer? / how many feddan? (only if research_facts states it) / which unit types? / what are the drawbacks? / who is it for? / what is nearby?"} At least one question contains the focus_keyword. For prices, payment and availability the answer says the table on this page and the Tycoons team have the current details.`,
     `Never call a commercial or administrative project a ${ar ? "كمبوند" : "compound"}, and call a coastal resort ${ar ? "قرية or منتجع" : "a village or resort"}. Links: only the approved internal URLs below, each with a descriptive label inside a sentence; no external links.`,
+    ...geoAeoRules(brief.keyword, language),
     "Leave unit_evidence and claim_evidence empty ([]).",
     ...(outline.length ? [`The pages ranking first cover these headings: ${outline.join(" • ")}. Answer the same buyer questions inside the sections above where the supplied facts allow, in your own words. Never copy their wording, and never take prices, numbers or claims from them.`] : []),
   ];
@@ -540,6 +557,34 @@ function buildTranslateRequest(input, projects, units, arabic) {
   user.content += `\nBEGIN_ARABIC_ARTICLE\n${JSON.stringify(source)}\nEND_ARABIC_ARTICLE`;
   request.claude_model = "claude-sonnet-5-5";
   return request;
+}
+
+const ARABIC_DIGITS = /[٠-٩۰-۹]/g;
+const westernDigits = (value) => String(value ?? "").replace(ARABIC_DIGITS, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit) >= 0 ? "٠١٢٣٤٥٦٧٨٩".indexOf(digit) : "۰۱۲۳۴۵۶۷۸۹".indexOf(digit)));
+
+/** Every text field of a draft with Western digits (the site writes 101, never ١٠١). */
+function normalizeDraftDigits(draft) {
+  if (!draft || typeof draft !== "object") return draft;
+  const out = { ...draft };
+  for (const key of ["focus_keyword", "title", "excerpt", "meta_title", "meta_description", "body_markdown"]) if (typeof out[key] === "string") out[key] = westernDigits(out[key]);
+  if (Array.isArray(out.key_takeaways)) out.key_takeaways = out.key_takeaways.map(westernDigits);
+  if (Array.isArray(out.faq)) out.faq = out.faq.map((item) => ({ ...item, question: westernDigits(item?.question), answer: westernDigits(item?.answer) }));
+  return out;
+}
+
+const bodyWords = (markdown) => String(markdown || "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").split(/\s+/).filter((word) => /\p{L}/u.test(word)).length;
+
+/**
+ * Second pass when a guide comes back short of its minimum: the same draft, made longer with the
+ * same facts (deeper answers, more buyer guidance), every other rule unchanged.
+ */
+function buildExpandRequest(request, draft, minWords, maxWords) {
+  const expand = JSON.parse(JSON.stringify(request));
+  const system = expand.input.find((item) => item.role === "system");
+  system.content += ` EXPAND MODE. DRAFT_TO_EXPAND below is your own draft but its body has ${bodyWords(draft.body_markdown)} words; return the complete draft again with the body between ${minWords} and ${maxWords} words. Keep its focus_keyword, title, slug, headings order, links and facts; deepen each section with more of the supplied facts and practical buyer guidance (what to check, what it means for living, renting or reselling), add question subheadings where missing, never pad or repeat, never add facts that are not in public_facts.`;
+  const user = expand.input.find((item) => item.role === "user");
+  user.content += `\nBEGIN_DRAFT_TO_EXPAND\n${JSON.stringify(draft)}\nEND_DRAFT_TO_EXPAND`;
+  return expand;
 }
 
 /** Arabic internal links → English ones (areas and developers have the same slug in both). */
@@ -913,5 +958,5 @@ function parseOpenAiOutput(payload, action = "draft", context = {}) {
   return validateGeneratedResult(value, action, payload, text, context);
 }
 
-module.exports = { buildTranslateRequest, englishLinks, buildProjectFaqRequest, validateProjectFaqResult, arabicPlaces, buildRewriteRequest, areaLinks, ensureKeywordHeading, normalizeClosingHeading, ensureProjectLink, factualTakeaways, isBrokerSource, RESEARCH_FALLBACK_MODEL, IDEMPOTENCY_RE, jsonResponse, parseRequest, safeProject, safeUnit, sourceRefs, webSourceRefs, buildOpenAiRequest, buildResearchRequest, parseOpenAiOutput, groundInputForFacts, sanitizeResearchFacts };
+module.exports = { GUIDE_WORDS, bodyWords, buildExpandRequest, normalizeDraftDigits, westernDigits, buildTranslateRequest, englishLinks, buildProjectFaqRequest, validateProjectFaqResult, arabicPlaces, buildRewriteRequest, areaLinks, ensureKeywordHeading, normalizeClosingHeading, ensureProjectLink, factualTakeaways, isBrokerSource, RESEARCH_FALLBACK_MODEL, IDEMPOTENCY_RE, jsonResponse, parseRequest, safeProject, safeUnit, sourceRefs, webSourceRefs, buildOpenAiRequest, buildResearchRequest, parseOpenAiOutput, groundInputForFacts, sanitizeResearchFacts };
 

@@ -168,7 +168,10 @@ async function searchConsoleQueries(project, candidates, fetchImpl = fetch, now 
   return [...byQuery.values()].sort((a, b) => b.impressions - a.impressions).slice(0, 15);
 }
 
-const cleanKeyword = (value) => String(value || "").replace(/[\u0000-\u001f"<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+// Western digits always: people type «ذا 101», never «ذا ١٠١».
+const cleanKeyword = (value) => String(value || "").replace(/[\u0000-\u001f"<>]/g, " ")
+  .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))).replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+  .replace(/\s+/g, " ").trim().slice(0, 80);
 const isArabic = (value) => /[؀-ۿ]/.test(value);
 
 /** Request for the AI: how Egyptian buyers type this project into Google (no numbers, no prices). */
@@ -192,7 +195,10 @@ function buildKeywordVariantsRequest(project) {
 function parseVariants(payload, project) {
   let value = null;
   try { value = JSON.parse(typeof payload?.output_text === "string" ? payload.output_text : ""); } catch { value = null; }
-  const list = (items) => [...new Set((Array.isArray(items) ? items : []).map(cleanKeyword).filter((item) => item.length >= 3 && !/\d|سعر|اسعار|أسعار|price/i.test(item)))].slice(0, 6);
+  // Numbers are dropped (prices, sizes), except the ones in the project's own name (The 101, 5A).
+  const ownDigits = new Set((cleanKeyword(project?.name).match(/\d+/g) || []));
+  const strayNumber = (item) => (item.match(/\d+/g) || []).some((number) => !ownDigits.has(number));
+  const list = (items) => [...new Set((Array.isArray(items) ? items : []).map(cleanKeyword).filter((item) => item.length >= 3 && !strayNumber(item) && !/سعر|اسعار|أسعار|price/i.test(item)))].slice(0, 6);
   const ar = list(value?.ar).filter(isArabic);
   const en = list(value?.en).filter((item) => !isArabic(item));
   const name = cleanKeyword(project.name);
