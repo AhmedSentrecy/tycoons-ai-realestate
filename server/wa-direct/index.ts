@@ -8,6 +8,9 @@
 //   4. sends the text / image / PDF / sheet (as CSV) to Claude with the Tycoons rules (prompt.ts)
 //   5. wa-inbox "intake_batch" -> units wait in the admin page for approval
 // Every message that passed the filter is logged in public.wa_message_log.
+// Ahmed's own group «website offers and updates» is different (1 Dec 2026): every message in it is kept (any
+// text length, photos, videos, PDFs, sheets), its file is copied to property-images/wa-site/ and the row gets
+// status "site_new". It is never filtered and never sent to the WhatsApp reader; Claude's site task publishes it.
 // Secrets: ANTHROPIC_API_KEY (Edge Function secret). Settings: wa_inbox_key, wa_waha_base_url, wa_waha_key.
 // Deploy with verify_jwt = false (WAHA cannot send a Supabase JWT; the ?key= check protects it).
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -194,6 +197,77 @@ async function logSkipped(event: Json, reason: string) {
   }).then(() => undefined, () => undefined);
 }
 
+// ---------- Ahmed's «website offers and updates» group ----------
+
+const SITE_GROUP = /website\s*offers\s*(and|&)\s*updates/i;
+const SITE_FOLDER = "wa-site";
+const SITE_MAX_BYTES = 50 * 1024 * 1024;
+const siteGroupCache = new Map<string, boolean>();
+
+/** Is this group Ahmed's site group? Looks the name up once (registers a new group to learn its name). */
+async function isSiteGroup(groupId: string) {
+  if (!groupId.endsWith("@g.us")) return false;
+  if (siteGroupCache.has(groupId)) return siteGroupCache.get(groupId)!;
+  let { data } = await db.from("wa_groups").select("name").eq("group_id", groupId).maybeSingle();
+  if (!text(data?.name)) {
+    await waInbox({ action: "track", group_id: groupId, group_name: "" }).catch(() => undefined);
+    ({ data } = await db.from("wa_groups").select("name").eq("group_id", groupId).maybeSingle());
+  }
+  const name = text(data?.name);
+  const result = SITE_GROUP.test(name);
+  if (name) siteGroupCache.set(groupId, result);
+  return result;
+}
+
+const SITE_EXT: Record<string, string> = {
+  "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm",
+  "application/pdf": "pdf", "text/csv": "csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx", "application/vnd.ms-excel": "xls",
+};
+
+function siteKind(mime: string, fileName: string) {
+  if (mime.startsWith("video/")) return "video";
+  if (!mime) return "text";
+  const kind = mediaKind(mime, fileName);
+  return kind === "other" ? "file" : kind;
+}
+
+/** Logs one site-group message and keeps its file in our storage for Claude's site task. */
+async function processSiteMessage(event: Json) {
+  const payload = (event.payload ?? {}) as Json;
+  const media = (payload.media ?? {}) as Json;
+  const info = ((payload._data as Json | undefined)?.Info ?? {}) as Json;
+  const groupId = text(payload.from);
+  const messageId = text(payload.id) || text(info.ID);
+  const mime = text(media.mimetype).toLowerCase();
+  const fileName = text(media.filename);
+  const mediaUrl = text(media.url);
+  const { data: group } = await db.from("wa_groups").select("name").eq("group_id", groupId).maybeSingle();
+  const { data: logRow, error } = await db.from("wa_message_log").insert({
+    message_id: messageId || null, group_id: groupId, group_name: text(group?.name) || groupId,
+    sender: text(info.PushName) || text(payload.notifyName) || text(payload.participant),
+    kind: siteKind(mime, fileName), body: text(payload.body).slice(0, 4000),
+    media_url: mediaUrl || null, file_name: fileName || null, status: "site_new",
+  }).select("id").maybeSingle();
+  if (error) {
+    if (error.code !== "23505") console.error("site log insert failed", error.message);
+    return;
+  }
+  const logId = logRow?.id as number | undefined;
+  if (!logId || !mediaUrl) return;
+  try {
+    const bytes = await downloadMedia(mediaUrl);
+    if (bytes.length > SITE_MAX_BYTES) throw new Error("file_over_50mb");
+    const ext = SITE_EXT[mime] || (fileName.match(/\.([a-z0-9]{2,5})$/i)?.[1] ?? "bin").toLowerCase();
+    const path = `${SITE_FOLDER}/${logId}.${ext}`;
+    const up = await db.storage.from("property-images").upload(path, bytes, { contentType: mime || "application/octet-stream", upsert: true });
+    if (up.error) throw new Error(`upload_${up.error.message}`);
+    await logUpdate(logId, { media_temp_url: db.storage.from("property-images").getPublicUrl(path).data.publicUrl });
+  } catch (err) {
+    console.error("site media", logId, err);
+    await logUpdate(logId, { media_temp_url: `missing:${text((err as Error)?.message || err).slice(0, 80)}` });
+  }
+}
+
 // ---------- 2-5. background work for one message ----------
 
 async function processMessage(event: Json, kind: Kind) {
@@ -280,6 +354,14 @@ Deno.serve(async (req: Request) => {
     const key = new URL(req.url).searchParams.get("key") || "";
     if (!timingSafeEqual(key, s.wa_inbox_key || "")) return reply({ error: "key_invalid" }, 401);
     const event = ((await req.json().catch(() => ({}))) ?? {}) as Json;
+    // deno-lint-ignore no-explicit-any
+    const edge = (globalThis as any).EdgeRuntime;
+    const groupId = text(((event.payload ?? {}) as Json).from);
+    if (text(event.event) === "message" && await isSiteGroup(groupId).catch(() => false)) {
+      if (edge?.waitUntil) edge.waitUntil(processSiteMessage(event));
+      else await processSiteMessage(event);
+      return reply({ accepted: true, site_group: true });
+    }
     const check = passesFilter(event);
     if (!check.ok) {
       if (intensive(s) && (check.reason === "short_chat" || check.reason === "voice_video_sticker")) await logSkipped(event, check.reason);
