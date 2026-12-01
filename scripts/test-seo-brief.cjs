@@ -129,7 +129,7 @@ const variantsAnswer = { output_text: JSON.stringify({ ar: ["بلوم فيلدز
   const request = buildOpenAiRequest({ action: "draft", language: "ar", targetType: "project", projectId: project.id, topic: brief.keyword, researchFacts: [], seoBrief: brief }, [project], []);
   const system = request.input[0].content;
   ok(system.includes('focus_keyword is exactly "كمبوند بلوم فيلدز"'), "keyword forced");
-  ok(system.includes("900 to 1400 words") && system.includes("aim for about 1400"), "guide length range");
+  ok(system.includes("1200 to 1400 words") && system.includes("aim for about 1400"), "guide length range (Arabic 1200-1400, aim for the longest)");
   ok(system.includes("## المطور:") && system.includes("## قبل ما تحجز") && !system.includes("قبل ما تقرر"), "guide headings, its own closing");
   ok(system.includes("عامية مصرية مهذبة") && system.includes("at most 60 characters"), "Egyptian broker register, 60-character title");
   ok(system.includes("عيوب بلوم فيلدز") && system.includes("Never copy their wording"), "competitor headings, no copying");

@@ -137,12 +137,12 @@ const draft = {
   const editor = fs.readFileSync(path.join(root, "src/components/admin/ArticlesTab.tsx"), "utf8");
   const helpers = editor.slice(0, editor.indexOf("function Preview(")).replace(/^import .*\n/gm, "");
   const sandbox = {};
-  vm.runInNewContext(`${transpile(helpers)}\nglobalThis.seo = { seoChecks, seoScore };`, sandbox);
+  vm.runInNewContext(`${transpile(helpers)}\nglobalThis.seo = { seoChecks, seoScore, geoChecks, aeoChecks };`, sandbox);
   const strong = {
     language: "ar", focus_keyword: "كمبوند ماونتن فيو", title: "كمبوند ماونتن فيو: دليل كامل", slug: "mountain-view-new-cairo-guide",
     meta_title: "كمبوند ماونتن فيو في التجمع الخامس: دليل المشتري الكامل", meta_description: `كمبوند ماونتن فيو ${"وصف مفيد ".repeat(12)}`.slice(0, 140),
     excerpt: "مقدمة", key_takeaways: ["أ", "ب", "ج"], faq: [{ question: "س1", answer: "ج1" }, { question: "س2", answer: "ج2" }, { question: "س3", answer: "ج3" }],
-    body_markdown: `كمبوند ماونتن فيو إجابة مباشرة.\n\n## كمبوند ماونتن فيو فين؟\n${"كلام مفيد ".repeat(460)}\n## ب\n[المشروع](/projects/mountain-view)\n## ج\n[وحدة](/units/u-1)\n## د\nنص`,
+    body_markdown: `كمبوند ماونتن فيو إجابة مباشرة.\n\n## كمبوند ماونتن فيو فين؟\n${"كلام مفيد ".repeat(620)}\n## ب\n[المشروع](/projects/mountain-view)\n## ج\n[وحدة](/units/u-1)\n## د\nنص`,
     target_type: "project", project_id: "project-1", area_name: null, source_refs: [],
   };
   const strongChecks = sandbox.seo.seoChecks(strong);
@@ -155,6 +155,31 @@ const draft = {
   check(missing.find((item) => item.id === "keyword_meta_description").earned === 0, "missing keyword words do not count");
   const empty = sandbox.seo.seoChecks({ ...strong, focus_keyword: "", title: "", slug: "", meta_title: "", meta_description: "", excerpt: "", body_markdown: "", key_takeaways: [], faq: [] });
   check(sandbox.seo.seoScore(empty) === 0, "an empty article scores 0");
+  check(sandbox.seo.seoChecks({ ...strong, focus_keyword: "ذا ١٠١ المستقبل" }).find((item) => item.id === "keyword").earned === 5, "a keyword with Arabic-Indic digits loses half");
+
+  // ---- GEO and AEO scores ----
+  const guide = {
+    ...strong, focus_keyword: "كريسنت ووك", excerpt: "كريسنت ووك كمبوند سكني من مراكز في التجمع السادس بالقاهرة الجديدة.",
+    key_takeaways: ["كريسنت ووك من مراكز في التجمع السادس.", "كريسنت ووك على مساحة 118 فدان.", "كريسنت ووك قريب من طريق العين السخنة.", "كريسنت ووك فيه شقق وفيلات."],
+    faq: [1, 2, 3, 4, 5, 6].map((n) => ({ question: n % 2 ? `كريسنت ووك فين بالظبط ${n}؟` : `سؤال ${n}؟`, answer: "في التجمع السادس. والوصول سهل." })),
+    source_refs: [{ type: "web", url: "https://marakez.net" }, { type: "web", url: "https://news.example" }, { type: "project", url: "/projects/x" }],
+    body_markdown: [
+      "كريسنت ووك كمبوند سكني من مراكز في التجمع السادس على مساحة 118 فدان.",
+      "## موقع كريسنت ووك", "### كريسنت ووك فين بالظبط؟", "كريسنت ووك في التجمع السادس قريب من الكيلو 20 وطريق 90.",
+      "- طريق العين السخنة.\n- الدائري الأوسطي.", "## مين مطور كريسنت ووك؟", "مراكز هي مطور كريسنت ووك.",
+      "- مول العرب.\n- رملة.", "كريسنت ووك فيه ممشى أخضر. وكريسنت ووك مناسب للعيلة.",
+    ].join("\n\n"),
+  };
+  const geo = sandbox.seo.geoChecks(guide);
+  const aeo = sandbox.seo.aeoChecks(guide);
+  check(geo.reduce((sum, item) => sum + item.weight, 0) === 100 && aeo.reduce((sum, item) => sum + item.weight, 0) === 100, "GEO and AEO weights add up to 100");
+  check(sandbox.seo.seoScore(geo) === 100, `a quotable guide scores 100 on GEO (got ${sandbox.seo.seoScore(geo)}: ${geo.filter((c) => c.earned < c.weight).map((c) => c.id).join(",")})`);
+  check(sandbox.seo.seoScore(aeo) === 100, `an answer-ready guide scores 100 on AEO (got ${sandbox.seo.seoScore(aeo)}: ${aeo.filter((c) => c.earned < c.weight).map((c) => c.id).join(",")})`);
+  const english = sandbox.seo.geoChecks({ ...guide, body_markdown: `${guide.body_markdown}\n\nمشاريع AEON Towers و Ramla و Mall of Arabia و U Residences.` });
+  check(english.find((item) => item.id === "geo_language").earned === 0, "English names inside Arabic text are flagged");
+  check(sandbox.seo.geoChecks({ ...guide, body_markdown: `${guide.body_markdown}\n\n[شقة](/units/abc) و Tycoons` }).find((item) => item.id === "geo_language").earned === 10, "link URLs and Tycoons are not counted as English text");
+  const weakAeo = sandbox.seo.aeoChecks({ ...guide, faq: [{ question: "س؟", answer: `${"كلمة ".repeat(40)}. جملة. جملة. جملة.` }], excerpt: "" , body_markdown: "نص من غير أسئلة.\n\n## الموقع\n\nنص." });
+  check(sandbox.seo.seoScore(weakAeo) <= 15, `an article with no answers scores low on AEO (got ${sandbox.seo.seoScore(weakAeo)})`);
 
   // Area hub links, keyword heading repair and the longer body target.
   check(JSON.stringify(areaLinks([{ location: "New Cairo" }, { location: "التجمع الخامس" }, { location: "Unknown place" }], "ar")) === JSON.stringify([{ label: "القاهرة الجديدة والتجمع", url: "/ar/areas/new-cairo" }]), "area links are deduplicated, indexable and localized");

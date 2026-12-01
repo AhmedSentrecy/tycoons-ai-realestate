@@ -72,9 +72,11 @@ function seoChecks(values: ArticleValues): SeoCheck[] {
   const metaTitle = (values.meta_title || values.title || "").trim();
   const metaDescription = (values.meta_description || values.excerpt || "").trim();
   const slugWords = (values.slug || "").split("-").filter(Boolean).length;
+  // Project guides: 1200+ words in Arabic, 800+ in English (body + takeaways + FAQ); other articles 900+.
+  const minWords = values.target_type === "project" ? (values.language === "en" ? 800 : 1200) : 900;
   const check = (id: string, label: string, hint: string, weight: number, ratio: number): SeoCheck => ({ id, label, hint, weight, earned: Math.round(weight * Math.max(0, Math.min(1, ratio))) });
   return [
-    check("keyword", "كلمة مفتاحية محددة", "اكتب العبارة اللي العميل بيكتبها في جوجل (2-6 كلمات).", 10, keyword ? 1 : 0),
+    check("keyword", "كلمة مفتاحية محددة", "اكتب العبارة اللي العميل بيكتبها في جوجل (2-6 كلمات)، بأرقام إنجليزي (101 مش ١٠١).", 10, !keyword ? 0 : /[٠-٩۰-۹]/.test(keyword) ? 0.5 : 1),
     check("keyword_title", "الكلمة في العنوان", "حط الكلمة المفتاحية في أول العنوان.", 10, containsKeyword(values.title, keyword) ? 1 : 0),
     check("keyword_meta_title", "الكلمة في عنوان SEO", "عنوان SEO هو اللي بيظهر في نتايج جوجل.", 5, containsKeyword(metaTitle, keyword) ? 1 : 0),
     check("meta_title_length", `طول عنوان SEO (${metaTitle.length} حرف)`, "الأفضل من 35 لـ 60 حرف عشان ميتقصّش.", 8, metaTitle.length >= 35 && metaTitle.length <= 60 ? 1 : metaTitle.length >= 20 && metaTitle.length <= 70 ? 0.5 : 0),
@@ -82,7 +84,7 @@ function seoChecks(values: ArticleValues): SeoCheck[] {
     check("keyword_meta_description", "الكلمة في وصف SEO", "جوجل بيعمل bold للكلمة في الوصف.", 4, containsKeyword(metaDescription, keyword) ? 1 : 0),
     check("keyword_intro", "الكلمة في أول فقرة", "أول فقرة لازم تجاوب على السؤال مباشرة وفيها الكلمة.", 8, containsKeyword(firstParagraph, keyword) ? 1 : 0),
     check("keyword_heading", "الكلمة في عنوان فرعي (##)", "حط الكلمة أو صيغة قريبة منها في عنوان فرعي واحد على الأقل.", 5, h2s.some((line) => containsKeyword(line, keyword)) ? 1 : 0),
-    check("length", `طول المقال (${words} كلمة)`, "الأفضل 900 كلمة أو أكتر من محتوى مفيد.", 12, words >= 900 ? 1 : words >= 600 ? 0.6 : words >= 300 ? 0.3 : 0),
+    check("length", `طول المقال (${words} كلمة)`, `الأفضل ${minWords} كلمة أو أكتر من محتوى مفيد.`, 12, words >= minWords ? 1 : words >= minWords * 0.75 ? 0.6 : words >= 300 ? 0.3 : 0),
     check("structure", `عناوين فرعية (${h2s.length})`, "قسّم المقال لـ 4 أقسام على الأقل بعناوين ##، ويفضل بعضها يكون سؤال.", 5, h2s.length >= 4 ? 1 : h2s.length >= 2 ? 0.5 : 0),
     check("internal_links", `لينكات داخلية (${internalLinks})`, "اربط بصفحة المشروع أو المنطقة أو الوحدات (لينكين على الأقل).", 7, internalLinks >= 2 ? 1 : internalLinks === 1 ? 0.5 : 0),
     check("slug", "رابط قصير وواضح", "كلمات إنجليزي صغيرة بينها - (من 3 لـ 8 كلمات).", 4, /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(values.slug || "") && slugWords >= 3 && slugWords <= 8 && (values.slug || "").length <= 75 ? 1 : 0),
@@ -92,6 +94,72 @@ function seoChecks(values: ArticleValues): SeoCheck[] {
 }
 
 const seoScore = (checks: SeoCheck[]) => checks.reduce((sum, item) => sum + item.earned, 0);
+
+// ---------- GEO (cited by AI answers: ChatGPT, Gemini, Perplexity, Google AI) and
+// AEO (picked as the direct answer: featured snippets, "People also ask", voice) ----------
+
+const paragraphsOf = (body: string) => body.split(/\n\s*\n/).map((block) => block.trim()).filter((block) => block && !/^#{1,6}\s/.test(block) && !/^[-*]\s/.test(block));
+const sentencesOf = (text: string) => String(text || "").split(/(?<=[.!؟?])\s+/).map((item) => item.trim()).filter(Boolean);
+const QUESTION_HEADING = /[؟?]\s*$|^(?:#{2,3}\s+)?(?:فين|مين|إيه|ايه|ليه|إزاي|ازاي|كام|هل|امتى|إمتى|where|who|what|how|why|which|is|are|does|can|when)\b/i;
+// The searched name's first word (e.g. «كريسنت» of «كريسنت ووك»): the entity AI answers must see.
+const entityWord = (keyword: string) => normalizeSearchText(keyword).split(" ").find((word) => word.length > 2 && !["كمبوند", "مشروع", "compound", "project"].includes(word)) || "";
+// Visible text only: links keep their label, URLs and the H1-style "— Latin name" tail are ignored.
+const visibleText = (body: string) => body.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
+const latinWordsIn = (text: string) => (visibleText(text).match(/[A-Za-z][A-Za-z'&.-]+/g) || []).filter((word) => !/^(?:Tycoons|m²|m2)$/i.test(word));
+
+function geoChecks(values: ArticleValues): SeoCheck[] {
+  const keyword = (values.focus_keyword || "").trim();
+  const body = values.body_markdown || "";
+  const paragraphs = paragraphsOf(body);
+  const first = paragraphs[0] || "";
+  const firstWords = countWords(first);
+  const takeaways = (values.key_takeaways || []).filter((item) => item.trim());
+  const entity = entityWord(keyword);
+  const namedTakeaways = takeaways.filter((item) => entity && normalizeSearchText(item).includes(entity)).length;
+  const shortTakeaways = takeaways.filter((item) => countWords(item) <= 30).length;
+  const facts = (visibleText(body).match(/\d[\d.,]*/g) || []).length;
+  const webSources = (values.source_refs || []).filter((ref) => ref && typeof ref === "object" && (ref as { type?: string }).type === "web").length;
+  const avgParagraph = paragraphs.length ? paragraphs.reduce((sum, item) => sum + countWords(item), 0) / paragraphs.length : 0;
+  const longParagraphs = paragraphs.filter((item) => countWords(item) > 90).length;
+  const lists = (body.match(/(?:^|\n)(?:[-*]\s[^\n]*\n?)+/g) || []).length;
+  const mentions = entity ? normalizeSearchText(visibleText(body)).split(entity).length - 1 : 0;
+  const latin = values.language === "en" ? 0 : latinWordsIn(body).length;
+  const arabicInEnglish = values.language === "en" ? (visibleText(body).match(/[\u0600-\u06ff]+/g) || []).length : 0;
+  const foreign = latin + arabicInEnglish;
+  const check = (id: string, label: string, hint: string, weight: number, ratio: number): SeoCheck => ({ id, label, hint, weight, earned: Math.round(weight * Math.max(0, Math.min(1, ratio))) });
+  return [
+    check("geo_definition", `أول فقرة تعريف (${firstWords} كلمة)`, "أول فقرة 2-3 جمل (أقل من 70 كلمة) فيها الاسم والمطور والمكان: دي الجملة اللي الـ AI بيقتبسها.", 15, containsKeyword(first, keyword) ? (firstWords > 0 && firstWords <= 70 ? 1 : 0.5) : 0),
+    check("geo_takeaways", `خلاصة بتتقتبس لوحدها (${namedTakeaways}/${takeaways.length})`, "4-5 جمل، كل جملة فيها اسم المشروع وأقل من 30 كلمة، عشان تتفهم لوحدها برا المقال.", 15, takeaways.length >= 3 ? (namedTakeaways / takeaways.length) * 0.6 + (shortTakeaways / takeaways.length) * 0.4 : 0),
+    check("geo_facts", `حقائق بأرقام (${facts})`, "3 أرقام موثقة على الأقل (المساحة بالفدان، الكيلو، اسم/رقم الطريق، المسافة).", 15, facts / 3),
+    check("geo_sources", `مصادر خارجية (${webSources})`, "مصدرين على الأقل (موقع المطور + جريدة) في المراجع: الـ AI بيثق في الكلام الموثق.", 15, webSources / 2),
+    check("geo_paragraphs", `فقرات قصيرة (متوسط ${Math.round(avgParagraph)} كلمة)`, "كل فقرة فكرة واحدة (أقل من 60 كلمة): الـ AI بيقتبس فقرات كاملة.", 10, avgParagraph && avgParagraph <= 60 && !longParagraphs ? 1 : avgParagraph <= 80 ? 0.5 : 0),
+    check("geo_lists", `قوايم نقط (${lists})`, "قايمتين على الأقل (أنواع الوحدات، العيوب، الطرق): أسهل حاجة تتقتبس.", 10, lists / 2),
+    check("geo_entity", `اسم المشروع متكرر (${mentions} مرة)`, "اكتب اسم المشروع نفسه مش «المشروع» بس، 5 مرات على الأقل في النص.", 10, mentions / 5),
+    check("geo_language", values.language === "en" ? `عربي وسط الإنجليزي (${foreign})` : `إنجليزي وسط العربي (${foreign} كلمة)`, "اكتب الأسماء بالحروف العربي في النص (الاسم اللاتيني في آخر العنوان بس).", 10, foreign === 0 ? 1 : foreign <= 3 ? 0.5 : 0),
+  ];
+}
+
+function aeoChecks(values: ArticleValues): SeoCheck[] {
+  const keyword = (values.focus_keyword || "").trim();
+  const body = values.body_markdown || "";
+  const faq = (values.faq || []).filter((item) => item.question.trim() && item.answer.trim());
+  const entity = entityWord(keyword);
+  const direct = faq.filter((item) => { const sentences = sentencesOf(item.answer); return sentences.length > 0 && sentences.length <= 3 && countWords(sentences[0]) <= 30; }).length;
+  const named = faq.filter((item) => entity && normalizeSearchText(item.question).includes(entity)).length;
+  const blocks = body.split(/\n(?=#{2,3}\s)/);
+  const questionBlocks = blocks.filter((block) => /^#{2,3}\s/.test(block) && QUESTION_HEADING.test(block.split("\n")[0].trim()));
+  const answered = questionBlocks.filter((block) => { const answer = paragraphsOf(block.split("\n").slice(1).join("\n"))[0] || ""; return answer && countWords(sentencesOf(answer)[0] || answer) <= 35; }).length;
+  const excerpt = (values.excerpt || "").trim();
+  const check = (id: string, label: string, hint: string, weight: number, ratio: number): SeoCheck => ({ id, label, hint, weight, earned: Math.round(weight * Math.max(0, Math.min(1, ratio))) });
+  return [
+    check("aeo_faq", `أسئلة شائعة (${faq.length})`, "6-9 أسئلة حقيقية من اللي الناس بتسألها في جوجل.", 20, faq.length >= 6 ? 1 : faq.length >= 3 ? 0.5 : 0),
+    check("aeo_faq_direct", `إجابات مباشرة (${direct}/${faq.length})`, "أول جملة في كل إجابة تجاوب السؤال على طول (أقل من 30 كلمة)، والإجابة كلها 1-3 جمل.", 20, faq.length ? direct / faq.length : 0),
+    check("aeo_faq_named", `أسئلة فيها اسم المشروع (${named}/${faq.length})`, "نص الأسئلة على الأقل فيها اسم المشروع، زي ما الناس بتكتبها.", 15, faq.length ? Math.min(1, named / (faq.length / 2)) : 0),
+    check("aeo_question_headings", `عناوين على شكل سؤال (${questionBlocks.length})`, "عنوانين فرعيين على الأقل على شكل سؤال (فين؟ مين؟ مناسب لمين؟): جوجل بيطلعهم في «الناس بتسأل كمان».", 15, questionBlocks.length / 2),
+    check("aeo_heading_answer", `إجابة تحت كل سؤال (${answered}/${questionBlocks.length})`, "تحت كل عنوان سؤال: أول جملة تجاوب على طول في أقل من 35 كلمة.", 15, questionBlocks.length ? answered / questionBlocks.length : 0),
+    check("aeo_excerpt", `مقدمة كإجابة (${countWords(excerpt)} كلمة)`, "المقدمة 1-2 جملة (أقل من 45 كلمة) فيها الكلمة المفتاحية وبتجاوب على «إيه هو المشروع».", 15, containsKeyword(excerpt, keyword) && countWords(excerpt) <= 45 ? 1 : excerpt ? 0.5 : 0),
+  ];
+}
 
 // ---------- rendering helpers (JSX stays below Preview) ----------
 
@@ -142,22 +210,40 @@ function SerpPreview({ article }: { article: ArticleValues }) {
   </div>;
 }
 
-function SeoScorePanel({ checks }: { checks: SeoCheck[] }) {
+function ScoreBlock({ title, note, checks }: { title: string; note: string; checks: SeoCheck[] }) {
   const score = seoScore(checks);
   const tone = score >= 80 ? "bg-emerald-700" : score >= 60 ? "bg-amber-500" : "bg-red-600";
-  return <div className="rounded-2xl border border-[#e3e9f2] bg-[#f7f9fc] p-4">
-    <div className="flex items-center justify-between gap-3">
-      <h3 className="font-black">تقييم SEO / GEO</h3>
-      <span className={`rounded-full px-3 py-1 text-lg font-black text-white ${tone}`}>{score}/100</span>
-    </div>
-    <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#ecf0f6]"><div className={`h-full ${tone}`} style={{ width: `${score}%` }} /></div>
+  return <details open={score < 80} className="rounded-xl border border-[#e3e9f2] bg-white p-3">
+    <summary className="flex cursor-pointer items-center justify-between gap-3">
+      <span><strong>{title}</strong> <small className="block text-xs text-[#556070]">{note}</small></span>
+      <span className={`rounded-full px-3 py-1 font-black text-white ${tone}`}>{score}/100</span>
+    </summary>
     <ul className="mt-3 space-y-2 text-sm">
       {checks.map((item) => <li key={item.id} className="flex items-start gap-2">
         <span aria-hidden className={item.earned === item.weight ? "text-emerald-700" : item.earned > 0 ? "text-amber-600" : "text-red-600"}>{item.earned === item.weight ? "✓" : item.earned > 0 ? "◐" : "✗"}</span>
         <span><strong>{item.label}</strong> <small className="text-[#556070]">({item.earned}/{item.weight})</small>{item.earned < item.weight && <span className="block text-xs text-[#556070]">{item.hint}</span>}</span>
       </li>)}
     </ul>
-    <p className="mt-3 text-xs text-[#556070]">التقييم بيقيس شكل المقال وهيكله بس، مش صحة المعلومات. الأفضل توصل 80+ قبل النشر.</p>
+  </details>;
+}
+
+// SEO (Google ranking), GEO (cited by AI answers) and AEO (picked as the direct answer): one
+// article has to pass all three, so each has its own score out of 100.
+function SeoScorePanel({ checks, geo, aeo }: { checks: SeoCheck[]; geo: SeoCheck[]; aeo: SeoCheck[] }) {
+  const scores = [seoScore(checks), seoScore(geo), seoScore(aeo)];
+  const lowest = Math.min(...scores);
+  const tone = lowest >= 80 ? "bg-emerald-700" : lowest >= 60 ? "bg-amber-500" : "bg-red-600";
+  return <div className="rounded-2xl border border-[#e3e9f2] bg-[#f7f9fc] p-4">
+    <div className="flex items-center justify-between gap-3">
+      <h3 className="font-black">تقييم SEO / GEO / AEO</h3>
+      <span className={`rounded-full px-3 py-1 text-sm font-black text-white ${tone}`}>{scores.join(" · ")}</span>
+    </div>
+    <div className="mt-3 space-y-2">
+      <ScoreBlock title="SEO" note="الترتيب في جوجل" checks={checks} />
+      <ScoreBlock title="GEO" note="الـ AI يقتبس منّا (ChatGPT، Gemini، Perplexity)" checks={geo} />
+      <ScoreBlock title="AEO" note="جوجل يختارنا كإجابة مباشرة و«الناس بتسأل كمان»" checks={aeo} />
+    </div>
+    <p className="mt-3 text-xs text-[#556070]">التقييم بيقيس شكل المقال وهيكله بس، مش صحة المعلومات. الأفضل التلاتة يوصلوا 80+ قبل النشر.</p>
   </div>;
 }
 
@@ -220,6 +306,8 @@ export default function ArticlesTab({ projects, focusProjectId = null, onFocusHa
   const reviewIssues = values.review_issues ?? [];
   const hasPublishBlockers = reviewIssues.some((issue) => issue.severity === "blocker");
   const checks = useMemo(() => seoChecks(values), [values]);
+  const geo = useMemo(() => geoChecks(values), [values]);
+  const aeo = useMemo(() => aeoChecks(values), [values]);
   const translationCandidates = useMemo(() => articles.filter((article) => article.id !== selectedId
     && article.language !== values.language
     && article.target_type === values.target_type
@@ -589,7 +677,7 @@ export default function ArticlesTab({ projects, focusProjectId = null, onFocusHa
           </div>
         </div>
         <div className="space-y-4">
-          <SeoScorePanel checks={checks} />
+          <SeoScorePanel checks={checks} geo={geo} aeo={aeo} />
           <SerpPreview article={values} />
         </div>
       </div>
