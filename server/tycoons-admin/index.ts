@@ -1215,60 +1215,14 @@ async function decideRequest(user: AdminUser, body: Json) {
   return { ok: true, result };
 }
 
-// ---------- proposals (ChatGPT's Admin MCP link) ----------
-// A proposer link never writes. The Admin MCP stores the tool call it wanted (tool + arguments) here;
-// the owner's link replays it after approval, so a change only happens with the owner's permissions.
+// ---------- proposer (ChatGPT's Admin MCP link) ----------
+// A proposer link never writes here. The Admin MCP (netlify/functions/admin-mcp.js) stores the change it
+// wanted in admin_mcp_proposals; the owner's link replays it after approval with the owner's permissions.
 
 const PROPOSER_ACTIONS = new Set([
   "me", "logout", "projects", "units", "articles", "article", "editorial_workflow", "editorial_job",
-  "developers", "requests", "settings", "project_research_faq", "proposal_submit", "proposals",
+  "developers", "requests", "settings", "project_research_faq",
 ]);
-
-async function proposalSubmit(user: AdminUser, body: Json) {
-  const tool = text(body.tool).slice(0, 80);
-  if (!/^[a-z_]{3,80}$/.test(tool)) throw new HttpError(400, "tool_required");
-  const args = body.args && typeof body.args === "object" && !Array.isArray(body.args) ? body.args : {};
-  if (JSON.stringify(args).length > 100_000) throw new HttpError(400, "args_too_large");
-  const { data, error } = await db.from("admin_mcp_proposals").insert({
-    created_by: user.id, tool, args, summary: text(body.summary).slice(0, 500) || null, status: "pending",
-  }).select("id,created_at,tool,summary,status").single();
-  fail(error);
-  return { ok: true, proposal: data };
-}
-
-async function listProposals(user: AdminUser, body: Json) {
-  const status = text(body.status) === "history" ? "history" : "pending";
-  let query = db.from("admin_mcp_proposals").select("id,created_at,created_by,tool,args,summary,status,decided_by,decided_at,note,result")
-    .order("id", { ascending: status === "pending" }).limit(status === "pending" ? 200 : 100);
-  query = status === "pending" ? query.eq("status", "pending") : query.neq("status", "pending");
-  if (user.role !== "owner") query = query.eq("created_by", user.id);
-  const { data, error } = await query;
-  fail(error);
-  return { proposals: data ?? [] };
-}
-
-async function getProposal(user: AdminUser, body: Json) {
-  requireOwner(user);
-  const { data, error } = await db.from("admin_mcp_proposals").select("*").eq("id", Number(body.id)).maybeSingle();
-  fail(error);
-  if (!data) throw new HttpError(404, "proposal_not_found");
-  return { proposal: data };
-}
-
-/** Owner only: records the decision after the owner's Admin MCP link ran (or refused) the call. */
-async function markProposal(user: AdminUser, body: Json) {
-  requireOwner(user);
-  const status = text(body.status);
-  if (!["approved", "rejected", "failed"].includes(status)) throw new HttpError(400, "invalid_status");
-  const { data, error } = await db.from("admin_mcp_proposals").update({
-    status, decided_by: user.id, decided_at: new Date().toISOString(),
-    note: text(body.note).slice(0, 500) || null,
-    result: body.result && typeof body.result === "object" ? body.result : null,
-  }).eq("id", Number(body.id)).eq("status", "pending").select("id,status").maybeSingle();
-  fail(error);
-  if (!data) throw new HttpError(409, "proposal_already_decided");
-  return { ok: true, proposal: data };
-}
 
 // ---------- users ----------
 
@@ -1439,10 +1393,6 @@ Deno.serve(async (req: Request) => {
       case "project_research_faq": return reply(await projectResearchFaq(body));
       case "project_research_faq_save": return reply(await saveProjectResearchFaq(user, body));
       case "agent_usage": return reply(await agentUsage(user, body));
-      case "proposal_submit": return reply(await proposalSubmit(user, body));
-      case "proposals": return reply(await listProposals(user, body));
-      case "proposal_get": return reply(await getProposal(user, body));
-      case "proposal_mark": return reply(await markProposal(user, body));
       default: return reply({ error: "unknown_action" }, 400);
     }
   } catch (error) {

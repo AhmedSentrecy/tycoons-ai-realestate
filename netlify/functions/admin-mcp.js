@@ -9,7 +9,7 @@
 //
 // Proposer links (1 Dec 2026): a link made for the «ChatGPT (اقتراحات)» user (admin_users.role = 'proposer')
 // reads like any link, but never changes anything. Every change tool it calls is checked and saved as a
-// proposal (tycoons-admin proposal_submit). The owner's own link lists them (proposals_list) and approves or
+// proposal (table admin_mcp_proposals, written here with the service key). The owner's own link lists them (proposals_list) and approves or
 // rejects each one (proposal_decide); approving runs the same tool with the owner's permissions.
 //
 // Reading files is done by the chat itself: for a payment plan, the chat reads the image / PDF / Excel the
@@ -468,7 +468,7 @@ const TOOLS = [
     name: "proposals_list",
     description: "Changes ChatGPT proposed and that wait for the owner (pending, default) or were decided (history). A proposer link sees its own.",
     inputSchema: { type: "object", properties: { status: { type: "string", enum: ["pending", "history"] } } },
-    run: (args, key) => callAdmin("admin", "proposals", { status: clean(args.status, 20) || "pending" }, key),
+    run: (args, key) => listProposals(key, clean(args.status, 20)),
   },
   {
     name: "proposal_decide",
@@ -534,10 +534,10 @@ export async function proposerRun(tool, args, key) {
   }
   if (!WRITE_TOOLS.has(tool.name)) return tool.run(args, key);
   const checked = await precheckProposal(tool, args, key);
-  const saved = await callAdmin("admin", "proposal_submit", { tool: tool.name, args, summary: proposalSummary(tool, args, checked) }, key);
+  const saved = await submitProposal(key, tool.name, args, proposalSummary(tool, args, checked));
   return {
     proposed: true,
-    proposal_id: saved.proposal?.id,
+    proposal_id: saved?.id,
     status: "pending",
     checked,
     message: "Saved as a proposal. Nothing changed on the website; the owner approves or rejects it.",
@@ -548,13 +548,14 @@ async function decideProposal(args, key) {
   const id = Number(args.id);
   if (!Number.isInteger(id) || id <= 0) throw new ToolInputError("Send the proposal id from proposals_list.");
   const note = clean(args.note, 500);
-  const { proposal } = await callAdmin("admin", "proposal_get", { id }, key);
+  const owner = await requireOwnerLink(key);
+  const proposal = await getProposal(id);
   if (proposal.status !== "pending") throw new ToolInputError(`Proposal ${id} is already ${proposal.status}.`);
-  if (args.decision === "reject") return callAdmin("admin", "proposal_mark", { id, status: "rejected", note }, key);
+  if (args.decision === "reject") return { rejected: true, proposal: await markProposal(id, owner, "rejected", note, null) };
   if (args.decision !== "approve") throw new ToolInputError("decision must be approve or reject.");
   const tool = TOOL_BY_NAME.get(proposal.tool);
   if (!tool || !WRITE_TOOLS.has(tool.name)) {
-    await callAdmin("admin", "proposal_mark", { id, status: "failed", note: "unknown tool" }, key);
+    await markProposal(id, owner, "failed", "unknown tool", null);
     throw new ToolInputError(`Proposal ${id} asks for an unknown tool (${proposal.tool}); marked failed.`);
   }
   let result;
@@ -562,16 +563,86 @@ async function decideProposal(args, key) {
     result = await tool.run(proposal.args || {}, key);
   } catch (error) {
     const reason = error instanceof ToolInputError ? error.message : "the change failed";
-    await callAdmin("admin", "proposal_mark", { id, status: "failed", note: clean(reason, 500) }, key).catch(() => {});
+    await markProposal(id, owner, "failed", clean(reason, 500), null).catch(() => {});
     throw new ToolInputError(`Proposal ${id} could not be applied: ${reason}`);
   }
-  await callAdmin("admin", "proposal_mark", { id, status: "approved", note, result: result && typeof result === "object" ? result : { result } }, key);
+  await markProposal(id, owner, "approved", note, result && typeof result === "object" ? result : { result });
   return { approved: true, proposal_id: id, tool: tool.name, result, next: "When you finish approving, ask the user, then call rebuild_site." };
 }
 
+// Proposals live in admin_mcp_proposals and are read/written here with the service key (the same key that
+// checks the link), so this works without changing the admin Edge Functions.
+async function serviceRest(path, init = {}) {
+  const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!service) throw new ToolInputError("The server is missing its Supabase key. Check the Netlify settings.");
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    ...init,
+    headers: { apikey: service, Authorization: `Bearer ${service}`, "content-type": "application/json", ...(init.headers || {}) },
+    signal: AbortSignal.timeout(15000),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new ToolInputError(`Proposal storage failed (${response.status}).`);
+  return data;
+}
+
+const keyHash = (key) => createHash("sha256").update(String(key || "")).digest("hex");
+
+/** The link's admin user: { id, role }. */
+export async function linkUser(key) {
+  const links = await serviceRest(`admin_mcp_links?token_hash=eq.${keyHash(key)}&revoked_at=is.null&select=user_id&limit=1`);
+  const userId = Array.isArray(links) ? links[0]?.user_id : null;
+  if (!userId) throw new ToolInputError("The MCP link is no longer valid.");
+  const users = await serviceRest(`admin_users?id=eq.${encodeURIComponent(userId)}&active=is.true&select=id,role&limit=1`);
+  const user = Array.isArray(users) ? users[0] : null;
+  if (!user) throw new ToolInputError("The MCP link's user is disabled.");
+  return user;
+}
+
 async function roleOf(key) {
-  const data = await callAdmin("admin", "me", {}, key);
-  return data.user?.role || "editor";
+  return (await linkUser(key)).role || "editor";
+}
+
+async function requireOwnerLink(key) {
+  const user = await linkUser(key);
+  if (user.role !== "owner") throw new ToolInputError("Only the owner's link can decide proposals.");
+  return user;
+}
+
+async function submitProposal(key, tool, args, summary) {
+  const user = await linkUser(key);
+  if (JSON.stringify(args).length > 100_000) throw new ToolInputError("The change is too large to save as a proposal.");
+  const rows = await serviceRest("admin_mcp_proposals", {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({ created_by: user.id, tool, args, summary: summary || null, status: "pending" }),
+  });
+  return Array.isArray(rows) ? rows[0] : rows;
+}
+
+async function listProposals(key, status) {
+  const user = await linkUser(key);
+  const history = status === "history";
+  const filter = history ? "status=neq.pending&order=id.desc&limit=100" : "status=eq.pending&order=id.asc&limit=200";
+  const mine = user.role === "owner" ? "" : `&created_by=eq.${encodeURIComponent(user.id)}`;
+  const rows = await serviceRest(`admin_mcp_proposals?select=id,created_at,tool,args,summary,status,decided_at,note,result&${filter}${mine}`);
+  return { proposals: Array.isArray(rows) ? rows : [] };
+}
+
+async function getProposal(id) {
+  const rows = await serviceRest(`admin_mcp_proposals?id=eq.${id}&select=*&limit=1`);
+  const proposal = Array.isArray(rows) ? rows[0] : null;
+  if (!proposal) throw new ToolInputError(`No proposal ${id}.`);
+  return proposal;
+}
+
+async function markProposal(id, owner, status, note, result) {
+  const rows = await serviceRest(`admin_mcp_proposals?id=eq.${id}&status=eq.pending`, {
+    method: "PATCH",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({ status, decided_by: owner.id, decided_at: new Date().toISOString(), note: note || null, result: result ?? null }),
+  });
+  if (!Array.isArray(rows) || !rows.length) throw new ToolInputError(`Proposal ${id} was already decided.`);
+  return rows[0];
 }
 
 const INSTRUCTIONS =

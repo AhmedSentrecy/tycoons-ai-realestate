@@ -49,10 +49,15 @@ assert.match(none.body.result.content[0].text, /Send image_url/);
 {
   const calls = [];
   const realFetch = globalThis.fetch;
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service";
   globalThis.fetch = async (url, init) => {
+    const u = String(url);
     const body = JSON.parse(init?.body || "{}");
-    calls.push({ url: String(url), action: body.action, body });
-    const data = body.action === "proposal_submit" ? { ok: true, proposal: { id: 41, status: "pending" } } : { items: [], counts: {} };
+    let data;
+    if (u.includes("/rest/v1/admin_mcp_links")) data = [{ user_id: "u-chatgpt" }];
+    else if (u.includes("/rest/v1/admin_users")) data = [{ id: "u-chatgpt", role: "proposer" }];
+    else if (u.includes("/rest/v1/admin_mcp_proposals")) { calls.push({ url: u, action: "proposal_insert", body }); data = [{ id: 41, status: "pending" }]; }
+    else { calls.push({ url: u, action: body.action, body }); data = { items: [], counts: {} }; }
     return new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } });
   };
   try {
@@ -60,8 +65,9 @@ assert.match(none.body.result.content[0].text, /Send image_url/);
     const approve = await proposerRun(TOOL_BY_NAME.get("whatsapp_units_approve"), { ids: [1, 2] }, "k");
     assert.equal(approve.proposed, true);
     assert.equal(approve.proposal_id, 41);
-    assert.deepEqual(calls.map((c) => c.action), ["proposal_submit"], "approve never reaches wa-inbox");
+    assert.deepEqual(calls.map((c) => c.action), ["proposal_insert"], "approve never reaches wa-inbox");
     assert.equal(calls[0].body.tool, "whatsapp_units_approve");
+    assert.equal(calls[0].body.created_by, "u-chatgpt");
     assert.deepEqual(calls[0].body.args, { ids: [1, 2] });
 
     calls.length = 0;
