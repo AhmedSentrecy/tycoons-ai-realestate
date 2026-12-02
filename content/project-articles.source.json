@@ -147473,14 +147473,22 @@
           "href": "/ar/developers/modon"
          },
          {
-          "text": "، وعنده مشروعات في العاصمة الإدارية زي New Capital Lagoons، وفي أكتوبر زي Villagio، وفي الساحل زي "
+          "text": "، وهي شركة مصرية عندها مشروعات في العاصمة الإدارية زي New Capital Lagoons، وفي أكتوبر زي Villagio، وفي الساحل زي AL-Alamein Lagoons."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "وخلّي بالك من حاجة مهمة: مدن المصرية دي غير "
          },
          {
-          "text": "وادي يم",
-          "href": "/projects/wadi-yemm--modon"
+          "text": "مدن القابضة الإماراتية",
+          "href": "/ar/developers/modon-holding"
          },
          {
-          "text": " و AL-Alamein Lagoons."
+          "text": " اللي بتطوّر مدينة رأس الحكمة ووادي يم في الساحل الشمالي. الاسم واحد، بس الشركتين مختلفين في الملكية والإدارة والمشروعات."
          }
         ]
        },
@@ -147740,7 +147748,7 @@
      },
      {
       "question": "مين المطور بتاع كمبوند جاردنز العاصمة؟",
-      "answer": "شركة مدن للتطوير العقاري (Modon)، وعندها مشروعات تانية في العاصمة وأكتوبر والساحل الشمالي. اسأل عن مشروعاتها السكنية اللي اتسلّمت قبل ما تحجز."
+      "answer": "شركة مدن للتطوير العقاري (Modon) المصرية، وعندها مشروعات تانية في العاصمة وأكتوبر والعلمين. وهي غير مدن القابضة الإماراتية اللي بتطوّر رأس الحكمة."
      },
      {
       "question": "مساحة كمبوند جاردنز R8 كام؟",
@@ -147859,14 +147867,22 @@
           "href": "/en/developers/modon"
          },
          {
-          "text": ", which has projects in the New Capital such as New Capital Lagoons, Villagio in October, and on the coast "
+          "text": ", an Egyptian company with projects in the New Capital such as New Capital Lagoons, Villagio in October, and AL-Alamein Lagoons on the coast."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Do not confuse it with "
          },
          {
-          "text": "Wadi Yemm",
-          "href": "/en/projects/wadi-yemm--modon"
+          "text": "Modon Holding of Abu Dhabi",
+          "href": "/en/developers/modon-holding"
          },
          {
-          "text": " and AL-Alamein Lagoons."
+          "text": ", the master developer of Ras El Hekma and Wadi Yemm on the North Coast. The names match, but ownership, management and projects are separate."
          }
         ]
        },
@@ -148062,7 +148078,7 @@
      },
      {
       "question": "Who is the developer of Gardens New Capital?",
-      "answer": "Modon Developments, which also has projects in the New Capital, October and the North Coast. Ask which of its residential projects have been delivered before you book."
+      "answer": "Modon Developments, an Egyptian company with other projects in the New Capital, October and Alamein. It is not Modon Holding of Abu Dhabi, the developer of Ras El Hekma."
      },
      {
       "question": "How big is Gardens R8?",
@@ -148153,6 +148169,762 @@
     {
      "fact": "Left out",
      "value": "G-Villa area range (sources disagree), Modon founding year (single source), MBZ North vs South (disagree), distances in minutes (single source)",
+     "sources": []
+    }
+   ]
+  },
+  "wadi-yemm--modon": {
+   "ar": {
+    "h1": "مدن رأس الحكمة ووادي يم الساحل الشمالي من مدن القابضة — Modon Ras El Hekma",
+    "seo_title": "مدن رأس الحكمة وادي يم 2026 | Modon Ras El Hekma",
+    "seo_description": "مدن رأس الحكمة مدينة مدن القابضة الإماراتية في الساحل الشمالي، ووادي يم أول أحيائها على 2000 فدان. اعرف الموقع والوحدات والعيوب قبل الشراء.",
+    "article_sections": [
+     {
+      "key": "overview",
+      "heading": "",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "مدن رأس الحكمة (Modon Ras El Hekma) هي المدينة الجديدة اللي بتطوّرها مدن القابضة الإماراتية في الساحل الشمالي، ووادي يم (Wadi Yemm) هو أول حي فيها بيتباع للناس، على مساحة حوالي ألفين فدان على البحر. وأسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه. باختصار: مناسب لو عايز بيت صيفي أو استثمار طويل في أكبر مشروع على الساحل مع مطور مدعوم حكوميًا، ومش أحسن اختيار لو ميزانيتك محدودة أو محتاج تستلم وتصيّف قريب."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "اللي بيدوّر على «مدن رأس الحكمة» أو «مدن راس الحكمة» أو «وادي يم» أو «Modon Ras El Hekma» أو «Wadi Yemm» غالبًا بيقصد المشروع ده. وأغلب اللي بيسألونا عنه بيسألوا من الإمارات والسعودية والكويت كمان، مش من مصر بس."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "وخلّي بالك من الاسم. «مدن» هنا هي مدن القابضة من أبوظبي، مش "
+         },
+         {
+          "text": "مدن للتطوير العقاري المصرية",
+          "href": "/ar/developers/modon"
+         },
+         {
+          "text": " اللي عندها "
+         },
+         {
+          "text": "جاردنز R8",
+          "href": "/projects/gardens-r8--modon"
+         },
+         {
+          "text": " في العاصمة الإدارية، ومش هيئة المدن الصناعية السعودية اللي اسمها برضه MODON. لو حد كلمك عن «مدن»، اسأله الأول: رأس الحكمة ولا العاصمة؟"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "location",
+      "heading": "موقع مدن رأس الحكمة وإزاي توصله",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "رأس الحكمة في "
+         },
+         {
+          "text": "الساحل الشمالي",
+          "href": "/ar/areas/north-coast"
+         },
+         {
+          "text": "، على بعد حوالي 350 كيلو شمال غرب القاهرة، حسب المطور. والمدينة واخدة حوالي 44 كيلو على البحر المتوسط، ووادي يم أول حي فيها."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "تعالى أقولك العيب الأول: المسافة. من القاهرة الطريق طويل بالعربية، وده مش مكان تروحه ويك إند قصير بسهولة. المطور بيخطط لمطار دولي جديد في المدينة، بس لحد ما يشتغل فعلًا، احسب إن الطريق هو وسيلتك."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "وفي نفس المنطقة فيه مشروعات لمطورين تانيين كتير، زي بالم هيلز وماونتن فيو وتطوير مصر ولافيستا. ده معناه إن رأس الحكمة كلها هتتعمّر بسرعة نسبيًا، بس كمان معناه إن المعروض كبير، فقارن كويس قبل ما تختار."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ولو إنت عايش في الخليج، فكرة المطار والمارينا هي اللي بتفرق معاك. لما يكون فيه طيران مباشر للمدينة، ده بينعكس على قرارك: البيت يبقى قريب من الإمارات أو السعودية بنفس قرب القاهرة تقريبًا. بس متبنيش قرارك على ميعاد افتتاح محدش ضامنه."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "developer",
+      "heading": "المطور: مدن القابضة الإماراتية",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "مدن القابضة (Modon Holding)",
+          "href": "/ar/developers/modon-holding"
+         },
+         {
+          "text": " شركة من أبوظبي ومدرجة في سوق أبوظبي للأوراق المالية. وصندوق ADQ الإماراتي اختارها مطور رئيسي لمدينة رأس الحكمة بعد صفقة رأس الحكمة بين مصر والإمارات."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "الشركة بتطوّر مجتمعات سكنية في جزيرة الحديريات في أبوظبي، وعندها كمان مشروع La Zagaleta في إسبانيا. يعني ليها شغل سكني فعلي بره مصر، بس رأس الحكمة أول مشروع ليها هنا."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "لما المطور يكون مدعوم من حكومة أبوظبي ومدرج في البورصة، ده بينعكس على حاجتين: الإفصاح عن الأرقام بيبقى أوضح، والملاءة المالية أقوى. بس ده مش بديل إنك تقرأ عقدك كويس وتعرف مين الطرف المصري اللي بتتعاقد معاه."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "masterplan",
+      "heading": "المخطط العام لمدن رأس الحكمة ووادي يم",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المدينة كلها على حوالي 170 كيلو متر مربع، يعني تقريبًا أربعين ألف فدان، ومتقسمة لسبعتاشر حي حسب المطور. والمخطط فيه سكن وفنادق ومارينا دولية ومنطقة حرة ومطار جديد."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "وادي يم هو الحي الأول، على حوالي ألفين فدان. وجواه مشروعين فندقيين: Montage Ras El Hekma وفيه 96 فيلا براند تابعة للفندق، و Nammos Ras El Hekma وفيه 72 وحدة سكنية براند."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "لما الحي يبقى فيه فنادق عالمية، ده بينعكس على شكل الحياة حواليك. هيبقى فيه حركة وخدمات وأمن طول السنة نسبيًا. بس كمان الهدوء أقل من قرية صغيرة مقفولة، والرسوم غالبًا أعلى."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "amenities",
+      "heading": "الخدمات والمرافق في وادي يم",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "حسب المطور، المدينة مخططة فيها شواطئ ومارينا وفنادق ومناطق تجارية ومساحات خضرا، ومنطقة حرة للشركات، ومطار دولي جديد. والفكرة إنها تبقى مدينة شغّالة طول السنة مش مصيف بس."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "اسأل بصراحة: أنهي خدمة هتبقى جاهزة لما تستلم وأنهي لسه بعدها؟ في المشروعات الكبيرة، المباني ممكن تخلص قبل المارينا والمطار والخدمات الكبيرة بفترة. أي ميعاد يتقالك يبقى مكتوب."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "units",
+      "heading": "أنواع الوحدات في مدن رأس الحكمة",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "وادي يم فيه شقق وشاليهات وتاون هاوس وفيلات مستقلة، وكمان فيلات وشقق براند تبع Montage و Nammos."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "الشقق والشاليهات هي أقل نقطة دخول، والتاون هاوس في النص، والفيلات المستقلة وفيلات البراند هي الأغلى بفرق كبير. ومكان الوحدة من البحر بيغيّر السعر جدًا حتى في نفس النوع."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "وجدول الوحدات في الصفحة دي فيه المتاح عندنا بالمساحة والسعر والمقدم ونظام السداد وميعاد الاستلام، وبيتحدّث من المتاح عندنا."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "drawbacks",
+      "heading": "عيوب مدن رأس الحكمة: نقط لازم تعرفها قبل الشراء",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "أول عيب: السعر. نقطة الدخول هنا أعلى من أغلب مشروعات الساحل، فلو بتقارن بالمتر هتلاقي فرق واضح عن مشروعات تانية في نفس المنطقة."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "تاني عيب: المدينة لسه في أولها. هتشتري على المخطط، والخدمات الكبيرة زي المطار والمارينا محتاجة وقت. ومحدش يقدر يضمنلك ميعادها."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "تالت عيب: الرسوم. وجود فنادق ومارينا وخدمات عالية المستوى غالبًا معناه رسوم صيانة وخدمات أعلى من قرية عادية. احسبها من الأول."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "رابع عيب: الزحمة على الاسم. مطورين كتير بيبيعوا مشروعات في رأس الحكمة، فمتخلطش بين «مشروع في رأس الحكمة» و«مشروع مدن نفسها». اسأل عن اسم المطور في العقد."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "وخطط لأسوأ احتمال: لو التسليم اتأخر، أو لو احتجت تبيع قبل الاستلام والسوق هادي. خلّي القسط مريح من غير ما تعتمد على أي زيادة متوقعة."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "fit",
+      "heading": "مدن رأس الحكمة مناسب لمين؟",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "لو بتشتري بيت صيفي لعيلتك وميزانيتك عالية، وادي يم مناسب لو عايز مطور كبير ومدينة متكاملة بدل قرية صغيرة."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "لو عايش في الخليج وعايز بيت على البحر في مصر، المشروع مناسب لك أكتر من غيره بسبب فكرة المطار والمارينا. بس اتأكد إنك تقدر تتابع العقد والاستلام عن بعد."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ولو بتشتري كاستثمار، فكّر على المدى الطويل. ولو ميزانيتك محدودة أو محتاج تصيّف قريب، قارن ببدائل في رأس الحكمة زي "
+         },
+         {
+          "text": "هاسيندا رأس الحكمة",
+          "href": "/projects/hacienda-ras-el-hekma--palm-hills"
+         },
+         {
+          "text": " أو "
+         },
+         {
+          "text": "ماونتن فيو رأس الحكمة",
+          "href": "/projects/mountain-view-ras-el-hekma--mountain-view"
+         },
+         {
+          "text": " أو "
+         },
+         {
+          "text": "فوكا باي",
+          "href": "/projects/fouka-bay--tatweer-misr"
+         },
+         {
+          "text": "."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "booking",
+      "heading": "قبل ما تحجز",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "اسأل عن الطرف اللي هتوقّع معاه العقد، وعن ميعاد الاستلام والتعويض لو اتأخر، وعن رسوم الصيانة والخدمات الفندقية."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "اطلب مخطط الوحدة نفسها ومكانها من البحر، مش صور تسويقية. ولو بتشتري من بره مصر، اسأل عن طريقة الدفع والتوكيل والمتابعة قبل ما تدفع أي حاجة."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ولو محتار بين وحدات مدن أو بين مدن ومشروع تاني في رأس الحكمة، كلّمنا ونقارنلك المتاح فعلًا بالأرقام حسب هدفك."
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "faq": [
+     {
+      "question": "يعني إيه مدن رأس الحكمة؟",
+      "answer": "مدن رأس الحكمة هي المدينة الجديدة اللي بتطوّرها مدن القابضة الإماراتية في الساحل الشمالي، على حوالي 44 كيلو على البحر. ووادي يم أول حي فيها بيتباع للناس."
+     },
+     {
+      "question": "وادي يم فين بالتحديد؟",
+      "answer": "في رأس الحكمة في الساحل الشمالي، على بعد حوالي 350 كيلو شمال غرب القاهرة، وهو أول حي في مدينة مدن رأس الحكمة."
+     },
+     {
+      "question": "أسعار مدن رأس الحكمة 2026 بتبدأ من كام؟",
+      "answer": "أسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه. وسعر كل وحدة ومقدمها وقسطها وميعاد استلامها في جدول الوحدات في الصفحة، وبيتحدّث من المتاح عندنا."
+     },
+     {
+      "question": "هل مدن الإماراتية هي نفسها مدن للتطوير العقاري المصرية؟",
+      "answer": "لأ. مدن القابضة شركة من أبوظبي وبتطوّر رأس الحكمة، ومدن للتطوير العقاري شركة مصرية ومشروعاتها في العاصمة الإدارية وأكتوبر. الاسم واحد بس."
+     },
+     {
+      "question": "إيه أنواع الوحدات في وادي يم؟",
+      "answer": "شقق وشاليهات وتاون هاوس وفيلات مستقلة، وكمان فيلات وشقق براند تبع فندقي Montage و Nammos."
+     },
+     {
+      "question": "مساحة وادي يم كام؟",
+      "answer": "حوالي ألفين فدان، والمدينة كلها حوالي 170 كيلو متر مربع ومتقسمة لسبعتاشر حي."
+     },
+     {
+      "question": "ينفع أشتري في مدن رأس الحكمة وأنا في الإمارات أو السعودية أو الكويت؟",
+      "answer": "أيوه، وناس كتير بتسأل من الخليج. اتأكد من طريقة الدفع والتوكيل والمتابعة، وخلّي كل الاتفاق مكتوب قبل ما تدفع."
+     },
+     {
+      "question": "إيه أهم عيوب مدن رأس الحكمة؟",
+      "answer": "إن نقطة الدخول أعلى من أغلب الساحل، وإن المدينة لسه في أولها والخدمات الكبيرة محتاجة وقت، والرسوم غالبًا أعلى من قرية عادية."
+     }
+    ]
+   },
+   "en": {
+    "h1": "Modon Ras El Hekma and Wadi Yemm, North Coast, by Modon Holding — Wadi Yemm",
+    "seo_title": "Modon Ras El Hekma Wadi Yemm 2026 | North Coast",
+    "seo_description": "Modon Ras El Hekma is Modon Holding's new North Coast city, and Wadi Yemm is its first district on 2,000 feddan. Location, units and drawbacks before buying.",
+    "article_sections": [
+     {
+      "key": "overview",
+      "heading": "",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Modon Ras El Hekma is the new city that Abu Dhabi's Modon Holding is developing on Egypt's North Coast, and Wadi Yemm is its first district open for sale, on about 2,000 feddan by the sea. Prices of the units we have available start from EGP {{min_price}}. In short: it suits you if you want a summer home or a long-term holding in the largest project on the coast with a government-backed developer, and it is not the best choice on a tight budget or if you need to move in soon."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "If you searched for \"Modon Ras El Hekma\", \"Wadi Yemm\" or \"Wadi Yamm\", you most likely mean this project. Many of the buyers who ask us about it live in the UAE, Saudi Arabia or Kuwait, not only in Egypt."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Watch the name. Modon here is Modon Holding of Abu Dhabi, not "
+         },
+         {
+          "text": "Modon Developments of Egypt",
+          "href": "/en/developers/modon"
+         },
+         {
+          "text": ", which builds "
+         },
+         {
+          "text": "Gardens R8",
+          "href": "/en/projects/gardens-r8--modon"
+         },
+         {
+          "text": " in the New Capital, and not Saudi Arabia's industrial cities authority, also called MODON."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "location",
+      "heading": "Modon Ras El Hekma location and how to get there",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Ras El Hekma is on "
+         },
+         {
+          "text": "the North Coast",
+          "href": "/en/areas/north-coast"
+         },
+         {
+          "text": ", about 350 km northwest of Cairo according to the developer. The city spans about 44 km of Mediterranean coastline, and Wadi Yemm is its first district."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The honest drawback is distance: it is a long drive from Cairo. The developer plans a new international airport for the city, but until it operates, plan on the road."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "If you live in the Gulf, the airport and marina are what matter most. Direct flights would make the home almost as reachable from the UAE or Saudi Arabia as from Cairo, but do not base your decision on an opening date nobody can guarantee."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "developer",
+      "heading": "Developer: Modon Holding",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Modon Holding",
+          "href": "/en/developers/modon-holding"
+         },
+         {
+          "text": " is based in Abu Dhabi and listed on the Abu Dhabi Securities Exchange. Abu Dhabi's ADQ appointed it master developer of Ras El Hekma after the Egypt-UAE Ras El Hekma deal."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "It develops residential communities on Hudayriyat Island in Abu Dhabi and owns La Zagaleta in Spain, so it has real residential work outside Egypt, but Ras El Hekma is its first project here. Government backing and a stock listing mean clearer disclosure and stronger finances, but you still need to read your own contract."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "masterplan",
+      "heading": "Master plan of Modon Ras El Hekma and Wadi Yemm",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The whole city covers about 170 square kilometres, roughly forty thousand feddan, split into seventeen districts according to the developer, with housing, hotels, an international marina, a free zone and a new airport."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Wadi Yemm, the first district, covers about 2,000 feddan. It includes two hotel-led projects: Montage Ras El Hekma with 96 branded villas, and Nammos Ras El Hekma with 72 branded residences. Hotels bring services and activity, but also less quiet and usually higher fees."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "amenities",
+      "heading": "Services and amenities",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "According to the developer, the city is planned with beaches, a marina, hotels, retail areas, green space, a free zone for businesses and a new international airport, so it can work as a year-round city rather than a summer-only resort."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Ask which services will be ready when you take your unit and which come later. In very large projects, buildings often finish well before the marina, the airport and the big facilities, so get any promised date in writing."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "units",
+      "heading": "Unit types at Modon Ras El Hekma",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Wadi Yemm offers apartments, chalets, townhouses and standalone villas, plus branded villas and residences under Montage and Nammos. Apartments and chalets are the lowest entry point, townhouses sit in the middle, and standalone and branded villas cost far more. Distance from the sea changes the price a lot, even within one type."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The units table on this page lists what we have available, with area, price, down payment, payment plan and delivery, updated from our live inventory."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "drawbacks",
+      "heading": "Modon Ras El Hekma drawbacks: what to know before buying",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The entry price is higher than most North Coast projects. The city is at its very start, so you buy off-plan and the big services need time that nobody can guarantee. Hotel-level services usually mean higher maintenance fees."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Many developers sell projects in Ras El Hekma, so do not confuse \"a project in Ras El Hekma\" with Modon's own project; check the developer named in the contract. And plan for a delayed handover or a slow resale market, keeping the instalment comfortable."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "fit",
+      "heading": "Who is Modon Ras El Hekma for?",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "It suits a family with a large budget that wants a summer home in a full city with a major developer, and Gulf residents who want a sea home in Egypt, provided they can follow the contract and handover remotely."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "As an investment, think long term. On a tighter budget or if you want to use the home soon, compare "
+         },
+         {
+          "text": "Hacienda Ras El Hekma",
+          "href": "/en/projects/hacienda-ras-el-hekma--palm-hills"
+         },
+         {
+          "text": ", "
+         },
+         {
+          "text": "Mountain View Ras El Hekma",
+          "href": "/en/projects/mountain-view-ras-el-hekma--mountain-view"
+         },
+         {
+          "text": " or "
+         },
+         {
+          "text": "Fouka Bay",
+          "href": "/en/projects/fouka-bay--tatweer-misr"
+         },
+         {
+          "text": "."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "booking",
+      "heading": "Before you book",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Ask who signs the contract on the seller's side, the delivery date and the compensation for delay, and the maintenance and hotel service fees. Ask for your unit's own plan and its position relative to the sea."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "If you are buying from outside Egypt, confirm the payment method, power of attorney and follow-up before paying anything. Talk to us and we will compare what is actually available against your goal."
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "faq": [
+     {
+      "question": "What is Modon Ras El Hekma?",
+      "answer": "It is the new city Abu Dhabi's Modon Holding is developing on Egypt's North Coast, along about 44 km of coastline. Wadi Yemm is its first district on sale."
+     },
+     {
+      "question": "Where is Wadi Yemm?",
+      "answer": "In Ras El Hekma on the North Coast, about 350 km northwest of Cairo, as the first district of the Modon Ras El Hekma city."
+     },
+     {
+      "question": "How much is Modon Ras El Hekma in 2026?",
+      "answer": "Prices of the units we have available start from EGP {{min_price}}. Each unit's price, down payment, plan and delivery are in the units table on this page."
+     },
+     {
+      "question": "Is Modon Holding the same as Modon Developments?",
+      "answer": "No. Modon Holding is an Abu Dhabi company developing Ras El Hekma; Modon Developments is an Egyptian company building in the New Capital and October. They only share a name."
+     },
+     {
+      "question": "What unit types are there in Wadi Yemm?",
+      "answer": "Apartments, chalets, townhouses and standalone villas, plus branded villas and residences under Montage and Nammos."
+     },
+     {
+      "question": "How big is Wadi Yemm?",
+      "answer": "About 2,000 feddan, inside a city of about 170 square kilometres split into seventeen districts."
+     },
+     {
+      "question": "Can I buy at Modon Ras El Hekma from the UAE or Saudi Arabia?",
+      "answer": "Yes, and many buyers do ask from the Gulf. Confirm the payment method, power of attorney and follow-up, and get everything in writing before paying."
+     }
+    ]
+   },
+   "sources": [
+    "https://www.modon.com/real-estate/ras-el-hekma",
+    "https://www.modon.com/about-modon/media-centre/details/2024/10/04/adq-appoints-modon-holding-as-master-developer-for-ras-el-hekma-megaproject-in-egypt",
+    "https://www.modon.com/about-modon/media-centre/details/2026/05/17/modon-partners-with-montage-hotels-resorts-to-bring-ultra-luxury-hospitality-brand-to-egypts-ras-el-hekma",
+    "https://www.modon.com/real-estate/nammos-ras-el-hekma",
+    "https://www.adx.ae/en/main-market/company-profile/overview?symbols=MODON&secCode=MODON",
+    "https://www.prnewswire.com/news-releases/adq-appoints-modon-as-master-developer-for-ras-el-hekma-megaproject-in-egypt-302267922.html",
+    "https://gate.ahram.org.eg/Massai/News/5837580.aspx",
+    "https://www.masrawy.com/news/news_egypt/details/2025/7/26/2825686",
+    "https://betterhouseproperty.com/projects/wadi-yemm-ras-el-hekma/",
+    "https://arkanhouse.com/north-coast/wadi-yemm/",
+    "https://siva-properties.com/modon-ras-el-hekma-unit-types/",
+    "https://compoundgate.com/en/north-coast/wadi-yemm",
+    "https://www.mubasher.info/news/21524016"
+   ],
+   "facts": [
+    {
+     "fact": "Developer",
+     "value": "Modon Holding PSC, Abu Dhabi, ADX-listed; appointed master developer by ADQ",
+     "sources": [
+      "https://www.modon.com/about-modon/media-centre/details/2024/10/04/adq-appoints-modon-holding-as-master-developer-for-ras-el-hekma-megaproject-in-egypt",
+      "https://www.adx.ae/en/main-market/company-profile/overview?symbols=MODON&secCode=MODON",
+      "https://www.prnewswire.com/news-releases/adq-appoints-modon-as-master-developer-for-ras-el-hekma-megaproject-in-egypt-302267922.html"
+     ]
+    },
+    {
+     "fact": "Location",
+     "value": "Ras El Hekma, North Coast, ~350 km NW of Cairo; ~44 km coastline (developer)",
+     "sources": [
+      "https://www.modon.com/real-estate/ras-el-hekma",
+      "https://www.modon.com/about-modon/media-centre/details/2024/10/04/adq-appoints-modon-holding-as-master-developer-for-ras-el-hekma-megaproject-in-egypt"
+     ]
+    },
+    {
+     "fact": "City area",
+     "value": "~170 million m² (~40k feddan), 17 precincts",
+     "sources": [
+      "https://www.modon.com/about-modon/media-centre/details/2024/10/04/adq-appoints-modon-holding-as-master-developer-for-ras-el-hekma-megaproject-in-egypt",
+      "https://gate.ahram.org.eg/Massai/News/5837580.aspx",
+      "https://www.masrawy.com/news/news_egypt/details/2025/7/26/2825686"
+     ]
+    },
+    {
+     "fact": "Wadi Yemm",
+     "value": "First precinct, ~2,000 feddan",
+     "sources": [
+      "https://betterhouseproperty.com/projects/wadi-yemm-ras-el-hekma/",
+      "https://arkanhouse.com/north-coast/wadi-yemm/",
+      "https://siva-properties.com/modon-ras-el-hekma-unit-types/"
+     ]
+    },
+    {
+     "fact": "Unit types",
+     "value": "Apartments, chalets, townhouses, standalone villas, branded",
+     "sources": [
+      "https://www.modon.com/real-estate/ras-el-hekma",
+      "https://compoundgate.com/en/north-coast/wadi-yemm",
+      "https://siva-properties.com/modon-ras-el-hekma-unit-types/"
+     ]
+    },
+    {
+     "fact": "Branded",
+     "value": "Montage 96 branded villas; Nammos 72 branded residences",
+     "sources": [
+      "https://www.modon.com/about-modon/media-centre/details/2026/05/17/modon-partners-with-montage-hotels-resorts-to-bring-ultra-luxury-hospitality-brand-to-egypts-ras-el-hekma",
+      "https://www.modon.com/real-estate/nammos-ras-el-hekma",
+      "https://realestate-capsule.com/developer/modon-holding"
+     ]
+    },
+    {
+     "fact": "Abroad",
+     "value": "Hudayriyat Island communities (Abu Dhabi), La Zagaleta (Spain)",
+     "sources": [
+      "https://www.modon.com/",
+      "https://www.mubasher.info/news/21524016",
+      "https://www.zawya.com/ar/"
+     ]
+    },
+    {
+     "fact": "Left out",
+     "value": "Deal value and investment targets (money), delivery year (date), Orascom contractor (single source), exact price ranges (inventory only)",
      "sources": []
     }
    ]
