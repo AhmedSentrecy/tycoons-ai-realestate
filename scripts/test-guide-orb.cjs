@@ -76,7 +76,8 @@ eq(merged.dropped, 2, "invented numbers and unknown facts dropped");
 ok(merged.lines[0].ai && merged.lines.slice(1).every((l) => !l.facts.includes(facts[0].id)), "free lines fill the facts the AI did not use");
 
 // ---------- cost ----------
-eq(costUsd("anthropic", 2000, 800, {}), 0.012, "Sonnet 5.5 (default): 2,000 in + 800 out = $0.012");
+eq(costUsd("anthropic", 2000, 800, {}), 0.0006, "Haiku 5.5 (default): 2,000 in + 800 out = $0.0006");
+eq(costUsd("anthropic", 2000, 800, { ORB_ANTHROPIC_MODEL: "claude-sonnet-5-5" }), 0.012, "Sonnet 5.5 (env): 2,000 in + 800 out = $0.012");
 eq(costUsd("openai", 2000, 800, {}), 0.0006, "GPT-6 Luna (default): 2,000 in + 800 out = $0.0006");
 eq(costUsd("openai", 2000, 800, { ORB_OPENAI_MODEL: "gpt-6.1-terra" }), 0.006, "GPT-6.1 Terra: 2,000 in + 800 out = $0.006");
 eq(costUsd("openai", 2000, 800, {}, "some-new-model"), 0.012, "unknown model counted at the dearest price");
@@ -119,7 +120,7 @@ function fakeFetch({ anthropic, openai, calls }) {
     if (String(url).startsWith("https://tycoons-inv.com/")) return { ok: true, status: 200, headers: { get: () => "text/html; charset=utf-8" }, text: async () => html };
     if (String(url).includes("api.anthropic.com")) {
       const body = JSON.parse(init.body);
-      assert.equal(body.model, "claude-sonnet-5-5");
+      assert.equal(body.model, "claude-haiku-5-5");
       ok(body.system.includes("ممنوع تضيف أي رقم"), "prompt forbids new numbers");
       return anthropic();
     }

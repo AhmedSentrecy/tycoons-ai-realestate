@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const { AsyncLocalStorage } = require("node:async_hooks");
 const { claudeResponses } = require("./_anthropic-provider.cjs");
 const { seoBrief } = require("./_seo-brief.cjs");
 const { GUIDE_WORDS, bodyWords, buildExpandRequest, normalizeDraftDigits, buildTranslateRequest, englishLinks, RESEARCH_FALLBACK_MODEL, IDEMPOTENCY_RE, jsonResponse, parseRequest, safeProject, safeUnit, sourceRefs, webSourceRefs, buildOpenAiRequest, buildResearchRequest, buildRewriteRequest, buildProjectFaqRequest, parseOpenAiOutput, groundInputForFacts, sanitizeResearchFacts } = require("./_article-generation.cjs");
@@ -135,11 +136,61 @@ function openAiCall(request, timeoutMs, safetyId) {
   }, timeoutMs, true);
 }
 
+// Every paid AI call of an article is logged in article_ai_usage (Dec 2026: 6$ in a day with no
+// record of where). USD per million tokens [input, output]; web search 10$ per 1000.
+const USAGE_PRICES = {
+  "claude-opus-5-5": [4, 20], "claude-sonnet-5-5": [2, 10], "claude-haiku-5-5": [0.1, 0.5],
+  "gpt-6.1-sol": [2, 10], "gpt-6.1-terra": [1, 5], "gpt-6-luna": [0.1, 0.5], "gpt-5-mini": [0.25, 2],
+};
+const usageContext = new AsyncLocalStorage();
+const stage = (name, fn) => usageContext.run({ ...(usageContext.getStore() || {}), stage: name }, fn);
+
+function callCost(model, usage = {}) {
+  const key = Object.keys(USAGE_PRICES).find((name) => String(model || "").startsWith(name));
+  const [inPrice, outPrice] = USAGE_PRICES[key] || [4, 20];
+  const cacheRead = Number(usage.cache_read_input_tokens) || 0;
+  const input = Math.max(0, (Number(usage.input_tokens) || 0) - cacheRead);
+  return (input * inPrice + cacheRead * inPrice * 0.05 + (Number(usage.output_tokens) || 0) * outPrice) / 1e6 + (Number(usage.web_searches) || 0) * 0.01;
+}
+
+async function recordUsage(request, response, error) {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const ctx = usageContext.getStore();
+  if (!key || !ctx) return;
+  const usage = response?.usage || {};
+  const model = String(response?.model || request?.claude_model || request?.model || "");
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/article_ai_usage`, {
+      method: "POST",
+      headers: { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({
+        run_id: ctx.runId, project_id: ctx.projectId || null, language: ctx.language || null, action: ctx.action || null,
+        stage: ctx.stage || request?.text?.format?.name || "call", provider: response?.provider || (/^claude-/.test(model) ? "anthropic" : "openai"), model,
+        input_tokens: Number(usage.input_tokens) || 0, output_tokens: Number(usage.output_tokens) || 0,
+        cache_read_tokens: Number(usage.cache_read_input_tokens) || 0, web_searches: Number(usage.web_searches) || 0,
+        cost_usd: Number(callCost(model, usage).toFixed(5)), ok: !error, error: error ? String(error.message || error).slice(0, 200) : null,
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch { /* logging never blocks an article */ }
+}
+
 /**
  * Sends one request to the configured provider. `openAiRetry` is the optional OpenAI-only
  * second request (the web-search fallback model) used when the first OpenAI request is rejected.
  */
 async function providerCall(request, timeoutMs, safetyId, openAiRetry = null) {
+  try {
+    const response = await rawProviderCall(request, timeoutMs, safetyId, openAiRetry);
+    await recordUsage(request, response, null);
+    return response;
+  } catch (error) {
+    await recordUsage(request, null, error);
+    throw error;
+  }
+}
+
+async function rawProviderCall(request, timeoutMs, safetyId, openAiRetry = null) {
   if (articleProvider() === "anthropic") {
     try {
       // Claude always runs in the background function (up to 15 minutes), so it gets up to 9.
@@ -246,6 +297,46 @@ async function publishedArabic(projectId) {
   }
 }
 
+// The newest Arabic draft guide of the project (drafts are private: service role only).
+async function arabicDraft(projectId) {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!projectId || !key) return null;
+  try {
+    const rows = await fetchJson(`${SUPABASE_URL}/rest/v1/editorial_articles?select=id,title,excerpt,body_markdown,key_takeaways,faq,source_refs&project_id=eq.${encodeURIComponent(projectId)}&language=eq.ar&target_type=eq.project&order=updated_at.desc&limit=1`, { headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: "application/json" } });
+    const row = Array.isArray(rows) ? rows[0] : null;
+    return row?.body_markdown ? row : null;
+  } catch {
+    return null;
+  }
+}
+
+// What our own data already says about the project: the research only fills the gaps (Dec 2026).
+function knownFacts(project = {}, units = []) {
+  const lines = [];
+  if (project.name) lines.push(`${project.name} by ${project.developer || "?"} in ${project.location || "?"}`);
+  if (project.hero_text) lines.push(project.hero_text);
+  if (project.description) lines.push(project.description.slice(0, 1200));
+  for (const item of (project.highlights || []).slice(0, 8)) lines.push(`- ${item}`);
+  for (const item of (project.faq || []).slice(0, 6)) {
+    const q = item?.question || item?.q; const a = item?.answer || item?.a;
+    if (q && a) lines.push(`Q: ${String(q).slice(0, 160)} A: ${String(a).slice(0, 300)}`);
+  }
+  const types = [...new Set(units.map((unit) => unit.unit_type).filter(Boolean))].slice(0, 8);
+  const areas = units.map((unit) => Number(unit.area_sqm)).filter((value) => value > 0);
+  if (types.length) lines.push(`Unit types we sell now: ${types.join(", ")}${areas.length ? ` (${Math.min(...areas)} to ${Math.max(...areas)} m²)` : ""}.`);
+  return lines.join("\n").slice(0, 3500);
+}
+
+// What buyers search for, from the free keyword sources and our own Search Console data.
+function searchIntent(brief = {}) {
+  const parts = [];
+  if (brief.variants?.length) parts.push(`Search phrases: ${brief.variants.slice(0, 8).join(" | ")}`);
+  if (brief.questions?.length) parts.push(`Buyer questions: ${brief.questions.slice(0, 8).join(" | ")}`);
+  const gsc = (brief.gsc_queries || []).map((row) => row?.query).filter(Boolean).slice(0, 10);
+  if (gsc.length) parts.push(`Queries that already show our site on Google: ${gsc.join(" | ")}`);
+  return parts.join("\n").slice(0, 1500);
+}
+
 const { unitPath } = require("./_unit-url.cjs");
 
 /** /units/<uuid> links → the readable /units/<8hex>-<type>-<bedrooms>-<project> form the site uses. */
@@ -285,11 +376,11 @@ const SAMPLE_SECTIONS = /\n+##\s+(?:عينة حديثة من الوحدات ال
 // new web research, so the numbers can never differ between the two languages.
 async function translate(input, arabic, safetyId) {
   const { projects, units } = await loadPublicFacts({ ...input, action: "draft" });
-  const brief = await seoBrief(projects[0], "en", (request) => providerCall(request, 60000, safetyId));
+  const brief = await stage("keyword_variants", () => seoBrief(projects[0], "en", (request) => providerCall(request, 60000, safetyId)));
   await siteProjects(brief, projects[0]);
   const draftInput = { ...input, language: "en", action: "draft", topic: brief.keyword, seoBrief: brief };
   const groundedInput = groundInputForFacts(draftInput, projects);
-  const response = await providerCall(buildTranslateRequest(groundedInput, projects, units, arabic), 60000, safetyId);
+  const response = await stage("translate", () => providerCall(buildTranslateRequest(groundedInput, projects, units, arabic), 60000, safetyId));
   const parsed = parseOpenAiOutput(response, "draft", { input: groundedInput, projects, units });
   Object.assign(parsed, normalizeDraftDigits(parsed));
   parsed.body_markdown = readableUnitLinks(englishLinks(parsed.body_markdown).replace(SAMPLE_SECTIONS, "\n").trim(), units, projects);
@@ -304,17 +395,19 @@ async function translate(input, arabic, safetyId) {
 
 async function write(input, safetyId) {
   if (input.language === "en") {
-    const arabic = await publishedArabic(input.projectId);
+    // Published Arabic first, else the newest Arabic draft: a translation costs about a quarter of
+    // a new article and keeps the two languages' numbers identical (Dec 2026).
+    const arabic = (await publishedArabic(input.projectId)) || (await arabicDraft(input.projectId));
     if (arabic) return translate(input, arabic, safetyId);
   }
   const { projects, units } = await loadPublicFacts({ ...input, action: "draft" });
-  const brief = await seoBrief(projects[0], input.language, (request) => providerCall(request, 60000, safetyId));
+  const brief = await stage("keyword_variants", () => seoBrief(projects[0], input.language, (request) => providerCall(request, 60000, safetyId)));
   await siteProjects(brief, projects[0]);
   const hints = [...new Set((brief.competitors || []).flatMap((page) => (page.headings || []).map((heading) => heading.text)))].slice(0, 12).join("، ");
-  const researchInput = { ...input, action: "research", topic: `${brief.keyword}${hints ? ` — ${input.language === "en" ? "also cover" : "غطّي كمان"}: ${hints}` : ""}`.slice(0, 600) };
+  const researchInput = { ...input, action: "research", topic: `${brief.keyword}${hints ? ` — ${input.language === "en" ? "also cover" : "غطّي كمان"}: ${hints}` : ""}`.slice(0, 600), knownFacts: knownFacts(projects[0], units), searchIntent: searchIntent(brief) };
   let researched = { facts: [], excluded: [], notes: "" };
   try {
-    const response = await providerCall(buildResearchRequest(researchInput, projects), 50000, safetyId, { request: buildResearchRequest(researchInput, projects, RESEARCH_FALLBACK_MODEL), timeoutMs: 45000 });
+    const response = await stage("web_research", () => providerCall(buildResearchRequest(researchInput, projects), 50000, safetyId, { request: buildResearchRequest(researchInput, projects, RESEARCH_FALLBACK_MODEL), timeoutMs: 45000 }));
     researched = parseOpenAiOutput(response, "research", { input: researchInput, projects });
   } catch (error) {
     // A research answer that does not validate still lets the article be written from our own data.
@@ -346,7 +439,7 @@ async function draftFrom(input, projects, units, safetyId) {
     if (units.filter(unit => Number.isFinite(unit.area_sqm)).length < requiredUnits) throw Object.assign(new Error("generation_source_insufficient"), { status: 422 });
   }
   const request = buildOpenAiRequest(groundedInput, projects, units);
-  const response = await providerCall(request, 60000, safetyId);
+  const response = await stage("draft", () => providerCall(request, 60000, safetyId));
   let parsed = parseOpenAiOutput(response, groundedInput.action, { input: groundedInput, projects, units });
   if (input.action === "draft") parsed = normalizeDraftDigits(parsed);
   // A project guide that comes back short gets one expand pass (same facts, deeper sections).
@@ -354,7 +447,7 @@ async function draftFrom(input, projects, units, safetyId) {
     const [minWords, maxWords] = input.language === "en" ? GUIDE_WORDS.en : GUIDE_WORDS.ar;
     if (bodyWords(parsed.body_markdown) < minWords * 0.92) {
       try {
-        const longer = normalizeDraftDigits(parseOpenAiOutput(await providerCall(buildExpandRequest(request, parsed, minWords, maxWords), 60000, safetyId), "draft", { input: groundedInput, projects, units }));
+        const longer = normalizeDraftDigits(parseOpenAiOutput(await stage("expand", () => providerCall(buildExpandRequest(request, parsed, minWords, maxWords), 60000, safetyId)), "draft", { input: groundedInput, projects, units }));
         if (bodyWords(longer.body_markdown) > bodyWords(parsed.body_markdown)) parsed = { ...longer, expanded_from_words: bodyWords(parsed.body_markdown) };
       } catch { /* keep the first draft */ }
     }
@@ -373,7 +466,7 @@ async function draftFrom(input, projects, units, safetyId) {
 async function finishGeneration(token, key, fingerprint, lockToken, input) {
   try {
     const safetyId = crypto.createHash("sha256").update(`${token}:${key}`).digest("hex").slice(0, 24);
-    const data = await generate(input, safetyId);
+    const data = await usageContext.run({ runId: key, projectId: input.projectId, language: input.language, action: input.action }, () => generate(input, safetyId));
     await adminCall(token, "article_generation_finish", { idempotency_key: key, payload_fingerprint: fingerprint, lock_token: lockToken, response: data });
     return { data };
   } catch (error) {
@@ -453,6 +546,6 @@ exports.handler = async function handler(event) {
 };
 
 // Offline tests only.
-exports.__test = { providerCall, articleProvider };
+exports.__test = { providerCall, articleProvider, callCost, knownFacts, searchIntent, usageContext };
 exports.finishGeneration = finishGeneration;
 exports.parseRequest = parseRequest;

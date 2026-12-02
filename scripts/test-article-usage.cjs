@@ -1,0 +1,62 @@
+// Article cost log (article_ai_usage), research context from our own data, 5 searches max.
+const assert = require("node:assert/strict");
+let checks = 0;
+const check = (ok, label) => { assert.ok(ok, label); checks += 1; };
+
+(async () => {
+  process.env.ANTHROPIC_API_KEY = "test-key";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
+  delete process.env.ARTICLE_OPENAI_FALLBACK;
+  const { __test } = require("../netlify/functions/article-generate.cjs");
+  const { buildResearchRequest } = require("../netlify/functions/_article-generation.cjs");
+
+  // 1. Prices: Opus 4$/20$, Sonnet 2$/10$, search 1 cent, cache reads 5% of input.
+  check(Math.abs(__test.callCost("claude-opus-5-5", { input_tokens: 10000, output_tokens: 5000 }) - 0.14) < 1e-9, "Opus: 10k in + 5k out = 0.14$");
+  check(Math.abs(__test.callCost("claude-sonnet-5-5-20261101", { input_tokens: 50000, output_tokens: 2000, web_searches: 5 }) - 0.17) < 1e-9, "Sonnet research: 50k in + 2k out + 5 searches = 0.17$");
+  check(Math.abs(__test.callCost("claude-sonnet-5-5", { input_tokens: 20000, cache_read_input_tokens: 20000 }) - 0.002) < 1e-9, "cache reads cost 5% of input");
+
+  // 2. Every provider call inside a run is logged with its stage, model, tokens and cost.
+  const posts = [];
+  global.fetch = async (url, options = {}) => {
+    if (String(url).includes("/rest/v1/article_ai_usage")) { posts.push(JSON.parse(options.body)); return new Response(null, { status: 201 }); }
+    return new Response(JSON.stringify({ id: "m1", model: "claude-opus-5-5", type: "message", stop_reason: "end_turn", content: [{ type: "text", text: "{\"ok\":1}" }], usage: { input_tokens: 10000, output_tokens: 5000 } }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const request = { model: "x", input: [{ role: "user", content: "hi" }], max_output_tokens: 2000 };
+  await __test.usageContext.run({ runId: "run-1", projectId: "11111111-1111-1111-1111-111111111111", language: "ar", action: "write", stage: "draft" }, () => __test.providerCall(request, 60000, "sid"));
+  check(posts.length === 1 && posts[0].run_id === "run-1" && posts[0].stage === "draft" && posts[0].model === "claude-opus-5-5" && posts[0].ok === true, "a successful call is logged with run and stage");
+  check(posts[0].cost_usd === 0.14 && posts[0].input_tokens === 10000 && posts[0].output_tokens === 5000, "logged cost and tokens");
+
+  global.fetch = async (url, options = {}) => {
+    if (String(url).includes("/rest/v1/article_ai_usage")) { posts.push(JSON.parse(options.body)); return new Response(null, { status: 201 }); }
+    return new Response(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "x" } }), { status: 529, headers: { "content-type": "application/json" } });
+  };
+  const originalError = console.error; console.error = () => {};
+  await assert.rejects(__test.usageContext.run({ runId: "run-2", stage: "web_research" }, () => __test.providerCall(request, 60000, "sid"))); checks += 1;
+  console.error = originalError;
+  check(posts.length === 2 && posts[1].ok === false && posts[1].stage === "web_research" && posts[1].error, "a failed call is logged too (no OpenAI fallback)");
+
+  // Outside a run (e.g. tests, other actions) nothing is written.
+  posts.length = 0;
+  global.fetch = async (url, options = {}) => {
+    if (String(url).includes("/rest/v1/article_ai_usage")) posts.push(1);
+    return new Response(JSON.stringify({ id: "m", model: "claude-opus-5-5", type: "message", stop_reason: "end_turn", content: [{ type: "text", text: "{}" }], usage: {} }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  await __test.providerCall(request, 60000, "sid");
+  check(posts.length === 0, "no run context, no log row");
+
+  // 3. Research gets our own data and what buyers search for, with at most 5 searches.
+  const project = { id: "p1", name: "Solay", developer: "Living Yards", location: "New Cairo", hero_text: "Next to Al Ahly club", description: "Residential compound", highlights: ["Club park"], faq: [{ question: "Where is it?", answer: "Fifth Settlement" }] };
+  const known = __test.knownFacts(project, [{ unit_type: "Apartment", area_sqm: 120 }, { unit_type: "Duplex", area_sqm: 210 }]);
+  check(known.includes("Solay by Living Yards in New Cairo") && known.includes("Club park") && known.includes("Q: Where is it? A: Fifth Settlement") && known.includes("Apartment, Duplex (120 to 210 m²)"), "known facts come from the project and our units");
+  check(!/price|جنيه|EGP/i.test(known), "known facts carry no prices");
+  const intent = __test.searchIntent({ variants: ["سولاي", "سولاي التجمع الخامس"], questions: ["سولاي فين"], gsc_queries: [{ query: "solay new cairo", clicks: 0 }] });
+  check(intent.includes("Search phrases: سولاي | سولاي التجمع الخامس") && intent.includes("Buyer questions: سولاي فين") && intent.includes("solay new cairo"), "search intent has phrases, questions and Search Console queries");
+  const research = buildResearchRequest({ language: "ar", topic: "سولاي", knownFacts: known, searchIntent: intent }, [project]);
+  const user = research.input[1].content; const system = research.input[0].content;
+  check(research.max_tool_calls === 5, "research is capped at 5 searches");
+  check(user.includes("Already known from our own data") && user.includes("What buyers search for") && system.includes("do not spend searches repeating it"), "research prompt carries our data and the buyer intent");
+  const plain = buildResearchRequest({ language: "ar", topic: "سولاي" }, [project]);
+  check(!plain.input[1].content.includes("Already known"), "the plain research action is unchanged");
+
+  console.log(`Article usage and research-context tests passed (${checks} checks; offline only).`);
+})().catch((error) => { console.error(error); process.exit(1); });
