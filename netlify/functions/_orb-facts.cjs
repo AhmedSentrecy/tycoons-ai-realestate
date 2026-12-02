@@ -263,7 +263,11 @@ function fallbackLines(facts, en) {
     let text = fact.text;
     if (index > 0 && fact.source !== "offer") {
       const lead = leads[index % leads.length];
-      text = en ? `${lead} ${text}` : lead === "تعرف إن" ? `${lead} ${text.replace(/[.。]$/, "")}؟` : `${lead} ${text}`;
+      // «تعرف إن» only fits a plain statement: not one starting with «و», a verb to the reader
+      // (أكّد، تقدر، قارن…) or already a question; those take «خد بالك:» instead (Dec 2026).
+      const awkward = /^(?:و|أكّد|أكد|تقدر|قارن|اسأل|شوف|بعدها|لما)/.test(text) || /[؟?]$/.test(text);
+      const useLead = lead === "تعرف إن" && awkward ? "خد بالك:" : lead;
+      text = en ? `${lead} ${text}` : useLead === "تعرف إن" ? `${useLead} ${text.replace(/[.。]$/, "")}؟` : `${useLead} ${text.replace(/^و(?=\S)/, "")}`;
     }
     return { topic: fact.topic, text, facts: [fact.id], ai: false };
   });

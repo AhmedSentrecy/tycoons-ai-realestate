@@ -185,6 +185,12 @@ function walk(node, visit) {
     if (String(url).includes("anthropic")) return reply({ type: "error", error: { type: "authentication_error", message: "bad" } }, 401);
     return reply({ status: "completed", output_text: "{}", output: [] });
   };
+  // Off by default (2 Dec 2026): a Claude account failure waits instead of paying OpenAI.
+  delete process.env.ARTICLE_OPENAI_FALLBACK;
+  await assert.rejects(__test.providerCall(buildOpenAiRequest(draftInput, [project], []), 60000, "sid"), /generation_provider_authentication_failed/); checks += 1;
+  eq(used.map((url) => new URL(url).hostname), ["api.anthropic.com"], "without ARTICLE_OPENAI_FALLBACK the article waits (no OpenAI call)");
+  used.length = 0;
+  process.env.ARTICLE_OPENAI_FALLBACK = "on";
   const originalError = console.error; console.error = () => {};
   const fallback = await __test.providerCall(buildOpenAiRequest(draftInput, [project], []), 60000, "sid");
   console.error = originalError;

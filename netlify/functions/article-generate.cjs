@@ -112,7 +112,9 @@ function articleProvider() {
 }
 
 // Account-level Claude failures (key, credit, model access, outage) fall back to OpenAI once,
-// when its key is still set. Content or validation problems never switch provider.
+// only when ARTICLE_OPENAI_FALLBACK=on (Ahmed, 2 Dec 2026: off by default, so a failed Claude
+// article waits instead of spending OpenAI credit). Content or validation problems never switch provider.
+const openAiFallbackOn = () => String(process.env.ARTICLE_OPENAI_FALLBACK || "").toLowerCase() === "on";
 const CLAUDE_FALLBACK_ERRORS = new Set([
   "generation_provider_authentication_failed", "generation_provider_permission_denied", "generation_provider_model_access_failed",
   "generation_provider_credit_exhausted", "generation_provider_spend_limit_exceeded", "generation_provider_unavailable",
@@ -144,7 +146,7 @@ async function providerCall(request, timeoutMs, safetyId, openAiRetry = null) {
       return await claudeResponses(request, Math.max(timeoutMs, CLAUDE_TIMEOUT_MS));
     } catch (error) {
       // A timeout may still be writing on Claude's side, so it never triggers a second paid draft.
-      if (!process.env.OPENAI_API_KEY || !CLAUDE_FALLBACK_ERRORS.has(error?.message) || error?.diagnostics?.stage !== "provider_response") throw error;
+      if (!openAiFallbackOn() || !process.env.OPENAI_API_KEY || !CLAUDE_FALLBACK_ERRORS.has(error?.message) || error?.diagnostics?.stage !== "provider_response") throw error;
       console.error("[article-generate]", JSON.stringify({ fallback: "openai", error: error.message, ...(error.diagnostics || {}) }));
     }
   }
