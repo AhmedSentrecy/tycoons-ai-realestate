@@ -22,7 +22,7 @@
 //   SUPABASE_SERVICE_ROLE_KEY               needed for the cache and the cost log (no log, no AI)
 //   ORB_AI=off                              free lines only
 //   ORB_PROVIDER=anthropic|openai           which AI goes first (default anthropic)
-//   ORB_ANTHROPIC_MODEL                     default claude-sonnet-5-5
+//   ORB_ANTHROPIC_MODEL                     default claude-haiku-5-5
 //   ORB_OPENAI_MODEL                        default gpt-6-luna (gpt-6.1-terra also priced below)
 //   ORB_DAILY_BUDGET_USD / ORB_MONTHLY_BUDGET_USD   per AI, default 0.5 / 15
 //   ORB_*_USD_PER_MILLION                   prices, see MODEL_PRICES below
@@ -38,7 +38,8 @@ const PENDING_WAIT_MS = 2 * 60 * 1000;
 const FAILED_RETRY_MS = 6 * 60 * 60 * 1000;
 const MAX_LINES = 18;
 
-const DEFAULT_MODELS = { anthropic: "claude-sonnet-5-5", openai: "gpt-6-luna" };
+// Haiku since 2 Dec 2026 (Ahmed): the orb lines are short and low-stakes, so the cheapest Claude (~20x under Sonnet).
+const DEFAULT_MODELS = { anthropic: "claude-haiku-5-5", openai: "gpt-6-luna" };
 
 // US dollars per million tokens, standard tier (checked 30 Nov 2026). Override with
 // ORB_ANTHROPIC_INPUT_USD_PER_MILLION / ORB_ANTHROPIC_OUTPUT_USD_PER_MILLION and the ORB_OPENAI_ ones.
