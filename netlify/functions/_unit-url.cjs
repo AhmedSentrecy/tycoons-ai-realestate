@@ -51,4 +51,36 @@ function findUnitByParam(units, param) {
   return matches.length === 1 ? matches[0] : null;
 }
 
-module.exports = { unitSlug, unitPath, parseUnitParam, findUnitByParam, UUID };
+// A unit that is no longer on the site (sold or removed from the inventory): its old readable URL
+// still names the project, e.g. /units/5931ef9b-g-villa-gardens-r8. Returns the listed project whose
+// name words all appear in the URL (the most specific one wins), or null. Used to 301 removed units
+// to their project page instead of a 404, so the page Google knew passes its value on (Dec 2026).
+function projectForRemovedUnit(projects, param) {
+  const value = decodeURIComponent(String(param || "")).trim().toLowerCase().replace(/\/+$/, "");
+  const match = value.match(/^[0-9a-f]{8}-([a-z0-9-]+)$/);
+  if (!match) return null;
+  const words = match[1].split("-").filter(Boolean);
+  let best = null;
+  let bestScore = 0;
+  for (const project of projects || []) {
+    const slug = String(project?.slug || "");
+    if (!slug) continue;
+    const name = latinWords(slug.split("--")[0]).split("-").filter(Boolean);
+    if (!name.length) continue;
+    // The project words end the URL (unitSlug drops words already used by the type or bedrooms,
+    // and may cut the end at 70 characters), so try every place the project part could start.
+    for (let start = 1; start < words.length; start += 1) {
+      const before = new Set(words.slice(0, start));
+      const expected = name.filter((word, index, list) => !before.has(word) && list.indexOf(word) === index);
+      const tail = words.slice(start);
+      const full = tail.length === expected.length && tail.every((word, index) => word === expected[index]);
+      const cut = match[1].length >= 60 && tail.length >= 2 && tail.length < expected.length && tail.every((word, index) => word === expected[index]);
+      if (!full && !cut) continue;
+      const score = tail.length * 100 + (full ? 50 : 0) + tail.join("").length;
+      if (score > bestScore) { best = project; bestScore = score; }
+    }
+  }
+  return best;
+}
+
+module.exports = { unitSlug, unitPath, parseUnitParam, findUnitByParam, projectForRemovedUnit, UUID };
