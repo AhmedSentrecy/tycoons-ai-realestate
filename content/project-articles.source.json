@@ -148378,6 +148378,14 @@
         "type": "paragraph",
         "content": [
          {
+          "text": "وفي الصفحة دي فيه فيديو كونستركشن حقيقي من موقع رأس الحكمة، فيه الأوناش وأعمال التنفيذ شغّالة على البحر. ده بيوريك إن الشغل بدأ على الأرض فعلًا، مش مجرد رسومات. بس الفيديو بيوضّح إن الموقع لسه في أوله، فاحسب الاستلام على المدى الطويل."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
           "text": "وجدول الوحدات في الصفحة دي فيه المتاح عندنا بالمساحة والسعر والمقدم ونظام السداد وميعاد الاستلام، وبيتحدّث من المتاح عندنا."
          }
         ]
@@ -148540,6 +148548,10 @@
      {
       "question": "ينفع أشتري في مدن رأس الحكمة وأنا في الإمارات أو السعودية أو الكويت؟",
       "answer": "أيوه، وناس كتير بتسأل من الخليج. اتأكد من طريقة الدفع والتوكيل والمتابعة، وخلّي كل الاتفاق مكتوب قبل ما تدفع."
+     },
+     {
+      "question": "هل فيه فيديو كونستركشن لمدن رأس الحكمة؟",
+      "answer": "أيوه، في الصفحة دي فيديو كونستركشن حقيقي من موقع رأس الحكمة بيوضّح الأوناش وأعمال التنفيذ شغّالة على الأرض."
      },
      {
       "question": "إيه أهم عيوب مدن رأس الحكمة؟",
@@ -148719,6 +148731,14 @@
         "type": "paragraph",
         "content": [
          {
+          "text": "This page includes a real construction video from the Ras El Hekma site, with cranes and works under way by the sea. It shows that work has started on the ground, not only renders, but also that the site is at an early stage."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
           "text": "The units table on this page lists what we have available, with area, price, down payment, payment plan and delivery, updated from our live inventory."
          }
         ]
@@ -148837,6 +148857,10 @@
      {
       "question": "How big is Wadi Yemm?",
       "answer": "About 2,000 feddan, inside a city of about 170 square kilometres split into seventeen districts."
+     },
+     {
+      "question": "Is there a construction video of Modon Ras El Hekma?",
+      "answer": "Yes. This page has a real construction video from the Ras El Hekma site showing cranes and works under way."
      },
      {
       "question": "Can I buy at Modon Ras El Hekma from the UAE or Saudi Arabia?",
