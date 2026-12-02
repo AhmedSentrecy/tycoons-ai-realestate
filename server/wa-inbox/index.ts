@@ -536,10 +536,31 @@ async function intakeBatch(body: Json) {
 
 async function list(body: Json) {
   const status = ["pending", "approved", "rejected"].includes(text(body.status)) ? text(body.status) : "pending";
-  const { data, error } = await db.from("wa_unit_inbox").select(INBOX_COLUMNS).eq("status", status)
-    .order(status === "pending" ? "created_at" : "decided_at", { ascending: false }).limit(status === "pending" ? 1000 : 200);
-  fail(error);
-  const rows = (data ?? []) as Json[];
+  // No cap on waiting units (Dec 2026): older units used to fall off the list after the newest 1000,
+  // so they could not be reviewed or approved. Read every row in pages of 1000 (the API's page size).
+  // body.ids limits the list to those units (approve_ready checks only what it approves).
+  const onlyIds = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0);
+  const rows: Json[] = [];
+  const PAGE = 1000;
+  if (onlyIds.length) {
+    // In chunks of 200 ids so the request URL stays short.
+    for (let start = 0; start < onlyIds.length; start += 200) {
+      const { data, error } = await db.from("wa_unit_inbox").select(INBOX_COLUMNS).eq("status", status).in("id", onlyIds.slice(start, start + 200));
+      fail(error);
+      rows.push(...((data ?? []) as Json[]));
+    }
+  } else {
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await db.from("wa_unit_inbox").select(INBOX_COLUMNS).eq("status", status)
+        .order(status === "pending" ? "created_at" : "decided_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, from + PAGE - 1);
+      fail(error);
+      const page = (data ?? []) as Json[];
+      rows.push(...page);
+      if (page.length < PAGE) break;
+    }
+  }
   const autoFilled: Record<string, Record<string, FillSource>> = {};
   const previouslyRejected: Record<string, string> = {};
   const suggestions: Record<string, Suggestion> = {};
@@ -619,9 +640,12 @@ async function list(body: Json) {
   const ids = [...new Set(rows.map((row) => text(row.match_unit_id)).filter(Boolean))];
   let matches: Json[] = [];
   if (ids.length) {
-    const result = await db.from("units").select(UNIT_COLUMNS).in("id", ids);
-    fail(result.error);
-    matches = (result.data ?? []) as Json[];
+    // In chunks: thousands of ids in one request make the URL too long.
+    for (let start = 0; start < ids.length; start += 200) {
+      const result = await db.from("units").select(UNIT_COLUMNS).in("id", ids.slice(start, start + 200));
+      fail(result.error);
+      matches.push(...((result.data ?? []) as Json[]));
+    }
   }
   // New projects (drafts): their facts fill the units' gaps, and their status decides the units' readiness.
   const drafts: Record<string, Json> = {};
@@ -858,9 +882,9 @@ async function approve(user: AdminUser, body: Json) {
  * a single "وافق" (updates the matched site unit, or adds a new one). Answer: what was approved and what was skipped.
  */
 async function approveReady(user: AdminUser, body: Json) {
-  const wanted = new Set((Array.isArray(body.ids) ? body.ids : []).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0).slice(0, 300));
+  const wanted = new Set((Array.isArray(body.ids) ? body.ids : []).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0));
   if (!wanted.size) throw new HttpError(400, "id_required");
-  const current = await list({ status: "pending" });
+  const current = await list({ status: "pending", ids: [...wanted] });
   const approved: number[] = [];
   const skipped: { id: number; reason: string }[] = [];
   for (const row of current.items) {

@@ -36,7 +36,7 @@ const FUNCTIONS = {
 
 class ToolInputError extends Error {}
 const clean = (value, max = 500) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
-const ids = (value) => (Array.isArray(value) ? value.map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 200) : []);
+const ids = (value) => (Array.isArray(value) ? value.map(Number).filter((n) => Number.isInteger(n) && n > 0) : []);
 
 /** Calls one admin Edge Function action with the link's key as the admin session. */
 async function callAdmin(fn, action, payload, key) {
@@ -301,11 +301,31 @@ const TOOLS = [
   },
   {
     name: "whatsapp_units_list",
-    description: "Units read from the WhatsApp groups waiting for review. status: pending (default), approved, rejected.",
-    inputSchema: { type: "object", properties: { status: { type: "string" } } },
+    description: "Units read from the WhatsApp groups waiting for review, all of them (no cap). status: pending (default), approved, rejected. Optional filters: developer, project (text in the name), ids, and offset/limit to read a long list in parts.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        status: { type: "string" },
+        developer: { type: "string" },
+        project: { type: "string" },
+        ids: { type: "array", items: { type: "integer" } },
+        offset: { type: "integer" },
+        limit: { type: "integer" },
+      },
+    },
     run: async (args, key) => {
-      const data = await callAdmin("wa", "list", { status: clean(args.status, 20) || "pending" }, key);
-      return { counts: data.counts, items: (data.items || []).slice(0, 60), doubts: data.doubts || {} };
+      const wanted = ids(args.ids);
+      const data = await callAdmin("wa", "list", { status: clean(args.status, 20) || "pending", ...(wanted.length ? { ids: wanted } : {}) }, key);
+      const developer = clean(args.developer, 100).toLowerCase();
+      const project = clean(args.project, 100).toLowerCase();
+      const all = (data.items || []).filter((item) =>
+        (!developer || String(item.developer || "").toLowerCase().includes(developer))
+        && (!project || String(item.project_name || "").toLowerCase().includes(project)));
+      const offset = Number.isInteger(args.offset) && args.offset > 0 ? args.offset : 0;
+      const limit = Number.isInteger(args.limit) && args.limit > 0 ? args.limit : all.length;
+      const items = all.slice(offset, offset + limit);
+      const doubts = Object.fromEntries(items.map((item) => [String(item.id), (data.doubts || {})[String(item.id)]]).filter(([, value]) => value));
+      return { counts: data.counts, total: all.length, offset, returned: items.length, items, doubts };
     },
   },
   {
