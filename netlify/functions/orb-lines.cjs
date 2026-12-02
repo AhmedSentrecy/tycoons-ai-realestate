@@ -127,7 +127,7 @@ async function askAnthropic({ system, user }, env, fetchImpl) {
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
       model,
-      max_tokens: 3000,
+      max_tokens: 4500, // 3000 cut two Sonnet answers mid-JSON (Dec 2026)
       system,
       messages: [{ role: "user", content: user }],
       output_config: { format: { type: "json_schema", schema: LINE_SCHEMA } },
