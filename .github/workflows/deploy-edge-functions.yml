@@ -1,0 +1,66 @@
+# Deploys the Supabase Edge Functions that changed in a push to main (server/<function>/), so nobody has to
+# copy code by hand. Needs one repository secret: SUPABASE_ACCESS_TOKEN (Supabase dashboard → Account →
+# Access Tokens). Without it the job stops at the first step and nothing is deployed.
+# Run it by hand (Actions → Deploy Edge Functions → Run workflow) with "functions" = e.g. "wa-inbox" to deploy one.
+name: Deploy Edge Functions
+
+on:
+  push:
+    branches: [main]
+    paths: ["server/**"]
+  workflow_dispatch:
+    inputs:
+      functions:
+        description: "Function folders to deploy, separated by spaces (e.g. wa-inbox wa-direct)"
+        required: true
+
+concurrency:
+  group: deploy-edge-functions
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: coqnjymekrkoausiiytm
+      # Functions that live in server/ and are deployed from this repo. Others (wa-media-copy, sales-war-room-*)
+      # are not touched.
+      ALLOWED: "tycoons-admin wa-inbox wa-direct expert-cards homepage-launches media-admin voice-inquiries"
+    steps:
+      - name: Check the secret
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::Add the repository secret SUPABASE_ACCESS_TOKEN first."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Pick the functions
+        id: pick
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            wanted="${{ github.event.inputs.functions }}"
+          else
+            wanted=$(git diff --name-only HEAD~1 HEAD -- server | cut -d/ -f2 | sort -u | tr '\n' ' ')
+          fi
+          list=""
+          for fn in $wanted; do
+            case " $ALLOWED " in *" $fn "*) [ -f "server/$fn/index.ts" ] && list="$list $fn" ;; esac
+          done
+          echo "Functions to deploy:${list:- none}"
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+      - name: Deploy
+        if: steps.pick.outputs.list != ''
+        run: |
+          mkdir -p supabase/functions
+          for fn in ${{ steps.pick.outputs.list }}; do
+            rm -rf "supabase/functions/$fn"
+            cp -r "server/$fn" "supabase/functions/$fn"
+            # Every function here checks its own key/session, so the Supabase JWT check stays off (as today).
+            supabase functions deploy "$fn" --project-ref "$PROJECT_REF" --no-verify-jwt --use-api
+          done
