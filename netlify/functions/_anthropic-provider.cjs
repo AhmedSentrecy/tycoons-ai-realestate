@@ -71,6 +71,9 @@ function toClaudeRequest(request, { forceSchema = true } = {}) {
   } else if (schema && forceSchema) {
     body.output_config = { format: { type: "json_schema", schema: claudeSchema(schema) } };
   }
+  // Thinking effort (Dec 2026): Opus 5.5 always thinks (default "medium") and Sonnet 5.5 defaults
+  // to "high"; the thinking is billed as output. Light jobs ask for "low" with request.claude_effort.
+  if (["low", "medium", "high"].includes(request.claude_effort)) body.output_config = { ...(body.output_config || {}), effort: request.claude_effort };
   return body;
 }
 

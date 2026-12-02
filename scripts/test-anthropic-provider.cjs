@@ -97,7 +97,8 @@ function walk(node, visit) {
   eq(calls[0].body.model, "claude-sonnet-5-5", "web research runs on Sonnet");
   eq(calls[0].body.tools[0].max_uses, 5, "max searches kept (5)");
   eq(calls[0].body.tools[0].user_location, { type: "approximate", country: "EG" }, "Egypt location");
-  ok(!calls[0].body.output_config, "no structured output with web search (citations)");
+  ok(!calls[0].body.output_config?.format, "no structured output with web search (citations)");
+  eq(calls[0].body.output_config?.effort, "low", "research thinks at low effort");
   ok(systemText(calls[0].body).includes("reply with one JSON object only"), "JSON asked in text");
   eq(calls[1].body.messages.at(-1).role, "assistant", "paused turn sent back");
   const parsedFacts = JSON.parse(researchPayload.output_text);

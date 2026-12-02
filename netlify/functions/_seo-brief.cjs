@@ -188,6 +188,7 @@ function buildKeywordVariantsRequest(project) {
     max_output_tokens: 1200,
     // A light job: Sonnet on Claude; on the OpenAI backup the article model.
     claude_model: "claude-sonnet-5-5",
+    claude_effort: "low", // short list of spellings: no deep thinking needed (Dec 2026)
     model: process.env.OPENAI_ARTICLE_MODEL || "gpt-6.1-sol",
   };
 }
@@ -221,9 +222,28 @@ function pageOutline(result) {
   return { headings, words };
 }
 
+// A keyword must not name a different settlement than our own data (Dec 2026: Nest is in the 6th
+// Settlement, but «كمبوند نيست التجمع الخامس» was picked because portals mislabel it).
+const SETTLEMENTS = [
+  { id: 5, words: ["التجمع الخامس", "الخامس", "fifth settlement", "5th settlement"] },
+  { id: 6, words: ["التجمع السادس", "السادس", "sixth settlement", "6th settlement"] },
+  { id: 3, words: ["التجمع الثالث", "التالت", "third settlement", "3rd settlement"] },
+  { id: 1, words: ["التجمع الأول", "التجمع الاول", "first settlement", "1st settlement"] },
+];
+const settlementOf = (text) => SETTLEMENTS.find((item) => item.words.some((word) => norm(text).includes(norm(word))))?.id || 0;
+function matchesOurArea(keyword, project = {}) {
+  const ours = settlementOf(`${project.sub_area || ""} ${project.location || ""}`);
+  const theirs = settlementOf(keyword);
+  return !ours || !theirs || ours === theirs;
+}
+
+const stagedAsk = (askAi, request) => Promise.resolve().then(() => askAi(request)).catch(() => null);
+
 async function seoBrief(project, language, askAi, fetchImpl = fetch) {
-  const variants = parseVariants(await askAi(buildKeywordVariantsRequest(project)).catch(() => null), project);
-  const candidates = language === "en" ? variants.en : variants.ar;
+  const variants = parseVariants(await stagedAsk(askAi, buildKeywordVariantsRequest(project)), project);
+  const allCandidates = language === "en" ? variants.en : variants.ar;
+  const kept = allCandidates.filter((item) => matchesOurArea(item, project));
+  const candidates = kept.length ? kept : allCandidates;
   const fallback = candidates[0] || cleanKeyword(project.name);
   // Guide length (Nov 2026): Arabic 900-1400 words, English 600-1000. The first pages for project
   // names run about 700-1150 words, so a tight, complete guide beats a padded one.
@@ -342,4 +362,4 @@ async function seoBrief(project, language, askAi, fetchImpl = fetch) {
   return brief;
 }
 
-module.exports = { googleSuggest, pickBySuggestions, suggestionQuestions, searchConsoleQueries, seoBrief, buildKeywordVariantsRequest, parseVariants, pageOutline, markdownOutline, dfsConfigured, fcConfigured };
+module.exports = { matchesOurArea, googleSuggest, pickBySuggestions, suggestionQuestions, searchConsoleQueries, seoBrief, buildKeywordVariantsRequest, parseVariants, pageOutline, markdownOutline, dfsConfigured, fcConfigured };

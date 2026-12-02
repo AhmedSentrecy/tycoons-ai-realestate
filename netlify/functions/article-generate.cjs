@@ -132,7 +132,7 @@ function openAiCall(request, timeoutMs, safetyId) {
       "OpenAI-Safety-Identifier": `tycoons-admin-${safetyId}`,
     },
     // claude_model is only for the Claude path; OpenAI rejects unknown fields.
-    body: JSON.stringify({ ...request, claude_model: undefined }),
+    body: JSON.stringify({ ...request, claude_model: undefined, claude_effort: undefined }),
   }, timeoutMs, true);
 }
 
