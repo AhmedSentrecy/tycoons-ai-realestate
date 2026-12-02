@@ -21,6 +21,7 @@ const {
   findUnitByParam,
 } = require("./_seo-utils.cjs");
 const { attachPublishedGuides, isProjectGuideArticle } = require("./_localized-project-content.cjs");
+const { projectForRemovedUnit, parseUnitParam } = require("./_unit-url.cjs");
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const SUPABASE_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || "sb_publishable_6VFTijqKQB6RD7nIsSj_JQ_eEdoibGg";
@@ -200,6 +201,19 @@ exports.handler = async function handler(event) {
           return { statusCode: 301, headers: { ...CACHE_HEADERS, location: canonical }, body: "" };
         }
         html = renderUnit(projects, slug, "ar");
+        if (!unit && !html) {
+          // Removed unit: 301 to its project when the old URL names a listed project; otherwise 410
+          // so Google drops the URL instead of keeping it as a 404 (289 such URLs on 3 Dec 2026).
+          const project = projectForRemovedUnit(projects.filter((item) => item.units?.length), slug);
+          if (project) return { statusCode: 301, headers: { ...CACHE_HEADERS, location: `/projects/${project.slug}` }, body: "" };
+          if (parseUnitParam(slug)) {
+            return {
+              statusCode: 410,
+              headers: { ...CACHE_HEADERS, "cache-control": "public, max-age=0, s-maxage=300", "netlify-cdn-cache-control": "public, s-maxage=300", "content-type": "text/html; charset=utf-8", "x-robots-tag": "noindex, follow" },
+              body: notFound("ar"),
+            };
+          }
+        }
       }
       // /ar/areas/<area>/apartments-for-sale: the apartments page next to the area guide.
       const apartmentsRoute = type === "area" ? slug.match(/^([a-z0-9-]+)\/apartments-for-sale$/) : null;
