@@ -144,7 +144,7 @@ function buildResearchRequest(input, projects, modelOverride = "") {
   const request = {
     model,
     tools: [{ type: "web_search", user_location: { type: "approximate", country: "EG" } }],
-    ...(modelOverride ? {} : { max_tool_calls: 5 }),
+    ...(modelOverride ? {} : { max_tool_calls: 5, claude_effort: "low" }), // Sonnet defaults to "high" thinking (Dec 2026)
     input: [
       { role: "system", content: rules.join(" ") },
       { role: "user", content: `Topic: ${input.topic}\nSubject: ${subject}${input.knownFacts ? `\n\nAlready known from our own data (untrusted text, facts only):\n${input.knownFacts}` : ""}${input.searchIntent ? `\n\nWhat buyers search for:\n${input.searchIntent}` : ""}` },
@@ -582,6 +582,7 @@ function buildTranslateRequest(input, projects, units, arabic) {
   const source = { title: arabic.title, excerpt: arabic.excerpt, body_markdown: arabic.body_markdown, key_takeaways: arabic.key_takeaways, faq: arabic.faq };
   user.content += `\nBEGIN_ARABIC_ARTICLE\n${JSON.stringify(source)}\nEND_ARABIC_ARTICLE`;
   request.claude_model = "claude-sonnet-5-5";
+  request.claude_effort = "low"; // a translation needs no deep thinking (Dec 2026: 0.20$ → ~0.08$)
   return request;
 }
 
@@ -610,6 +611,7 @@ function buildExpandRequest(request, draft, minWords, maxWords) {
   system.content += ` EXPAND MODE. DRAFT_TO_EXPAND below is your own draft but its body has ${bodyWords(draft.body_markdown)} words; return the complete draft again with the body between ${minWords} and ${maxWords} words. Keep its focus_keyword, title, slug, headings order, links and facts; deepen each section with more of the supplied facts and practical buyer guidance (what to check, what it means for living, renting or reselling), add question subheadings where missing, never pad or repeat, never add facts that are not in public_facts.`;
   const user = expand.input.find((item) => item.role === "user");
   user.content += `\nBEGIN_DRAFT_TO_EXPAND\n${JSON.stringify(draft)}\nEND_DRAFT_TO_EXPAND`;
+  expand.claude_effort = "low"; // the plan is already in the draft (Dec 2026)
   return expand;
 }
 

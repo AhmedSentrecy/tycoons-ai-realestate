@@ -58,5 +58,22 @@ const check = (ok, label) => { assert.ok(ok, label); checks += 1; };
   const plain = buildResearchRequest({ language: "ar", topic: "سولاي" }, [project]);
   check(!plain.input[1].content.includes("Already known"), "the plain research action is unchanged");
 
+  // 4. Thinking effort: light jobs ask for "low"; the draft keeps the model default.
+  const { toClaudeRequest } = require("../netlify/functions/_anthropic-provider.cjs");
+  const { buildTranslateRequest, buildExpandRequest, buildOpenAiRequest } = require("../netlify/functions/_article-generation.cjs");
+  const { buildKeywordVariantsRequest, matchesOurArea } = require("../netlify/functions/_seo-brief.cjs");
+  check(toClaudeRequest(research).output_config?.effort === "low", "research: low effort");
+  check(toClaudeRequest(buildKeywordVariantsRequest(project)).output_config?.effort === "low", "keyword spellings: low effort");
+  const draftReq = buildOpenAiRequest({ action: "draft", language: "ar", targetType: "project", projectId: "p1", topic: "x", researchFacts: [] }, [project], []);
+  check(!toClaudeRequest(draftReq).output_config?.effort, "the draft keeps the model default (medium)");
+  check(toClaudeRequest(buildExpandRequest(draftReq, { body_markdown: "x" }, 1200, 1400)).output_config?.effort === "low", "expand: low effort");
+  const tr = buildTranslateRequest({ action: "draft", language: "en", targetType: "project", projectId: "p1", topic: "x", researchFacts: [] }, [project], [], { title: "t", body_markdown: "b", key_takeaways: [], faq: [] });
+  check(toClaudeRequest(tr).output_config?.effort === "low", "translation: low effort");
+
+  // 5. A keyword never names another settlement than our data (Nest: 6th, portals say 5th).
+  const nest = { name: "Nest", sub_area: "6th Settlement", location: "6th settlement, New Cairo" };
+  check(!matchesOurArea("كمبوند نيست التجمع الخامس", nest) && matchesOurArea("كمبوند نيست التجمع السادس", nest) && matchesOurArea("كمبوند نيست", nest), "6th-settlement project rejects a 5th-settlement keyword");
+  check(matchesOurArea("كمبوند نيست التجمع الخامس", { location: "New Cairo" }), "no settlement in our data: any keyword is fine");
+
   console.log(`Article usage and research-context tests passed (${checks} checks; offline only).`);
 })().catch((error) => { console.error(error); process.exit(1); });
