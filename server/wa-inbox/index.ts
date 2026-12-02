@@ -534,10 +534,15 @@ async function intakeBatch(body: Json) {
 
 // ---------- admin ----------
 
+/** Pending units are read 1000 at a time (newest first): page 0 is what the admin page shows, page 1 the next 1000… */
+const PENDING_PAGE = 1000;
+
 async function list(body: Json) {
   const status = ["pending", "approved", "rejected"].includes(text(body.status)) ? text(body.status) : "pending";
+  const page = status === "pending" ? Math.max(0, Math.min(50, Math.floor(Number(body.page) || 0))) : 0;
   const { data, error } = await db.from("wa_unit_inbox").select(INBOX_COLUMNS).eq("status", status)
-    .order(status === "pending" ? "created_at" : "decided_at", { ascending: false }).limit(status === "pending" ? 1000 : 200);
+    .order(status === "pending" ? "created_at" : "decided_at", { ascending: false })
+    .range(status === "pending" ? page * PENDING_PAGE : 0, status === "pending" ? page * PENDING_PAGE + PENDING_PAGE - 1 : 199);
   fail(error);
   const rows = (data ?? []) as Json[];
   const autoFilled: Record<string, Record<string, FillSource>> = {};
@@ -715,7 +720,7 @@ async function list(body: Json) {
     const { count } = await db.from("wa_unit_inbox").select("id", { count: "exact", head: true }).eq("status", key);
     counts[key] = count ?? 0;
   }
-  return { items: rows, matches, counts, duplicates, auto_filled: autoFilled, previously_rejected: previouslyRejected,
+  return { page, items: rows, matches, counts, duplicates, auto_filled: autoFilled, previously_rejected: previouslyRejected,
     suggestions, finishing_suggestions: finishingSuggestions, doubts, drafts,
     no_photos: noPhotos, photo_gaps: photoGaps, photo_checks: status === "pending" ? await currentPhotoChecks(rows) : {},
     photo_suggestions: status === "pending" ? Object.fromEntries(await latestSuggestions(photoGaps.map((gap) => gap.project_id))) : {},
@@ -860,7 +865,8 @@ async function approve(user: AdminUser, body: Json) {
 async function approveReady(user: AdminUser, body: Json) {
   const wanted = new Set((Array.isArray(body.ids) ? body.ids : []).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0).slice(0, 300));
   if (!wanted.size) throw new HttpError(400, "id_required");
-  const current = await list({ status: "pending" });
+  // The ids may come from an older page of pending units (page 1 = units 1001-2000, …).
+  const current = await list({ status: "pending", page: body.page });
   const approved: number[] = [];
   const skipped: { id: number; reason: string }[] = [];
   for (const row of current.items) {

@@ -301,18 +301,27 @@ const TOOLS = [
   },
   {
     name: "whatsapp_units_list",
-    description: "Units read from the WhatsApp groups waiting for review. status: pending (default), approved, rejected.",
-    inputSchema: { type: "object", properties: { status: { type: "string" } } },
+    description:
+      "Units read from the WhatsApp groups waiting for review. status: pending (default), approved, rejected. Pending units come 1000 per page, " +
+      "newest first: page 0 (default) is what the admin page shows, page 1 the next 1000, and so on. ready_ids = units of that page with no doubt, " +
+      "a site project and photos (approve them with whatsapp_units_approve and the same page).",
+    inputSchema: { type: "object", properties: { status: { type: "string" }, page: { type: "integer", minimum: 0 } } },
     run: async (args, key) => {
-      const data = await callAdmin("wa", "list", { status: clean(args.status, 20) || "pending" }, key);
-      return { counts: data.counts, items: (data.items || []).slice(0, 60), doubts: data.doubts || {} };
+      const page = Math.max(0, Math.floor(Number(args.page) || 0));
+      const data = await callAdmin("wa", "list", { status: clean(args.status, 20) || "pending", page }, key);
+      const doubts = data.doubts || {};
+      const noPhotos = data.no_photos || {};
+      const ready = (data.items || [])
+        .filter((row) => row.project_id && !(doubts[String(row.id)] || []).length && !noPhotos[String(row.id)])
+        .map((row) => Number(row.id));
+      return { page: data.page ?? page, counts: data.counts, on_page: (data.items || []).length, ready_ids: ready, items: (data.items || []).slice(0, 60), doubts };
     },
   },
   {
     name: "whatsapp_units_approve",
     description: "Approve WhatsApp units that are ready (complete) by id; incomplete ones are skipped with a reason. Ask the user before calling.",
-    inputSchema: { type: "object", required: ["ids"], properties: { ids: { type: "array", items: { type: "integer" } } } },
-    run: (args, key) => callAdmin("wa", "approve_ready", { ids: ids(args.ids) }, key),
+    inputSchema: { type: "object", required: ["ids"], properties: { ids: { type: "array", items: { type: "integer" } }, page: { type: "integer", minimum: 0, description: "The whatsapp_units_list page the ids came from (default 0)" } } },
+    run: (args, key) => callAdmin("wa", "approve_ready", { ids: ids(args.ids), page: Math.max(0, Math.floor(Number(args.page) || 0)) }, key),
   },
   {
     name: "whatsapp_units_reject",
