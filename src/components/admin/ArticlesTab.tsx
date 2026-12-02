@@ -74,6 +74,11 @@ function seoChecks(values: ArticleValues): SeoCheck[] {
   const slugWords = (values.slug || "").split("-").filter(Boolean).length;
   // Project guides: 1200+ words in Arabic, 800+ in English (body + takeaways + FAQ); other articles 900+.
   const minWords = values.target_type === "project" ? (values.language === "en" ? 800 : 1200) : 900;
+  // Keyword stuffing (Dec 2026): the full phrase as a share of the body's words; over 2.5% reads as spam.
+  const keywordWords = countWords(keyword) || 1;
+  const bodyWordCount = countWords(body);
+  const fullMentions = keyword ? normalizeSearchText(visibleText(body)).split(normalizeSearchText(keyword)).length - 1 : 0;
+  const density = bodyWordCount ? (fullMentions * keywordWords * 100) / bodyWordCount : 0;
   const check = (id: string, label: string, hint: string, weight: number, ratio: number): SeoCheck => ({ id, label, hint, weight, earned: Math.round(weight * Math.max(0, Math.min(1, ratio))) });
   return [
     check("keyword", "كلمة مفتاحية محددة", "اكتب العبارة اللي العميل بيكتبها في جوجل (2-6 كلمات)، بأرقام إنجليزي (101 مش ١٠١).", 10, !keyword ? 0 : /[٠-٩۰-۹]/.test(keyword) ? 0.5 : 1),
@@ -84,12 +89,13 @@ function seoChecks(values: ArticleValues): SeoCheck[] {
     check("keyword_meta_description", "الكلمة في وصف SEO", "جوجل بيعمل bold للكلمة في الوصف.", 4, containsKeyword(metaDescription, keyword) ? 1 : 0),
     check("keyword_intro", "الكلمة في أول فقرة", "أول فقرة لازم تجاوب على السؤال مباشرة وفيها الكلمة.", 8, containsKeyword(firstParagraph, keyword) ? 1 : 0),
     check("keyword_heading", "الكلمة في عنوان فرعي (##)", "حط الكلمة أو صيغة قريبة منها في عنوان فرعي واحد على الأقل.", 5, h2s.some((line) => containsKeyword(line, keyword)) ? 1 : 0),
-    check("length", `طول المقال (${words} كلمة)`, `الأفضل ${minWords} كلمة أو أكتر من محتوى مفيد.`, 12, words >= minWords ? 1 : words >= minWords * 0.75 ? 0.6 : words >= 300 ? 0.3 : 0),
+    check("length", `طول المقال (${words} كلمة)`, `الأفضل ${minWords} كلمة أو أكتر من محتوى مفيد.`, 10, words >= minWords ? 1 : words >= minWords * 0.75 ? 0.6 : words >= 300 ? 0.3 : 0),
     check("structure", `عناوين فرعية (${h2s.length})`, "قسّم المقال لـ 4 أقسام على الأقل بعناوين ##، ويفضل بعضها يكون سؤال.", 5, h2s.length >= 4 ? 1 : h2s.length >= 2 ? 0.5 : 0),
     check("internal_links", `لينكات داخلية (${internalLinks})`, "اربط بصفحة المشروع أو المنطقة أو الوحدات (لينكين على الأقل).", 7, internalLinks >= 2 ? 1 : internalLinks === 1 ? 0.5 : 0),
-    check("slug", "رابط قصير وواضح", "كلمات إنجليزي صغيرة بينها - (من 3 لـ 8 كلمات).", 4, /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(values.slug || "") && slugWords >= 3 && slugWords <= 8 && (values.slug || "").length <= 75 ? 1 : 0),
-    check("takeaways", `الخلاصة (${takeaways.length} نقاط)`, "3-5 جمل قصيرة بتجاوب مباشرة — دي اللي الـ AI بيقتبسها.", 7, takeaways.length >= 3 ? 1 : takeaways.length > 0 ? 0.5 : 0),
-    check("faq", `أسئلة شائعة (${faq.length})`, "3 أسئلة على الأقل بإجابات قصيرة — بتظهر في جوجل وفي إجابات الـ AI.", 7, faq.length >= 3 ? 1 : faq.length > 0 ? 0.5 : 0),
+    check("keyword_density", `تكرار الكلمة المفتاحية (${fullMentions} مرة · ${density.toFixed(1)}%)`, "الكلمة كاملة أقل من 2.5% من كلام المقال. في باقي النص اكتب اسم المشروع القصير أو «المشروع»: التكرار الزيادة جوجل بيعتبره حشو.", 5, !keyword || !fullMentions ? 0 : density <= 2.5 ? 1 : density <= 3.5 ? 0.5 : 0),
+    check("slug", "رابط قصير وواضح", "كلمات إنجليزي صغيرة بينها - (من 3 لـ 8 كلمات).", 3, /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(values.slug || "") && slugWords >= 3 && slugWords <= 8 && (values.slug || "").length <= 75 ? 1 : 0),
+    check("takeaways", `الخلاصة (${takeaways.length} نقاط)`, "3-5 جمل قصيرة بتجاوب مباشرة — دي اللي الـ AI بيقتبسها.", 6, takeaways.length >= 3 ? 1 : takeaways.length > 0 ? 0.5 : 0),
+    check("faq", `أسئلة شائعة (${faq.length})`, "3 أسئلة على الأقل بإجابات قصيرة — بتظهر في جوجل وفي إجابات الـ AI.", 6, faq.length >= 3 ? 1 : faq.length > 0 ? 0.5 : 0),
   ];
 }
 
@@ -134,7 +140,8 @@ function geoChecks(values: ArticleValues): SeoCheck[] {
     check("geo_sources", `مصادر خارجية (${webSources})`, "مصدرين على الأقل (موقع المطور + جريدة) في المراجع: الـ AI بيثق في الكلام الموثق.", 15, webSources / 2),
     check("geo_paragraphs", `فقرات قصيرة (متوسط ${Math.round(avgParagraph)} كلمة)`, "كل فقرة فكرة واحدة (أقل من 60 كلمة): الـ AI بيقتبس فقرات كاملة.", 10, avgParagraph && avgParagraph <= 60 && !longParagraphs ? 1 : avgParagraph <= 80 ? 0.5 : 0),
     check("geo_lists", `قوايم نقط (${lists})`, "قايمتين على الأقل (أنواع الوحدات، العيوب، الطرق): أسهل حاجة تتقتبس.", 10, lists / 2),
-    check("geo_entity", `اسم المشروع متكرر (${mentions} مرة)`, "اكتب اسم المشروع نفسه مش «المشروع» بس، 5 مرات على الأقل في النص.", 10, mentions / 5),
+    // 5+ mentions so AI answers see the entity, but more than ~20 per 1000 words is stuffing.
+    check("geo_entity", `اسم المشروع متكرر (${mentions} مرة)`, "اكتب اسم المشروع نفسه 5 لـ 15 مرة في النص، وفي الباقي «المشروع»: أكتر من كده بيبان حشو.", 10, mentions > Math.max(15, countWords(body) / 50) ? 0.5 : mentions / 5),
     check("geo_language", values.language === "en" ? `عربي وسط الإنجليزي (${foreign})` : `إنجليزي وسط العربي (${foreign} كلمة)`, "اكتب الأسماء بالحروف العربي في النص (الاسم اللاتيني في آخر العنوان بس).", 10, foreign === 0 ? 1 : foreign <= 3 ? 0.5 : 0),
   ];
 }

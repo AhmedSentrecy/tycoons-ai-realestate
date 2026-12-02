@@ -181,6 +181,20 @@ const draft = {
   const weakAeo = sandbox.seo.aeoChecks({ ...guide, faq: [{ question: "س؟", answer: `${"كلمة ".repeat(40)}. جملة. جملة. جملة.` }], excerpt: "" , body_markdown: "نص من غير أسئلة.\n\n## الموقع\n\nنص." });
   check(sandbox.seo.seoScore(weakAeo) <= 15, `an article with no answers scores low on AEO (got ${sandbox.seo.seoScore(weakAeo)})`);
 
+  // Keyword stuffing (Dec 2026): the full phrase repeated 14 times in a long-tail keyword was 6% of the words.
+  const stuffedKeyword = "لافيستا راس الحكمة الساحل الشمالي";
+  const stuffedBody = `${`${stuffedKeyword} قرية ساحلية هادية. `.repeat(14)}\n\n${"كلام مفيد ".repeat(450)}`;
+  const stuffed = sandbox.seo.seoChecks({ ...strong, focus_keyword: stuffedKeyword, body_markdown: stuffedBody }).find((item) => item.id === "keyword_density");
+  check(stuffed && stuffed.earned === 0, `a stuffed keyword (6%) loses the density points (got ${stuffed && stuffed.label})`);
+  check(sandbox.seo.seoChecks(strong).find((item) => item.id === "keyword_density").earned === 5, "a natural keyword share keeps the density points");
+  const crowded = sandbox.seo.geoChecks({ ...guide, body_markdown: `${guide.body_markdown}\n\n${"كريسنت ووك جميل. ".repeat(40)}` }).find((item) => item.id === "geo_entity");
+  check(crowded.earned === 5, `the name 40+ times in a short body loses half the entity points (got ${crowded.earned})`);
+  const { shortName } = require("../netlify/functions/_article-generation.cjs");
+  const lvPrompt = buildOpenAiRequest({ action: "draft", language: "ar", targetType: "project", projectId: "p1", topic: "x", researchFacts: [], seoBrief: { keyword: stuffedKeyword, source: "google_autocomplete", competitors: [] } }, [{ id: "p1", name: "La Vista Ras El Hikma", developer: "La Vista", location: "North Coast", slug: "lv" }], []).input[0].content;
+  check(lvPrompt.includes(`## موقع ${stuffedKeyword} وإزاي توصله`) && lvPrompt.includes("## عيوب لافيستا راس الحكمة:") && lvPrompt.includes("«لافيستا راس الحكمة» 6 to 12 times") && lvPrompt.includes("under 2.5%"), "the writer gets the short name, a 6-12 cap and the 2.5% limit");
+  check(shortName(stuffedKeyword) === "لافيستا راس الحكمة" && shortName("سولاي التجمع الخامس") === "سولاي" && shortName("كمبوند لافيستا سيتي العاصمة الإدارية") === "لافيستا سيتي", "the short name drops the area and «كمبوند»");
+  check(shortName("ذا 101") === "ذا 101" && shortName("التجمع الخامس") === "التجمع الخامس" && shortName("Solay New Cairo") === "Solay", "short names keep the project's own words");
+
   // Area hub links, keyword heading repair and the longer body target.
   check(JSON.stringify(areaLinks([{ location: "New Cairo" }, { location: "التجمع الخامس" }, { location: "Unknown place" }], "ar")) === JSON.stringify([{ label: "القاهرة الجديدة والتجمع", url: "/ar/areas/new-cairo" }]), "area links are deduplicated, indexable and localized");
   check(areaLinks([{ location: "New Cairo" }], "en")[0].url === "/en/areas/new-cairo", "English drafts link the English area page");
