@@ -434,20 +434,45 @@ const GUIDE_WORDS = { ar: [1200, 1400], en: [800, 1000] };
 
 // SEO + GEO + AEO together (Nov 2026): what makes Google rank the guide, AI answers quote it,
 // and Google pick it as the direct answer. Mirrors the admin's three scores (ArticlesTab).
+// The project's own short name inside the searched phrase (Dec 2026): «لافيستا راس الحكمة الساحل الشمالي»
+// → «لافيستا راس الحكمة», «سولاي التجمع الخامس» → «سولاي». The full phrase repeated 14 times read as
+// keyword stuffing (6% of the words); the body names the project by its short name instead.
+const AREA_SUFFIXES = ["العاصمة الإدارية الجديدة", "العاصمة الإدارية", "القاهرة الجديدة", "التجمع الخامس", "التجمع السادس", "التجمع", "الساحل الشمالي", "الساحل", "المستقبل سيتي", "مدينة المستقبل", "مستقبل سيتي", "الشيخ زايد", "زايد الجديدة", "زايد", "العين السخنة", "السخنة", "6 أكتوبر", "أكتوبر", "العلمين الجديدة", "العلمين", "الجلالة", "مصر الجديدة", "new cairo", "fifth settlement", "new capital", "north coast", "sheikh zayed", "ain sokhna", "mostakbal city", "6th of october", "october"];
+function shortName(keyword) {
+  let name = String(keyword || "").replace(/\s+/g, " ").trim().replace(/^(?:كمبوند|مشروع|compound|project)\s+/i, "");
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const area of AREA_SUFFIXES) {
+      const match = name.toLowerCase().endsWith(` ${area}`) ? name.slice(0, -(area.length + 1)).trim() : "";
+      const cut = match.replace(/\s+(?:في|ب|in|at)$/i, "").trim();
+      if (cut.length >= 3) { name = cut; changed = true; break; }
+    }
+  }
+  return name.length >= 3 ? name : String(keyword || "").trim();
+}
+
+// SEO + GEO + AEO together (Nov 2026): what makes Google rank the guide, AI answers quote it,
+// and Google pick it as the direct answer. Mirrors the admin's three scores (ArticlesTab).
 function geoAeoRules(keyword, language) {
   const ar = language !== "en";
+  const short = shortName(keyword);
+  const q = (text) => (ar ? `«${text}»` : `"${text}"`);
+  const naming = short === keyword
+    ? `Write the name ${q(keyword)} 6 to 12 times across the body (no more), never only ${q(ar ? "المشروع" : "the project")} for a whole section; elsewhere use ${q(ar ? "المشروع" : "the project")} or a pronoun so it reads naturally.`
+    : `Inside the body call the project by its short name ${q(short)} 6 to 12 times (no more); write the full searched phrase ${q(keyword)} only in the first sentence, the location heading and at most two more places. Elsewhere use ${q(ar ? "المشروع" : "the project")} or a pronoun so it reads naturally.`;
   return [
-    `GEO (AI answers must be able to quote us): the opening paragraph is a 2 to 3 sentence definition under 70 words naming the searched name, the developer and the area. Write the searched name itself (${ar ? `«${keyword}»` : `"${keyword}"`}) at least 6 times across the body, never only «${ar ? "المشروع" : "the project"}» for a whole section. Every paragraph has one idea and stays under 60 words. Use at least two bullet lists (e.g. roads, unit types, drawbacks, who it suits). Give every concrete, sourced number the facts allow (land area in ${ar ? "فدان" : "feddan"}, road names or kilometre marks, stated distances).`,
-    `key_takeaways: 4 or 5 sentences, each under 25 words, each one naming the searched name and understandable on its own outside the article.`,
-    `AEO (Google's direct answer and "People also ask"): inside the location, developer and unit-type sections add H3 subheadings written as the buyer's own question with the searched name, e.g. ${ar ? `«### ${keyword} فين بالظبط؟»، «### مين مطور ${keyword}؟»، «### إيه أنواع الوحدات في ${keyword}؟»` : `"### Where exactly is ${keyword}?", "### Who is the developer of ${keyword}?", "### What unit types does ${keyword} have?"`}; the first sentence under each question answers it directly in under 30 words, then explain. excerpt: one or two sentences under 45 words that contain the focus_keyword and answer what the project is.`,
-    `faq answers: the first sentence answers the question directly in under 30 words (no lead-in), at most 3 sentences in total; at least half of the questions contain the searched name.`,
+    `GEO (AI answers must be able to quote us): the opening paragraph is a 2 to 3 sentence definition under 70 words naming the searched name, the developer and the area. ${naming} Never stuff the name: the full searched phrase must stay under 2.5% of the body's words. Every paragraph has one idea and stays under 60 words. Use at least two bullet lists (e.g. roads, unit types, drawbacks, who it suits). Give every concrete, sourced number the facts allow (land area in ${ar ? "فدان" : "feddan"}, road names or kilometre marks, stated distances).`,
+    `key_takeaways: 4 or 5 sentences, each under 25 words, each one naming the project (${q(short)}) and understandable on its own outside the article.`,
+    `AEO (Google's direct answer and "People also ask"): inside the location, developer and unit-type sections add H3 subheadings written as the buyer's own question with the project's name, e.g. ${ar ? `«### ${short} فين بالظبط؟»، «### مين مطور ${short}؟»، «### إيه أنواع الوحدات في ${short}؟»` : `"### Where exactly is ${short}?", "### Who is the developer of ${short}?", "### What unit types does ${short} have?"`}; the first sentence under each question answers it directly in under 30 words, then explain. excerpt: one or two sentences under 45 words that contain the focus_keyword and answer what the project is.`,
+    `faq answers: the first sentence answers the question directly in under 30 words (no lead-in), at most 3 sentences in total; at least half of the questions contain the project's name (${q(short)}), and at least one contains the full searched phrase ${q(keyword)}.`,
     ...(ar ? ["Arabic letters only in Arabic text: write every project, developer, brand and place name in Arabic letters in the body, headings, takeaways and FAQ (e.g. «رملة» not Ramla, «إيون تاورز» not AEON Towers); Latin letters are allowed only in the title's final «— <Latin project name>» and inside link URLs. All digits are Western digits (0-9), never ٠-٩."] : ["All digits are Western digits (0-9)."]),
   ];
 }
 
 const GUIDE_HEADINGS = {
-  ar: (name, dev) => [`## موقع ${name} وإزاي توصله`, `## المطور: ${dev}`, "## المخطط العام والتصميم", "## الخدمات والمرافق", `## أنواع الوحدات في ${name}`, `## عيوب ${name}: نقط لازم تعرفها قبل الشراء`, `## ${name} مناسب لمين؟`, "## قبل ما تحجز"],
-  en: (name, dev) => [`## Where is ${name} and how to get there`, `## Developer: ${dev}`, "## Master plan and design", "## Services and amenities", `## Unit types in ${name}`, `## Drawbacks of ${name}: what to know before buying`, `## Who is ${name} for?`, "## Before you book"],
+  // The location heading carries the full searched phrase; the others the short name (no stuffing).
+  ar: (name, dev, short = name) => [`## موقع ${name} وإزاي توصله`, `## المطور: ${dev}`, "## المخطط العام والتصميم", "## الخدمات والمرافق", `## أنواع الوحدات في ${short}`, `## عيوب ${short}: نقط لازم تعرفها قبل الشراء`, `## ${short} مناسب لمين؟`, "## قبل ما تحجز"],
+  en: (name, dev, short = name) => [`## Where is ${name} and how to get there`, `## Developer: ${dev}`, "## Master plan and design", "## Services and amenities", `## Unit types in ${short}`, `## Drawbacks of ${short}: what to know before buying`, `## Who is ${short} for?`, "## Before you book"],
 };
 function developerPath(developer, language) {
   const slug = String(developer || "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9\u0600-\u06ff]+/g, "-").replace(/^-+|-+$/g, "");
@@ -460,7 +485,7 @@ function seoBriefRules(brief, project, language) {
   // Arabic headings carry the searched Arabic form, never the Latin name alone.
   const headingName = ar && /[\u0600-\u06ff]/.test(brief.keyword) ? brief.keyword : name;
   const devName = ar ? "<the developer's name in Arabic, e.g. ماونتن فيو، تطوير مصر>" : project?.developer || "";
-  const headings = GUIDE_HEADINGS[ar ? "ar" : "en"](headingName, devName);
+  const headings = GUIDE_HEADINGS[ar ? "ar" : "en"](headingName, devName, headingName === brief.keyword ? shortName(brief.keyword) : headingName);
   const variants = [...new Set([...(brief.volumes || []).map((row) => row.keyword), ...(brief.variants || [])])].filter((keyword) => keyword && keyword !== brief.keyword && (ar ? /[\u0600-\u06ff]/.test(keyword) : !/[\u0600-\u06ff]/.test(keyword))).slice(0, 3);
   const outline = (Array.isArray(brief.competitors) ? brief.competitors : []).flatMap((page) => (page.headings || []).map((heading) => heading.text)).slice(0, 60);
   // Guides aim for the longest allowed length (Ahmed, Nov 2026): Arabic 1200-1400, English 800-1000.
@@ -958,5 +983,5 @@ function parseOpenAiOutput(payload, action = "draft", context = {}) {
   return validateGeneratedResult(value, action, payload, text, context);
 }
 
-module.exports = { GUIDE_WORDS, bodyWords, buildExpandRequest, normalizeDraftDigits, westernDigits, buildTranslateRequest, englishLinks, buildProjectFaqRequest, validateProjectFaqResult, arabicPlaces, buildRewriteRequest, areaLinks, ensureKeywordHeading, normalizeClosingHeading, ensureProjectLink, factualTakeaways, isBrokerSource, RESEARCH_FALLBACK_MODEL, IDEMPOTENCY_RE, jsonResponse, parseRequest, safeProject, safeUnit, sourceRefs, webSourceRefs, buildOpenAiRequest, buildResearchRequest, parseOpenAiOutput, groundInputForFacts, sanitizeResearchFacts };
+module.exports = { shortName, GUIDE_WORDS, bodyWords, buildExpandRequest, normalizeDraftDigits, westernDigits, buildTranslateRequest, englishLinks, buildProjectFaqRequest, validateProjectFaqResult, arabicPlaces, buildRewriteRequest, areaLinks, ensureKeywordHeading, normalizeClosingHeading, ensureProjectLink, factualTakeaways, isBrokerSource, RESEARCH_FALLBACK_MODEL, IDEMPOTENCY_RE, jsonResponse, parseRequest, safeProject, safeUnit, sourceRefs, webSourceRefs, buildOpenAiRequest, buildResearchRequest, parseOpenAiOutput, groundInputForFacts, sanitizeResearchFacts };
 
