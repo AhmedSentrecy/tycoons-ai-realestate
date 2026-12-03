@@ -149,8 +149,12 @@ function callCost(model, usage = {}) {
   const key = Object.keys(USAGE_PRICES).find((name) => String(model || "").startsWith(name));
   const [inPrice, outPrice] = USAGE_PRICES[key] || [4, 20];
   const cacheRead = Number(usage.cache_read_input_tokens) || 0;
-  const input = Math.max(0, (Number(usage.input_tokens) || 0) - cacheRead);
-  return (input * inPrice + cacheRead * inPrice * 0.05 + (Number(usage.output_tokens) || 0) * outPrice) / 1e6 + (Number(usage.web_searches) || 0) * 0.01;
+  const cacheWrite = Number(usage.cache_creation_input_tokens) || 0;
+  // input_tokens from the Claude provider already includes the cached tokens (allInputTokens).
+  const input = Math.max(0, (Number(usage.input_tokens) || 0) - cacheRead - cacheWrite);
+  // Dec 2026: Claude prices cache reads at 10% and cache writes at 125% of the input price (the log used to miss
+  // the writes, so it showed about a third of the real article bill).
+  return (input * inPrice + cacheRead * inPrice * 0.1 + cacheWrite * inPrice * 1.25 + (Number(usage.output_tokens) || 0) * outPrice) / 1e6 + (Number(usage.web_searches) || 0) * 0.01;
 }
 
 async function recordUsage(request, response, error) {
@@ -167,7 +171,7 @@ async function recordUsage(request, response, error) {
         run_id: ctx.runId, project_id: ctx.projectId || null, language: ctx.language || null, action: ctx.action || null,
         stage: ctx.stage || request?.text?.format?.name || "call", provider: response?.provider || (/^claude-/.test(model) ? "anthropic" : "openai"), model,
         input_tokens: Number(usage.input_tokens) || 0, output_tokens: Number(usage.output_tokens) || 0,
-        cache_read_tokens: Number(usage.cache_read_input_tokens) || 0, web_searches: Number(usage.web_searches) || 0,
+        cache_read_tokens: (Number(usage.cache_read_input_tokens) || 0) + (Number(usage.cache_creation_input_tokens) || 0), web_searches: Number(usage.web_searches) || 0,
         cost_usd: Number(callCost(model, usage).toFixed(5)), ok: !error, error: error ? String(error.message || error).slice(0, 200) : null,
       }),
       signal: AbortSignal.timeout(8000),
@@ -533,6 +537,26 @@ async function startBackground(event, payload) {
   if (response.status !== 202 && !response.ok) throw Object.assign(new Error("generation_background_unavailable"), { status: 503, diagnostics: { stage: "background_start", status: response.status } });
 }
 
+/**
+ * Daily article limit (Dec 2026), to keep the Claude balance for the whole month: at most ARTICLE_DAILY_LIMIT
+ * (default 4) new articles a day, Cairo time. Counted from article_ai_usage (one run = one article attempt).
+ */
+const ARTICLE_DAILY_LIMIT = () => Math.max(0, Number(process.env.ARTICLE_DAILY_LIMIT || 4));
+async function articlesStartedToday() {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!key) return 0;
+  const cairo = new Date(Date.now() + 2 * 3600_000);
+  const since = new Date(Date.UTC(cairo.getUTCFullYear(), cairo.getUTCMonth(), cairo.getUTCDate()) - 2 * 3600_000).toISOString();
+  try {
+    const rows = await fetch(`${SUPABASE_URL}/rest/v1/article_ai_usage?select=run_id&action=in.(write,draft)&created_at=gte.${encodeURIComponent(since)}&limit=5000`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(8000),
+    }).then((response) => (response.ok ? response.json() : []));
+    return new Set((Array.isArray(rows) ? rows : []).map((row) => row.run_id).filter(Boolean)).size;
+  } catch {
+    return 0;
+  }
+}
+
 exports.handler = async function handler(event) {
   if (event.httpMethod === "OPTIONS") return { statusCode: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type,x-admin-token,x-idempotency-key", "access-control-allow-methods": "POST,OPTIONS" }, body: "" };
   if (event.httpMethod !== "POST") return jsonResponse(405, { error: "method_not_allowed" });
@@ -556,6 +580,11 @@ exports.handler = async function handler(event) {
     if (claim.state === "exhausted") return jsonResponse(429, { error: "generation_attempts_exhausted" });
     if (claim.state !== "claimed" || !claim.lock_token) throw Object.assign(new Error("generation_claim_invalid"), { status: 502 });
     lockToken = String(claim.lock_token);
+    const isPoll = String(event.headers?.["x-generation-poll"] || event.headers?.["X-Generation-Poll"] || "") === "1";
+    if (!isPoll && Number(claim.attempt || 1) <= 1 && ["write", "draft"].includes(input.action) && (await articlesStartedToday()) >= ARTICLE_DAILY_LIMIT()) {
+      await adminCall(token, "article_generation_finish", { idempotency_key: key, payload_fingerprint: fingerprint, lock_token: lockToken, error: "generation_daily_limit" }).catch(() => undefined);
+      return jsonResponse(429, { error: "generation_daily_limit", limit: ARTICLE_DAILY_LIMIT() });
+    }
     // Claude, and the full "write" flow (Google data + research + draft), run in the background.
     if (articleProvider() === "anthropic" || input.action === "write") {
       // A poll that finds the key free again means the background run ended with an error.
