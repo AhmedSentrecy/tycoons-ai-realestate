@@ -103,6 +103,7 @@ function computeLive(projects) {
     projects: list.filter((project) => (project.units || []).length).length,
     developers: developers.size,
     units: priced.length,
+    allUnits: all.length,
     min: priced.length ? Math.min(...priced.map((unit) => num(unit.starting_price))) : 0,
     updated,
     levels,
@@ -150,9 +151,9 @@ function fillLive(text, live, label, lang) {
     .replace(/\{\{live:asof\}\}/g, () => asofText(live, lang))
     .replace(/\{\{live:prices\}\}/g, () => pricesText(live, lang))
     .replace(/\{\{live:date\}\}/g, () => liveDate(live.updated, lang))
-    .replace(/\{\{live:projects\}\}/g, () => String(live.projects))
+    .replace(/\{\{live:projects\}\}/g, () => Number(live.projects).toLocaleString("en-US"))
     .replace(/\{\{live:developers\}\}/g, () => String(live.developers))
-    .replace(/\{\{live:units\}\}/g, () => String(live.units))
+    .replace(/\{\{live:units\}\}/g, () => Number(live.allUnits || live.units).toLocaleString("en-US"))
     .replace(/\{\{live:min\}\}/g, () => money(live.min, lang));
 }
 
