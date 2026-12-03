@@ -50,6 +50,11 @@ export default function Projects() {
             <h2 className="text-3xl font-extrabold text-white sm:text-4xl">{tr("بتتطرح دلوقتي")}</h2>
             <p className="mt-3 max-w-md text-sm font-light leading-relaxed text-white/60">
               {tr("أول فرصة لمشاريع لسه نازلة — من المطوّرين مباشرة، قبل السوق كله.")}</p>
+            {!isEnglish() && (
+              <a href="/new-launches" className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-[#f0bd4f] hover:text-white">
+                كل الطروحات العقارية الجديدة وأسعارها ←
+              </a>
+            )}
           </motion.div>
 
           {/* Scroll controls */}

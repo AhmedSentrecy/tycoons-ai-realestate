@@ -89,6 +89,11 @@ async function fetchEditorialExtras(article) {
   return { project: projects[0] || null, related };
 }
 
+// Live launches for the area / developer boxes (a failed read leaves the box out).
+function fetchLaunchOffers() {
+  return fetchRest("project_offers", { select: "project_id,kind,title_ar,valid_until,active,details", kind: "eq.launch", active: "eq.true", limit: "100" });
+}
+
 exports.handler = async function handler(event) {
   const params = event.queryStringParameters || {};
   const originalPath = (() => {
@@ -195,7 +200,7 @@ exports.handler = async function handler(event) {
         html = renderDirectory(projects, lang, articles);
       }
       if (type === "launches") {
-        const offers = await fetchRest("project_offers", { select: "project_id,kind,title_ar,body_ar,valid_until,created_at,updated_at,active", active: "eq.true", order: "created_at.desc", limit: "200" });
+        const offers = await fetchRest("project_offers", { select: "project_id,kind,title_ar,body_ar,valid_until,created_at,updated_at,active,details", active: "eq.true", order: "created_at.desc", limit: "200" });
         html = renderLaunches(projects, offers);
       }
       if (type === "project") {
@@ -244,11 +249,11 @@ exports.handler = async function handler(event) {
         html = renderApartments(projects, apartmentsRoute[1], lang, { ...Object.fromEntries(new URLSearchParams((event.rawUrl || "").split("?")[1])), ...params });
       } else if (type === "area") {
         const guides = await fetchRest("published_editorial_articles", { select: "title,slug,language,project_id,area_name,target_type,published_at", language: `eq.${lang}`, order: "published_at.desc", limit: "200" });
-        html = renderCollection(projects, "area", slug, lang, guides);
+        html = renderCollection(projects, "area", slug, lang, guides, await fetchLaunchOffers());
       }
       if (type === "developer") {
         const guides = await fetchRest("published_editorial_articles", { select: "title,slug,language,project_id,area_name,target_type,published_at", language: `eq.${lang}`, order: "published_at.desc", limit: "200" });
-        html = renderCollection(projects, "developer", slug, lang, guides);
+        html = renderCollection(projects, "developer", slug, lang, guides, await fetchLaunchOffers());
       }
     }
     if (!html) {

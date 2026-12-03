@@ -24,10 +24,32 @@ assert.match(html, /href="https:\/\/wa\.me\/\d+\?text=/, "interest button is a W
 assert.match(html, /"@type":"ItemList"/);
 assert.match(html, /ساري لحد 31 ديسمبر 2026/);
 assert.doesNotMatch(html, /[٠-٩]/, "western digits only");
-assert.ok(html.indexOf("طروحات جديدة</h2>") < html.indexOf("عروض سارية</h2>"), "launches first");
+assert.ok(html.indexOf("طروحات عقارية جديدة</h2>") < html.indexOf("عروض المطورين السارية</h2>"), "launches first");
+assert.match(html, /<title>أحدث الطروحات والمشاريع العقارية الجديدة في مصر/, "the title says «عقارية» (bare «طرح جديد» brings government housing)");
+assert.match(html, /"@type":"FAQPage"/);
+
+// A launch with the developer's details: numbers card on the list, full block (table + questions) on the project page.
+const details = { phase_ar: "المرحلة التانية", location_ar: "R4", land_feddan: 140, down_payment_pct: 2.5, eoi: { apartment: 50000, villa: 100000, refundable: true },
+  plans: [{ years: 10, discount_pct: 0 }, { years: 6, discount_pct: 16 }], units: [{ type_ar: "شقة غرفتين", area_ar: "102–124 م²", prices: { 10: 5300000, 6: 4400000 } }],
+  prices_date: "2026-12-03", source: "internal note" };
+const rich = renderLaunches(projects, [{ ...offers[0], details }], "2026-12-03");
+assert.match(rich, /يبدأ من<\/span><b>4\.4 مليون<\/b>/, "the card shows the lowest price and its plan");
+assert.match(rich, /href="\/projects\/park-sight--il-cazar-developments#launch"/);
+assert.doesNotMatch(rich, /internal note/, "the source is never shown");
+const { offersSectionHtml, launchFaqItems } = require("../netlify/functions/_project-offers.cjs");
+const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const block = offersSectionHtml([{ ...offers[0], details }], { projectName: "Park Sight", developerName: "الكازار", escapeHtml: esc });
+assert.match(block, /id="launch"/);
+assert.match(block, /على 10 سنين/);
+assert.match(block, /<td>5\.3 مليون<\/td>/);
+assert.match(block, /المطور لسه ما أعلنش ميعاده/, "unknown delivery is said, not guessed");
+assert.doesNotMatch(block, /internal note/);
+const faq = launchFaqItems({ ...offers[0], details }, "Park Sight", "الكازار");
+assert.ok(faq.length >= 6 && faq[0].answer.includes("4.4 مليون"), "price question answered from the developer's figures");
+assert.equal(launchFaqItems(offers[1], "Talala").length, 0, "no details, no launch questions");
 
 const empty = renderLaunches(projects, []);
-assert.match(empty, /مفيش طرح أو عرض ساري دلوقتي/);
+assert.match(empty, /مفيش طرح عقاري أو عرض ساري دلوقتي/);
 assert.doesNotMatch(empty, /"@type":"ItemList"/);
 
 const seoPage = fs.readFileSync(require.resolve("../netlify/functions/seo-page.cjs"), "utf8");
