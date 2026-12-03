@@ -10,10 +10,12 @@ const check = (ok, label) => { assert.ok(ok, label); checks += 1; };
   const { __test } = require("../netlify/functions/article-generate.cjs");
   const { buildResearchRequest } = require("../netlify/functions/_article-generation.cjs");
 
-  // 1. Prices: Opus 4$/20$, Sonnet 2$/10$, search 1 cent, cache reads 5% of input.
+  // 1. Prices: Opus 4$/20$, Sonnet 2$/10$, search 1 cent; cache reads 10% and cache writes 125% of input
+  //    (input_tokens already includes the cached tokens, Dec 2026).
   check(Math.abs(__test.callCost("claude-opus-5-5", { input_tokens: 10000, output_tokens: 5000 }) - 0.14) < 1e-9, "Opus: 10k in + 5k out = 0.14$");
   check(Math.abs(__test.callCost("claude-sonnet-5-5-20261101", { input_tokens: 50000, output_tokens: 2000, web_searches: 5 }) - 0.17) < 1e-9, "Sonnet research: 50k in + 2k out + 5 searches = 0.17$");
-  check(Math.abs(__test.callCost("claude-sonnet-5-5", { input_tokens: 20000, cache_read_input_tokens: 20000 }) - 0.002) < 1e-9, "cache reads cost 5% of input");
+  check(Math.abs(__test.callCost("claude-sonnet-5-5", { input_tokens: 20000, cache_read_input_tokens: 20000 }) - 0.004) < 1e-9, "cache reads cost 10% of input");
+  check(Math.abs(__test.callCost("claude-sonnet-5-5", { input_tokens: 10000, cache_creation_input_tokens: 10000 }) - 0.025) < 1e-9, "cache writes cost 125% of input");
 
   // 2. Every provider call inside a run is logged with its stage, model, tokens and cost.
   const posts = [];
