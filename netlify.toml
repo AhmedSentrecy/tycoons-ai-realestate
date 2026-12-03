@@ -76,14 +76,14 @@
   force = true
 
 [[redirects]]
-  from = "/ar/developers/safwa-urban-development-sud"
-  to = "/ar/developers/safwa-urban-development"
+  from = "/ar/developers/safwa-urban-development"
+  to = "/ar/developers/safwa-urban-development-sud"
   status = 301
   force = true
 
 [[redirects]]
-  from = "/en/developers/safwa-urban-development-sud"
-  to = "/en/developers/safwa-urban-development"
+  from = "/en/developers/safwa-urban-development"
+  to = "/en/developers/safwa-urban-development-sud"
   status = 301
   force = true
 
