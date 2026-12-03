@@ -15,7 +15,8 @@ import {
 import { AdminContext } from "../components/admin/AdminContext";
 import AgentUsageTab from "../components/admin/AgentUsageTab";
 import WhatsAppClicksTab from "../components/admin/WhatsAppClicksTab";
-import WhatsAppInboxTab from "../components/admin/WhatsAppInboxTab";
+import WhatsAppInboxTab, { WhatsAppGroupsPanel } from "../components/admin/WhatsAppInboxTab";
+import ProjectGatePanel from "../components/admin/ProjectGatePanel";
 import ProjectUpdatesTab from "../components/admin/ProjectUpdatesTab";
 import SalesFactsTab from "../components/admin/SalesFactsTab";
 import { AdminMcpTab } from "../components/admin/AdminMcpTab";
@@ -231,7 +232,7 @@ function LoginScreen({ onLogin }: { onLogin: (token: string, user: AdminUser) =>
   );
 }
 
-type Tab = "projects" | "media" | "units" | "developers" | "launches" | "articles" | "faq" | "approvals" | "users" | "agents" | "whatsapp" | "wainbox" | "waupdates" | "salesfacts" | "expertcards" | "developerinfo" | "adminmcp" | "phaselinks";
+type Tab = "projects" | "media" | "units" | "developers" | "launches" | "articles" | "faq" | "approvals" | "users" | "agents" | "whatsapp" | "wainbox" | "waupdates" | "salesfacts" | "expertcards" | "developerinfo" | "adminmcp" | "phaselinks" | "wagate" | "wagroups";
 
 /**
  * The admin tabs in 4 groups, so related pages sit next to each other and the bar never needs a
@@ -241,8 +242,6 @@ type Tab = "projects" | "media" | "units" | "developers" | "launches" | "article
 const NAV_GROUPS: { label: string; tabs: { tab: Tab; label: string; hint?: string; ownerOnly?: boolean }[] }[] = [
   { label: "المشاريع", tabs: [
     { tab: "projects", label: "المشاريع" },
-    { tab: "waupdates", label: "تحديثات المشاريع" },
-    { tab: "phaselinks", label: "ربط المراحل", hint: "اسم مش واضح تبع أنهي مشروع؟ اه أو لأ" },
     { tab: "developerinfo", label: "معلومات المطور", hint: "مرة واحدة لكل مطور: التأسيس والإدارة والمبيعات والتسليمات" },
     { tab: "expertcards", label: "تفاصيل المشروع", hint: "ثابتة لكل مشروع: السداد وسعر المتر والإيجار والعائد" },
     { tab: "salesfacts", label: "Offers and news", hint: "عروض وأخبار ليها ميعاد وبتخلص" },
@@ -251,7 +250,14 @@ const NAV_GROUPS: { label: string; tabs: { tab: Tab; label: string; hint?: strin
   ] },
   { label: "الوحدات", tabs: [
     { tab: "units", label: "الوحدات" },
-    { tab: "wainbox", label: "وحدات واتساب" },
+  ] },
+  // Everything that comes from the WhatsApp groups, in the order it's worked (Dec 2026).
+  { label: "وحدات الواتساب", tabs: [
+    { tab: "waupdates", label: "🔴 العاجل والتحديثات", hint: "لانشات وعروض وتغيير أسعار — أولوية أولى" },
+    { tab: "wagate", label: "بوابة المشاريع", hint: "اسم مشروع جديد = قرار واحد" },
+    { tab: "wainbox", label: "الوحدات", hint: "جاهزة للنزول ومحتاجة مراجعة" },
+    { tab: "phaselinks", label: "ربط المراحل", hint: "اسم مش واضح تبع أنهي مشروع؟ اه أو لأ" },
+    { tab: "wagroups", label: "الجروبات", hint: "الجروبات اللي بتتقري ومطور كل جروب" },
   ] },
   { label: "المحتوى والـ SEO", tabs: [
     { tab: "articles", label: "المقالات" },
@@ -518,7 +524,15 @@ function Dashboard({ token, user, onSignOut }: { token: string; user: AdminUser;
                 setTab("media");
               }}
               onOpenUpdates={() => setTab("waupdates")}
+              onOpenGate={() => setTab("wagate")}
             />
+          )}
+          {tab === "wagate" && <ProjectGatePanel projects={projects} onChanged={refresh} />}
+          {tab === "wagroups" && (
+            <div className="mx-auto max-w-3xl rounded-3xl border border-[#e3e9f2] bg-white p-4">
+              <h2 className="mb-3 text-lg font-black">جروبات الواتساب</h2>
+              <WhatsAppGroupsPanel developers={[...new Set(projects.map((project) => project.developer || "").filter(Boolean))].sort()} />
+            </div>
           )}
           {tab === "waupdates" && <ProjectUpdatesTab projects={projects} onChanged={refresh} />}
           {tab === "expertcards" && <ExpertCardsTab />}

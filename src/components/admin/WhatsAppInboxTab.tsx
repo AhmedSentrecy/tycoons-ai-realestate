@@ -57,6 +57,7 @@ export default function WhatsAppInboxTab({
   onChanged,
   onOpenPhotos,
   onOpenUpdates,
+  onOpenGate,
 }: {
   projects: AdminProject[];
   onChanged: () => void;
@@ -64,6 +65,8 @@ export default function WhatsAppInboxTab({
   onOpenPhotos?: (projectId: string) => void;
   /** Opens «تحديثات المشاريع» (launches and offers waiting). */
   onOpenUpdates?: () => void;
+  /** Opens «بوابة المشاريع» as its own tab (otherwise it opens in a window). */
+  onOpenGate?: () => void;
 }) {
   const { token, notify, handleError } = useAdmin();
   const [status, setStatus] = useState<WaInboxStatus>("pending");
@@ -545,7 +548,7 @@ export default function WhatsAppInboxTab({
               </button>
             )}
             <button
-              onClick={() => setGateOpen(true)}
+              onClick={() => (onOpenGate ? onOpenGate() : setGateOpen(true))}
               className="mb-1.5 flex w-full items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-2 text-right text-sm"
             >
               <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-red-600 text-xs font-black text-white">0</span>
@@ -2013,6 +2016,15 @@ function ResearchModeBox() {
 }
 
 function GroupsDialog({ onClose, developers }: { onClose: () => void; developers: string[] }) {
+  return (
+    <Modal title="جروبات الواتساب" onClose={onClose}>
+      <WhatsAppGroupsPanel developers={developers} />
+    </Modal>
+  );
+}
+
+/** The WhatsApp groups being read, their usual developer, and the research mode («وحدات الواتساب» › «الجروبات»). */
+export function WhatsAppGroupsPanel({ developers }: { developers: string[] }) {
   const { token, handleError } = useAdmin();
   const [groups, setGroups] = useState<WaGroup[] | null>(null);
   const [busy, setBusy] = useState("");
@@ -2054,7 +2066,7 @@ function GroupsDialog({ onClose, developers }: { onClose: () => void; developers
   };
 
   return (
-    <Modal title="جروبات الواتساب" onClose={onClose}>
+    <>
       <ResearchModeBox />
 
       <p className="mb-3 text-sm text-[#556070]">
@@ -2097,7 +2109,7 @@ function GroupsDialog({ onClose, developers }: { onClose: () => void; developers
           ))}
         </ul>
       )}
-    </Modal>
+    </>
   );
 }
 
