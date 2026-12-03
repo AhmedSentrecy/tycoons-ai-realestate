@@ -61,14 +61,17 @@ async function fetchPublishedArticles() {
 
 exports.handler = async function handler() {
   try {
-    const [projects, units, articles] = await Promise.all([
+    const [projects, units, articles, offers] = await Promise.all([
       fetchRows("projects", "id,name,slug,developer,location,last_updated_at,image_url,gallery_urls,targeting,merged_into"),
       fetchRows("units", "id,project_id,project_name,developer,location,unit_type,bedrooms_text,area_sqm,starting_price,description,last_updated_at", {
         availability_status: "eq.available",
         project_id: "not.is.null",
       }),
       fetchPublishedArticles(),
+      fetchRows("project_offers", "created_at,updated_at", { active: "eq.true" }).catch(() => []),
     ]);
+    // /new-launches changes whenever a launch or offer is approved: its lastmod is the newest one.
+    const newestOffer = offers.map((row) => row.updated_at || row.created_at).filter(Boolean).sort().pop() || null;
     attachPublishedGuides(projects, articles, new Set(units.map((unit) => String(unit.project_id))));
     // Mirror the directory's name-derived URLs for live units whose project has no stored slug.
     const fallbackGroups = groupProjects(units, projects);
@@ -88,6 +91,7 @@ exports.handler = async function handler() {
       [`${SITE_URL}/`, null],
       [`${SITE_URL}/en/directory/`, null],
       [`${SITE_URL}/ar/`, null],
+      [`${SITE_URL}/new-launches`, newestOffer],
       [`${SITE_URL}/en/`, null],
       [`${SITE_URL}/guides/`, null],
       [`${SITE_URL}/en/guides/`, null],

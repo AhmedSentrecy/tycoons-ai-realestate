@@ -107,6 +107,40 @@ function reviewFailure(error: string) {
   return "ما اتنفذش، راجعه من الأدمن";
 }
 
+/**
+ * Approving units is slow (about 2–3 s a unit), so a batch of 15+ ran past the site's 26 s limit and
+ * was reported as failed although every unit went live (3 Dec 2026: Sarai and D2N). Units now go in
+ * groups of 5, and after a timeout the inbox itself decides: the item counts as done when none of its
+ * units is still pending.
+ */
+async function approveUnits(deps: CommandDeps, mcpKey: string, ids: number[]) {
+  for (let i = 0; i < ids.length; i += 5) {
+    const chunk = ids.slice(i, i + 5);
+    try {
+      await callAdminTool(mcpKey, "whatsapp_units_approve", { ids: chunk });
+    } catch (error) {
+      if (!(await unitsSettled(deps, chunk))) throw error;
+    }
+  }
+}
+
+async function unitsSettled(deps: CommandDeps, ids: number[]) {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const { data } = await deps.db.from("wa_unit_inbox").select("status").in("id", ids);
+    const rows = (data ?? []) as Json[];
+    if (rows.length && rows.every((row) => text(row.status) !== "pending")) return true;
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+  }
+  return false;
+}
+
+async function runReviewItem(deps: CommandDeps, mcpKey: string, row: Json) {
+  const tool = text(row.tool);
+  const ids = ((row.args as Json | null)?.ids as unknown[] | undefined) ?? [];
+  if (tool === "whatsapp_units_approve" && ids.length) return approveUnits(deps, mcpKey, ids.map(Number).filter(Boolean));
+  await callAdminTool(mcpKey, tool, row.args);
+}
+
 /** Returns true when the message was a morning-review answer (handled here). */
 async function runReview(deps: CommandDeps, input: { logId: number; groupId: string; sender: string; body: string }) {
   const match = REVIEW_RE.exec(input.body);
@@ -127,13 +161,15 @@ async function runReview(deps: CommandDeps, input: { logId: number; groupId: str
   await deps.sendToGroup(input.groupId, `⏳ بنفّذ ${chosen.length} من مراجعة الصبح…`).catch(() => undefined);
   const lines: string[] = [];
   let rebuild = false;
+  let offerLive = false;
   for (const row of chosen) {
     try {
       if (!mcpKey) throw new Error("mcp_key_missing");
-      await callAdminTool(mcpKey, text(row.tool), row.args);
+      await runReviewItem(deps, mcpKey, row);
       await db.from("wa_review_items").update({ status: "done", result: "ok", decided_at: new Date().toISOString() }).eq("id", row.id);
       lines.push(`✅ ${row.n}) ${text(row.label)}`);
       if (text(row.tool) !== "project_name_decide") rebuild = true;
+      if ((row.args as Json | null)?.offer) offerLive = true;
     } catch (error) {
       const message = text((error as Error)?.message || error).slice(0, 300);
       await db.from("wa_review_items").update({ status: "failed", result: message, decided_at: new Date().toISOString() }).eq("id", row.id);
@@ -148,6 +184,7 @@ async function runReview(deps: CommandDeps, input: { logId: number; groupId: str
       lines.push("", "التحديث اتحفظ، والموقع هيتحدّث مع أول تحديث جاي.");
     }
   }
+  if (offerLive) lines.push("العروض والطروحات ظاهرة على https://tycoons-inv.com/new-launches");
   const reply = lines.join("\n");
   await deps.sendToGroup(input.groupId, `🤖 ${reply}`).catch(() => undefined);
   if (logRow?.id) await db.from("wa_commands").update({ status: "done", reply, tools_used: ["review", ...chosen.map((row) => text(row.tool))] }).eq("id", logRow.id);
