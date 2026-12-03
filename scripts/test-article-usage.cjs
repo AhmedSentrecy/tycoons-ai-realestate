@@ -75,5 +75,39 @@ const check = (ok, label) => { assert.ok(ok, label); checks += 1; };
   check(!matchesOurArea("كمبوند نيست التجمع الخامس", nest) && matchesOurArea("كمبوند نيست التجمع السادس", nest) && matchesOurArea("كمبوند نيست", nest), "6th-settlement project rejects a 5th-settlement keyword");
   check(matchesOurArea("كمبوند نيست التجمع الخامس", { location: "New Cairo" }), "no settlement in our data: any keyword is fine");
 
+  // 6. Research conflicts with our location become pending change requests (never applied directly).
+  const parse = require("../netlify/functions/_article-generation.cjs").parseOpenAiOutput;
+  const researchText = JSON.stringify({ facts: [], notes: "", data_conflicts: [
+    { field: "sub_area", ours: "5th Settlement", found: "6th Settlement", confidence: "official", sources: [{ url: "https://www.nawassy.com/projects", title: "N Developments" }] },
+    { field: "location", ours: "New Cairo", found: "Mostakbal City", confidence: "corroborated", sources: [{ url: "https://news.example.com/a", title: "a" }] },
+    { field: "developer", ours: "x", found: "y", confidence: "official", sources: [{ url: "https://dev.example.com", title: "d" }] },
+    { field: "sub_area", ours: "x", found: "z", confidence: "official", sources: [{ url: "https://www.nawy.com/compound/1", title: "broker" }] },
+  ] });
+  const parsed = parse({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: researchText }] }] }, "research", { input: { language: "ar", topic: "x" }, projects: [project] });
+  check(parsed.data_conflicts.length === 1 && parsed.data_conflicts[0].found === "6th Settlement", "only an official/2-source location conflict survives (not developer, not broker, not 1 source)");
+
+  const calls = [];
+  global.fetch = async (url, options = {}) => {
+    const u = String(url);
+    calls.push({ url: u, method: options.method || "GET", body: options.body ? JSON.parse(options.body) : null });
+    if (u.includes("/admin_users")) return new Response(JSON.stringify([{ id: "bot-1" }]), { status: 200, headers: { "content-type": "application/json" } });
+    if (u.includes("/admin_change_requests") && !options.method) return new Response(JSON.stringify([]), { status: 200, headers: { "content-type": "application/json" } });
+    return new Response(null, { status: 201 });
+  };
+  const nestRow = { id: "p-nest", name: "Nest", location: "New Cairo", sub_area: "5th Settlement" };
+  const made = await __test.proposeDataFixes(nestRow, parsed.data_conflicts);
+  const post = calls.find((call) => call.method === "POST");
+  check(made.length === 1 && post && post.body.status === "pending" && post.body.created_by === "bot-1" && post.body.before === null, "a pending change request is created by the research user");
+  check(post.body.ops[0].op === "project_update" && post.body.ops[0].values.sub_area === "6th Settlement" && post.body.summary.includes("nawassy.com") && post.body.summary.includes("5th Settlement"), "the request carries the new value, our old value and the source");
+  calls.length = 0;
+  global.fetch = async (url, options = {}) => {
+    const u = String(url); calls.push({ method: options.method || "GET" });
+    if (u.includes("/admin_users")) return new Response(JSON.stringify([{ id: "bot-1" }]), { status: 200, headers: { "content-type": "application/json" } });
+    if (u.includes("/admin_change_requests") && !options.method) return new Response(JSON.stringify([{ ops: [{ op: "project_update", values: { sub_area: "6th Settlement" } }] }]), { status: 200, headers: { "content-type": "application/json" } });
+    return new Response(null, { status: 201 });
+  };
+  check((await __test.proposeDataFixes(nestRow, parsed.data_conflicts)).length === 0 && !calls.some((call) => call.method === "POST"), "no duplicate while one is pending");
+  check((await __test.proposeDataFixes({ ...nestRow, sub_area: "6th Settlement" }, parsed.data_conflicts)).length === 0, "nothing when our data already says it");
+
   console.log(`Article usage and research-context tests passed (${checks} checks; offline only).`);
 })().catch((error) => { console.error(error); process.exit(1); });

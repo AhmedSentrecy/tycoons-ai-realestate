@@ -212,7 +212,7 @@ async function rawProviderCall(request, timeoutMs, safetyId, openAiRetry = null)
 }
 
 async function loadPublicFacts(input) {
-  const select = "id,name,slug,developer,location,description,hero_text,highlights,faq";
+  const select = "id,name,slug,developer,location,sub_area,description,hero_text,highlights,faq";
   let url;
   if (input.targetType === "project") {
     if (!input.projectId) throw Object.assign(new Error("project_required"), { status: 400 });
@@ -310,10 +310,44 @@ async function arabicDraft(projectId) {
   }
 }
 
+// Research that contradicts our location data becomes a pending change request in «الموافقات»
+// (Dec 2026): the owner approves it with one click; nothing is changed on its own.
+const CONFLICT_LABELS = { location: "الموقع", sub_area: "المنطقة الفرعية" };
+async function proposeDataFixes(project, conflicts) {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!key || !project?.id || !Array.isArray(conflicts) || !conflicts.length) return [];
+  const headers = { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json", Accept: "application/json" };
+  const made = [];
+  try {
+    const users = await fetchJson(`${SUPABASE_URL}/rest/v1/admin_users?select=id&username=eq.article-research&limit=1`, { headers });
+    const userId = Array.isArray(users) ? users[0]?.id : null;
+    if (!userId) return [];
+    const pending = await fetchJson(`${SUPABASE_URL}/rest/v1/admin_change_requests?select=ops&status=eq.pending&project_id=eq.${encodeURIComponent(project.id)}`, { headers });
+    const waiting = new Set((Array.isArray(pending) ? pending : []).flatMap((row) => (row.ops || []).flatMap((op) => Object.keys(op?.values || {}))));
+    for (const item of conflicts) {
+      if (waiting.has(item.field) || String(project[item.field] || "").trim().toLowerCase() === item.found.toLowerCase()) continue;
+      const hosts = [...new Set(item.sources.map((source) => { try { return new URL(source.url).hostname.replace(/^www\./, ""); } catch { return ""; } }).filter(Boolean))].join("، ");
+      const response = await fetch(`${SUPABASE_URL}/rest/v1/admin_change_requests`, {
+        method: "POST", headers: { ...headers, Prefer: "return=minimal" },
+        body: JSON.stringify({
+          created_by: userId, entity: "project", action: "update", target_id: project.id, project_id: project.id,
+          summary: `بحث المقال — ${CONFLICT_LABELS[item.field]} في ${project.name}: عندنا «${project[item.field] || "فاضي"}» والمصادر بتقول «${item.found}» (${item.confidence === "official" ? "موقع المطور" : "مصدرين مستقلين"}: ${hosts})`.slice(0, 500),
+          ops: [{ op: "project_update", id: project.id, values: { [item.field]: item.found } }],
+          before: null, status: "pending",
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (response.ok) { made.push(item.field); waiting.add(item.field); }
+    }
+  } catch { /* a proposal never blocks the article */ }
+  return made;
+}
+
 // What our own data already says about the project: the research only fills the gaps (Dec 2026).
 function knownFacts(project = {}, units = []) {
   const lines = [];
   if (project.name) lines.push(`${project.name} by ${project.developer || "?"} in ${project.location || "?"}`);
+  lines.push(`OUR location: ${project.location || "?"}`, `OUR sub_area: ${project.sub_area || "?"}`);
   if (project.hero_text) lines.push(project.hero_text);
   if (project.description) lines.push(project.description.slice(0, 1200));
   for (const item of (project.highlights || []).slice(0, 8)) lines.push(`- ${item}`);
@@ -413,6 +447,7 @@ async function write(input, safetyId) {
     // A research answer that does not validate still lets the article be written from our own data.
     if (!SOFT_RESEARCH_ERRORS.has(error?.message)) throw error;
   }
+  await proposeDataFixes(projects[0], researched.data_conflicts);
   const draftInput = { ...input, action: "draft", topic: brief.keyword, researchFacts: sanitizeResearchFacts(researched.facts), seoBrief: brief };
   const draft = await draftFrom(draftInput, projects, units, safetyId);
   // The live price table on the guide page replaces the frozen "sample" lists for this flow.
@@ -546,6 +581,6 @@ exports.handler = async function handler(event) {
 };
 
 // Offline tests only.
-exports.__test = { providerCall, articleProvider, callCost, knownFacts, searchIntent, usageContext };
+exports.__test = { providerCall, articleProvider, callCost, knownFacts, searchIntent, usageContext, proposeDataFixes };
 exports.finishGeneration = finishGeneration;
 exports.parseRequest = parseRequest;
