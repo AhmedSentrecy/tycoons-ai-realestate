@@ -339,14 +339,16 @@ export default function WhatsAppInboxTab({
   const togglePaused = async () => {
     if (!autoApprove) return;
     const next = !autoApprove.paused;
-    if (
-      !window.confirm(
-        next
-          ? "توقف كل الأتمتة؟ مفيش رسايل هتتقري من الجروبات، ولا بحث عن مشاريع، ولا تشييك أو بحث صور، ولا نزول تلقائي. الرسايل هتتحفظ عشان نقراها بعدين. المقالات مش هتتأثر."
-          : "تشغّل الأتمتة تاني؟ الرسايل الجديدة هتتقري والبحث والصور والنزول التلقائي هيرجعوا يشتغلوا."
-      )
-    )
-      return;
+    if (next) {
+      if (!window.confirm("توقف كل الأتمتة؟ مفيش رسايل هتتقري من الجروبات، ولا بحث عن مشاريع، ولا تشييك أو بحث صور، ولا نزول تلقائي. الرسايل هتتحفظ عشان نقراها بعدين. المقالات مش هتتأثر.")) return;
+    } else {
+      // Dec 2026: reading every group with Claude cost about $15 a day in November (ChatGPT reads them each
+      // morning on its subscription), so turning it back on needs the word typed, not one click.
+      const typed = window.prompt(
+        "⚠️ تشغيل الأتمتة بيخلّي Claude يقرا كل رسايل الجروبات على طول، ودي كلّفت حوالي $15 في اليوم في نوفمبر (رصيد Claude الشهري ممكن يخلص في أيام). ChatGPT بيقراها الصبح ببلاش.\n\nلو متأكد اكتب: تشغيل",
+      );
+      if ((typed || "").trim() !== "تشغيل") return;
+    }
     setAutoBusy(true);
     try {
       setAutoApprove(await adminApi.waAutoApproveSave(token, { paused: next }));

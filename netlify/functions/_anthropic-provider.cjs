@@ -216,7 +216,7 @@ function responsesPayload(message, text, extra = {}) {
       total_tokens: inputTokens + outputTokens,
       cache_read_input_tokens: Number(usage.cache_read_input_tokens) || 0,
       cache_creation_input_tokens: Number(usage.cache_creation_input_tokens) || 0,
-      web_searches: Number(usage.server_tool_use?.web_search_requests) || 0,
+      web_searches: (Number(usage.server_tool_use?.web_search_requests) || 0) + (Number(extra.searches) || 0),
     },
   };
   return payload;
@@ -243,7 +243,12 @@ async function claudeResponses(request, timeoutMs = 60000) {
     }
   }
   const content = [...(message.content || [])];
+  // Tokens of the paused turns are paid too (Dec 2026: they were missing from the usage log).
+  const paused = { inputTokens: 0, outputTokens: 0, searches: 0 };
   for (let turn = 0; message.stop_reason === "pause_turn" && turn < 3; turn += 1) {
+    paused.inputTokens += allInputTokens(message.usage);
+    paused.outputTokens += Number(message.usage?.output_tokens) || 0;
+    paused.searches += Number(message.usage?.server_tool_use?.web_search_requests) || 0;
     message = await callClaude({ ...body, messages: [...body.messages, { role: "assistant", content }] }, left());
     content.push(...(message.content || []));
   }
@@ -251,12 +256,12 @@ async function claudeResponses(request, timeoutMs = 60000) {
 
   const searched = Array.isArray(body.tools);
   let text = searched ? finalText(content) : content.filter((block) => block?.type === "text").map((block) => block.text).join("").trim();
-  if (!searched || message.stop_reason !== "end_turn") return responsesPayload(message, text);
+  if (!searched || message.stop_reason !== "end_turn") return responsesPayload(message, text, paused);
 
   // Research: the JSON arrives as plain text. Parse it, or convert it once with the schema.
   const urls = searchedUrls(content);
   let value = extractJson(text);
-  let extra = {};
+  let extra = paused;
   if (!value && text && request.text?.format?.schema) {
     const fix = await callClaude({
       model: articleModel(),
@@ -265,7 +270,7 @@ async function claudeResponses(request, timeoutMs = 60000) {
       messages: [{ role: "user", content: text }],
       output_config: { format: { type: "json_schema", schema: claudeSchema(request.text.format.schema) } },
     }, left());
-    extra = { inputTokens: allInputTokens(fix.usage), outputTokens: fix.usage?.output_tokens };
+    extra = { inputTokens: paused.inputTokens + allInputTokens(fix.usage), outputTokens: paused.outputTokens + (Number(fix.usage?.output_tokens) || 0), searches: paused.searches };
     if (fix.stop_reason !== "end_turn") return responsesPayload(fix, "", extra);
     value = extractJson(fix.content?.filter((block) => block?.type === "text").map((block) => block.text).join(""));
   }

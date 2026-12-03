@@ -243,6 +243,7 @@ const STEP_TONE: Record<BatchProgress["step"], "pending" | "ok" | "error" | "mut
 
 const ERRORS: Record<string, string> = {
   generation_rate_limited: "وصلنا للحد ومستنيناش أكتر — جرّب تاني بعد شوية",
+  generation_daily_limit: "وصلنا لحد المقالات النهارده — كمّل بكرة",
   generation_in_progress: "في كتابة شغالة لنفس المشروع — جرّب تاني بعد دقيقة",
   generation_timeout: "الكتابة أخدت وقت طويل — جرّب تاني",
   login_required: "سجّل دخول تاني",

@@ -1328,6 +1328,7 @@ export function errorMessage(error: unknown): string {
     if (failure.reason === "title_availability") return `عنوان المسودة تضمن ادعاء توافر غير موثق${suffix}`;
     if (failure.reason === "claim_evidence") return "اختارت المسودة حقيقة تجارية غير موجودة في بيانات الوحدة المصدر.";
   }
+  if (code === "generation_daily_limit") return "وصلنا لحد المقالات النهارده (عشان رصيد Claude يكفّي الشهر). كمّل بكرة، أو غيّر ARTICLE_DAILY_LIMIT في Netlify.";
   if (code === "generation_rate_limited") {
     const seconds = error instanceof AdminApiError ? error.retryAfterSeconds : null;
     const minutes = Math.max(1, Math.ceil((seconds || 600) / 60));
