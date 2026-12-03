@@ -80,8 +80,83 @@ export interface CommandDeps {
   logUsage?: (source: string, model: string, usage: unknown, ref?: string) => Promise<void>;
 }
 
+// «مراجعة الصبح» answers (Dec 2026): "claude نفذ 1 3 4" / "claude نفذ الكل" run the chosen items of the newest
+// open list (public.wa_review_items, made by wa-inbox morning_review) with their Admin MCP tool. No AI, no cost.
+const REVIEW_RE = /^\s*claude\s+(?:نفذ|نفّذ|نفد|نفّد)\s+(الكل|كله|كلهم|all|[\d٠-٩][\d٠-٩\s,،و\-]*)\s*$/i;
+const toLatinDigits = (value: string) => value.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+
+async function callAdminTool(mcpKey: string, name: string, args: unknown) {
+  const response = await fetch(`https://tycoons-inv.com/mcp/admin/${mcpKey}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  const data = (await response.json().catch(() => ({}))) as Json;
+  const result = (data.result ?? {}) as Json;
+  const message = text(((result.content as Json[] | undefined) ?? [])[0]?.text);
+  if (!response.ok || data.error || result.isError) throw new Error(message || text((data.error as Json | undefined)?.message) || `mcp_${response.status}`);
+  return message;
+}
+
+/** Plain words for a failed item (no codes). */
+function reviewFailure(error: string) {
+  if (/already_decided|name_not_waiting/.test(error)) return "اتعمل قبل كده";
+  if (/project_required|project_not_found/.test(error)) return "مش مربوط بمشروع على الموقع";
+  if (/offer_title_required/.test(error)) return "العرض ناقصه عنوان";
+  return "ما اتنفذش، راجعه من الأدمن";
+}
+
+/** Returns true when the message was a morning-review answer (handled here). */
+async function runReview(deps: CommandDeps, input: { logId: number; groupId: string; sender: string; body: string }) {
+  const match = REVIEW_RE.exec(input.body);
+  if (!match) return false;
+  const { db } = deps;
+  const { data: open } = await db.from("wa_review_items").select("id,batch,n,label,tool,args").eq("status", "open").order("batch", { ascending: false }).order("n");
+  const rows = (open ?? []) as Json[];
+  if (!rows.length) return false;
+  const batch = text(rows[0].batch);
+  const items = rows.filter((row) => text(row.batch) === batch);
+  const all = /^(الكل|كله|كلهم|all)$/i.test(match[1].trim());
+  const wanted = all ? items.map((row) => Number(row.n)) : [...new Set(toLatinDigits(match[1]).split(/[^\d]+/).filter(Boolean).map(Number))];
+  const chosen = items.filter((row) => wanted.includes(Number(row.n)));
+  if (!chosen.length) return false;
+  const { data: logRow } = await db.from("wa_commands").insert({ log_id: input.logId, sender: input.sender, command: input.body.slice(0, 4000) }).select("id").maybeSingle();
+  const s = await deps.settings();
+  const mcpKey = text(s.wa_command_mcp_key);
+  await deps.sendToGroup(input.groupId, `⏳ بنفّذ ${chosen.length} من مراجعة الصبح…`).catch(() => undefined);
+  const lines: string[] = [];
+  let rebuild = false;
+  for (const row of chosen) {
+    try {
+      if (!mcpKey) throw new Error("mcp_key_missing");
+      await callAdminTool(mcpKey, text(row.tool), row.args);
+      await db.from("wa_review_items").update({ status: "done", result: "ok", decided_at: new Date().toISOString() }).eq("id", row.id);
+      lines.push(`✅ ${row.n}) ${text(row.label)}`);
+      if (text(row.tool) !== "project_name_decide") rebuild = true;
+    } catch (error) {
+      const message = text((error as Error)?.message || error).slice(0, 300);
+      await db.from("wa_review_items").update({ status: "failed", result: message, decided_at: new Date().toISOString() }).eq("id", row.id);
+      lines.push(`⚠️ ${row.n}) ${text(row.label)} — ${reviewFailure(message)}`);
+    }
+  }
+  if (rebuild && mcpKey) {
+    try {
+      await callAdminTool(mcpKey, "rebuild_site", {});
+      lines.push("", "الموقع بيتحدّث دلوقتي.");
+    } catch {
+      lines.push("", "التحديث اتحفظ، والموقع هيتحدّث مع أول تحديث جاي.");
+    }
+  }
+  const reply = lines.join("\n");
+  await deps.sendToGroup(input.groupId, `🤖 ${reply}`).catch(() => undefined);
+  if (logRow?.id) await db.from("wa_commands").update({ status: "done", reply, tools_used: ["review", ...chosen.map((row) => text(row.tool))] }).eq("id", logRow.id);
+  return true;
+}
+
 /** Runs one command message and answers in the group. Never throws. */
 export async function runCommand(deps: CommandDeps, input: { logId: number; groupId: string; sender: string; body: string; mediaUrl: string; fileName: string }) {
+  if (await runReview(deps, input).catch((error) => { console.error("review", error); return false; })) return;
   const { db } = deps;
   const forced = TEST_PREFIX.test(input.body);
   if (forced) input = { ...input, body: `claude ${input.body.replace(TEST_PREFIX, "")}` };
