@@ -45,7 +45,7 @@ function walk(node, visit) {
   eq(calls[0].url, "https://api.anthropic.com/v1/messages", "Messages API");
   eq(calls[0].options.headers["x-api-key"], "test-key", "api key header");
   eq(calls[0].options.headers["anthropic-version"], "2023-06-01", "version header");
-  eq(calls[0].body.model, "claude-sonnet-5-5", "default article model Sonnet 5.5 (Dec 2026)");
+  eq(calls[0].body.model, "claude-opus-5-5", "default article model Opus 5.5");
   eq(calls[0].body.output_config.format.type, "json_schema", "json schema output");
   ok(!calls[0].body.tools, "no tools on drafts");
   ok(systemText(calls[0].body).includes("Use only the supplied public facts"), "system rules kept");
