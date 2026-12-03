@@ -245,7 +245,7 @@ const NAV_GROUPS: { label: string; tabs: { tab: Tab; label: string; hint?: strin
     { tab: "developerinfo", label: "معلومات المطور", hint: "مرة واحدة لكل مطور: التأسيس والإدارة والمبيعات والتسليمات" },
     { tab: "expertcards", label: "تفاصيل المشروع", hint: "ثابتة لكل مشروع: السداد وسعر المتر والإيجار والعائد" },
     { tab: "salesfacts", label: "Offers and news", hint: "عروض وأخبار ليها ميعاد وبتخلص" },
-    { tab: "launches", label: "طروحات عقارية جديدة" },
+    { tab: "launches", label: "أحدث العروض والطروحات" },
     { tab: "faq", label: "أسئلة المشاريع" },
   ] },
   { label: "الوحدات", tabs: [

@@ -11,7 +11,7 @@ begin
   if new.active is not true then return new; end if;
   if tg_op = 'UPDATE' and old.active is true then return new; end if;
   select slug into project_slug from projects where id = new.project_id;
-  urls := jsonb_build_array('https://tycoons-inv.com/new-launches');
+  urls := jsonb_build_array('https://tycoons-inv.com/offers-and-launches');
   if coalesce(project_slug, '') <> '' then
     urls := urls || jsonb_build_array('https://tycoons-inv.com/projects/' || project_slug);
   end if;

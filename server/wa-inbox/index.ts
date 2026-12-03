@@ -2845,7 +2845,7 @@ async function dailyReport() {
   lines.push("");
 
   lines.push("*5) العروض على الموقع*");
-  lines.push(`• ${live.length} عرض وطرح ظاهرين دلوقتي على https://tycoons-inv.com/new-launches`);
+  lines.push(`• ${live.length} عرض وطرح ظاهرين دلوقتي على https://tycoons-inv.com/offers-and-launches`);
   if (ending.length) lines.push(`• بيخلصوا خلال أسبوع: ${ending.map((row) => `${projectNames.get(text(row.project_id)) || "مشروع"} (${text(row.valid_until)})`).join("، ")}.`, "  يعني ده وقت تبلّغ العملاء المهتمين قبل ما العرض يقف.");
   if (expired) lines.push(`• ${expired} عرض خلص ميعاده واختفى من الموقع لوحده.`);
   lines.push("");

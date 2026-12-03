@@ -191,7 +191,7 @@ async function runReview(deps: CommandDeps, input: { logId: number; groupId: str
       lines.push("", "التحديث اتحفظ، والموقع هيتحدّث مع أول تحديث جاي.");
     }
   }
-  if (offerLive) lines.push("العروض والطروحات ظاهرة على https://tycoons-inv.com/new-launches");
+  if (offerLive) lines.push("العروض والطروحات ظاهرة على https://tycoons-inv.com/offers-and-launches");
   const reply = lines.join("\n");
   await deps.sendToGroup(input.groupId, `🤖 ${reply}`).catch(() => undefined);
   if (logRow?.id) await db.from("wa_commands").update({ status: "done", reply, tools_used: ["review", ...chosen.map((row) => text(row.tool))] }).eq("id", logRow.id);

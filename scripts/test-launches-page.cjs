@@ -1,5 +1,5 @@
 "use strict";
-// /new-launches: live launches and offers only, each card carries its project for the lead form.
+// /offers-and-launches: live launches and offers only, each card carries its project for the lead form.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { renderLaunches } = require("../netlify/functions/_seo-utils.cjs");
@@ -18,14 +18,17 @@ const offers = [
 const html = renderLaunches(projects, offers, "2026-12-03");
 assert.equal((html.match(/class="lcard"/g) || []).length, 2, "only live offers of known projects");
 assert.doesNotMatch(html, /عرض منتهي|عرض موقوف|مشروع مش موجود/);
-assert.match(html, /<link rel="canonical" href="https:\/\/tycoons-inv\.com\/new-launches">/);
+assert.match(html, /<link rel="canonical" href="https:\/\/tycoons-inv\.com\/offers-and-launches">/);
 assert.match(html, /data-wa-source="launches" data-project-slug="park-sight--il-cazar-developments" data-project-name="Park Sight"/);
 assert.match(html, /href="https:\/\/wa\.me\/\d+\?text=/, "interest button is a WhatsApp link (wa-track shows the lead form)");
 assert.match(html, /"@type":"ItemList"/);
 assert.match(html, /ساري لحد 31 ديسمبر 2026/);
 assert.doesNotMatch(html, /[٠-٩]/, "western digits only");
-assert.ok(html.indexOf("طروحات عقارية جديدة</h2>") < html.indexOf("عروض المطورين السارية</h2>"), "launches first");
-assert.match(html, /<title>أحدث الطروحات والمشاريع العقارية الجديدة في مصر/, "the title says «عقارية» (bare «طرح جديد» brings government housing)");
+assert.ok(html.indexOf("أحدث الطروحات العقارية الجديدة</h2>") < html.indexOf("عروض المطورين الحالية في مصر</h2>"), "launches first");
+assert.match(html, /<h1>أحدث العروض والطروحات العقارية في مصر<\/h1>/);
+assert.match(html, /id="summary"/, "summary table for AI answers");
+assert.doesNotMatch(html, /أوفر/, "never «أوفر» (means over-price in Egypt)");
+assert.match(html, /<title>أحدث العروض والطروحات العقارية في مصر/, "the title says «عقارية» (bare «طرح جديد» brings government housing)");
 assert.match(html, /"@type":"FAQPage"/);
 
 // A launch with the developer's details: numbers card on the list, full block (table + questions) on the project page.
@@ -55,8 +58,10 @@ assert.doesNotMatch(empty, /"@type":"ItemList"/);
 const seoPage = fs.readFileSync(require.resolve("../netlify/functions/seo-page.cjs"), "utf8");
 assert.match(seoPage, /type === "launches"/);
 assert.match(seoPage, /s-maxage=600/, "launches page is cached 10 minutes only");
-assert.match(fs.readFileSync(require.resolve("../netlify.toml"), "utf8"), /from = "\/new-launches"/);
-assert.match(fs.readFileSync(require.resolve("../netlify/functions/sitemap.cjs"), "utf8"), /new-launches`, newestOffer/);
+const toml = fs.readFileSync(require.resolve("../netlify.toml"), "utf8");
+assert.match(toml, /from = "\/offers-and-launches"/);
+assert.match(toml, /from = "\/new-launches"\n  to = "\/offers-and-launches"\n  status = 301/, "the first URL moves to the new one");
+assert.match(fs.readFileSync(require.resolve("../netlify/functions/sitemap.cjs"), "utf8"), /offers-and-launches`, newestOffer/);
 const track = fs.readFileSync(require.resolve("../public/wa-track.js"), "utf8");
 assert.match(track, /project_slug: projectSlug\(element\)/, "lead form takes the project from the clicked card");
 console.log("launches page ok");

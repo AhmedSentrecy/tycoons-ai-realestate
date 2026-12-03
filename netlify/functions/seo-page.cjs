@@ -113,7 +113,7 @@ exports.handler = async function handler(event) {
   const reportRoute = originalPath.match(/^\/(ar|en)\/reports\/(.+?)\/?$/);
   const staticRoute = originalPath.match(/^\/(about|faq|methodology|corrections|contact|privacy)\/?$/);
   const directoryRoute = originalPath.match(/^\/(ar|en)(?:\/directory)?\/?$/);
-  const launchesRoute = /^\/new-launches\/?$/.test(originalPath);
+  const launchesRoute = /^\/offers-and-launches\/?$/.test(originalPath);
 
   const lang = reportRoute?.[1] === "en" || route?.[1] === "en" || directoryRoute?.[1] === "en" || guideRoute?.[1] === "en" || guidesIndexRoute?.[1] === "en" || params.lang === "en" ? "en" : "ar";
   let type = String(params.type || "home");
