@@ -9,9 +9,14 @@
 
 type Json = Record<string, unknown>;
 
+/** Changes ("claude نفذ" after a plan) run with Opus 5.5. */
 export const COMMAND_MODEL = "claude-opus-5-5";
-/** Test mode (Dec 2026): "claude sonnet …" runs the same command with Sonnet 5.5, to compare answers and cost. */
+/**
+ * Questions and plans (read tools only) run with Sonnet 5.5: tested 3 Dec 2026 on the same questions, it answered
+ * as accurately at about half the cost. "claude sonnet …" still forces Sonnet (logged as wa_command_sonnet).
+ */
 const TEST_MODEL = "claude-sonnet-5-5";
+const READ_MODEL = "claude-sonnet-5-5";
 const TEST_PREFIX = /^\s*claude\s+sonnet\b[\s:،,-]*/i;
 const DEFAULT_OWNER = "201002006693";
 const CONFIRM_MINUTES = 30;
@@ -78,8 +83,8 @@ export interface CommandDeps {
 /** Runs one command message and answers in the group. Never throws. */
 export async function runCommand(deps: CommandDeps, input: { logId: number; groupId: string; sender: string; body: string; mediaUrl: string; fileName: string }) {
   const { db } = deps;
-  const model = TEST_PREFIX.test(input.body) ? TEST_MODEL : COMMAND_MODEL;
-  if (model === TEST_MODEL) input = { ...input, body: `claude ${input.body.replace(TEST_PREFIX, "")}` };
+  const forced = TEST_PREFIX.test(input.body);
+  if (forced) input = { ...input, body: `claude ${input.body.replace(TEST_PREFIX, "")}` };
   const { data: row } = await db.from("wa_commands").insert({ log_id: input.logId, sender: input.sender, command: input.body.slice(0, 4000) }).select("id").maybeSingle();
   const commandId = Number(row?.id || 0);
   const finish = async (values: Json) => { if (commandId) await db.from("wa_commands").update(values).eq("id", commandId); };
@@ -107,6 +112,7 @@ export async function runCommand(deps: CommandDeps, input: { logId: number; grou
       ? `\n\nAttached file${input.fileName ? ` (${input.fileName})` : ""}: ${input.mediaUrl}` : "";
     messages.push({ role: "user", content: `${input.body}${attached}` });
 
+    const model = forced ? TEST_MODEL : confirming ? COMMAND_MODEL : READ_MODEL;
     await deps.sendToGroup(input.groupId, confirming ? "⏳ بنفّذ…" : "⏳ شغال على أمرك…").catch(() => undefined);
 
     const toolset: Json = confirming
@@ -134,7 +140,7 @@ export async function runCommand(deps: CommandDeps, input: { logId: number; grou
         signal: AbortSignal.timeout(120_000),
       });
       const data = (await response.json().catch(() => ({}))) as Json;
-      if (response.ok) await deps.logUsage?.(model === TEST_MODEL ? "wa_command_sonnet" : "wa_command", model, data.usage, `command:${commandId}`);
+      if (response.ok) await deps.logUsage?.(forced ? "wa_command_sonnet" : confirming ? "wa_command_change" : "wa_command_read", model, data.usage, `command:${commandId}`);
       if (!response.ok) throw new Error(`claude_${response.status}:${text((data.error as Json | undefined)?.message).slice(0, 200)}`);
       const content = (data.content as Json[]) ?? [];
       for (const block of content) {
@@ -147,7 +153,7 @@ export async function runCommand(deps: CommandDeps, input: { logId: number; grou
     const awaiting = answer.includes(AWAITING_MARK);
     const reply = answer.replaceAll(AWAITING_MARK, "").trim() || "🤖 ما قدرتش أطلّع رد، جرّب تاني.";
     await deps.sendToGroup(input.groupId, `🤖 ${reply}`.slice(0, 60_000));
-    await finish({ status: awaiting ? "awaiting" : "done", reply, tools_used: model === TEST_MODEL ? [`model:${TEST_MODEL}`, ...toolsUsed] : toolsUsed });
+    await finish({ status: awaiting ? "awaiting" : "done", reply, tools_used: [`model:${model}`, ...toolsUsed] });
   } catch (error) {
     const message = text((error as Error)?.message || error).slice(0, 300);
     console.error("wa command", input.logId, message);
