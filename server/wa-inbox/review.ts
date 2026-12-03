@@ -94,7 +94,10 @@ export const hasProjectName = (name: unknown) => Boolean(projectKey(name)) && !/
 export type Doubt =
   | "no_project" | "no_name" | "dev_unknown" | "dev_conflict" | "suggested_project" | "missing_type" | "missing_area" | "missing_price"
   | "missing_payment" | "missing_delivery" | "missing_finishing" | "no_area" | "duplicate" | "rejected_before" | "price_jump"
-  | "draft_review" | "draft_researching";
+  | "draft_review" | "draft_researching"
+  // Price rules (Dec 2026): 10-20% from the site's price = a look; over 20% = most likely wrong; a raise of the
+  // whole phase waits as one card; the first unit of its type with no phase shown waits for the admin.
+  | "price_review" | "price_suspect" | "phase_raise" | "first_no_phase";
 
 export interface ReviewContext {
   /** The unit is linked to a project on the site. */
@@ -107,8 +110,10 @@ export interface ReviewContext {
   rejectedBefore: Record<string, string>;
   /** Project key -> developers seen for it among the open units (more than one = doubt). */
   developersByKey: Map<string, Set<string>>;
-  /** Price of the site unit this one would replace (by inbox id). */
-  replacedPrice: Map<string, number>;
+  /** Price of the site unit this one would replace (by inbox id). Old rule (price_jump), kept for callers that still pass it. */
+  replacedPrice?: Map<string, number>;
+  /** The price rule's answer for the unit (see priceBand / findRaises). */
+  priceCheck?: (row: Row) => PriceVerdict | "";
   /** The project has a main area (site project or draft). */
   hasArea: (row: Row) => boolean;
 }
@@ -153,9 +158,89 @@ export function doubtsFor(row: Row, ctx: ReviewContext): Doubt[] {
   if (!ctx.hasArea(row)) out.push("no_area");
   if (ctx.duplicates[id]?.length) out.push("duplicate");
   if (ctx.rejectedBefore[id]) out.push("rejected_before");
-  const old = ctx.replacedPrice.get(id);
-  const price = Number(row.starting_price);
-  // Same unit, price more than 40% away from the site's: a typo (one zero too many) or another unit.
-  if (old && price > 0 && Math.abs(price - old) / old > 0.4) out.push("price_jump");
+  if (ctx.priceCheck) {
+    const verdict = ctx.priceCheck(row);
+    if (verdict === "review") out.push("price_review");
+    else if (verdict === "suspect") out.push("price_suspect");
+    else if (verdict === "raise") out.push("phase_raise");
+    else if (verdict === "first_no_phase") out.push("first_no_phase");
+  } else {
+    const old = ctx.replacedPrice?.get(id);
+    const price = Number(row.starting_price);
+    // Same unit, price more than 40% away from the site's: a typo (one zero too many) or another unit.
+    if (old && price > 0 && Math.abs(price - old) / old > 0.4) out.push("price_jump");
+  }
   return out;
+}
+
+// ---------- price rules (Dec 2026) ----------
+
+/** "ok" (up to 10% from the site's price), "review" (10-20%), "suspect" (over 20%: most likely wrong). */
+export type PriceBand = "ok" | "review" | "suspect";
+export type PriceVerdict = PriceBand | "raise" | "first_no_phase";
+export const PRICE_OK = 0.1;
+export const PRICE_SUSPECT = 0.2;
+
+/** The site price a WhatsApp unit is measured against. */
+export interface PriceRef { price: number; area: number; sameUnit: boolean }
+
+/**
+ * Difference = (new price − site price) ÷ site price. Against the same site unit (same type and area) the total
+ * price is compared; against another unit of the same type (another area) the price per m² is compared, so a
+ * bigger unit is not taken for a price jump.
+ */
+export function priceDiff(price: number, area: number, ref: PriceRef): number {
+  if (!(price > 0) || !(ref.price > 0)) return 0;
+  if (!ref.sameUnit && area > 0 && ref.area > 0) {
+    const mine = price / area;
+    const theirs = ref.price / ref.area;
+    return (mine - theirs) / theirs;
+  }
+  return (price - ref.price) / ref.price;
+}
+
+export function priceBand(diff: number): PriceBand {
+  const size = Math.abs(diff);
+  if (size <= PRICE_OK + 1e-9) return "ok";
+  if (size <= PRICE_SUSPECT + 1e-9) return "review";
+  return "suspect";
+}
+
+export interface RaiseInput { id: string; group: string; typeKey: string; diff: number }
+export interface Raise { group: string; diff: number; ids: string[]; types: number }
+
+/**
+ * A price raise of a whole phase (same project + phase): 3 or more different unit types went up by more than
+ * 10% by about the same percentage (within 5 points of the middle one), or the developer announced a price
+ * change for the project (groupsWithNotice: then one type is enough). Answer: one raise per phase.
+ */
+export function findRaises(items: RaiseInput[], groupsWithNotice: Set<string> = new Set()): Raise[] {
+  const byGroup = new Map<string, RaiseInput[]>();
+  for (const item of items) if (item.diff > PRICE_OK) byGroup.set(item.group, [...(byGroup.get(item.group) ?? []), item]);
+  const out: Raise[] = [];
+  for (const [group, list] of byGroup) {
+    const sorted = [...list].sort((a, b) => a.diff - b.diff);
+    const middle = sorted[Math.floor(sorted.length / 2)].diff;
+    const close = sorted.filter((item) => Math.abs(item.diff - middle) <= 0.05);
+    const types = new Set(close.map((item) => item.typeKey)).size;
+    const noticed = groupsWithNotice.has(group);
+    if (types >= 3 || (noticed && close.length)) {
+      const used = noticed ? sorted : close;
+      out.push({ group, diff: middle, ids: used.map((item) => item.id), types: new Set(used.map((item) => item.typeKey)).size });
+    }
+  }
+  return out;
+}
+
+/** The phase a unit belongs to, spelled the site's way (project phases or the phases its units carry). */
+export function matchPhase(raw: unknown, phases: string[]): string {
+  const key = norm(raw);
+  if (!key) return "";
+  for (const phase of phases) if (norm(phase) === key) return phase;
+  // "ESSE" == "ESSE Residences", "Sarai - Sheya" contains "Sheya" (names of 3+ letters only).
+  for (const phase of [...phases].sort((a, b) => norm(b).length - norm(a).length)) {
+    const name = norm(phase);
+    if (name.length >= 3 && key.length >= 3 && (key.includes(name) || name.includes(key))) return phase;
+  }
+  return "";
 }

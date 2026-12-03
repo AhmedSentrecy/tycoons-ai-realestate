@@ -1,8 +1,8 @@
 // Rules of the WhatsApp inbox review (server/wa-inbox/review.ts). Run: node --import tsx scripts/test-wa-review.ts
 import assert from "node:assert/strict";
 import {
-  canonicalDeveloper, cleanDeveloperName, developersByProject, doubtsFor, groupNameDeveloper, hasProjectName, isUnknownDeveloper, projectKey, resolveDeveloper,
-  type ReviewContext, type Row,
+  canonicalDeveloper, cleanDeveloperName, developersByProject, doubtsFor, findRaises, groupNameDeveloper, hasProjectName, isUnknownDeveloper, matchPhase,
+  priceBand, priceDiff, projectKey, resolveDeveloper, type ReviewContext, type Row,
 } from "../server/wa-inbox/review.ts";
 
 const developers = [
@@ -74,5 +74,30 @@ assert.equal(cleanDeveloperName("Maven / Tai"), "Maven");
 assert.equal(cleanDeveloperName("Concrete Developments"), "Concrete Developments");
 assert.equal(resolveDeveloper("Tharaa & Tai", "Tharaa Developments", developers).developer, "Tharaa Developments");
 assert.equal(resolveDeveloper("Tai Tycoons", "", developers).from, "unknown");
+
+
+// Price rules (Dec 2026): 10% ok, 10-20% a look, over 20% most likely wrong.
+assert.equal(priceBand(priceDiff(5_400_000, 100, { price: 5_000_000, area: 100, sameUnit: true })), "ok");
+assert.equal(priceBand(priceDiff(4_700_000, 100, { price: 5_000_000, area: 100, sameUnit: true })), "ok");
+assert.equal(priceBand(priceDiff(4_200_000, 100, { price: 5_000_000, area: 100, sameUnit: true })), "review");
+assert.equal(priceBand(priceDiff(3_500_000, 100, { price: 5_000_000, area: 100, sameUnit: true })), "suspect");
+assert.equal(priceBand(priceDiff(500_000, 100, { price: 5_000_000, area: 100, sameUnit: true })), "suspect");
+// Another area of the same type: price per m² (150 m² at 7.5M == 100 m² at 5M).
+assert.equal(priceBand(priceDiff(7_500_000, 150, { price: 5_000_000, area: 100, sameUnit: false })), "ok");
+// A phase raise: 3 types up by about 30% -> one card; 2 types are not enough without the developer's notice.
+const up = (id: string, typeKey: string, diff: number) => ({ id, group: "sarai|esse", typeKey, diff });
+assert.equal(findRaises([up("1", "apt|1", 0.29), up("2", "apt|2", 0.31), up("3", "duplex|3", 0.3)]).length, 1);
+assert.deepEqual(findRaises([up("1", "apt|1", 0.29), up("2", "apt|2", 0.31)]), []);
+assert.equal(findRaises([up("1", "apt|1", 0.29)], new Set(["sarai|esse"])).length, 1);
+assert.deepEqual(findRaises([up("1", "apt|1", 0.05), up("2", "apt|2", 0.04), up("3", "duplex|3", 0.06)]), []);
+// The price rule's answer becomes the unit's doubt.
+assert.deepEqual(doubtsFor(complete, ctx({ priceCheck: () => "review" })), ["price_review"]);
+assert.deepEqual(doubtsFor(complete, ctx({ priceCheck: () => "suspect" })), ["price_suspect"]);
+assert.deepEqual(doubtsFor(complete, ctx({ priceCheck: () => "first_no_phase" })), ["first_no_phase"]);
+assert.deepEqual(doubtsFor(complete, ctx({ priceCheck: () => "ok" })), []);
+// Phases spelled the site's way.
+assert.equal(matchPhase("esse", ["ESSE Residences", "S1"]), "ESSE Residences");
+assert.equal(matchPhase("Sarai - Sheya", ["Sheya", "S1"]), "Sheya");
+assert.equal(matchPhase("Zone 9", ["Sheya", "S1"]), "");
 
 console.log("wa review rules: ok");

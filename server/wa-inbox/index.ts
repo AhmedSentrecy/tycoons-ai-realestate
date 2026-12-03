@@ -16,7 +16,7 @@
 // admin_change_requests, exactly like a manual edit in the units tab.
 // Table: public.wa_unit_inbox, public.wa_groups (see migration.sql). Deploy with verify_jwt = false.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { canonicalDeveloper, cleanDeveloperName, developerKey, developersByProject, doubtsFor, groupNameDeveloper, hasProjectName, isUnknownDeveloper, projectKey, resolveDeveloper, type DeveloperRow, type Doubt } from "./review.ts";
+import { canonicalDeveloper, cleanDeveloperName, developerKey, developersByProject, doubtsFor, findRaises, groupNameDeveloper, hasProjectName, isUnknownDeveloper, matchPhase, priceBand, priceDiff, projectKey, resolveDeveloper, type DeveloperRow, type Doubt, type PriceVerdict } from "./review.ts";
 import {
   DRAFT_FIELDS, GROUPING_SCHEMA, candidateValue, checkedValue, developerCheckPrompt, draftDoubts, firstJson, groupingCheckPrompt, groupingPrompt, projectCheckPrompt, researchPrompt, searchedUrls, unitSummary, verifyFacts, verifyGrouping,
   type DraftField, type NameCount,
@@ -31,18 +31,18 @@ const cors = {
 type Json = Record<string, unknown>;
 interface AdminUser { id: string; role: string; display_name: string }
 
-const TEXT_FIELDS = ["project_name", "developer", "location", "unit_type", "bedrooms_text", "down_payment_text", "installments_text", "delivery_text", "finishing", "description"] as const;
-const UNIT_TEXT_FIELDS = ["location", "unit_type", "bedrooms_text", "down_payment_text", "installments_text", "delivery_text", "finishing", "description"] as const;
+const TEXT_FIELDS = ["project_name", "developer", "location", "unit_type", "bedrooms_text", "down_payment_text", "installments_text", "delivery_text", "finishing", "description", "phase"] as const;
+const UNIT_TEXT_FIELDS = ["location", "unit_type", "bedrooms_text", "down_payment_text", "installments_text", "delivery_text", "finishing", "description", "phase"] as const;
 const APPROVE_STATUSES = ["available", "new_launch"];
 /** The 9 main areas (same list Claude uses and projects.area_group holds). */
 const AREA_GROUPS = ["New Cairo", "Mostakbal City", "New Capital", "Sheikh Zayed", "October", "North Coast", "New Alamein", "Ain Sokhna", "Other"];
 const MAX_GALLERY = 60;
 const INBOX_COLUMNS =
-  "id,created_at,updated_at,status,project_id,project_name,developer,location,unit_type,bedrooms_text,area_sqm,starting_price,down_payment_text,installments_text,delivery_text,finishing,description,image_url,source_group,source_group_id,sender,message_id,match_unit_id,decided_at,result_unit_id,note,area_group,draft_id,suggested_project_id,web_filled,web_candidates";
+  "id,created_at,updated_at,status,project_id,project_name,developer,location,unit_type,bedrooms_text,area_sqm,starting_price,down_payment_text,installments_text,delivery_text,finishing,description,image_url,source_group,source_group_id,sender,message_id,match_unit_id,decided_at,result_unit_id,note,area_group,draft_id,suggested_project_id,web_filled,web_candidates,phase,original";
 const DRAFT_COLUMNS =
   "id,created_at,updated_at,status,name,name_ar,developer,area_group,sub_area,location,description,down_payment_text,installments_text,delivery_text,finishing,wa_keys,sources,doubts,confirmed,research_error,researched_at,project_id,published_at,candidates";
 const UNIT_COLUMNS =
-  "id,project_id,project_name,developer,location,unit_type,bedrooms_text,area_sqm,starting_price,down_payment_text,installments_text,delivery_text,finishing,availability_status,description,last_updated_at";
+  "id,project_id,project_name,developer,location,unit_type,bedrooms_text,area_sqm,starting_price,down_payment_text,installments_text,delivery_text,finishing,availability_status,description,last_updated_at,phase";
 
 class HttpError extends Error {
   status: number;
@@ -370,8 +370,9 @@ async function track(req: Request, body: Json) {
 
 const LOCK_DAYS = 7;
 
-const lockKey = (projectId: unknown, unitType: unknown, bedrooms: unknown, area: unknown) =>
-  `${text(projectId)}|${norm(unitType)}|${norm(bedrooms) || (Number(area) > 0 ? String(Math.round(Number(area))) : "")}`;
+/** Same project + phase (Dec 2026) + type + bedrooms. */
+const lockKey = (projectId: unknown, phase: unknown, unitType: unknown, bedrooms: unknown, area: unknown) =>
+  `${text(projectId)}|${norm(phase)}|${norm(unitType)}|${norm(bedrooms) || (Number(area) > 0 ? String(Math.round(Number(area))) : "")}`;
 
 interface UnitLock { until: string; price: number }
 
@@ -383,7 +384,7 @@ async function unitLocks(projectIds: string[]): Promise<Map<string, UnitLock>> {
   const since = new Date(Date.now() - LOCK_DAYS * 86_400_000).toISOString();
   const rows: Json[] = [];
   for (let start = 0; start < ids.length; start += 200) {
-    const { data, error } = await db.from("wa_unit_inbox").select("project_id,unit_type,bedrooms_text,area_sqm,starting_price,decided_at,result_unit_id")
+    const { data, error } = await db.from("wa_unit_inbox").select("project_id,phase,unit_type,bedrooms_text,area_sqm,starting_price,decided_at,result_unit_id")
       .eq("status", "approved").gte("decided_at", since).in("project_id", ids.slice(start, start + 200)).limit(5000);
     fail(error);
     rows.push(...((data ?? []) as Json[]));
@@ -396,7 +397,7 @@ async function unitLocks(projectIds: string[]): Promise<Map<string, UnitLock>> {
     for (const unit of (data ?? []) as Json[]) sitePrice.set(text(unit.id), Number(unit.starting_price) || 0);
   }
   for (const row of rows) {
-    const key = lockKey(row.project_id, row.unit_type, row.bedrooms_text, row.area_sqm);
+    const key = lockKey(row.project_id, row.phase, row.unit_type, row.bedrooms_text, row.area_sqm);
     const until = new Date(Date.parse(text(row.decided_at)) + LOCK_DAYS * 86_400_000).toISOString();
     const price = sitePrice.get(text(row.result_unit_id)) || Number(row.starting_price) || 0;
     const current = out.get(key);
@@ -411,7 +412,7 @@ async function unitLocks(projectIds: string[]): Promise<Map<string, UnitLock>> {
 /** The lock that stops this unit (same type updated in the last 7 days, and it is not cheaper), or null. */
 function heldBy(row: Json, locks: Map<string, UnitLock>): UnitLock | null {
   if (!text(row.project_id)) return null;
-  const lock = locks.get(lockKey(row.project_id, row.unit_type, row.bedrooms_text, row.area_sqm));
+  const lock = locks.get(lockKey(row.project_id, row.phase, row.unit_type, row.bedrooms_text, row.area_sqm));
   if (!lock) return null;
   const price = Number(row.starting_price) || 0;
   return price > 0 && lock.price > 0 && price < lock.price ? null : lock;
@@ -419,7 +420,7 @@ function heldBy(row: Json, locks: Map<string, UnitLock>): UnitLock | null {
 
 /** Cron: waiting units the rule stops are set aside ("held"); answer: how many. */
 async function holdLockedPending() {
-  const { data, error } = await db.from("wa_unit_inbox").select("id,project_id,unit_type,bedrooms_text,area_sqm,starting_price").eq("status", "pending").not("project_id", "is", null).limit(5000);
+  const { data, error } = await db.from("wa_unit_inbox").select("id,project_id,phase,unit_type,bedrooms_text,area_sqm,starting_price").eq("status", "pending").not("project_id", "is", null).limit(5000);
   fail(error);
   const rows = (data ?? []) as Json[];
   const locks = await unitLocks(rows.map((row) => text(row.project_id)));
@@ -441,10 +442,64 @@ async function heldCounts() {
   return { today: rows.filter((row) => new Date(Date.parse(text(row.updated_at)) + 2 * 3600_000).toISOString().slice(0, 10) === today).length, week: rows.length };
 }
 
+/** Holds whose 7 days are over: the update was dropped (rule of 7 Nov 2026), it never comes back by itself. */
+async function expireOldHolds() {
+  const { data, error } = await db.from("wa_unit_inbox").select("id,note").eq("status", "held").like("note", "held_7_days_until:%").limit(5000);
+  fail(error);
+  const now = Date.now();
+  const ids = ((data ?? []) as Json[]).filter((row) => Date.parse(text(row.note).slice("held_7_days_until:".length, "held_7_days_until:".length + 24)) < now).map((row) => Number(row.id));
+  const stamp = new Date().toISOString();
+  for (let i = 0; i < ids.length; i += 200) {
+    fail((await db.from("wa_unit_inbox").update({ status: "expired", updated_at: stamp }).in("id", ids.slice(i, i + 200)).eq("status", "held")).error);
+  }
+  return ids.length;
+}
+
+// ---------- phases (Dec 2026) ----------
+
+/** Each project's phases: spelling -> the site's name (project_phases names and aliases, and the phases its units carry). */
+async function phaseSpellings(projectIds: string[]): Promise<Map<string, Map<string, string>>> {
+  const out = new Map<string, Map<string, string>>();
+  const ids = [...new Set(projectIds.filter(Boolean))];
+  if (!ids.length) return out;
+  const add = (projectId: string, spelling: unknown, name: string) => {
+    if (!text(spelling) || !name) return;
+    const map = out.get(projectId) ?? new Map<string, string>();
+    if (!map.has(text(spelling))) map.set(text(spelling), name);
+    out.set(projectId, map);
+  };
+  for (let start = 0; start < ids.length; start += 200) {
+    const chunk = ids.slice(start, start + 200);
+    const [{ data: phases, error: phaseError }, { data: units, error: unitError }] = await Promise.all([
+      db.from("project_phases").select("project_id,name,aliases").in("project_id", chunk),
+      db.from("units").select("project_id,phase").in("project_id", chunk).not("phase", "is", null).limit(10000),
+    ]);
+    fail(phaseError);
+    fail(unitError);
+    for (const row of (phases ?? []) as Json[]) {
+      add(text(row.project_id), row.name, text(row.name));
+      for (const alias of (Array.isArray(row.aliases) ? row.aliases : [])) add(text(row.project_id), alias, text(row.name));
+    }
+    for (const row of (units ?? []) as Json[]) add(text(row.project_id), row.phase, text(row.phase));
+  }
+  return out;
+}
+
+/** The phase of a unit, spelled the site's way: the phase Claude read, else a phase named in the WhatsApp project name. */
+function resolvePhase(raw: unknown, waName: unknown, spellings: Map<string, string> | undefined): string {
+  const known = spellings ? [...spellings.keys()] : [];
+  const fromRaw = known.length ? matchPhase(raw, known) : "";
+  if (fromRaw) return spellings!.get(fromRaw)!;
+  if (text(raw)) return text(raw).slice(0, 120);
+  const fromName = known.length ? matchPhase(waName, known) : "";
+  return fromName ? spellings!.get(fromName)! : "";
+}
+
 async function intake(body: Json) {
   const values: Json = {};
   for (const field of TEXT_FIELDS) values[field] = text(body[field]).slice(0, 2000) || null;
   values.project_name = text(values.project_name).split(" @ ")[0].trim() || null;
+  const waName = text(values.project_name);
   values.area_sqm = positiveNumber(body.area_sqm);
   values.area_group = AREA_GROUPS.includes(text(body.area_group)) ? text(body.area_group) : null;
   values.starting_price = positiveNumber(body.starting_price);
@@ -479,6 +534,7 @@ async function intake(body: Json) {
     values.developer = project.developer;
     values.location = values.location || project.location;
     values.match_unit_id = await matchUnit(project.id, text(values.unit_type), values.area_sqm as number | null);
+    values.phase = resolvePhase(values.phase, waName, (await phaseSpellings([project.id])).get(project.id)) || null;
   } else if ((await ignoredNames()).has(aliasKey(values.project_name))) {
     // «تجاهل الاسم» in «بوابة المشاريع»: units with this name close by themselves (kept for the record).
     values.status = "rejected";
@@ -548,6 +604,8 @@ async function list(body: Json) {
   const onlyIds = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0);
   const rows: Json[] = [];
   const PAGE = 1000;
+  // Holds whose 7 days are over leave «held» for good (they used to stay forever).
+  if (status === "pending" && !onlyIds.length) await expireOldHolds();
   if (onlyIds.length) {
     // In chunks of 200 ids so the request URL stays short.
     for (let start = 0; start < onlyIds.length; start += 200) {
@@ -574,6 +632,21 @@ async function list(body: Json) {
     if (drop.length) {
       await closeIgnored(ignored, drop, []);
       const gone = new Set(drop.map((row) => Number(row.id)));
+      for (let i = rows.length - 1; i >= 0; i--) if (gone.has(Number(rows[i].id))) rows.splice(i, 1);
+    }
+    // The same unit sent more than once (same project, type, bedrooms and area): the newest message stays,
+    // the older copies leave the list as "expired" (Dec 2026).
+    if (!onlyIds.length) {
+      const old: { id: number; keep: number }[] = [];
+      for (const list of duplicateLists(rows)) {
+        const sorted = [...list].sort((a, b) => text(b.created_at).localeCompare(text(a.created_at)) || Number(b.id) - Number(a.id));
+        for (const row of sorted.slice(1)) old.push({ id: Number(row.id), keep: Number(sorted[0].id) });
+      }
+      const stamp = new Date().toISOString();
+      for (const item of old) {
+        fail((await db.from("wa_unit_inbox").update({ status: "expired", note: `duplicate_of:${item.keep}`, updated_at: stamp }).eq("id", item.id).eq("status", "pending")).error);
+      }
+      const gone = new Set(old.map((item) => item.id));
       for (let i = rows.length - 1; i >= 0; i--) if (gone.has(Number(rows[i].id))) rows.splice(i, 1);
     }
   }
@@ -693,6 +766,7 @@ async function list(body: Json) {
     }
   }
   const duplicates = findDuplicates(rows);
+  const prices = status === "pending" ? await priceChecks(rows) : { checks: {} as Record<string, PriceCheck>, raises: [] as PriceRaiseCard[] };
   // Ready = every detail present and nothing doubtful (one click, or all at once); the rest wait in "مراجعة" with the reasons.
   const doubts: Record<string, Doubt[]> = {};
   if (status === "pending") {
@@ -705,6 +779,8 @@ async function list(body: Json) {
       rejectedBefore: previouslyRejected,
       developersByKey: developersByProject(rows),
       replacedPrice: new Map(rows.filter((row) => matchPrice.get(text(row.match_unit_id))).map((row) => [String(row.id), matchPrice.get(text(row.match_unit_id))!])),
+      // Price rules (Dec 2026) replace the old 40% check.
+      priceCheck: (row: Json) => prices.checks[String(row.id)]?.verdict ?? "",
       hasArea: (row: Json) =>
         text(row.project_id) ? projectAreas.has(text(row.project_id)) : Boolean(text(drafts[text(row.draft_id)]?.area_group) || text(row.area_group)),
     };
@@ -759,6 +835,7 @@ async function list(body: Json) {
     suggestions, finishing_suggestions: finishingSuggestions, doubts, drafts,
     no_photos: noPhotos, photo_gaps: photoGaps, photo_checks: status === "pending" ? await currentPhotoChecks(rows) : {},
     photo_suggestions: status === "pending" ? Object.fromEntries(await latestSuggestions(photoGaps.map((gap) => gap.project_id))) : {},
+    price_checks: prices.checks, price_raises: prices.raises,
     auto_approve: status === "pending" ? await autoApproveState() : undefined,
     held: status === "pending" ? await heldCounts() : undefined };
 }
@@ -772,21 +849,110 @@ function hasPhotos(row: Json) {
  * Same unit sent more than once (another group or another message) before anyone decided:
  * same project, type, bedrooms and area (less than 1 m² apart). Answer: inbox id -> the other ids.
  */
-function findDuplicates(rows: Json[]) {
+function duplicateLists(rows: Json[]): Json[][] {
   const groups = new Map<string, Json[]>();
   for (const row of rows) {
     const area = Number(row.area_sqm);
     const project = text(row.project_id) || norm(row.project_name);
     if (!project || !norm(row.unit_type) || !(area > 0)) continue;
-    const key = [project, norm(row.unit_type), norm(row.bedrooms_text), Math.round(area)].join("|");
+    const key = [project, norm(row.phase), norm(row.unit_type), norm(row.bedrooms_text), Math.round(area)].join("|");
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
+  return [...groups.values()].filter((list) => list.length >= 2 && new Set(list.map((row) => text(row.message_id) || String(row.id))).size >= 2);
+}
+
+function findDuplicates(rows: Json[]) {
   const out: Record<string, number[]> = {};
-  for (const list of groups.values()) {
-    if (list.length < 2 || new Set(list.map((row) => text(row.message_id) || String(row.id))).size < 2) continue;
+  for (const list of duplicateLists(rows)) {
     for (const row of list) out[String(row.id)] = list.filter((other) => other.id !== row.id).map((other) => Number(other.id));
   }
   return out;
+}
+
+// ---------- price rules (Dec 2026) ----------
+
+interface PriceCheck { verdict: PriceVerdict; diff: number | null; ref_price: number | null; ref_unit_id: string | null }
+interface PriceRaiseCard { group: string; project_id: string; project_name: string; phase: string; diff: number; ids: number[]; types: number; notice: boolean }
+
+/** Every site unit of these projects (pages of 1000: the API returns at most 1000 rows per request). */
+async function siteUnitsOf(projectIds: string[]): Promise<Json[]> {
+  const out: Json[] = [];
+  const ids = [...new Set(projectIds.filter(Boolean))];
+  for (let start = 0; start < ids.length; start += 100) {
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await db.from("units").select("id,project_id,phase,unit_type,bedrooms_text,area_sqm,starting_price,last_updated_at")
+        .in("project_id", ids.slice(start, start + 100)).order("id").range(from, from + 999);
+      fail(error);
+      out.push(...((data ?? []) as Json[]));
+      if ((data ?? []).length < 1000) break;
+    }
+  }
+  return out;
+}
+
+/**
+ * The price rule for every waiting unit of a site project:
+ * - measured against the site's latest price of the same project + phase + type + bedrooms (the same unit when
+ *   there is one): up to 10% ok, 10-20% a look, over 20% most likely wrong;
+ * - nothing to measure against: the first unit of its type goes up when its phase is known, else it waits;
+ * - 3+ types of one phase up by about the same % (or a price change announced by the developer): one raise card.
+ * Phases are filled the site's way first (also from the WhatsApp project name, e.g. "Sarai - ESSE Residences").
+ */
+async function priceChecks(rows: Json[]): Promise<{ checks: Record<string, PriceCheck>; raises: PriceRaiseCard[] }> {
+  const linked = rows.filter((row) => text(row.project_id));
+  const projectIds = [...new Set(linked.map((row) => text(row.project_id)))];
+  const checks: Record<string, PriceCheck> = {};
+  if (!projectIds.length) return { checks, raises: [] };
+  const [units, spellings] = await Promise.all([siteUnitsOf(projectIds), phaseSpellings(projectIds)]);
+  const byProject = new Map<string, Json[]>();
+  for (const unit of units) byProject.set(text(unit.project_id), [...(byProject.get(text(unit.project_id)) ?? []), unit]);
+  // Phases the site's way (saved, so later rules and ChatGPT see them too).
+  const stamp = new Date().toISOString();
+  for (const row of linked) {
+    const original = (row.original ?? {}) as Json;
+    const phase = resolvePhase(row.phase, original.project_name, spellings.get(text(row.project_id)));
+    if (phase && phase !== text(row.phase)) {
+      const { error } = await db.from("wa_unit_inbox").update({ phase, updated_at: stamp }).eq("id", Number(row.id)).eq("status", "pending");
+      if (!error) row.phase = phase;
+    }
+  }
+  const raiseInputs: { id: string; group: string; typeKey: string; diff: number }[] = [];
+  for (const row of linked) {
+    const id = String(row.id);
+    const price = Number(row.starting_price) || 0;
+    if (!(price > 0)) continue;
+    const own = byProject.get(text(row.project_id)) ?? [];
+    const phased = own.some((unit) => text(unit.phase));
+    const phase = text(row.phase);
+    const same = own.filter((unit) => Number(unit.starting_price) > 0 && sameType(unit.unit_type, row.unit_type)
+      && norm(unit.bedrooms_text) === norm(row.bedrooms_text) && (!(phased && phase) || norm(unit.phase) === norm(phase)));
+    const match = same.find((unit) => text(unit.id) === text(row.match_unit_id)) ?? null;
+    const ref = match ?? [...same].sort((a, b) => text(b.last_updated_at).localeCompare(text(a.last_updated_at)))[0] ?? null;
+    if (!ref) {
+      checks[id] = { verdict: phase ? "ok" : "first_no_phase", diff: null, ref_price: null, ref_unit_id: null };
+      continue;
+    }
+    const diff = priceDiff(price, Number(row.area_sqm) || 0, { price: Number(ref.starting_price), area: Number(ref.area_sqm) || 0, sameUnit: Boolean(match) });
+    checks[id] = { verdict: priceBand(diff), diff: Math.round(diff * 1000) / 1000, ref_price: Number(ref.starting_price), ref_unit_id: text(ref.id) };
+    raiseInputs.push({ id, group: `${text(row.project_id)}|${norm(phase)}`, typeKey: `${norm(row.unit_type)}|${norm(row.bedrooms_text)}`, diff });
+  }
+  // A price change the developer announced in the last 14 days (project updates): one raised type is enough.
+  const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
+  const { data: notices, error: noticeError } = await db.from("wa_project_updates").select("project_id").eq("update_type", "price_change")
+    .in("status", ["pending", "applied"]).gte("message_date", since).in("project_id", projectIds.slice(0, 300));
+  fail(noticeError);
+  const noticed = new Set(((notices ?? []) as Json[]).map((row) => text(row.project_id)));
+  const groupsWithNotice = new Set(raiseInputs.map((item) => item.group).filter((group) => noticed.has(group.split("|")[0])));
+  const names = new Map<string, string>();
+  const { data: projectRows } = await db.from("projects").select("id,name").in("id", projectIds.slice(0, 300));
+  for (const project of (projectRows ?? []) as Json[]) names.set(text(project.id), text(project.name));
+  const raises: PriceRaiseCard[] = findRaises(raiseInputs, groupsWithNotice).map((raise) => {
+    for (const id of raise.ids) checks[id] = { ...checks[id], verdict: "raise" };
+    const [projectId, phaseKey] = raise.group.split("|");
+    const phase = text(linked.find((row) => raise.ids.includes(String(row.id)) && norm(row.phase) === phaseKey)?.phase);
+    return { group: raise.group, project_id: projectId, project_name: names.get(projectId) ?? "", phase, diff: Math.round(raise.diff * 1000) / 1000, ids: raise.ids.map(Number), types: raise.types, notice: groupsWithNotice.has(raise.group) };
+  });
+  return { checks, raises: raises.sort((a, b) => b.ids.length - a.ids.length) };
 }
 
 async function loadInbox(id: unknown) {
@@ -901,13 +1067,15 @@ async function approveReady(user: AdminUser, body: Json) {
   const wanted = new Set((Array.isArray(body.ids) ? body.ids : []).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0));
   if (!wanted.size) throw new HttpError(400, "id_required");
   const current = await list({ status: "pending", ids: [...wanted] });
+  const allowed = new Set<string>((Array.isArray(body.allow) ? body.allow : []).map(text).filter((code) => code === "phase_raise"));
   const approved: number[] = [];
   const skipped: { id: number; reason: string }[] = [];
   for (const row of current.items) {
     const id = Number(row.id);
     if (!wanted.has(id)) continue;
     wanted.delete(id);
-    const reasons = current.doubts[String(id)] ?? [];
+    // «وافق على الزيادة»: the raise card approves its units despite the phase_raise doubt (nothing else).
+    const reasons = (current.doubts[String(id)] ?? []).filter((reason) => !allowed.has(reason));
     // A new project's units go on the site with the project («انشر»), not one by one.
     if (text(row.draft_id) && !text(row.project_id)) {
       skipped.push({ id, reason: "publish_draft" });
