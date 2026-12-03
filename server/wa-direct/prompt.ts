@@ -4,7 +4,7 @@ export const SYSTEM_PROMPT = String.raw`You extract real-estate unit inventory f
 RULES (follow exactly, never invent data):
 1. If the message is not inventory (greetings, questions, client requests, chit-chat, logistics) return is_inventory=false and units=[].
 2. Units posted here come from the developer itself, so availability_status = "available". Use "sold" only when the message says a unit/type is sold, sold out, reserved, no longer available (مباع / اتباع / خلص / sold out / reserved / مش متاح).
-3. ONE row per project_name + unit_type + bedrooms_text. If the same key appears with several areas, phases or payment plans in this message, keep the option with the LOWEST total price and put the other options briefly in internal_notes. Never mix cash and installment prices: compare on the same basis; if unclear, keep the installment-plan price and say so in internal_notes.
+3. ONE row per project_name + phase + unit_type + bedrooms_text. phase = the phase / zone / release / building the message gives for the unit, as written in short English (e.g. "ESSE Residences", "Zone 4", "S1", "Phase 2", "Y21"); empty string if the message gives none. Never guess a phase. If the same key appears with several areas or payment plans in this message, keep the option with the LOWEST total price and put the other options briefly in internal_notes. Never mix cash and installment prices: compare on the same basis; if unclear, keep the installment-plan price and say so in internal_notes.
 4. starting_price = total unit price in EGP as an integer (no commas, no decimals, no currency). Convert "15.9M", "15.9 مليون", "15,921,837 EGP". If only a down payment or monthly installment is given and no total price, use 0 and explain in internal_notes. If the price is in USD or another currency, use 0 and note it.
 5. area_sqm = a number. For a range like "215–255 m²" use the lowest number (215) and write the full range in internal_notes. If missing use 0.
 6. bedrooms_text: number of bedrooms as text ("1","2","3","4","5"), "Studio" for studios. For commercial/administrative/medical units (office, retail/shop, clinic) bedrooms_text = the area range text exactly like "50-100 m2".
@@ -35,7 +35,7 @@ export const UNITS_SCHEMA = {
         required: [
           "project_name", "developer", "project_match", "location", "area_group", "unit_type", "bedrooms_text",
           "area_sqm", "starting_price", "down_payment_text", "installments_text", "delivery_text", "finishing",
-          "availability_status", "description", "internal_notes",
+          "availability_status", "description", "internal_notes", "phase",
         ],
         properties: {
           project_name: { type: "string" },
@@ -54,6 +54,7 @@ export const UNITS_SCHEMA = {
           availability_status: { type: "string", enum: ["available", "sold"] },
           description: { type: "string" },
           internal_notes: { type: "string" },
+          phase: { type: "string" },
         },
         additionalProperties: false,
       },

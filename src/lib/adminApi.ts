@@ -498,7 +498,7 @@ export const adminApi = {
   saveHomepageLaunches: (token: string, items: HomepageLaunchItem[]) =>
     call<HomepageLaunchList>("homepage_launches_save", { items }, token, LAUNCHES_API),
   waInbox: (token: string, status: WaInboxStatus) =>
-    call<{ items: WaInboxItem[]; matches: AdminUnit[]; counts: Record<WaInboxStatus, number>; duplicates?: Record<string, number[]>; auto_filled?: Record<string, Record<string, WaFillSource>>; previously_rejected?: Record<string, string>; suggestions?: Record<string, WaProjectSuggestion>; finishing_suggestions?: Record<string, string>; doubts?: Record<string, WaDoubt[]>; drafts?: Record<string, WaDraft>; no_photos?: Record<string, true>; photo_gaps?: WaPhotoGap[]; photo_checks?: Record<string, WaPhotoCheck>; photo_suggestions?: Record<string, WaPhotoSuggestion>; auto_approve?: WaAutoApprove; held?: { today: number; week: number } }>("list", { status }, token, WA_INBOX_API),
+    call<{ items: WaInboxItem[]; matches: AdminUnit[]; counts: Record<WaInboxStatus, number>; duplicates?: Record<string, number[]>; auto_filled?: Record<string, Record<string, WaFillSource>>; previously_rejected?: Record<string, string>; suggestions?: Record<string, WaProjectSuggestion>; finishing_suggestions?: Record<string, string>; doubts?: Record<string, WaDoubt[]>; drafts?: Record<string, WaDraft>; no_photos?: Record<string, true>; photo_gaps?: WaPhotoGap[]; photo_checks?: Record<string, WaPhotoCheck>; photo_suggestions?: Record<string, WaPhotoSuggestion>; auto_approve?: WaAutoApprove; held?: { today: number; week: number }; price_checks?: Record<string, WaPriceCheck>; price_raises?: WaPriceRaise[] }>("list", { status }, token, WA_INBOX_API),
   waInboxSave: (token: string, id: number, values: WaInboxValues) =>
     call<{ item: WaInboxItem }>("save", { id, values }, token, WA_INBOX_API),
   waInboxApprove: (
@@ -524,8 +524,8 @@ export const adminApi = {
   waNameDecide: (token: string, input: WaNameDecision) =>
     call<{ ok: boolean; decision: string; units: number; updates: number; project_id?: string; draft_id?: string; remembered?: number }>("name_decide", input, token, WA_INBOX_API),
   /** Approves the units that are still ready when the server checks again; the others are skipped with the reason. */
-  waInboxApproveReady: (token: string, ids: number[]) =>
-    call<{ ok: boolean; approved: number; approved_ids: number[]; skipped: { id: number; reason: string }[] }>("approve_ready", { ids }, token, WA_INBOX_API),
+  waInboxApproveReady: (token: string, ids: number[], allow: "phase_raise"[] = []) =>
+    call<{ ok: boolean; approved: number; approved_ids: number[]; skipped: { id: number; reason: string }[] }>("approve_ready", { ids, ...(allow.length ? { allow } : {}) }, token, WA_INBOX_API),
   /** Saves the admin's edits on a new project (every field sent counts as confirmed). */
   waDraftSave: (token: string, id: string, values: Partial<Record<WaDraftField, string>>, confirm: WaDraftField[] = []) =>
     call<{ draft: WaDraft }>("draft_save", { id, values, confirm }, token, WA_INBOX_API),
@@ -898,7 +898,8 @@ export interface WaResearchSettings {
 export type WaDoubt =
   | "no_project" | "no_name" | "dev_unknown" | "dev_conflict" | "suggested_project" | "missing_type" | "missing_area" | "missing_price"
   | "missing_payment" | "missing_delivery" | "missing_finishing" | "no_area" | "duplicate" | "rejected_before" | "price_jump"
-  | "draft_review" | "draft_researching";
+  | "draft_review" | "draft_researching"
+  | "price_review" | "price_suspect" | "phase_raise" | "first_no_phase";
 export const WA_DOUBT_LABELS: Record<WaDoubt, string> = {
   no_project: "المشروع مش على الموقع",
   no_name: "اسم المشروع مش واضح",
@@ -917,7 +918,15 @@ export const WA_DOUBT_LABELS: Record<WaDoubt, string> = {
   price_jump: "السعر مختلف جدًا عن الموقع",
   draft_review: "بيانات المشروع الجديد محتاجة مراجعة",
   draft_researching: "بندوّر على المشروع على النت",
+  price_review: "السعر بعيد عن الموقع 10–20%",
+  price_suspect: "🔴 السعر غالبًا غلط (أكتر من 20%)",
+  phase_raise: "🔴 زيادة أسعار على المرحلة",
+  first_no_phase: "أول وحدة من نوعها والمرحلة مش ظاهرة",
 };
+/** The price rule's answer for one waiting unit (Dec 2026). diff: +0.12 = 12% above the site's price. */
+export interface WaPriceCheck { verdict: "ok" | "review" | "suspect" | "raise" | "first_no_phase"; diff: number | null; ref_price: number | null; ref_unit_id: string | null }
+/** 3+ types of one phase up by about the same % (or announced by the developer): approved together. */
+export interface WaPriceRaise { group: string; project_id: string; project_name: string; phase: string; diff: number; ids: number[]; types: number; notice: boolean }
 /** Where a detail the WhatsApp message left out was filled from. */
 export type WaFillSource = "unit" | "project" | "units" | "web";
 /** The project an unmatched WhatsApp name most likely means (confirmed by the admin). */
@@ -1037,6 +1046,7 @@ export const WA_INBOX_FIELDS = [
   "delivery_text",
   "finishing",
   "description",
+  "phase",
 ] as const;
 export type WaInboxValues = Partial<Record<(typeof WA_INBOX_FIELDS)[number], string | number | null>>;
 
@@ -1068,6 +1078,8 @@ export interface WaInboxItem {
   area_group?: string | null;
   /** New project (not on the site yet) this unit belongs to. */
   draft_id?: string | null;
+  /** Phase / zone / release of the project (spelled the site's way when known). */
+  phase?: string | null;
   /** What the web said without 2 sites (developer, project, missing details). */
   web_candidates?: WaUnitWebCandidates | null;
   decided_at: string | null;

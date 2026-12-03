@@ -31,6 +31,8 @@ import {
   type WaPhotoGap,
   type WaPhotoCheck,
   type WaPhotoSuggestion,
+  type WaPriceCheck,
+  type WaPriceRaise,
 } from "../../lib/adminApi";
 import { writeAndPublishProjectArticles, type BatchLanguage, type BatchStep, type PublishResult } from "../../lib/articleBatch";
 import { useAdmin } from "./AdminContext";
@@ -94,6 +96,10 @@ export default function WhatsAppInboxTab({
   const [autoBusy, setAutoBusy] = useState(false);
   /** Units the 7-day rule stopped (same type updated on the site less than 7 days ago, not cheaper). */
   const [held, setHeld] = useState<{ today: number; week: number } | null>(null);
+  /** Price rules (Dec 2026): each unit's difference from the site's price, and whole-phase raises. */
+  const [priceChecks, setPriceChecks] = useState<Record<string, WaPriceCheck>>({});
+  const [priceRaises, setPriceRaises] = useState<WaPriceRaise[]>([]);
+  const [raiseBusy, setRaiseBusy] = useState("");
   const [draftEditing, setDraftEditing] = useState<WaDraft | null>(null);
   const [publishing, setPublishing] = useState<WaDraft | null>(null);
   const [counts, setCounts] = useState<Record<WaInboxStatus, number>>({ pending: 0, approved: 0, rejected: 0 });
@@ -113,6 +119,20 @@ export default function WhatsAppInboxTab({
   const reload = () => {
     setLoading(true);
     setReloadKey((key) => key + 1);
+  };
+  /** «وافق على الزيادة»: the phase's raised units go on the site together (other doubts still stop a unit). */
+  const approveRaise = async (raise: WaPriceRaise) => {
+    setRaiseBusy(raise.group);
+    try {
+      const result = await adminApi.waInboxApproveReady(token, raise.ids, ["phase_raise"]);
+      notify(`اتوافق ${result.approved} وحدة${result.skipped.length ? ` · ${result.skipped.length} لسه محتاجين مراجعة` : ""}`);
+      onChanged();
+      reload();
+    } catch (error) {
+      handleError(error);
+    } finally {
+      setRaiseBusy("");
+    }
   };
   const changeStatus = (next: WaInboxStatus) => {
     setFocus("");
@@ -140,6 +160,8 @@ export default function WhatsAppInboxTab({
         setPhotoGaps(result.photo_gaps ?? []);
         setPhotoChecks(result.photo_checks ?? {});
         setPhotoSuggestions(result.photo_suggestions ?? {});
+        setPriceChecks(result.price_checks ?? {});
+        setPriceRaises(result.price_raises ?? []);
         if (result.auto_approve) setAutoApprove(result.auto_approve);
         if (result.held) setHeld(result.held);
         setCounts(result.counts);
@@ -561,6 +583,30 @@ export default function WhatsAppInboxTab({
             </div>
           </div>
         )}
+        {status === "pending" && priceRaises.length > 0 && (
+          <div className="mt-2 space-y-1.5 rounded-2xl border border-red-200 bg-red-50 p-2.5">
+            <p className="text-sm font-black text-red-700">🔴 عاجل · زيادة أسعار على مرحلة كاملة</p>
+            {priceRaises.map((raise) => (
+              <div key={raise.group} className="rounded-xl bg-white p-2 text-sm">
+                <p className="font-black" dir="auto">
+                  {raise.project_name}
+                  {raise.phase ? ` – ${raise.phase}` : ""} · حوالي {raise.diff > 0 ? "+" : ""}
+                  {Math.round(raise.diff * 100)}%
+                </p>
+                <p className="text-xs text-[#556070]">
+                  {raise.types} نوع · {raise.ids.length} وحدة{raise.notice ? " · المطور أعلن تغيير أسعار" : ""}
+                </p>
+                <button
+                  onClick={() => void approveRaise(raise)}
+                  disabled={Boolean(raiseBusy)}
+                  className="mt-1.5 rounded-full bg-red-600 px-3 py-1.5 text-xs font-black text-white disabled:opacity-40"
+                >
+                  {raiseBusy === raise.group ? "…" : `وافق على الزيادة (${raise.ids.length} وحدة)`}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         {status === "pending" && autoApprove && (
           <button
             onClick={() => setSettingsOpen((open) => !open)}
@@ -936,9 +982,16 @@ export default function WhatsAppInboxTab({
                           )}
                           <td className="p-2">
                             <span className="font-black">{item.unit_type || "—"}</span>
-                            <span className="block text-xs text-[#556070]">{item.bedrooms_text || ""}</span>
+                            <span className="block text-xs text-[#556070]">{[item.bedrooms_text, item.phase ? `مرحلة: ${item.phase}` : ""].filter(Boolean).join(" · ")}</span>
                             <div className="mt-1 flex flex-wrap gap-1">
                               {match && <Badge tone="gold">هتحدّث وحدة موجودة</Badge>}
+                              {pending && (() => {
+                                const check = priceChecks[String(item.id)];
+                                if (!check || check.diff === null) return null;
+                                const pct = Math.round(check.diff * 100);
+                                const tone = check.verdict === "ok" ? "ok" : check.verdict === "review" ? "pending" : "error";
+                                return <Badge tone={tone}>{pct > 0 ? `+${pct}` : pct}% عن سعر الموقع ({formatPrice(check.ref_price)})</Badge>;
+                              })()}
                               {twins.length > 0 && <Badge tone="pending">مكررة ×{twins.length + 1}</Badge>}
                               {pending && view === "review" &&
                                 (doubts[String(item.id)] ?? [])
@@ -1268,6 +1321,7 @@ function when(iso: string | null) {
 const TEXT_INPUTS: { key: keyof WaInboxValues; label: string; placeholder: string }[] = [
   { key: "unit_type", label: "النوع *", placeholder: "Apartment / Villa / Chalet" },
   { key: "bedrooms_text", label: "الغرف", placeholder: "3 Bedrooms" },
+  { key: "phase", label: "المرحلة", placeholder: "ESSE Residences / Zone 4" },
   { key: "down_payment_text", label: "المقدم", placeholder: "10%" },
   { key: "installments_text", label: "التقسيط", placeholder: "8 years" },
   { key: "delivery_text", label: "الاستلام", placeholder: "2029" },
@@ -1301,6 +1355,7 @@ function EditDialog({
     location: item.location ?? "",
     unit_type: item.unit_type ?? "",
     bedrooms_text: item.bedrooms_text ?? "",
+    phase: item.phase ?? "",
     area_sqm: item.area_sqm ?? "",
     starting_price: item.starting_price ?? "",
     down_payment_text: item.down_payment_text ?? "",
