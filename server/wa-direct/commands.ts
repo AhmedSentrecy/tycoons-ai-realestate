@@ -24,6 +24,7 @@ const AWAITING_MARK = "[[AWAITING_CONFIRMATION]]";
 const READ_TOOLS = [
   "whatsapp_updates_list", "whatsapp_units_list", "offers_list", "project_details_list", "project_details_get",
   "developer_info_list", "payment_plan_list", "phase_links_list", "project_names_list", "change_requests_list", "project_media_get", "proposals_list",
+  "whatsapp_messages_search", "project_find",
 ];
 
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim());
@@ -67,6 +68,12 @@ Changes:
 - If you do have the change tools, it is because Ahmed just answered your previous plan. Carry out ONLY that plan (shown in the conversation) if his new message confirms it (نفذ / اه / موافق / yes / go). If his message changes the plan, do the changed plan only when it is just as clear; otherwise write the new plan and end with ${AWAITING_MARK}. If his message is a new unrelated command, do not change anything: read and plan, ending with ${AWAITING_MARK}.
 - After saving anything that shows on the site, call rebuild_site once at the end (when you have it).
 - Photos: before uploading, look at the photo (the link is given); refuse photos with another site's logo, a watermark or a phone number other than 201110100025.
+
+Finding things (3 Dec 2026: Park Sight was called "no page, no prices, no location" while all of it existed):
+- Before saying a project has no page, call project_find with its name.
+- Before saying a price, area, location or payment detail is missing, call whatsapp_messages_search with the project name (the raw group messages hold much more than the updates and units lists).
+- Articles: you cannot write or publish articles from WhatsApp. Say so plainly and that they are made from the admin «المقالات» tab; you can still prepare the facts for them.
+- Never repeat brokers' personal phone numbers from the messages.
 
 Cost: every tool result you read is paid for. Read only what the command needs: use the tools' filters (project, developer, hot_only, limit, search, urgent_only) instead of full lists, and do not call the same list twice.
 

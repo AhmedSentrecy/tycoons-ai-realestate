@@ -498,6 +498,45 @@ const TOOLS = [
     },
   },
   {
+    name: "whatsapp_messages_search",
+    description:
+      "Search the raw WhatsApp group messages (every group we read), newest first. Use it before saying a detail (price, area, location, payment plan, launch) is missing: " +
+      "updates and units hold only part of what the brokers write. search: words that must all appear (project name, developer…); days back (default 14, max 60); group: part of the group name.",
+    inputSchema: { type: "object", required: ["search"], properties: { search: { type: "string" }, days: { type: "integer" }, group: { type: "string" }, limit: { type: "integer" } } },
+    run: async (args) => {
+      const words = clean(args.search, 120).split(/\s+/).map((word) => word.replace(/[*,()%]/g, "")).filter((word) => word.length >= 2).slice(0, 5);
+      if (!words.length) throw new ToolInputError("Send search: one or more words (e.g. the project name).");
+      const days = Math.min(Math.max(Number(args.days) || 14, 1), 60);
+      const limit = Math.min(Math.max(Number(args.limit) || 8, 1), 20);
+      const filters = [...words.map((word) => `body.ilike.*${word}*`), ...(clean(args.group, 80) ? [`group_name.ilike.*${clean(args.group, 80).replace(/[*,()%]/g, "")}*`] : [])];
+      const params = new URLSearchParams({
+        select: "created_at,group_name,body",
+        and: `(${filters.join(",")})`,
+        created_at: `gte.${new Date(Date.now() - days * 86400000).toISOString()}`,
+        order: "created_at.desc",
+        limit: String(limit),
+      });
+      const rows = (await serviceRest(`wa_message_log?${params}`)) || [];
+      return {
+        found: rows.length,
+        messages: rows.map((row) => ({
+          date: new Date(row.created_at).toLocaleString("en-GB", { timeZone: "Africa/Cairo" }),
+          group: row.group_name,
+          text: clean(row.body, 1800),
+        })),
+      };
+    },
+  },
+  {
+    name: "project_find",
+    description: "Find a website project by name, slug or id, also projects with no units yet. Use it before saying a project has no page.",
+    inputSchema: { type: "object", required: ["query"], properties: { query: { type: "string" } } },
+    run: async (args, key) => {
+      const project = await findProject(args.query, key);
+      return { id: project.id, name: project.name, slug: project.slug, developer: project.developer, location: project.location || null, page: project.slug ? `https://tycoons-inv.com/projects/${project.slug}` : null };
+    },
+  },
+  {
     name: "project_name_decide",
     description:
       "One decision for a name in «بوابة المشاريع» (key from project_names_list): link = it is an existing website project (give project: name, slug or id; " +

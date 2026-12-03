@@ -2744,6 +2744,129 @@ async function hourlySummary(force = false) {
   return { sent: true, urgent: fresh.length, counts };
 }
 
+// ---------- «تقرير الصبح» (4 Dec 2026, replaces the hourly summary) ----------
+// One detailed message every morning, in sections, each number with a line that says what it means and what to do.
+// No AI. Sent right before «مراجعة الصبح» (same cron), to «Website offers and updates» only.
+
+const DAY_MS = 86_400_000;
+const arDay = (date: Date) => date.toLocaleDateString("ar-EG-u-nu-latn", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Cairo" });
+
+async function countRows(table: string, build: (query: any) => any) {
+  const { count, error } = await build(db.from(table).select("id", { count: "exact", head: true }));
+  fail(error);
+  return count ?? 0;
+}
+
+async function dailyReport() {
+  const since = new Date(Date.now() - DAY_MS).toISOString();
+  const [units, names] = await Promise.all([list({ status: "pending" }), namesList()]);
+
+  // 1) What happened in the last 24 hours.
+  const { data: logs, error: logError } = await db.from("wa_message_log").select("group_name").gte("created_at", since).limit(20000);
+  fail(logError);
+  const messages = (logs ?? []).length;
+  const groups = new Set(((logs ?? []) as Json[]).map((row) => text(row.group_name)).filter(Boolean)).size;
+  const newUnits = await countRows("wa_unit_inbox", (q) => q.gte("created_at", since));
+  const publishedUnits = await countRows("wa_unit_inbox", (q) => q.eq("status", "approved").gte("decided_at", since));
+  const newHot = await countRows("wa_project_updates", (q) => q.in("update_type", HOT_UPDATE_TYPES).gte("created_at", since));
+  const commands = await countRows("wa_commands", (q) => q.gte("created_at", since));
+
+  // 2) Urgent: waiting launches / offers / price changes, price raises, suspicious prices.
+  const { data: hot, error: hotError } = await db.from("wa_project_updates").select("project_name,update_type,headline_ar,details")
+    .eq("status", "pending").in("update_type", HOT_UPDATE_TYPES).order("message_date", { ascending: false }).limit(500);
+  fail(hotError);
+  const hotRows = (hot ?? []) as Json[];
+  const byType = (type: string) => hotRows.filter((row) => text(row.update_type) === type).length;
+  const suspect = units.items.filter((row) => (units.doubts[String(row.id)] ?? []).includes("price_suspect"));
+
+  // 3) Units waiting.
+  const ready = units.items.filter((row) => !(units.doubts[String(row.id)] ?? []).length);
+  const readyByProject = new Map<string, number>();
+  for (const row of ready) readyByProject.set(text(row.project_name), (readyByProject.get(text(row.project_name)) ?? 0) + 1);
+  const topReady = [...readyByProject.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+
+  // 4) Project names gate.
+  const urgentNames = names.names.filter((item) => item.urgent);
+  const bigNames = [...names.names].sort((a, b) => b.units - a.units).slice(0, 3).filter((item) => item.units > 0);
+
+  // 5) Offers on the site.
+  const today = new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10);
+  const in7 = new Date(Date.now() + 2 * 3600_000 + 7 * DAY_MS).toISOString().slice(0, 10);
+  const { data: offerRows, error: offerError } = await db.from("project_offers").select("kind,title_ar,valid_until,project_id").eq("active", true).limit(500);
+  fail(offerError);
+  const offers = (offerRows ?? []) as Json[];
+  const live = offers.filter((row) => !row.valid_until || text(row.valid_until) >= today);
+  const ending = live.filter((row) => row.valid_until && text(row.valid_until) <= in7);
+  const expired = offers.length - live.length;
+  const projectNames = new Map<string, string>();
+  const offerProjectIds = [...new Set(ending.map((row) => text(row.project_id)).filter(Boolean))];
+  if (offerProjectIds.length) {
+    const { data: rows } = await db.from("projects").select("id,name").in("id", offerProjectIds);
+    for (const row of (rows ?? []) as Json[]) projectNames.set(text(row.id), text(row.name));
+  }
+
+  // 6) Website leads.
+  const { data: leadRows, error: leadError } = await db.from("website_leads").select("project_name,placement,crm_status").gte("created_at", since).limit(2000);
+  fail(leadError);
+  const leads = (leadRows ?? []) as Json[];
+  const leadsSent = leads.filter((row) => text(row.crm_status) === "sent").length;
+  const leadsFailed = leads.filter((row) => ["failed", "pending"].includes(text(row.crm_status))).length;
+  const leadProjects = new Map<string, number>();
+  for (const row of leads) if (text(row.project_name)) leadProjects.set(text(row.project_name), (leadProjects.get(text(row.project_name)) ?? 0) + 1);
+  const topLeads = [...leadProjects.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+
+  const lines: string[] = [];
+  lines.push(`📋 *تقرير الصبح — ${arDay(new Date())}*`, "الأرقام عن آخر 24 ساعة، وتحت كل رقم معناه والمطلوب.", "");
+
+  lines.push("*1) اللي حصل امبارح*");
+  lines.push(`• اتقرت ${messages} رسالة من ${groups} جروب.`, "  يعني السيستم شغال وبيلقط من الجروبات.");
+  lines.push(`• اتلقطت ${newUnits} وحدة جديدة، ونزل منها على الموقع ${publishedUnits}.`);
+  lines.push(`• اتلقط ${newHot} عرض أو طرح أو تغيير أسعار جديد.`);
+  lines.push(`• بعتّ ${commands} أمر لـ claude في الجروب.`, "");
+
+  lines.push("*2) العاجل اللي مستني قرارك*");
+  if (!hotRows.length && !units.price_raises.length && !suspect.length) lines.push("• مفيش حاجة عاجلة النهارده.");
+  else {
+    lines.push(`• ${byType("launch")} طرح جديد، و${byType("offer")} عرض، و${byType("price_change")} تغيير أسعار مستنيين.`, "  يعني دي معلومات من المطورين لسه ما نزلتش على الموقع.");
+    for (const row of hotRows.slice(0, 5)) lines.push(`  ◦ ${UPDATE_LABELS_AR[text(row.update_type)] ?? "تحديث"} ${text(row.project_name)}: ${text(row.headline_ar) || text(row.details).slice(0, 120)}`);
+    if (units.price_raises.length) lines.push(`• ${units.price_raises.length} مشروع أسعاره زادت في الجروبات عن الموقع.`, "  يعني الموقع بيعرض أسعار أقل من الحقيقة، ومحتاج «وافق على الزيادة» في وحدات واتساب.");
+    if (suspect.length) lines.push(`• ${suspect.length} وحدة سعرها غالبًا مكتوب غلط.`, "  يعني الرقم بعيد جدًا عن أسعار نفس المشروع، فمش هتنزل غير لما تراجعها.");
+  }
+  lines.push("");
+
+  lines.push("*3) الوحدات المستنية*");
+  lines.push(`• ${units.items.length} وحدة مستنية: ${ready.length} جاهزة تنزل، و${units.items.length - ready.length} محتاجة مراجعة.`, "  الجاهزة يعني بياناتها كاملة ومشروعها معروف، والباقي ناقصه سعر أو مساحة أو مشروع.");
+  if (topReady.length) lines.push(`• أكتر مشاريع فيها وحدات جاهزة: ${topReady.map(([name, n]) => `${name} (${n})`).join("، ")}.`);
+  lines.push("");
+
+  lines.push("*4) أسماء مشاريع مش مربوطة بالموقع*");
+  lines.push(`• ${names.totals.names} اسم، منهم ${urgentNames.length} عاجل.`, "  يعني الجروبات بتتكلم عن مشاريع لسه مالهاش صفحة، أو مكتوبة باسم مختلف عن الموقع.");
+  if (bigNames.length) lines.push(`• أكتر أسماء فيها وحدات: ${bigNames.map((item) => `${item.name} (${item.units} وحدة)`).join("، ")}.`);
+  lines.push("");
+
+  lines.push("*5) العروض على الموقع*");
+  lines.push(`• ${live.length} عرض وطرح ظاهرين دلوقتي على https://tycoons-inv.com/new-launches`);
+  if (ending.length) lines.push(`• بيخلصوا خلال أسبوع: ${ending.map((row) => `${projectNames.get(text(row.project_id)) || "مشروع"} (${text(row.valid_until)})`).join("، ")}.`, "  يعني ده وقت تبلّغ العملاء المهتمين قبل ما العرض يقف.");
+  if (expired) lines.push(`• ${expired} عرض خلص ميعاده واختفى من الموقع لوحده.`);
+  lines.push("");
+
+  lines.push("*6) العملاء من الموقع*");
+  lines.push(`• ${leads.length} عميل سابوا اسمهم ورقمهم، اتبعت منهم ${leadsSent} على 8X CRM.`);
+  if (leadsFailed) lines.push(`• ⚠️ ${leadsFailed} لسه ما وصلوش الـ CRM.`, "  السيستم بيحاول يبعتهم تاني كل ربع ساعة. لو الرقم ده فضل موجود بكرة، يبقى فيه مشكلة في الربط.");
+  if (topLeads.length) lines.push(`• أكتر مشاريع جابت عملاء: ${topLeads.map(([name, n]) => `${name} (${n})`).join("، ")}.`);
+  lines.push("");
+
+  lines.push(...(await claudeSpendLines().catch(() => [] as string[])));
+
+  lines.push("*المطلوب منك النهارده*");
+  lines.push("• بعد الرسالة دي هتجيلك «مراجعة الصبح» بقرارات مترقّمة. رد عليها بـ claude نفذ والأرقام اللي موافق عليها.");
+  if (leadsFailed) lines.push("• بص على العملاء اللي ما وصلوش الـ CRM في الأدمن.");
+  lines.push("", ADMIN_URL);
+
+  await sendToSiteGroup(lines.join("\n"));
+  return { sent: true, messages, newUnits, hot: hotRows.length, leads: leads.length };
+}
+
 /** WAHA sendText from the automation number, to «Website offers and updates» only (never another group). */
 async function sendToSiteGroup(message: string) {
   const { data: groups, error } = await db.from("wa_groups").select("group_id,name").limit(1000);
@@ -2897,9 +3020,9 @@ async function claudeSpendLines() {
   const daysLeft = new Date(Date.UTC(cairo.getUTCFullYear(), cairo.getUTCMonth() + 1, 0)).getUTCDate() - cairo.getUTCDate() + 1;
   const usd = (value: number) => `$${value.toFixed(2)}`;
   return [
-    "💸 صرف Claude:",
+    "*7) صرف Claude*",
     `• النهارده ${usd(today)} · الشهر ده ${usd(thisMonth)}`,
-    ...(left !== null ? [`• الرصيد تقريبًا ${usd(left)} · يكفّي ${usd(Math.max(left, 0) / daysLeft)} في اليوم لآخر الشهر`] : []),
+    ...(left !== null ? [`• الرصيد تقريبًا ${usd(left)} · يكفّي ${usd(Math.max(left, 0) / daysLeft)} في اليوم لآخر الشهر`, "  يعني لو الصرف في اليوم عدّى الرقم ده، الرصيد مش هيكمّل لآخر الشهر."] : []),
     "",
   ];
 }
@@ -3375,13 +3498,18 @@ Deno.serve(async (req: Request) => {
       else await job;
       return reply({ accepted: true });
     }
-    if (action === "morning_review") {
-      // pg_cron every morning (no AI cost).
+    if (action === "morning_review" || action === "daily_report") {
+      // pg_cron every morning (no AI cost): «تقرير الصبح» first, then «مراجعة الصبح» (daily_report = report only).
       await requireIntake(req);
-      if (body.wait === true || text(body.wait) === "true") return reply(await morningReview());
+      const run = async () => {
+        if (body.report !== false) await dailyReport().catch((error) => console.error("daily_report", error));
+        if (action === "morning_review") return await morningReview();
+        return { report: true };
+      };
+      if (body.wait === true || text(body.wait) === "true") return reply(await run());
       // deno-lint-ignore no-explicit-any
       const runtime = (globalThis as any).EdgeRuntime;
-      const job = morningReview().catch((error) => console.error("morning_review", error));
+      const job = run().catch((error) => console.error("morning_review", error));
       if (runtime?.waitUntil) runtime.waitUntil(job);
       else await job;
       return reply({ accepted: true });
