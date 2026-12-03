@@ -2762,6 +2762,118 @@ async function sendToSiteGroup(message: string) {
   if (!response.ok) throw new HttpError(502, `waha_send_failed:${response.status}`);
 }
 
+// ---------- «مراجعة الصبح» (Dec 2026) ----------
+// Every morning the site group gets up to 10 numbered decisions ready to take (urgent offers / launches of site
+// projects, names that look like a site project, projects with ready units). Ahmed answers "claude نفذ 1 3" (or
+// "claude نفذ الكل"); wa-direct runs each chosen item with the Admin MCP tool stored here, with no AI. Before that,
+// a name whose suggested site project is a phase of the same developer is linked by itself (listed in the message).
+
+const REVIEW_MAX = { offers: 4, names: 3, units: 3 };
+
+async function ownerUser(): Promise<AdminUser> {
+  const { data, error } = await db.from("admin_users").select("id,role,display_name").eq("role", "owner").eq("active", true).limit(1).maybeSingle();
+  fail(error);
+  if (!data) throw new HttpError(500, "owner_missing");
+  return data as AdminUser;
+}
+
+const sameDeveloper = (a: unknown, b: unknown) => {
+  const x = norm(a), y = norm(b);
+  return Boolean(x && y && (x.includes(y) || y.includes(x)));
+};
+
+async function morningReview() {
+  const owner = await ownerUser();
+  const projects = await allProjects();
+  const byId = new Map(projects.map((project) => [project.id, project]));
+  const cairo = new Date(Date.now() + 2 * 3600_000);
+  const batch = cairo.toISOString().slice(0, 10);
+  const today = batch;
+
+  // 1) Safe links: the name starts with a site project's name of the same developer ("Taj City - X" -> "Taj City - X").
+  let names = await namesList();
+  const autoLinked: string[] = [];
+  for (const row of names.names) {
+    const suggestion = row.suggestion;
+    const project = suggestion ? byId.get(suggestion.project_id) : undefined;
+    if (!suggestion || suggestion.kind !== "phase" || !project || !sameDeveloper(row.developer, project.developer)) continue;
+    try {
+      await nameDecide(owner, { key: row.key, decision: "link", project_id: project.id });
+      autoLinked.push(`${row.name} ← ${project.name}`);
+    } catch (error) {
+      console.error("morning auto link", row.key, error);
+    }
+    if (autoLinked.length >= 20) break;
+  }
+  if (autoLinked.length) names = await namesList();
+
+  const items: { kind: string; label: string; tool: string; args: Json }[] = [];
+
+  // 2) Urgent offers / launches of site projects, newest first, not expired.
+  const { data: hot, error: hotError } = await db.from("wa_project_updates").select(UPDATE_COLUMNS).eq("status", "pending")
+    .in("update_type", ["offer", "launch"]).not("project_id", "is", null).order("message_date", { ascending: false }).limit(40);
+  fail(hotError);
+  const seenHot = new Set<string>();
+  for (const row of (hot ?? []) as Json[]) {
+    const until = text(row.valid_until);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(until) && until < today) continue;
+    const key = `${row.project_id}|${row.update_type}`;
+    if (seenHot.has(key)) continue;
+    seenHot.add(key);
+    const project = byId.get(text(row.project_id));
+    const headline = text(row.headline_ar) || text(row.details).slice(0, 120);
+    if (!project || !headline) continue;
+    items.push({
+      kind: "offer",
+      label: `${text(row.update_type) === "launch" ? "🚀 لانش" : "🏷️ عرض"} ${project.name}: ${headline}`,
+      tool: "whatsapp_update_apply",
+      args: { id: Number(row.id), offer: { title_ar: headline.slice(0, 200), body_ar: text(row.summary_ar).slice(0, 1200), ...( /^\d{4}-\d{2}-\d{2}$/.test(until) ? { valid_until: until } : {}) } },
+    });
+    if (items.filter((item) => item.kind === "offer").length >= REVIEW_MAX.offers) break;
+  }
+
+  // 3) Names that look like a site project (one link each), urgent first.
+  for (const row of names.names) {
+    if (!row.suggestion) continue;
+    const project = byId.get(row.suggestion.project_id);
+    if (!project) continue;
+    items.push({
+      kind: "name",
+      label: `🔗 «${row.name}»${row.developer ? ` (${row.developer})` : ""}${row.units ? ` — ${row.units} وحدة` : ""} هو ${project.name}؟`,
+      tool: "project_name_decide",
+      args: { key: row.key, decision: "link", project: project.id },
+    });
+    if (items.filter((item) => item.kind === "name").length >= REVIEW_MAX.names) break;
+  }
+
+  // 4) Projects with the most ready units (complete, no doubts).
+  const units = await list({ status: "pending" });
+  const ready = new Map<string, { name: string; ids: number[] }>();
+  for (const row of units.items as Json[]) {
+    if ((units.doubts[String(row.id)] ?? []).length || !text(row.project_id)) continue;
+    const entry = ready.get(text(row.project_id)) ?? { name: byId.get(text(row.project_id))?.name || text(row.project_name), ids: [] };
+    entry.ids.push(Number(row.id));
+    ready.set(text(row.project_id), entry);
+  }
+  for (const entry of [...ready.values()].sort((a, b) => b.ids.length - a.ids.length).slice(0, REVIEW_MAX.units)) {
+    items.push({ kind: "units", label: `🏠 نزّل ${entry.ids.length} وحدة جاهزة في ${entry.name}`, tool: "whatsapp_units_approve", args: { ids: entry.ids.slice(0, 200) } });
+  }
+
+  // Older open items expire; today's list replaces them.
+  fail((await db.from("wa_review_items").update({ status: "expired" }).eq("status", "open")).error);
+  if (items.length) {
+    fail((await db.from("wa_review_items").insert(items.map((item, index) => ({ batch, n: index + 1, ...item })))).error);
+  }
+
+  const lines = [`🗓️ *مراجعة الصبح* — ${items.length ? `${items.length} قرار جاهز` : "مفيش قرارات جاهزة النهارده"}`, ""];
+  items.forEach((item, index) => lines.push(`${index + 1}) ${item.label}`));
+  if (items.length) lines.push("", "رد بـ: *claude نفذ 1 3 4*  أو  *claude نفذ الكل*", "(اللي مش هتختاره بيفضل زي ما هو)");
+  if (autoLinked.length) lines.push("", `✅ اتربطوا لوحدهم (مرحلة لنفس المطوّر): ${autoLinked.slice(0, 8).join("، ")}${autoLinked.length > 8 ? ` و${autoLinked.length - 8} تانيين` : ""}`);
+  lines.push("", ADMIN_URL);
+  await sendToSiteGroup(lines.join("\n"));
+  return { sent: true, items: items.length, auto_linked: autoLinked.length };
+}
+
 /** Sum of Claude spend since a time, from every usage log (SQL function claude_spend). */
 async function claudeSpendSince(since: string) {
   const { data, error } = await db.rpc("claude_spend", { since });
@@ -3259,6 +3371,17 @@ Deno.serve(async (req: Request) => {
       // deno-lint-ignore no-explicit-any
       const runtime = (globalThis as any).EdgeRuntime;
       const job = hourlySummary(force).catch((error) => console.error("hourly_summary", error));
+      if (runtime?.waitUntil) runtime.waitUntil(job);
+      else await job;
+      return reply({ accepted: true });
+    }
+    if (action === "morning_review") {
+      // pg_cron every morning (no AI cost).
+      await requireIntake(req);
+      if (body.wait === true || text(body.wait) === "true") return reply(await morningReview());
+      // deno-lint-ignore no-explicit-any
+      const runtime = (globalThis as any).EdgeRuntime;
+      const job = morningReview().catch((error) => console.error("morning_review", error));
       if (runtime?.waitUntil) runtime.waitUntil(job);
       else await job;
       return reply({ accepted: true });
