@@ -55,6 +55,8 @@ export interface InventoryStats {
   projects: number;
   developers: number;
   locations: number;
+  /** Latest unit price update (ISO), shown as "last updated" next to the live counts. */
+  updatedAt?: string;
 }
 
 interface InventoryCache {
@@ -167,6 +169,7 @@ export function inventoryStats(units: InventoryUnit[]): InventoryStats {
     projects: new Set(units.map((unit) => unit.project_name.toLowerCase())).size,
     developers: new Set(units.map((unit) => unit.developer.toLowerCase()).filter(Boolean)).size,
     locations: new Set(units.map((unit) => unit.location.toLowerCase()).filter(Boolean)).size,
+    updatedAt: units.reduce((latest, unit) => (unit.last_updated_at > latest ? unit.last_updated_at : latest), ""),
   };
 }
 

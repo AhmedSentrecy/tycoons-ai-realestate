@@ -39,7 +39,7 @@ export default function Home() {
         <details className="group mx-auto max-w-6xl overflow-hidden rounded-2xl bg-white ring-1 ring-[#0b1b30]/10">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-5 sm:p-6 [&::-webkit-details-marker]:hidden">
             <span>
-              <span className="block text-xs font-bold uppercase tracking-wider text-[#b47c17]">{tr("دليل قرار الشراء")}</span>
+              <span className="block text-xs font-bold uppercase tracking-wider text-[#b47c17]">{tr("دليل قرار الشراء")}</span>{" "}
               <span className="mt-1 block text-lg font-extrabold text-[#0f1724] sm:text-xl">{tr("قارن التكلفة الحقيقية قبل ما تختار — مناطق، مطورين، وإيه اللي تسأل عنه")}</span>
             </span>
             <ChevronDown aria-hidden="true" className="h-6 w-6 shrink-0 text-[#0b1b30] transition-transform duration-300 group-open:rotate-180" />

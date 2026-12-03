@@ -116,21 +116,23 @@ export default function Projects() {
               >
                 {tr(p.badge)}
               </span>
+              {" "}
               <span className="absolute bottom-4 right-4 rounded-full bg-black/45 px-3.5 py-1.5 text-xs text-white/90 backdrop-blur-sm">
                 {tr(p.location)}
               </span>
+              {" "}
               <DeveloperLogo developer={p.developer} className="absolute left-4 top-4" />
             </div>
 
             {/* Body */}
             <div className="p-4">
               <div className="text-xs font-medium text-[#f0bd4f]">
-                {tr(p.type)} · {p.developer}
+                {isEnglish() ? p.typeEn || tr(p.type) : p.type} · {p.developer}
               </div>
               <h3 className="mt-2 text-[17px] font-bold leading-snug text-white">{p.title}</h3>
 
               <div className="mt-3 flex items-baseline gap-2">
-                <span className="text-xs text-white/50">{tr("يبدأ من")}</span>
+                <span className="text-xs text-white/50">{tr("يبدأ من")}</span>{" "}
                 <span className="text-lg font-extrabold text-[#f8dfa6]">{tr(p.price)}</span>
               </div>
 
@@ -138,7 +140,7 @@ export default function Projects() {
                 {[
                   { icon: BedDouble, v: p.beds, l: tr("غرف") },
                   { icon: Ruler, v: p.area, l: tr("المساحة") },
-                  { icon: KeyRound, v: p.delivery, l: tr("الاستلام") },
+                  { icon: KeyRound, v: tr(p.delivery), l: tr("الاستلام") },
                 ].map(({ icon: Icon, v, l }) => (
                   <div key={l}>
                     <Icon className="mx-auto h-4 w-4 text-[#d99a2b]/80" />

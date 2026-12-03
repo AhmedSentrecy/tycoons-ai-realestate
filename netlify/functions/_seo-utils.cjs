@@ -5,6 +5,7 @@ const { publicUnit, hasInstallmentPrice, mean, uniqueUnits, unitInquiry, canonic
 const averageReport = require("../../content/new-cairo-prices-2026-11-23.json");
 const { PRICE_REPORTS } = require("./_price-reports.cjs");
 
+const { computeLive, fillLive, fillSections, fillAreaTokens, liveDate } = require("./_live-stats.cjs");
 const { stripInternalNotes, arabicDisplay, arabicProse, unitsAr, projectsAr, countAr, isCommercialUnit, fitTitle, priceShortAr, yearsAr, availableAr, deliveryInAr } = require("./_display-text.cjs");
 const { imgSrcAttrs, heroSrcAttrs } = require("./_images.cjs");
 const { localizedProjectContent, renderSections: renderLocalizedSections, hasIndexableContent, hasOwnWrittenGuide, isProjectGuideArticle } = require("./_localized-project-content.cjs");
@@ -218,7 +219,7 @@ const AREA_SEARCH_CONTENT = {
           [
             "مستقبل سيتي (وناس كتير بتكتبها المستقبل سيتي أو مدينة المستقبل) مدينة من مدن الجيل الرابع في شرق القاهرة، والمطور الرئيسي ليها (Master Developer) شركة مدار للاستثمار والتنمية العمرانية. مدار مسؤولة عن المخطط العام والطرق والمرافق والخدمات الكبيرة، وبتبيع أراضي لمطورين تانيين يبنوا عليها كمبوندات كاملة. علشان كده هتلاقي في نفس المدينة أسماء زي Hassan Allam وMountain View وTatweer Misr وMadinet Masr وSODIC وPalm Hills.",
             "المساحة الكلية حوالي 5,200 فدان (حوالي 5,408 أكر)، وحسب مدار فيها أكتر من 30 شركة تطوير و52 مشروع. ده بيخليها من أكبر تجمعات المشاريع الجديدة في شرق القاهرة، وبيخلي المقارنة جواها مهمة: الفرق بين مشروع ومشروع في نفس المدينة ممكن يكون في الموقع والتسليم والسعر أكبر من الفرق بين مدينتين.",
-            "الصفحة دي بتجمع اللي محتاج تعرفه قبل ما تختار: الموقع والطرق، المراحل، الخدمات اللي اتعملت واللي بتتبني، المطورين والمشاريع، أسعار البداية عندنا في Tycoons وقت كتابة الصفحة (أكتوبر 2026)، أنظمة السداد مع مثال لحساب القسط، والتسليم، ومين تناسبه المدينة. وتحت الصفحة كل المشاريع المتاحة عندنا بأسعارها ووحداتها."
+            "الصفحة دي بتجمع اللي محتاج تعرفه قبل ما تختار: الموقع والطرق، المراحل، الخدمات اللي اتعملت واللي بتتبني، المطورين والمشاريع، أسعار البداية عندنا في Tycoons (بتتحدّث أوتوماتيك، آخر تحديث {{live:date}})، أنظمة السداد مع مثال لحساب القسط، والتسليم، ومين تناسبه المدينة. وتحت الصفحة كل المشاريع المتاحة عندنا بأسعارها ووحداتها."
           ]
         ],
         [
@@ -279,10 +280,10 @@ const AREA_SEARCH_CONTENT = {
           ]
         ],
         [
-          "أسعار مشاريع مستقبل سيتي (أكتوبر 2026)",
+          "أسعار مشاريع مستقبل سيتي 2026",
           [
-            "أسعار البداية للوحدات المتاحة عندنا وقت كتابة الصفحة: The Butterfly من حوالي 3 مليون (ستوديو صغير)، وcityzen من حوالي 3.7 مليون، وSarai من حوالي 4 مليون، وMonark Residence من حوالي 4.1 مليون، وBloomfields من حوالي 5.8 مليون، وThe Great Lawn وPark Central Terraces من حوالي 8.3 مليون، وEastvale من حوالي 9.4 مليون، وCapital Gardens وMountain View Aliva من حوالي 11.7 مليون، وThe Valleys من حوالي 26.4 مليون للتاون هاوس والفلل.",
-            "الشقق في أغلب المشاريع بتبدأ من أقل من 10 مليون، والتاون هاوس والتوين هاوس من حوالي 10 لـ 30 مليون، والفلل المستقلة ممكن توصل لأكتر من 40–60 مليون في المشاريع الكبيرة. الفرق بين مشروعين في نفس النوع والمساحة غالبًا بيرجع لاسم المطور، وقرب المشروع من الخدمات الشغالة، وميعاد التسليم، ومستوى التشطيب.",
+            "{{live:asof}}",
+            "{{live:prices}} الفرق بين مشروعين في نفس النوع والمساحة غالبًا بيرجع لاسم المطور، وقرب المشروع من الخدمات الشغالة، وميعاد التسليم، ومستوى التشطيب.",
             "دي أسعار تقسيط، وبتتغير مع كل طرح جديد. أسعار كل الوحدات المتاحة دلوقتي ظاهرة في صفحة كل مشروع تحت، وبنأكد السعر النهائي مع المطور قبل أي دفع."
           ]
         ],
@@ -348,7 +349,7 @@ const AREA_SEARCH_CONTENT = {
         ],
         [
           "أسعار مستقبل سيتي بتبدأ من كام في 2026؟",
-          "عندنا شقق بتبدأ من حوالي 3 لـ 4 مليون في مشاريع زي The Butterfly وSarai، وفي مشاريع المطورين الكبار زي Hassan Allam وSODIC وMountain View الشقق بتبدأ من حوالي 8 لـ 12 مليون، والتاون هاوس والفلل من حوالي 10 مليون لأكتر من 40 مليون. الأسعار بتتأكد وقت الطلب."
+          "أقل سعر عندنا دلوقتي في مستقبل سيتي {{live:min}}. {{live:prices}} الأسعار دي بتتحدّث أوتوماتيك (آخر تحديث {{live:date}}) وبتتأكد مع المطور وقت الطلب."
         ],
         [
           "أقل مقدم في مستقبل سيتي كام؟",
@@ -406,7 +407,7 @@ const AREA_SEARCH_CONTENT = {
           [
             "Mostakbal City is a fourth-generation city in East Cairo. Its master developer, MIDAR for Investment and Urban Development, is responsible for the master plan, roads, utilities and the large public services, and sells land to other developers who build full compounds on it. That is why the same city includes names such as Hassan Allam, Mountain View, Tatweer Misr, Madinet Masr, SODIC and Palm Hills.",
             "The city covers about 5,200 feddans (about 5,408 acres) and, according to MIDAR, more than 30 developers and 52 projects. This makes it one of the largest clusters of new projects in East Cairo, so comparing within the city matters: two projects in Mostakbal City can differ more in location, delivery and price than two different cities.",
-            "This page covers what you need before choosing: location and roads, phases, services that are open and those being built, developers and projects, our starting prices at Tycoons as of October 2026, payment plans with an installment example, delivery, and who the city suits. All projects available with us are listed below with their units and prices."
+            "This page covers what you need before choosing: location and roads, phases, services that are open and those being built, developers and projects, our starting prices at Tycoons (updated automatically, last update {{live:date}}), payment plans with an installment example, delivery, and who the city suits. All projects available with us are listed below with their units and prices."
           ]
         ],
         [
@@ -466,10 +467,10 @@ const AREA_SEARCH_CONTENT = {
           ]
         ],
         [
-          "Mostakbal City prices (October 2026)",
+          "Mostakbal City prices 2026",
           [
-            "Starting prices of units available with us at the time of writing: The Butterfly from about EGP 3 million (a small studio), cityzen from about 3.7 million, Sarai from about 4 million, Monark Residence from about 4.1 million, Bloomfields from about 5.8 million, The Great Lawn and Park Central Terraces from about 8.3 million, Eastvale from about 9.4 million, Capital Gardens and Mountain View Aliva from about 11.7 million, and The Valleys from about 26.4 million for townhouses and villas.",
-            "In most projects apartments start below EGP 10 million, townhouses and twin houses run from about 10 to 30 million, and standalone villas can exceed 40–60 million in the larger projects. Differences between similar units usually come from the developer, proximity to open services, the delivery date and the finishing.",
+            "{{live:asof}}",
+            "{{live:prices}} Differences between similar units usually come from the developer, proximity to open services, the delivery date and the finishing.",
             "These are installment prices and they change with every new launch. Current prices for every available unit are on each project page below, and we reconfirm the final price with the developer before any payment."
           ]
         ],
@@ -535,7 +536,7 @@ const AREA_SEARCH_CONTENT = {
         ],
         [
           "What are Mostakbal City prices in 2026?",
-          "With us, apartments start from about EGP 3–4 million in projects such as The Butterfly and Sarai; with the large developers such as Hassan Allam, SODIC and Mountain View, apartments start from about 8–12 million, and townhouses and villas from about 10 million to more than 40 million. Prices are reconfirmed at the time of request."
+          "Our lowest price in Mostakbal City today is {{live:min}}. {{live:prices}} These prices update automatically (last update {{live:date}}) and are reconfirmed with the developer at the time of request."
         ],
         [
           "What is the lowest down payment in Mostakbal City?",
@@ -1985,6 +1986,10 @@ function renderCollection(projects, kind, slug, lang, guides = []) {
   const priceScopeEn = homesOnly ? "residential" : "listed";
   const minFmt = formatPrice(min, lang);
   const searchContent = kind === "area" ? AREA_SEARCH_CONTENT[area.slug]?.[lang] : null;
+  // Counts, price levels and dates in the written area guide come from the units listed now (Dec 2026).
+  const liveArea = kind === "area" ? computeLive(matches) : null;
+  const liveSections = searchContent ? fillSections(searchContent.sections, liveArea, label, lang) : [];
+  const liveFaq = (searchContent?.faq || []).map(([question, answer]) => [fillLive(question, liveArea, label, lang), fillLive(answer, liveArea, label, lang)]);
   const editorial = kind === "developer" ? developerContent(slug, lang) : null;
   // The written developer article already has its own "عن …" and FAQ sections: keep one of each.
   const editorialSections = Array.isArray(editorial?.sections) ? editorial.sections : [];
@@ -2029,7 +2034,7 @@ function renderCollection(projects, kind, slug, lang, guides = []) {
   ];
   const contextSection =
     kind === "area"
-      ? `<h2>${ar ? `عن ${escapeHtml(label)}` : `About ${escapeHtml(label)}`}</h2><p>${escapeHtml(areaFacts.context)}</p><p class="note">${escapeHtml(areaFacts.buyerNote)}</p>${searchContent?.map ? `<section><h2>${escapeHtml(searchContent.map.heading)}</h2><iframe title="${escapeHtml(searchContent.map.heading)}" src="https://www.google.com/maps?q=${encodeURIComponent(searchContent.map.query)}&amp;hl=${ar ? "ar" : "en"}&amp;output=embed" width="100%" height="360" style="border:0;border-radius:16px" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><p><a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(searchContent.map.query)}" target="_blank" rel="noopener">${ar ? "افتح الخريطة على Google Maps" : "Open in Google Maps"}</a></p></section>` : ""}${linkAreaProjects((searchContent?.sections || []).map(([heading, text]) => `<section><h2>${escapeHtml(heading)}</h2>${(Array.isArray(text) ? text : [text]).map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("")}</section>`).join(""), matches, ar)}`
+      ? `<h2>${ar ? `عن ${escapeHtml(label)}` : `About ${escapeHtml(label)}`}</h2><p>${escapeHtml(areaFacts.context)}</p><p class="note">${escapeHtml(areaFacts.buyerNote)}</p>${searchContent?.map ? `<section><h2>${escapeHtml(searchContent.map.heading)}</h2><iframe title="${escapeHtml(searchContent.map.heading)}" src="https://www.google.com/maps?q=${encodeURIComponent(searchContent.map.query)}&amp;hl=${ar ? "ar" : "en"}&amp;output=embed" width="100%" height="360" style="border:0;border-radius:16px" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><p><a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(searchContent.map.query)}" target="_blank" rel="noopener">${ar ? "افتح الخريطة على Google Maps" : "Open in Google Maps"}</a></p></section>` : ""}${linkAreaProjects(liveSections.map(([heading, text]) => `<section><h2>${escapeHtml(heading)}</h2>${(Array.isArray(text) ? text : [text]).map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("")}</section>`).join(""), matches, ar)}`
       : devInfo && !editorialHasAbout && (ar ? devInfo.about_ar : devInfo.about_en)
         ? `<h2>${ar ? `عن ${escapeHtml(devInfo.name_ar || devInfo.name)}` : `About ${escapeHtml(devInfo.name)}`}</h2><p>${escapeHtml(ar ? devInfo.about_ar : devInfo.about_en)}</p>`
         : "";
@@ -2091,7 +2096,7 @@ function renderCollection(projects, kind, slug, lang, guides = []) {
               ? `عندنا ${plural} مسجّلة حاليًا في ${label} في قاعدة بياناتنا، وبيتم تحديثها باستمرار — شوف القائمة كاملة تحت.`
               : `We currently have ${plural} listed in ${label} in our database, updated continuously — see the full list below.`,
           ],
-          ...(searchContent?.faq || []),
+          ...liveFaq,
         ]
       : devInfo
         ? [
@@ -2601,10 +2606,37 @@ function arabicDate(iso) {
   return y && m && d ? `${d} ${AR_MONTHS[m - 1]} ${y}` : String(iso);
 }
 
-function renderGuide(slug, lang = "ar") {
+function guideUsesLive(slug, lang = "ar") {
+  const guide = lang !== "en" ? GUIDES[slug] : ENGLISH_GUIDES[slug];
+  return Boolean(guide && JSON.stringify([guide.sections, guide.faq]).includes("{{"));
+}
+
+function renderGuide(slug, lang = "ar", liveProjects = null) {
   const ar = lang !== "en";
-  const guide = ar ? GUIDES[slug] : ENGLISH_GUIDES[slug];
-  if (!guide) return null;
+  const rawGuide = ar ? GUIDES[slug] : ENGLISH_GUIDES[slug];
+  if (!rawGuide) return null;
+  // Area figures in a guide ({{area:..}}, {{cheaper:..}}, {{live:date}}) come from the live inventory.
+  // A sentence whose figure can't be computed (or when the inventory is unavailable) is dropped,
+  // never printed with a stale or empty number.
+  const guideLang = ar ? "ar" : "en";
+  const haveLive = Array.isArray(liveProjects) && liveProjects.length > 0;
+  const liveUpdated = haveLive ? computeLive(liveProjects).updated : "";
+  const byArea = (areaSlug) => (haveLive ? liveProjects.filter((project) => hasAvailableUnits(project) && areaFor(projectLocation(project)).slug === areaSlug) : []);
+  const fillGuide = (text) => {
+    const raw = String(text);
+    if (!raw.includes("{{")) return raw;
+    if (!haveLive) return null;
+    const dated = raw.replace(/\{\{live:date\}\}/g, liveDate(liveUpdated, guideLang) || "");
+    const tokens = dated.match(/\{\{(?:area|cheaper):[^}]+\}\}/g) || [];
+    if (tokens.some((token) => !fillAreaTokens(token, byArea, guideLang))) return null;
+    const out = fillAreaTokens(dated, byArea, guideLang);
+    return /\{\{|\(\s*آخر تحديث\s*\)/.test(out) ? null : out;
+  };
+  const guide = {
+    ...rawGuide,
+    sections: rawGuide.sections.map(([title, text]) => [title, (Array.isArray(text) ? text : [text]).map(fillGuide).filter((item) => item !== null)]),
+    faq: (Array.isArray(rawGuide.faq) ? rawGuide.faq : []).map(([q, a]) => [q, fillGuide(a)]).filter(([, a]) => a !== null),
+  };
   const path = ar ? `/guides/${slug}/` : `/en/guides/${slug}/`;
   const alternatePath = ar && ENGLISH_GUIDES[slug]
     ? `/en/guides/${slug}/`
@@ -2912,12 +2944,16 @@ function renderEditorialArticle(article, translation = null, extras = {}) {
   return view ? renderPage(view) : null;
 }
 
-function renderStaticPage(type) {
+function renderStaticPage(type, liveProjects = null) {
+  const liveSite = Array.isArray(liveProjects) && liveProjects.length ? computeLive(liveProjects) : null;
+  const liveAbout = (text) => (!String(text).includes("{{live:") ? String(text)
+    : liveSite ? fillLive(text, liveSite, "الموقع", "ar")
+      : "على مستوى الموقع كله عندنا مشاريع ووحدات متاحة بأسعارها وخطط سدادها بتتحدّث أوتوماتيك، وأدلة مكتوبة لكل منطقة.");
   const pages = {
     about: {
       title: ABOUT.title,
       description: ABOUT.description,
-      body: `<h1>من نحن</h1><div class="answer">${escapeHtml(ABOUT.lead)}</div>${linkTextMentions(ABOUT.sections.map(([heading, paragraphs]) => `<h2${heading === "مين بيكتب الأدلة؟" ? ' id="ahmed-mahmoud"' : ""}>${escapeHtml(heading)}</h2>${paragraphs.map((text) => `<p>${escapeHtml(text)}</p>`).join("")}`).join(""), "ar", "/about")}<p><a href="https://wa.me/${WHATSAPP_NUMBER}">ابعتلنا على واتساب</a> · <a href="/methodology">منهجية البيانات</a> · <a href="/faq">الأسئلة الشائعة</a></p>`,
+      body: `<h1>من نحن</h1><div class="answer">${escapeHtml(ABOUT.lead)}</div>${linkTextMentions(ABOUT.sections.map(([heading, paragraphs]) => `<h2${heading === "مين بيكتب الأدلة؟" ? ' id="ahmed-mahmoud"' : ""}>${escapeHtml(heading)}</h2>${paragraphs.map((text) => `<p>${escapeHtml(liveAbout(text))}</p>`).join("")}`).join(""), "ar", "/about")}<p><a href="https://wa.me/${WHATSAPP_NUMBER}">ابعتلنا على واتساب</a> · <a href="/methodology">منهجية البيانات</a> · <a href="/faq">الأسئلة الشائعة</a></p>`,
       schemas: [{
         "@context": "https://schema.org",
         "@type": "AboutPage",
@@ -3001,6 +3037,7 @@ function notFound(lang = "ar") {
 module.exports = {
   renderApartments,
   renderPriceReport,
+  guideUsesLive,
   apartmentsPageLinkAr,
   APARTMENT_PAGE_ANCHORS,
   isApartmentUnit,

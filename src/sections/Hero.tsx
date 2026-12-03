@@ -1,5 +1,5 @@
 import { isEnglish, tr } from "@/lib/homeLanguage";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { animate, motion, useInView } from "framer-motion";
 import SmartSearchBar from "@/components/SmartSearchBar";
 import GuideOrb, { nudgeOrb, orbEnergy, wakeOrbs } from "@/components/home/GuideOrb";
@@ -111,8 +111,8 @@ export default function Hero() {
         >
           <div role="group" aria-label={tr("نوع الوحدة")} className="scrollbar-hide flex gap-1.5 overflow-x-auto px-1 pb-2.5 pt-1">
             {tabs.map((item, index) => (
+              <Fragment key={item.label}>
               <button
-                key={item.label}
                 type="button"
                 aria-pressed={tab === index}
                 onClick={() => {
@@ -125,21 +125,23 @@ export default function Hero() {
                 }`}
               >
                 {item.label}
-              </button>
+              </button>{" "}
+              </Fragment>
             ))}
           </div>
           <SmartSearchBar placeholder={tr("مثال: شقة 3 غرف في التجمع تحت 10 مليون")} />
           <div className="flex flex-wrap items-center gap-2 px-1.5 pb-1 pt-3">
-            <span className="text-xs text-[#8a93a3]">{tr("أو جرّب:")}</span>
+            <span className="text-xs text-[#8a93a3]">{tr("أو جرّب:")}</span>{" "}
             {chips.map((chip) => (
+              <Fragment key={chip}>
               <button
                 type="button"
-                key={chip}
                 onClick={() => window.dispatchEvent(new CustomEvent("tycoons:quick-search", { detail: chip }))}
                 className="rounded-full border border-[#e3e9f2] px-3 py-1.5 text-xs text-[#3b4658] transition-colors hover:border-[#ff5a36] hover:text-[#e0441f]"
               >
                 {chip}
-              </button>
+              </button>{" "}
+              </Fragment>
             ))}
           </div>
         </motion.div>
@@ -161,6 +163,12 @@ export default function Hero() {
               </div>
             ))}
           </motion.div>
+        )}
+        {loaded && stats.updatedAt && (
+          <p className="mt-2 text-[11px] text-white/55">
+            {isEnglish() ? "Live from our inventory · last updated " : "أرقام حيّة من الوحدات المتاحة عندنا · آخر تحديث "}
+            {new Date(stats.updatedAt).toLocaleDateString(isEnglish() ? "en-GB" : "ar-EG-u-nu-latn", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Cairo" })}
+          </p>
         )}
       </div>
     </section>
