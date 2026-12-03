@@ -16,7 +16,7 @@
 // admin_change_requests, exactly like a manual edit in the units tab.
 // Table: public.wa_unit_inbox, public.wa_groups (see migration.sql). Deploy with verify_jwt = false.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { canonicalDeveloper, cleanDeveloperName, developerKey, developersByProject, doubtsFor, findRaises, groupNameDeveloper, hasProjectName, isUnknownDeveloper, matchPhase, priceBand, priceDiff, projectKey, resolveDeveloper, type DeveloperRow, type Doubt, type PriceVerdict } from "./review.ts";
+import { canonicalDeveloper, cleanDeveloperName, developerKey, developersByProject, doubtsFor, findRaises, groupNameDeveloper, hotKind, HOT_UPDATE_TYPES, hasProjectName, isUnknownDeveloper, matchPhase, priceBand, priceDiff, projectKey, resolveDeveloper, type DeveloperRow, type Doubt, type PriceVerdict } from "./review.ts";
 import {
   DRAFT_FIELDS, GROUPING_SCHEMA, candidateValue, checkedValue, developerCheckPrompt, draftDoubts, firstJson, groupingCheckPrompt, groupingPrompt, projectCheckPrompt, researchPrompt, searchedUrls, unitSummary, verifyFacts, verifyGrouping,
   type DraftField, type NameCount,
@@ -420,9 +420,11 @@ function heldBy(row: Json, locks: Map<string, UnitLock>): UnitLock | null {
 
 /** Cron: waiting units the rule stops are set aside ("held"); answer: how many. */
 async function holdLockedPending() {
-  const { data, error } = await db.from("wa_unit_inbox").select("id,project_id,phase,unit_type,bedrooms_text,area_sqm,starting_price").eq("status", "pending").not("project_id", "is", null).limit(5000);
+  const { data, error } = await db.from("wa_unit_inbox").select("id,project_id,phase,unit_type,bedrooms_text,area_sqm,starting_price,message_id").eq("status", "pending").not("project_id", "is", null).limit(5000);
   fail(error);
-  const rows = (data ?? []) as Json[];
+  // Launch units are never held (no settled prices yet).
+  const launches = await launchMessages(((data ?? []) as Json[]).map((row) => row.message_id));
+  const rows = ((data ?? []) as Json[]).filter((row) => !launches.has(text(row.message_id)));
   const locks = await unitLocks(rows.map((row) => text(row.project_id)));
   const held = rows.map((row) => ({ row, lock: heldBy(row, locks) })).filter((item) => item.lock);
   for (const { row, lock } of held) {
@@ -453,6 +455,27 @@ async function expireOldHolds() {
     fail((await db.from("wa_unit_inbox").update({ status: "expired", updated_at: stamp }).in("id", ids.slice(i, i + 200)).eq("status", "held")).error);
   }
   return ids.length;
+}
+
+// ---------- launches (Dec 2026) ----------
+
+/**
+ * WhatsApp messages that announce a launch (new project / phase / EOI): their units skip the unit rules
+ * (7-day lock, price bands), since a launch has no settled prices yet. Read from the message's words and
+ * from the project updates the reader found in it.
+ */
+async function launchMessages(messageIds: unknown[]): Promise<Set<string>> {
+  const ids = [...new Set(messageIds.map(text).filter(Boolean))];
+  const out = new Set<string>();
+  for (let start = 0; start < ids.length; start += 100) {
+    const { data, error } = await db.from("wa_message_log").select("message_id,body,ai_updates").in("message_id", ids.slice(start, start + 100));
+    fail(error);
+    for (const row of (data ?? []) as Json[]) {
+      const updates = Array.isArray((row.ai_updates as Json | null)?.updates) ? ((row.ai_updates as Json).updates as Json[]) : [];
+      if (updates.some((item) => text(item?.update_type) === "launch") || hotKind(row.body) === "launch") out.add(text(row.message_id));
+    }
+  }
+  return out;
 }
 
 // ---------- phases (Dec 2026) ----------
@@ -548,7 +571,8 @@ async function intake(body: Json) {
     ? await sha256([values.message_id, norm(values.project_name), norm(values.unit_type), norm(values.bedrooms_text), values.area_sqm ?? "", values.starting_price ?? ""].join("|"))
     : null;
   // The 7-day rule: the same type was updated on the site less than 7 days ago and this is not cheaper.
-  const lock = project ? heldBy(values, await unitLocks([text(values.project_id)])) : null;
+  const launch = values.message_id ? (await launchMessages([values.message_id])).has(text(values.message_id)) : false;
+  const lock = project && !launch ? heldBy(values, await unitLocks([text(values.project_id)])) : null;
   if (lock) {
     values.status = "held";
     values.note = `held_7_days_until:${lock.until}`;
@@ -767,6 +791,12 @@ async function list(body: Json) {
   }
   const duplicates = findDuplicates(rows);
   const prices = status === "pending" ? await priceChecks(rows) : { checks: {} as Record<string, PriceCheck>, raises: [] as PriceRaiseCard[] };
+  // Launch units (top priority): no price rule, shown with a red «لانش» mark.
+  const launchUnits: Record<string, true> = {};
+  if (status === "pending") {
+    const launches = await launchMessages(rows.map((row) => row.message_id));
+    for (const row of rows) if (launches.has(text(row.message_id))) launchUnits[String(row.id)] = true;
+  }
   // Ready = every detail present and nothing doubtful (one click, or all at once); the rest wait in "مراجعة" with the reasons.
   const doubts: Record<string, Doubt[]> = {};
   if (status === "pending") {
@@ -780,7 +810,7 @@ async function list(body: Json) {
       developersByKey: developersByProject(rows),
       replacedPrice: new Map(rows.filter((row) => matchPrice.get(text(row.match_unit_id))).map((row) => [String(row.id), matchPrice.get(text(row.match_unit_id))!])),
       // Price rules (Dec 2026) replace the old 40% check.
-      priceCheck: (row: Json) => prices.checks[String(row.id)]?.verdict ?? "",
+      priceCheck: (row: Json) => (launchUnits[String(row.id)] ? "" : prices.checks[String(row.id)]?.verdict ?? ""),
       hasArea: (row: Json) =>
         text(row.project_id) ? projectAreas.has(text(row.project_id)) : Boolean(text(drafts[text(row.draft_id)]?.area_group) || text(row.area_group)),
     };
@@ -835,7 +865,8 @@ async function list(body: Json) {
     suggestions, finishing_suggestions: finishingSuggestions, doubts, drafts,
     no_photos: noPhotos, photo_gaps: photoGaps, photo_checks: status === "pending" ? await currentPhotoChecks(rows) : {},
     photo_suggestions: status === "pending" ? Object.fromEntries(await latestSuggestions(photoGaps.map((gap) => gap.project_id))) : {},
-    price_checks: prices.checks, price_raises: prices.raises,
+    price_checks: prices.checks, price_raises: prices.raises, launch_units: launchUnits,
+    hot_updates: status === "pending" ? await hotUpdatesCount() : undefined,
     auto_approve: status === "pending" ? await autoApproveState() : undefined,
     held: status === "pending" ? await heldCounts() : undefined };
 }
@@ -2550,7 +2581,9 @@ async function importUpdates() {
       const keys = new Set<string>();
       for (const item of items) {
         if (!item || typeof item !== "object") continue;
-        const type = UPDATE_TYPES.includes(text(item.update_type)) ? text(item.update_type) : "other";
+        let type = UPDATE_TYPES.includes(text(item.update_type)) ? text(item.update_type) : "other";
+        // An "other" update whose words say launch / offer joins the top-priority path (Dec 2026).
+        if (type === "other") type = hotKind(`${text(item.headline_ar)} ${text(item.details)} ${text(item.summary_ar)}`) || "other";
         const name = text(item.project_name).split(" @ ")[0].replace(/\s+/g, " ").slice(0, 300) || "Needs project name";
         const unique = `${name}|${type}`;
         if (keys.has(unique)) continue;
@@ -2604,7 +2637,9 @@ async function updatesList(body: Json) {
   const { data, error } = await db.from("wa_project_updates").select(UPDATE_COLUMNS).eq("status", status)
     .order(status === "pending" ? "message_date" : "decided_at", { ascending: false }).limit(status === "pending" ? 2000 : 300);
   fail(error);
-  const items = (data ?? []) as Json[];
+  // Launches, offers and price changes first (top priority, Dec 2026), newest first inside each half.
+  const items: Json[] = ((data ?? []) as Json[]).map((row): Json => ({ ...row, hot: HOT_UPDATE_TYPES.includes(text(row.update_type)) }))
+    .sort((a, b) => Number(b.hot) - Number(a.hot));
   const ids = [...new Set(items.map((row) => text(row.project_id)).filter(Boolean))];
   const projects: Record<string, Json> = {};
   for (let i = 0; i < ids.length; i += 200) {
@@ -2619,6 +2654,13 @@ async function updatesList(body: Json) {
     counts[name] = count ?? 0;
   }
   return { items, projects, counts, imported };
+}
+
+/** Waiting launches / offers / price changes (for «شغلك النهارده»). */
+async function hotUpdatesCount() {
+  const { count, error } = await db.from("wa_project_updates").select("id", { count: "exact", head: true }).eq("status", "pending").in("update_type", HOT_UPDATE_TYPES);
+  fail(error);
+  return count ?? 0;
 }
 
 async function loadUpdate(id: unknown) {

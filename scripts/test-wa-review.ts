@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {
   canonicalDeveloper, cleanDeveloperName, developersByProject, doubtsFor, findRaises, groupNameDeveloper, hasProjectName, isUnknownDeveloper, matchPhase,
-  priceBand, priceDiff, projectKey, resolveDeveloper, type ReviewContext, type Row,
+  priceBand, priceDiff, projectKey, hotKind, resolveDeveloper, type ReviewContext, type Row,
 } from "../server/wa-inbox/review.ts";
 
 const developers = [
@@ -99,5 +99,12 @@ assert.deepEqual(doubtsFor(complete, ctx({ priceCheck: () => "ok" })), []);
 assert.equal(matchPhase("esse", ["ESSE Residences", "S1"]), "ESSE Residences");
 assert.equal(matchPhase("Sarai - Sheya", ["Sheya", "S1"]), "Sheya");
 assert.equal(matchPhase("Zone 9", ["Sheya", "S1"]), "");
+
+// Launches and offers are spotted by their words.
+assert.equal(hotKind("طرح Zone 4 في Bungalows North Coast"), "launch");
+assert.equal(hotKind("فتح الحجز المبدئي في AINAVA Mall من 50 ألف"), "launch");
+assert.equal(hotKind("New launch: EOI 100,000 EGP"), "launch");
+assert.equal(hotKind("خصم 30% على عدد محدود من الوحدات"), "offer");
+assert.equal(hotKind("Apartment 3 bedrooms 165 m2 15.9M"), "");
 
 console.log("wa review rules: ok");

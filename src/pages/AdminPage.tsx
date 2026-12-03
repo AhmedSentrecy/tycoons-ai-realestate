@@ -517,6 +517,7 @@ function Dashboard({ token, user, onSignOut }: { token: string; user: AdminUser;
                 setSelectedId(projectId);
                 setTab("media");
               }}
+              onOpenUpdates={() => setTab("waupdates")}
             />
           )}
           {tab === "waupdates" && <ProjectUpdatesTab projects={projects} onChanged={refresh} />}
