@@ -1,4 +1,5 @@
 "use strict";
+const { fillPriceTokens } = require("./_price-tokens.cjs");
 const { unitPlan } = require("./_project-showcase.cjs");
 const { publicUnit, hasInstallmentPrice, mean, uniqueUnits, unitInquiry, canonicalProjectSlug } = require("./_inventory-facts.cjs");
 const averageReport = require("../../content/new-cairo-prices-2026-11-23.json");
@@ -1645,7 +1646,10 @@ function renderProject(projects, slug, lang, article = null) {
   const localizedContent = localizedProjectContent(project,lang);
   // Written guides say the starting price with a token, filled from the live units here as on the
   // static pages ("{{min_price}}" -> "5,845,000"), so the copy never goes stale.
-  const fillTokens = (value) => String(value ?? "").replaceAll("{{min_price}}", new Intl.NumberFormat("en-US").format(Math.round(minPrice || 0)));
+  // Dec 2026: more tokens (per unit type, price per m², live price sentences) and the developer-price date
+  // next to prices in paragraphs and answers (_price-tokens.cjs). Titles and meta keep no date.
+  const fillTokens = (value) => fillPriceTokens(value, project.units, { lang });
+  const fillDated = (value) => fillPriceTokens(value, project.units, { lang, dated: true });
   // The project carries its own full written guide: don't repeat an older embedded guide,
   // the developer bio, or a "no units" notice under it.
   const ownGuide = hasIndexableContent(project, lang);
@@ -1672,11 +1676,11 @@ function renderProject(projects, slug, lang, article = null) {
     `Hello Tycoons Investments,\nI am interested in this project:\n\nProject: ${project.name}\nDeveloper: ${project.developer}\nLocation: ${location}\nStarting price: ${formatPrice(projectMinPrice(project), "en")}\nStatus: Available\n\nURL: ${SITE_URL}${path}\n\nPlease send me available options and details.\n\nSource: project_page\nPage: ${SITE_URL}${path}`,
   );
   const extraSections = localizedContent?.article_sections?.length
-    ? renderLocalizedSections(localizedContent.article_sections,{escapeHtml,replaceTokens:fillTokens})
+    ? renderLocalizedSections(localizedContent.article_sections,{escapeHtml,replaceTokens:fillTokens,replaceText:fillDated})
     : (searchContent?.sections?.(contentVars) || [])
     .map(([heading, text]) => `<section><h2>${escapeHtml(heading)}</h2><p>${escapeHtml(text)}</p></section>`)
     .join("");
-  const projectFaq = localizedContent?.faq?.length?localizedContent.faq.map((item)=>[fillTokens(item.question),fillTokens(item.answer)]):(searchContent?.faq?.(contentVars) || []);
+  const projectFaq = localizedContent?.faq?.length?localizedContent.faq.map((item)=>[fillTokens(item.question),fillDated(item.answer)]):(searchContent?.faq?.(contentVars) || []);
   const visibleProjectFaq = localizedContent?.article_sections?.some((section) => /أسئلة شائعة|frequently asked|\bfaq\b/i.test(String(section.heading || ""))) ? [] : projectFaq;
   // English only: the Arabic project page is the pre-rendered one (scripts/lib/data-pages.cjs), which adds this block itself.
   const showcase = ar ? "" : showcaseHtml({

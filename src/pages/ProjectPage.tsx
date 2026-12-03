@@ -25,6 +25,7 @@ import GuideBody from "@/components/GuideBody";
 import PriceDateNote from "@/components/PriceDateNote";
 import { useDeveloper } from "@/lib/developers";
 import { fallbackImageFor, useInventory, type InventoryUnit } from "@/lib/inventory";
+import { fillPriceTokens, type PriceTokenUnit } from "@/lib/priceTokens";
 import { buildProjectFaq, cleanPublicFaq, isCuratedFaq, projectsFromUnits, researchFaqItems } from "@/lib/projectFaq";
 import {
   loadProjectPage,
@@ -148,16 +149,20 @@ function FinancingDetails({
   );
 }
 
-function replaceTokens(value: string, minPrice: number, minArea: number, maxArea: number) {
-  return value
-    .replaceAll("{{min_price}}", formatPrice(minPrice))
+// Price tokens of written guides are filled from the live units (src/lib/priceTokens.ts, same rules as the
+// static pages): paragraphs and answers also get the developer-price date next to a price (Dec 2026).
+function replaceTokens(value: string, minPrice: number, minArea: number, maxArea: number, dated = false, tokenUnits: PriceTokenUnit[] = []) {
+  const base = value
     .replaceAll("{{min_area}}", String(minArea))
     .replaceAll("{{max_area}}", String(maxArea));
+  // Blocks rendered without the project's units (minPrice 0) keep the old fallback.
+  if (!tokenUnits.length) return base.replaceAll("{{min_price}}", formatPrice(minPrice));
+  return fillPriceTokens(base, tokenUnits, { dated });
 }
 
-function RichSegments({ value, minPrice, minArea, maxArea }: { value: ProjectContentSegment[]; minPrice: number; minArea: number; maxArea: number }) {
+function RichSegments({ value, minPrice, minArea, maxArea, units = [] }: { value: ProjectContentSegment[]; minPrice: number; minArea: number; maxArea: number; units?: PriceTokenUnit[] }) {
   return <>{value.map((segment, index) => {
-    const label = replaceTokens(segment.text, minPrice, minArea, maxArea);
+    const label = replaceTokens(segment.text, minPrice, minArea, maxArea, true, units);
     return segment.href ? <a key={index} href={segment.href} rel={segment.href.startsWith("https://") ? "noopener noreferrer" : undefined} className="font-semibold text-[#9a640f] underline">{label}</a> : <span key={index}>{label}</span>;
   })}</>;
 }
@@ -583,10 +588,10 @@ export default function ProjectPage() {
             mainEntity: [
               ...faq.map((item) => ({
                 "@type": "Question",
-                name: replaceTokens(item.question, minPrice, minArea, maxArea),
+                name: replaceTokens(item.question, minPrice, minArea, maxArea, false, projectUnits),
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: replaceTokens(item.answer, minPrice, minArea, maxArea),
+                  text: replaceTokens(item.answer, minPrice, minArea, maxArea, true, projectUnits),
                 },
               })),
               // «أسئلة بالأرقام»: rent, yield, resale, plans, live offers, developer record.
@@ -674,26 +679,26 @@ export default function ProjectPage() {
             <ProjectNumbersSection items={numbers.items} projectName={arabicHeadingName} updated={numbers.updated} />
             {localizedArabic?.article_sections.length ? localizedArabic.article_sections.map((section, sectionIndex) => (
               <section key={section.key || section.heading} className={sectionIndex ? "mt-12" : ""}>
-                {section.heading && <h2 className={sectionIndex ? "text-2xl font-extrabold" : "text-3xl font-extrabold"}>{replaceTokens(section.heading, minPrice, minArea, maxArea)}</h2>}
+                {section.heading && <h2 className={sectionIndex ? "text-2xl font-extrabold" : "text-3xl font-extrabold"}>{replaceTokens(section.heading, minPrice, minArea, maxArea, false, projectUnits)}</h2>}
                 {section.blocks.map((block, blockIndex) => block.type === "subheading" ? (
-                  <h3 key={blockIndex} className="mt-7 text-xl font-extrabold">{replaceTokens(block.text, minPrice, minArea, maxArea)}</h3>
+                  <h3 key={blockIndex} className="mt-7 text-xl font-extrabold">{replaceTokens(block.text, minPrice, minArea, maxArea, false, projectUnits)}</h3>
                 ) : block.type === "ordered_list" ? (
-                  <ol key={blockIndex} className="mt-5 list-decimal space-y-3 pr-6 font-light leading-loose text-[#556070]">{block.items.map((item, itemIndex) => <li key={itemIndex}><RichSegments value={item} minPrice={minPrice} minArea={minArea} maxArea={maxArea} /></li>)}</ol>
+                  <ol key={blockIndex} className="mt-5 list-decimal space-y-3 pr-6 font-light leading-loose text-[#556070]">{block.items.map((item, itemIndex) => <li key={itemIndex}><RichSegments value={item} minPrice={minPrice} minArea={minArea} maxArea={maxArea} units={projectUnits} /></li>)}</ol>
                 ) : (
-                  <p key={blockIndex} className="mt-5 font-light leading-loose text-[#556070]"><RichSegments value={block.content} minPrice={minPrice} minArea={minArea} maxArea={maxArea} /></p>
+                  <p key={blockIndex} className="mt-5 font-light leading-loose text-[#556070]"><RichSegments value={block.content} minPrice={minPrice} minArea={minArea} maxArea={maxArea} units={projectUnits} /></p>
                 ))}
               </section>
             )) : articleSections.map((section, sectionIndex) => (
               <section key={section.heading} className={sectionIndex ? "mt-12" : ""}>
                 <h2 className={sectionIndex ? "text-2xl font-extrabold" : "text-3xl font-extrabold"}>
-                  {replaceTokens(section.heading, minPrice, minArea, maxArea)}
+                  {replaceTokens(section.heading, minPrice, minArea, maxArea, false, projectUnits)}
                 </h2>
                 {section.paragraphs.map((paragraph, paragraphIndex) => (
                   <p
                     key={paragraph}
                     className={`${paragraphIndex ? "mt-5" : "mt-6"} font-light leading-loose text-[#556070]`}
                   >
-                    {replaceTokens(paragraph, minPrice, minArea, maxArea)}
+                    {replaceTokens(paragraph, minPrice, minArea, maxArea, true, projectUnits)}
                   </p>
                 ))}
               </section>
@@ -745,10 +750,10 @@ export default function ProjectPage() {
                 {visibleFaq.map((item) => (
                   <details key={item.question} className="group rounded-2xl border border-[#dde4ee] bg-white/70 p-5">
                     <summary className="cursor-pointer list-none font-bold">
-                      {replaceTokens(item.question, minPrice, minArea, maxArea)}
+                      {replaceTokens(item.question, minPrice, minArea, maxArea, false, projectUnits)}
                     </summary>
                     <p className="mt-3 font-light leading-relaxed text-[#556070]">
-                      {replaceTokens(item.answer, minPrice, minArea, maxArea)}
+                      {replaceTokens(item.answer, minPrice, minArea, maxArea, true, projectUnits)}
                     </p>
                   </details>
                 ))}
