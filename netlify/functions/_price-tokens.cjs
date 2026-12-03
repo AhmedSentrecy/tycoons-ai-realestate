@@ -9,6 +9,7 @@
 //   {{live_price_m2}}             a full sentence with the middle price per m², with the date
 // A paragraph with a price token and no date gets "(حسب أسعار المطوّر بتاريخ …)" so readers, Google and AI
 // assistants see how fresh the number is. Tokens with no matching unit read "السعر عند الطلب".
+const { unitTypeAr } = require("./_unit-labels.cjs");
 const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 const EN_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const PRICE_TOKEN = /\{\{(min_price(?::[^}]*)?|price_m2|live_prices|live_price_m2)\}\}/;
@@ -75,7 +76,7 @@ function livePrices(units, lang) {
     const area = num(unit.area_sqm);
     return lang === "en"
       ? `${unit.unit_type || "Unit"}${area ? ` from about ${Math.round(area)} m²` : ""} at about ${shortPrice(unit.starting_price, lang)}`
-      : `${unit.unit_type || "وحدة"}${area ? ` من حوالي ${Math.round(area)} متر` : ""} بحوالي ${shortPrice(unit.starting_price, lang)}`;
+      : `${unitTypeAr(unit.unit_type) || "وحدة"}${area ? ` من حوالي ${Math.round(area)} متر` : ""} بحوالي ${shortPrice(unit.starting_price, lang)}`;
   });
   return lang === "en"
     ? `Current prices of the units we have available, in installments: ${parts.join("; ")}${dateNote(units, lang)}.`

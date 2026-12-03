@@ -156,7 +156,7 @@ function replaceTokens(value: string, minPrice: number, minArea: number, maxArea
     .replaceAll("{{min_area}}", String(minArea))
     .replaceAll("{{max_area}}", String(maxArea));
   // Blocks rendered without the project's units (minPrice 0) keep the old fallback.
-  if (!tokenUnits.length) return base.replaceAll("{{min_price}}", formatPrice(minPrice));
+  if (!tokenUnits.length) return base.replaceAll("{{min_price}}", formatPrice(minPrice)).replace(/\{\{(?:live_prices|live_price_m2|price_m2|price_date|min_price:[^}]*)\}\}/g, "").trim();
   return fillPriceTokens(base, tokenUnits, { dated });
 }
 

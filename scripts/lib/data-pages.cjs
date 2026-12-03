@@ -1,5 +1,6 @@
 "use strict";
 
+const { fillPriceTokens } = require("../../netlify/functions/_price-tokens.cjs");
 const { localizedProjectContent, renderSections: renderLocalizedSections, hasIndexableContent } = require("../../netlify/functions/_localized-project-content.cjs");
 const { showcaseHtml, unitPlan } = require("../../netlify/functions/_project-showcase.cjs");
 // Buyer FAQ computed from the live units (shared with the React project page; needs `node --import tsx`).
@@ -77,12 +78,14 @@ function deliverySummary(units, projectDelivery) {
   return years.length ? `الاستلام ${years[0]}` : "";
 }
 
-function replaceTokens(value, minPrice, minArea, maxArea) {
+function replaceTokens(value, minPrice, minArea, maxArea, dated = false, units = []) {
   // Arabic project pages: stray English words in stored copy ("Availability") read in Arabic.
-  return arabicProse(text(value))
-    .replaceAll("{{min_price}}", formatPrice(minPrice))
+  const base = arabicProse(text(value))
     .replaceAll("{{min_area}}", String(minArea))
     .replaceAll("{{max_area}}", String(maxArea));
+  // Live price tokens and the developer-price date (Dec 2026, _price-tokens.cjs), same as the live page.
+  if (!units.length) return base.replaceAll("{{min_price}}", formatPrice(minPrice)).replace(/\{\{(?:live_prices|live_price_m2|price_m2|price_date|min_price:[^}]*)\}\}/g, "").trim();
+  return fillPriceTokens(base, units, { dated });
 }
 
 function arabicField(value, fallback = "") {
@@ -427,7 +430,7 @@ function renderProjectStatic(shell, project, projectUnits, guides = [], faqConte
       }]
     : storedArticle;
   const localizedArticle = localized?.article_sections?.length
-    ? renderLocalizedSections(localized.article_sections, { escapeHtml, replaceTokens: (value) => replaceTokens(value, minPrice, minArea, maxArea) })
+    ? renderLocalizedSections(localized.article_sections, { escapeHtml, replaceTokens: (value) => replaceTokens(value, minPrice, minArea, maxArea, false, units), replaceText: (value) => replaceTokens(value, minPrice, minArea, maxArea, true, units) })
     : "";
   if (localizedArticle) article = { length: 1, map: () => ({ join: () => localizedArticle }) };
   const schemaProjectName = project.name;
@@ -476,8 +479,8 @@ function renderProjectStatic(shell, project, projectUnits, guides = [], faqConte
   <section class="mx-auto max-w-7xl px-5 py-16"><div class="grid gap-12 lg:grid-cols-[1.6fr_0.8fr]"><article>
   ${offersSectionHtml(project.offers, { projectName: headingName(project), escapeHtml })}
   ${numbersFaqHtml(numbersItems, { projectName: headingName(project), updated: numbersUpdated, escapeHtml })}
-  ${article.length ? linkProjectNames(article.map((section) => `<section class="mb-12"><h2 class="text-3xl font-extrabold">${escapeHtml(replaceTokens(section.heading, minPrice, minArea, maxArea))}</h2>${arrayValue(section.paragraphs).map((paragraph) => `<p class="mt-5 font-light leading-loose text-[#556070]">${escapeHtml(replaceTokens(paragraph, minPrice, minArea, maxArea))}</p>`).join("")}</section>`).join(""), faqContext.projectLinks, project.slug) : `<h2 class="text-3xl font-extrabold">عن ${escapeHtml(project.name)}</h2><p class="mt-5">${escapeHtml(description)}</p>`}
-  ${visibleFaq.length ? `<section><h2 class="text-2xl font-extrabold">أسئلة شائعة عن ${escapeHtml(headingName(project))}</h2>${visibleFaq.map((item) => `<details class="mt-4 rounded-2xl border border-[#e3e9f2] bg-white/70 p-5"><summary class="font-bold">${escapeHtml(replaceTokens(item.question, minPrice, minArea, maxArea))}</summary><p class="mt-3 text-[#556070]">${linkProjectNames(escapeHtml(replaceTokens(item.answer, minPrice, minArea, maxArea)), faqContext.projectLinks, project.slug)}</p></details>`).join("")}</section>` : ""}
+  ${article.length ? linkProjectNames(article.map((section) => `<section class="mb-12"><h2 class="text-3xl font-extrabold">${escapeHtml(replaceTokens(section.heading, minPrice, minArea, maxArea, false, units))}</h2>${arrayValue(section.paragraphs).map((paragraph) => `<p class="mt-5 font-light leading-loose text-[#556070]">${escapeHtml(replaceTokens(paragraph, minPrice, minArea, maxArea, true, units))}</p>`).join("")}</section>`).join(""), faqContext.projectLinks, project.slug) : `<h2 class="text-3xl font-extrabold">عن ${escapeHtml(project.name)}</h2><p class="mt-5">${escapeHtml(description)}</p>`}
+  ${visibleFaq.length ? `<section><h2 class="text-2xl font-extrabold">أسئلة شائعة عن ${escapeHtml(headingName(project))}</h2>${visibleFaq.map((item) => `<details class="mt-4 rounded-2xl border border-[#e3e9f2] bg-white/70 p-5"><summary class="font-bold">${escapeHtml(replaceTokens(item.question, minPrice, minArea, maxArea, false, units))}</summary><p class="mt-3 text-[#556070]">${linkProjectNames(escapeHtml(replaceTokens(item.answer, minPrice, minArea, maxArea, true, units)), faqContext.projectLinks, project.slug)}</p></details>`).join("")}</section>` : ""}
   ${galleryHtml(project, imageList)}
   ${nearbyProjectsHtml(project, nearbyProjects(project, faqContext.projectLinks, minPrice))}
   ${embedded}
@@ -498,8 +501,8 @@ function renderProjectStatic(shell, project, projectUnits, guides = [], faqConte
       "@id": `${canonical}#faq`,
       mainEntity: [...faq.map((item) => ({
         "@type": "Question",
-        name: replaceTokens(item.question, minPrice, minArea, maxArea),
-        acceptedAnswer: { "@type": "Answer", text: replaceTokens(item.answer, minPrice, minArea, maxArea) },
+        name: replaceTokens(item.question, minPrice, minArea, maxArea, false, units),
+        acceptedAnswer: { "@type": "Answer", text: replaceTokens(item.answer, minPrice, minArea, maxArea, true, units) },
       })), ...numbersItems.map((item) => ({
         "@type": "Question",
         name: item.question,
