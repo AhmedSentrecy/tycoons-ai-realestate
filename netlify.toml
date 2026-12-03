@@ -254,6 +254,13 @@
   to = "/.netlify/functions/seo-page?lang=ar&type=home"
   status = 200
 
+# Developer launches and offers from the WhatsApp groups, live the same day (Dec 2026).
+[[redirects]]
+  from = "/new-launches"
+  to = "/.netlify/functions/seo-page?lang=ar&type=launches"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/en/"
   to = "/en/index.html"
