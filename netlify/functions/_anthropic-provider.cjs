@@ -14,9 +14,9 @@ const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION = "2023-06-01";
 // Nov 2026: Opus writes the articles, Sonnet does the web research (reads many search results)
 // and the lighter jobs that ask for it with request.claude_model (translation, keyword spellings).
-// Dec 2026: articles are written with Sonnet by default to keep Claude spend inside the monthly balance
-// (about half the price of Opus). Set ANTHROPIC_ARTICLE_MODEL=claude-opus-5-5 in Netlify to go back.
-const DEFAULT_MODEL = "claude-sonnet-5-5";
+// Articles are written with Opus. A Sonnet test on 3 Dec 2026 (Olin) wrote a draft that then failed the draft
+// checks (generation_background_failed), so Opus stays the default. ANTHROPIC_ARTICLE_MODEL overrides it.
+const DEFAULT_MODEL = "claude-opus-5-5";
 const DEFAULT_RESEARCH_MODEL = "claude-sonnet-5-5";
 // Tried in order: if Claude rejects a tool definition (400, free), the next form is sent.
 // Newer versions call search "direct" (without the code-execution filter) to keep the same behaviour.
