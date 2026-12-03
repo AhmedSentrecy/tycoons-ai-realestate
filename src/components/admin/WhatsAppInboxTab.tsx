@@ -37,6 +37,7 @@ import { useAdmin } from "./AdminContext";
 import ProjectForm, { type NewProject } from "./ProjectForm";
 import { FinishingSelect, SearchSelect } from "./SearchSelect";
 import PhotoViewer from "./PhotoViewer";
+import ProjectGatePanel from "./ProjectGatePanel";
 import { Badge, Chip, EmptyState, inputClass, Modal } from "./ui";
 
 /** Bucket for units whose project name did not match any project on the site. */
@@ -104,6 +105,8 @@ export default function WhatsAppInboxTab({
   const [query, setQuery] = useState("");
   const [unitQuery, setUnitQuery] = useState("");
   const [groupsOpen, setGroupsOpen] = useState(false);
+  /** «بوابة المشاريع»: one decision per WhatsApp name the site does not know. */
+  const [gateOpen, setGateOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [unitsState, setUnitsState] = useState<{ projectId: string; units: AdminUnit[] }>({ projectId: "", units: [] });
 
@@ -182,6 +185,9 @@ export default function WhatsAppInboxTab({
     return { draftsReady: ready.size, draftsReview: review.size, researching: researching.size, units };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, doubts, drafts, projectById]);
+
+  /** Units with no site project (they wait in «بوابة المشاريع» as names). */
+  const unlinkedCount = useMemo(() => items.filter((item) => !item.project_id).length, [items]);
 
   /** Right-hand list: one row per project that has WhatsApp units (+ one row for the unmatched ones). */
   const buckets = useMemo(() => {
@@ -494,6 +500,15 @@ export default function WhatsAppInboxTab({
         {status === "pending" && (
           <div className="mt-2 rounded-2xl border border-[#e3e9f2] p-2.5">
             <p className="mb-2 text-sm font-black">شغلك النهارده</p>
+            <button
+              onClick={() => setGateOpen(true)}
+              className="mb-1.5 flex w-full items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-2 text-right text-sm"
+            >
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-red-600 text-xs font-black text-white">0</span>
+              <span className="me-auto font-bold">بوابة المشاريع: أسامي مشاريع مستنية قرار واحد</span>
+              <span className="font-black">{unlinkedCount}</span>
+              <span className="rounded-full border border-red-300 px-2.5 py-0.5 text-xs font-black text-red-700">افتح</span>
+            </button>
             <div className="space-y-1.5 text-sm">
               {(
                 [
@@ -1131,6 +1146,18 @@ export default function WhatsAppInboxTab({
             reload();
           }}
         />
+      )}
+      {gateOpen && (
+        <Modal
+          title="بوابة المشاريع"
+          wide
+          onClose={() => {
+            setGateOpen(false);
+            reload();
+          }}
+        >
+          <ProjectGatePanel projects={projects} onChanged={onChanged} />
+        </Modal>
       )}
       {groupsOpen && (
         <GroupsDialog
