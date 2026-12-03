@@ -894,7 +894,8 @@ async function siteUnitsOf(projectIds: string[]): Promise<Json[]> {
  * The price rule for every waiting unit of a site project:
  * - measured against the site's latest price of the same project + phase + type + bedrooms (the same unit when
  *   there is one): up to 10% ok, 10-20% a look, over 20% most likely wrong;
- * - nothing to measure against: the first unit of its type goes up when its phase is known, else it waits;
+ * - nothing to measure against: the first unit of its type goes up when its phase is known or the project has no
+ *   phases on the site (one phase), else it waits;
  * - 3+ types of one phase up by about the same % (or a price change announced by the developer): one raise card.
  * Phases are filled the site's way first (also from the WhatsApp project name, e.g. "Sarai - ESSE Residences").
  */
@@ -922,14 +923,15 @@ async function priceChecks(rows: Json[]): Promise<{ checks: Record<string, Price
     const price = Number(row.starting_price) || 0;
     if (!(price > 0)) continue;
     const own = byProject.get(text(row.project_id)) ?? [];
-    const phased = own.some((unit) => text(unit.phase));
+    const phased = own.some((unit) => text(unit.phase)) || Boolean(spellings.get(text(row.project_id))?.size);
     const phase = text(row.phase);
     const same = own.filter((unit) => Number(unit.starting_price) > 0 && sameType(unit.unit_type, row.unit_type)
       && norm(unit.bedrooms_text) === norm(row.bedrooms_text) && (!(phased && phase) || norm(unit.phase) === norm(phase)));
     const match = same.find((unit) => text(unit.id) === text(row.match_unit_id)) ?? null;
     const ref = match ?? [...same].sort((a, b) => text(b.last_updated_at).localeCompare(text(a.last_updated_at)))[0] ?? null;
     if (!ref) {
-      checks[id] = { verdict: phase ? "ok" : "first_no_phase", diff: null, ref_price: null, ref_unit_id: null };
+      // A project with no phases on the site is one phase (3 Dec 2026): its first unit of a type goes up too.
+      checks[id] = { verdict: phase || !phased ? "ok" : "first_no_phase", diff: null, ref_price: null, ref_unit_id: null };
       continue;
     }
     const diff = priceDiff(price, Number(row.area_sqm) || 0, { price: Number(ref.starting_price), area: Number(ref.area_sqm) || 0, sameUnit: Boolean(match) });
