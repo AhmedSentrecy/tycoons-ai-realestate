@@ -26,6 +26,67 @@
 
 # Developer names unified in Supabase (Oct 2026): Hyde Park, Hydepark and Ora
 # variants now resolve to one developer page each. El Shorouk lost its Arabic suffix.
+# Duplicate developers merged in the DB on 3 Dec 2026 (one page per developer).
+[[redirects]]
+  from = "/ar/developers/city-edge-developments"
+  to = "/ar/developers/city-edge"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/developers/city-edge-developments"
+  to = "/en/developers/city-edge"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ar/developers/living-yards-developments"
+  to = "/ar/developers/living-yards"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/developers/living-yards-developments"
+  to = "/en/developers/living-yards"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ar/developers/arab-developers-holding-adh"
+  to = "/ar/developers/arab-developers-holding"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/developers/arab-developers-holding-adh"
+  to = "/en/developers/arab-developers-holding"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ar/developers/arabia-holding-arabia-holding-for-real-estate-development-ar"
+  to = "/ar/developers/arabia-holding"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/developers/arabia-holding-arabia-holding-for-real-estate-development-ar"
+  to = "/en/developers/arabia-holding"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ar/developers/safwa-urban-development-sud"
+  to = "/ar/developers/safwa-urban-development"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/developers/safwa-urban-development-sud"
+  to = "/en/developers/safwa-urban-development"
+  status = 301
+  force = true
+
 [[redirects]]
   from = "/ar/developers/hydepark-developments"
   to = "/ar/developers/hyde-park-developments"
