@@ -315,11 +315,18 @@
   to = "/.netlify/functions/seo-page?lang=ar&type=home"
   status = 200
 
-# Developer launches and offers from the WhatsApp groups, live the same day (Dec 2026).
+# «أحدث العروض والطروحات العقارية»: developer launches and offers from the WhatsApp groups, live the same day.
+# Renamed 4 Dec 2026 after keyword research (it holds offers too); the first URL moves here.
 [[redirects]]
-  from = "/new-launches"
+  from = "/offers-and-launches"
   to = "/.netlify/functions/seo-page?lang=ar&type=launches"
   status = 200
+  force = true
+
+[[redirects]]
+  from = "/new-launches"
+  to = "/offers-and-launches"
+  status = 301
   force = true
 
 [[redirects]]

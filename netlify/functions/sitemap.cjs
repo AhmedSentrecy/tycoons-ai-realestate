@@ -70,7 +70,7 @@ exports.handler = async function handler() {
       fetchPublishedArticles(),
       fetchRows("project_offers", "created_at,updated_at", { active: "eq.true" }).catch(() => []),
     ]);
-    // /new-launches changes whenever a launch or offer is approved: its lastmod is the newest one.
+    // /offers-and-launches changes whenever a launch or offer is approved: its lastmod is the newest one.
     const newestOffer = offers.map((row) => row.updated_at || row.created_at).filter(Boolean).sort().pop() || null;
     attachPublishedGuides(projects, articles, new Set(units.map((unit) => String(unit.project_id))));
     // Mirror the directory's name-derived URLs for live units whose project has no stored slug.
@@ -91,7 +91,7 @@ exports.handler = async function handler() {
       [`${SITE_URL}/`, null],
       [`${SITE_URL}/en/directory/`, null],
       [`${SITE_URL}/ar/`, null],
-      [`${SITE_URL}/new-launches`, newestOffer],
+      [`${SITE_URL}/offers-and-launches`, newestOffer],
       [`${SITE_URL}/en/`, null],
       [`${SITE_URL}/guides/`, null],
       [`${SITE_URL}/en/guides/`, null],

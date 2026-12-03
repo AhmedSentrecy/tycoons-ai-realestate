@@ -17,7 +17,7 @@ const ease = [0.22, 1, 0.36, 1] as const;
 
 export default function Projects() {
   const scroller = useRef<HTMLDivElement>(null);
-  // Projects picked in the admin («طروحات عقارية جديدة» tab); the built-in list until/unless set.
+  // Projects picked in the admin («أحدث العروض والطروحات العقارية» tab); the built-in list until/unless set.
   const [projects, setProjects] = useState<Project[]>(defaultProjects);
   useEffect(() => {
     let active = true;
@@ -47,12 +47,12 @@ export default function Projects() {
               <span className="h-1.5 w-1.5 rounded-full bg-red-400 animate-pulse-dot" />
               <span className="text-xs font-semibold tracking-wide text-red-300">{tr("مباشر")}</span>
             </div>
-            <h2 className="text-3xl font-extrabold text-white sm:text-4xl">{tr("طروحات عقارية جديدة")}</h2>
+            <h2 className="text-3xl font-extrabold text-white sm:text-4xl">{tr("أحدث العروض والطروحات العقارية")}</h2>
             <p className="mt-3 max-w-md text-sm font-light leading-relaxed text-white/60">
               {tr("أول فرصة لمشاريع لسه نازلة — من المطوّرين مباشرة، قبل السوق كله.")}</p>
             {!isEnglish() && (
-              <a href="/new-launches" className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-[#f0bd4f] hover:text-white">
-                كل الطروحات العقارية الجديدة وأسعارها ←
+              <a href="/offers-and-launches" className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-[#f0bd4f] hover:text-white">
+                عرض جميع العروض والطروحات العقارية ←
               </a>
             )}
           </motion.div>

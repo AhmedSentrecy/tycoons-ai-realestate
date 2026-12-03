@@ -136,7 +136,7 @@
     return "page";
   }
 
-  // A card that names its own project (the /new-launches page lists many) wins over the page URL.
+  // A card that names its own project (the /offers-and-launches page lists many) wins over the page URL.
   function cardData(element, name) {
     try {
       var card = element && element.closest ? element.closest("[data-" + name + "]") : null;
