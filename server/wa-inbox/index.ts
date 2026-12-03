@@ -2733,6 +2733,7 @@ async function hourlySummary(force = false) {
     `• ${counts.names} اسم مشروع في «بوابة المشاريع»`,
     `• ${counts.hot} لانش/عرض/تغيير أسعار مستنيين`,
     "",
+    ...(await claudeSpendLines().catch(() => [] as string[])),
     ADMIN_URL,
   );
   await sendToSiteGroup(lines.join("\n"));
@@ -2759,6 +2760,36 @@ async function sendToSiteGroup(message: string) {
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) throw new HttpError(502, `waha_send_failed:${response.status}`);
+}
+
+/** Sum of Claude spend since a time, from every usage log (SQL function claude_spend). */
+async function claudeSpendSince(since: string) {
+  const { data, error } = await db.rpc("claude_spend", { since });
+  fail(error);
+  return ((data ?? []) as Json[]).reduce((sum, row) => sum + (Number(row.cost_usd) || 0), 0);
+}
+
+/**
+ * «صرف Claude» lines for the hourly summary (Dec 2026): today and this month (Cairo time) from our own logs, and
+ * the balance left = the balance read from the Claude Console (settings claude_balance_usd / claude_balance_as_of)
+ * minus what we logged since then. Our logs are close to the bill, not the bill itself, so it says «تقريبًا».
+ */
+async function claudeSpendLines() {
+  const cairo = new Date(Date.now() + 2 * 3600_000);
+  const day = new Date(Date.UTC(cairo.getUTCFullYear(), cairo.getUTCMonth(), cairo.getUTCDate()) - 2 * 3600_000).toISOString();
+  const month = new Date(Date.UTC(cairo.getUTCFullYear(), cairo.getUTCMonth(), 1) - 2 * 3600_000).toISOString();
+  const [today, thisMonth] = await Promise.all([claudeSpendSince(day), claudeSpendSince(month)]);
+  const balance = Number(await setting("claude_balance_usd"));
+  const asOf = await setting("claude_balance_as_of");
+  const left = balance > 0 && asOf ? balance - (await claudeSpendSince(asOf)) : null;
+  const daysLeft = new Date(Date.UTC(cairo.getUTCFullYear(), cairo.getUTCMonth() + 1, 0)).getUTCDate() - cairo.getUTCDate() + 1;
+  const usd = (value: number) => `$${value.toFixed(2)}`;
+  return [
+    "💸 صرف Claude:",
+    `• النهارده ${usd(today)} · الشهر ده ${usd(thisMonth)}`,
+    ...(left !== null ? [`• الرصيد تقريبًا ${usd(left)} · يكفّي ${usd(Math.max(left, 0) / daysLeft)} في اليوم لآخر الشهر`] : []),
+    "",
+  ];
 }
 
 /** Waiting launches / offers / price changes (for «شغلك النهارده»). */

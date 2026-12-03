@@ -142,6 +142,24 @@ function sheetToCsv(bytes: Uint8Array, fileName: string) {
   return out.length > MAX_SHEET_CHARS ? `${out.slice(0, MAX_SHEET_CHARS)}\n[sheet cut here: too long]` : out;
 }
 
+// ---------- Claude spend log (Dec 2026): every Claude call here goes to public.ai_usage with its cost ----------
+const CLAUDE_PRICES: Record<string, [number, number]> = { "claude-opus-5-5": [4, 20], "claude-sonnet-5-5": [2, 10], "claude-haiku-5-5": [0.1, 0.5] };
+
+/** Logs the tokens and dollar cost of one Claude answer. Never throws. */
+export async function logClaudeUsage(source: string, model: string, usage: unknown, ref = "") {
+  try {
+    const u = (usage ?? {}) as Json;
+    const [inPrice, outPrice] = CLAUDE_PRICES[model] ?? [4, 20];
+    const input = Number(u.input_tokens) || 0, output = Number(u.output_tokens) || 0;
+    const cacheRead = Number(u.cache_read_input_tokens) || 0, cacheWrite = Number(u.cache_creation_input_tokens) || 0;
+    const searches = Number(((u.server_tool_use ?? {}) as Json).web_search_requests) || 0;
+    const cost = (input * inPrice + cacheRead * inPrice * 0.1 + cacheWrite * inPrice * 1.25 + output * outPrice) / 1_000_000 + searches * 0.01;
+    await db.from("ai_usage").insert({ source, model, input_tokens: input, output_tokens: output, cache_read_tokens: cacheRead, cache_write_tokens: cacheWrite, web_searches: searches, cost_usd: Math.round(cost * 100000) / 100000, ref: ref.slice(0, 200) || null });
+  } catch (error) {
+    console.error("usage log failed", error);
+  }
+}
+
 /**
  * Big messages (a sheet, or text over LONG_TEXT characters) are read without long thinking: thinking counts
  * toward max_tokens, and on big messages it used them all before Claude wrote the units (claude_bad_json:
@@ -169,6 +187,7 @@ async function askClaude(content: unknown[], big = false): Promise<Json> {
     signal: AbortSignal.timeout(130_000),
   });
   const data = (await response.json().catch(() => ({}))) as Json;
+  if (response.ok) await logClaudeUsage("wa_reader", MODEL, data.usage);
   // Safety net: if the API refuses the big-message settings, read it the normal way.
   if (!response.ok && big && response.status === 400) return askClaude(content, false);
   if (!response.ok) throw new Error(`claude_${response.status}:${text((data.error as Json | undefined)?.message).slice(0, 300)}`);
@@ -263,7 +282,7 @@ async function processSiteMessage(event: Json) {
   const handle = async (publicUrl: string, image: { mime: string; bytes: Uint8Array } | null) => {
     if (!command) return await readSiteMessage(logId, text(payload.body), image, fileName);
     await runCommand(
-      { db, settings, anthropicKey: siteAnthropicKey, sendToGroup: sendGroupText },
+      { db, settings, anthropicKey: siteAnthropicKey, sendToGroup: sendGroupText, logUsage: logClaudeUsage },
       { logId, groupId, sender: text(info.PushName) || senderNumbers(payload)[0] || "", body: text(payload.body), mediaUrl: publicUrl, fileName },
     );
   };
@@ -363,6 +382,7 @@ async function readSiteMessage(logId: number, body: string, image: { mime: strin
       signal: AbortSignal.timeout(100_000),
     });
     const data = (await response.json().catch(() => ({}))) as Json;
+    if (response.ok) await logClaudeUsage("site_group", SITE_MODEL, data.usage, `log:${logId}`);
     if (!response.ok) throw new Error(`claude_${response.status}:${text((data.error as Json | undefined)?.message).slice(0, 200)}`);
     const block = ((data.content as Json[]) ?? []).find((item) => item.type === "text");
     const parsed = JSON.parse(text(block?.text) || "{}") as Json;
