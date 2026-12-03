@@ -2566,7 +2566,7 @@ const updateKey = (row: Json) => `${text(row.project_id) || aliasKey(row.project
  */
 async function importUpdates() {
   const { data: logs, error } = await db.from("wa_message_log").select("id,created_at,group_name,ai_updates")
-    .not("ai_updates", "is", null).in("status", ["chatgpt_read", "chatgpt_project_update", "stored"]).order("id").limit(5000);
+    .not("ai_updates", "is", null).in("status", ["chatgpt_read", "chatgpt_project_update", "stored", ...SITE_STATUSES]).order("id").limit(5000);
   fail(error);
   const { data: done, error: doneError } = await db.from("wa_project_updates").select("message_log_id").limit(20000);
   fail(doneError);
@@ -2633,6 +2633,7 @@ async function supersedeOld(): Promise<number> {
 async function updatesList(body: Json) {
   const imported = await importUpdates();
   await closeIgnored(await ignoredNames(), [], await unlinkedUpdates());
+  await closeSiteHandled();
   const status = ["pending", "applied", "ignored"].includes(text(body.status)) ? text(body.status) : "pending";
   const { data, error } = await db.from("wa_project_updates").select(UPDATE_COLUMNS).eq("status", status)
     .order(status === "pending" ? "message_date" : "decided_at", { ascending: false }).limit(status === "pending" ? 2000 : 300);
@@ -2654,6 +2655,110 @@ async function updatesList(body: Json) {
     counts[name] = count ?? 0;
   }
   return { items, projects, counts, imported };
+}
+
+/** Ahmed's own «website offers and updates» group: read at once by the API (wa-direct), published by Claude's site task. */
+const SITE_STATUSES = ["site_new", "claude_site_done", "claude_site_skipped"];
+
+/** Updates from the site group that Claude's site task already published (applied) or skipped (ignored). */
+async function closeSiteHandled() {
+  const { data: logs, error } = await db.from("wa_message_log").select("id,status").in("status", ["claude_site_done", "claude_site_skipped"])
+    .gte("created_at", new Date(Date.now() - 30 * 86_400_000).toISOString()).limit(2000);
+  fail(error);
+  const done = ((logs ?? []) as Json[]).filter((row) => text(row.status) === "claude_site_done").map((row) => Number(row.id));
+  const skipped = ((logs ?? []) as Json[]).filter((row) => text(row.status) === "claude_site_skipped").map((row) => Number(row.id));
+  const now = new Date().toISOString();
+  for (let i = 0; i < done.length; i += 200) {
+    fail((await db.from("wa_project_updates").update({ status: "applied", decided_at: now }).in("message_log_id", done.slice(i, i + 200)).eq("status", "pending")).error);
+  }
+  for (let i = 0; i < skipped.length; i += 200) {
+    fail((await db.from("wa_project_updates").update({ status: "ignored", decided_at: now }).in("message_log_id", skipped.slice(i, i + 200)).eq("status", "pending")).error);
+  }
+}
+
+// ---------- hourly WhatsApp summary (Dec 2026) ----------
+// A fixed template (no AI): new urgent items with a red mark and their details, then the counts.
+// Sent from the automation number (WAHA) to «Website offers and updates» only, and only when something changed.
+
+const SITE_GROUP_NAME = /website\s*offers\s*(and|&)\s*updates/i;
+const ADMIN_URL = "https://tycoons-inv.com/admin";
+const SUMMARY_SEEN_KEY = "wa_summary_seen";
+const SUMMARY_LAST_KEY = "wa_summary_last";
+const UPDATE_LABELS_AR: Record<string, string> = { launch: "لانش", offer: "عرض", price_change: "تغيير أسعار" };
+
+async function setting(key: string) {
+  const { data, error } = await db.from("media_admin_settings").select("value").eq("key", key).maybeSingle();
+  fail(error);
+  return text(data?.value);
+}
+
+async function hourlySummary(force = false) {
+  const [units, names] = await Promise.all([list({ status: "pending" }), namesList()]);
+  const { data: hot, error: hotError } = await db.from("wa_project_updates").select("id,project_name,update_type,headline_ar,details,project_id")
+    .eq("status", "pending").in("update_type", HOT_UPDATE_TYPES).order("message_date", { ascending: false }).limit(500);
+  fail(hotError);
+  // Urgent items, each with a stable key so it is announced once.
+  const urgent: { key: string; line: string; detail: string }[] = [];
+  for (const row of (hot ?? []) as Json[]) {
+    urgent.push({ key: `u${row.id}`, line: `${UPDATE_LABELS_AR[text(row.update_type)] ?? "تحديث"} — ${text(row.project_name)}`, detail: text(row.headline_ar) || text(row.details).slice(0, 160) });
+  }
+  for (const raise of units.price_raises) {
+    urgent.push({ key: `r${raise.group}|${Math.round(raise.diff * 100)}`, line: `زيادة أسعار — ${raise.project_name}${raise.phase ? ` ${raise.phase}` : ""} حوالي ${raise.diff > 0 ? "+" : ""}${Math.round(raise.diff * 100)}%`, detail: `${raise.types} نوع · ${raise.ids.length} وحدة · «وافق على الزيادة» في وحدات واتساب` });
+  }
+  const suspect = units.items.filter((row) => (units.doubts[String(row.id)] ?? []).includes("price_suspect"));
+  for (const row of suspect) {
+    const check = units.price_checks[String(row.id)];
+    urgent.push({ key: `s${row.id}`, line: `سعر غالبًا غلط — ${text(row.project_name)} ${text(row.unit_type)}`, detail: check?.diff != null ? `${Math.round(check.diff * 100)}% عن سعر الموقع` : "" });
+  }
+  for (const card of names.names.filter((item) => item.urgent && item.units >= GATE_URGENT_UNITS)) {
+    urgent.push({ key: `n${card.key}`, line: `اسم مشروع جديد — ${card.name}`, detail: `${card.units} وحدة مستنية · «بوابة المشاريع»` });
+  }
+  let seen: string[] = [];
+  try { seen = JSON.parse((await setting(SUMMARY_SEEN_KEY)) || "[]"); } catch { seen = []; }
+  const fresh = urgent.filter((item) => !seen.includes(item.key));
+  const ready = units.items.filter((row) => !(units.doubts[String(row.id)] ?? []).length).length;
+  const counts = { pending: units.items.length, ready, review: units.items.length - ready, names: names.totals.names, hot: (hot ?? []).length };
+  const countsKey = JSON.stringify(counts);
+  if (!force && !fresh.length && countsKey === (await setting(SUMMARY_LAST_KEY))) return { sent: false, reason: "nothing_new", counts };
+  const lines: string[] = [];
+  for (const item of fresh.slice(0, 15)) {
+    lines.push(`🔴 *عاجلة* — ${item.line}`);
+    if (item.detail) lines.push(item.detail);
+    lines.push("");
+  }
+  if (fresh.length > 15) lines.push(`🔴 و${fresh.length - 15} حاجة عاجلة تانية`, "");
+  lines.push(
+    "عادي:",
+    `• ${counts.pending} وحدة مستنية: ${counts.ready} جاهزة · ${counts.review} محتاجة مراجعة`,
+    `• ${counts.names} اسم مشروع في «بوابة المشاريع»`,
+    `• ${counts.hot} لانش/عرض/تغيير أسعار مستنيين`,
+    "",
+    ADMIN_URL,
+  );
+  await sendToSiteGroup(lines.join("\n"));
+  // Remember what was announced (only keys still open, so the list stays short).
+  const open = new Set(urgent.map((item) => item.key));
+  await setSetting(SUMMARY_SEEN_KEY, JSON.stringify([...new Set([...seen.filter((key) => open.has(key)), ...fresh.map((item) => item.key)])]));
+  await setSetting(SUMMARY_LAST_KEY, countsKey);
+  return { sent: true, urgent: fresh.length, counts };
+}
+
+/** WAHA sendText from the automation number, to «Website offers and updates» only (never another group). */
+async function sendToSiteGroup(message: string) {
+  const { data: groups, error } = await db.from("wa_groups").select("group_id,name").limit(1000);
+  fail(error);
+  const site = ((groups ?? []) as Json[]).find((group) => SITE_GROUP_NAME.test(text(group.name)));
+  if (!site) throw new HttpError(404, "site_group_not_found");
+  const base = (await setting("wa_waha_base_url")).replace(/\/+$/, "");
+  const key = await setting("wa_waha_key");
+  if (!/^https?:\/\//i.test(base) || !key) throw new HttpError(500, "waha_not_configured");
+  const response = await fetch(`${base}/api/sendText`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Api-Key": key },
+    body: JSON.stringify({ session: "default", chatId: text(site.group_id), text: message }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) throw new HttpError(502, `waha_send_failed:${response.status}`);
 }
 
 /** Waiting launches / offers / price changes (for «شغلك النهارده»). */
@@ -3110,6 +3215,19 @@ Deno.serve(async (req: Request) => {
         .catch((error) => console.error("photo_suggest", error))
         .then(() => researchRun())
         .catch((error) => console.error("research_run", error));
+      if (runtime?.waitUntil) runtime.waitUntil(job);
+      else await job;
+      return reply({ accepted: true });
+    }
+    if (action === "hourly_summary") {
+      // pg_cron every hour (no AI cost, runs even when «وقّف كل الأتمتة» is on).
+      await requireIntake(req);
+      const force = body.force === true || text(body.force) === "true";
+      // Answer pg_cron now; the summary is built and sent in the background (wait=true answers with the result).
+      if (body.wait === true || text(body.wait) === "true") return reply(await hourlySummary(force));
+      // deno-lint-ignore no-explicit-any
+      const runtime = (globalThis as any).EdgeRuntime;
+      const job = hourlySummary(force).catch((error) => console.error("hourly_summary", error));
       if (runtime?.waitUntil) runtime.waitUntil(job);
       else await job;
       return reply({ accepted: true });
