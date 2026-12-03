@@ -55,6 +55,8 @@ export default function ProjectUpdatesTab({ projects, onChanged }: { projects: A
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [type, setType] = useState<WaUpdateType | "">("");
+  /** «🔴 العاجل بس»: launches, offers and price changes only. */
+  const [hotOnly, setHotOnly] = useState(false);
 
   const [reloadKey, setReloadKey] = useState(0);
   const load = useCallback(() => {
@@ -86,9 +88,10 @@ export default function ProjectUpdatesTab({ projects, onChanged }: { projects: A
     const q = query.trim().toLowerCase();
     return items.filter((item) =>
       (!type || item.update_type === type) &&
+      (!hotOnly || item.hot) &&
       (!q || `${item.project_name} ${item.developer ?? ""} ${item.source_group ?? ""} ${item.details ?? ""}`.toLowerCase().includes(q)),
     );
-  }, [items, query, type]);
+  }, [items, query, type, hotOnly]);
 
   // One card per project (linked id, else the WhatsApp name); unlinked ones last.
   const groups = useMemo(() => {
@@ -97,8 +100,11 @@ export default function ProjectUpdatesTab({ projects, onChanged }: { projects: A
       const key = item.project_id || `name:${item.project_name.toLowerCase()}`;
       map.set(key, [...(map.get(key) ?? []), item]);
     }
-    return [...map.entries()].sort((a, b) => Number(a[0].startsWith("name:")) - Number(b[0].startsWith("name:")));
+    // Projects with a launch / offer / price change first (top priority), then linked before unlinked.
+    const hot = (rows: WaProjectUpdate[]) => Number(rows.some((row) => row.hot));
+    return [...map.entries()].sort((a, b) => hot(b[1]) - hot(a[1]) || Number(a[0].startsWith("name:")) - Number(b[0].startsWith("name:")));
   }, [filtered]);
+  const hotCount = useMemo(() => items.filter((item) => item.hot).length, [items]);
 
   const projectOptions = useMemo(
     () => hideLegacyDuplicates(projects).map((row) => ({ value: row.id, label: `${row.name} — ${row.developer ?? ""}`, hint: row.area_group || row.location || "" })),
@@ -128,6 +134,14 @@ export default function ProjectUpdatesTab({ projects, onChanged }: { projects: A
           <Chip active={view === "offers"} onClick={() => setView("offers")}>العروض المنشورة على الموقع</Chip>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
+          {status === "pending" && (
+            <button
+              onClick={() => setHotOnly((value) => !value)}
+              className={`rounded-full px-3 py-1.5 text-xs font-black ${hotOnly ? "bg-red-600 text-white" : "bg-red-50 text-red-700"}`}
+            >
+              🔴 العاجل بس ({hotCount})
+            </button>
+          )}
           <Chip active={!type} onClick={() => setType("")}>كل الأنواع</Chip>
           {(Object.keys(TYPE_LABELS) as WaUpdateType[]).map((name) => (
             <Chip key={name} active={type === name} onClick={() => setType(name)}>{TYPE_LABELS[name]}</Chip>
@@ -292,6 +306,7 @@ function UpdateRow({
   return (
     <div className="rounded-2xl border border-[#ecf0f6] p-3">
       <div className="flex flex-wrap items-center gap-2 text-sm">
+        {row.hot && status === "pending" && <Badge tone="error">🔴 عاجل</Badge>}
         <Badge tone="gold">{TYPE_LABELS[row.update_type]}</Badge>
         <span className="text-[#556070]">{day(row.message_date)} · {row.source_group ?? "جروب"}</span>
         {row.valid_until && <Badge tone="pending">لحد {row.valid_until}</Badge>}

@@ -56,11 +56,14 @@ export default function WhatsAppInboxTab({
   projects,
   onChanged,
   onOpenPhotos,
+  onOpenUpdates,
 }: {
   projects: AdminProject[];
   onChanged: () => void;
   /** Opens the photos tab on that project. */
   onOpenPhotos?: (projectId: string) => void;
+  /** Opens «تحديثات المشاريع» (launches and offers waiting). */
+  onOpenUpdates?: () => void;
 }) {
   const { token, notify, handleError } = useAdmin();
   const [status, setStatus] = useState<WaInboxStatus>("pending");
@@ -100,6 +103,9 @@ export default function WhatsAppInboxTab({
   const [priceChecks, setPriceChecks] = useState<Record<string, WaPriceCheck>>({});
   const [priceRaises, setPriceRaises] = useState<WaPriceRaise[]>([]);
   const [raiseBusy, setRaiseBusy] = useState("");
+  /** Launch units (no price rule) and waiting launches / offers (top priority). */
+  const [launchUnits, setLaunchUnits] = useState<Record<string, true>>({});
+  const [hotUpdates, setHotUpdates] = useState(0);
   const [draftEditing, setDraftEditing] = useState<WaDraft | null>(null);
   const [publishing, setPublishing] = useState<WaDraft | null>(null);
   const [counts, setCounts] = useState<Record<WaInboxStatus, number>>({ pending: 0, approved: 0, rejected: 0 });
@@ -162,6 +168,8 @@ export default function WhatsAppInboxTab({
         setPhotoSuggestions(result.photo_suggestions ?? {});
         setPriceChecks(result.price_checks ?? {});
         setPriceRaises(result.price_raises ?? []);
+        setLaunchUnits(result.launch_units ?? {});
+        setHotUpdates(result.hot_updates ?? 0);
         if (result.auto_approve) setAutoApprove(result.auto_approve);
         if (result.held) setHeld(result.held);
         setCounts(result.counts);
@@ -522,6 +530,17 @@ export default function WhatsAppInboxTab({
         {status === "pending" && (
           <div className="mt-2 rounded-2xl border border-[#e3e9f2] p-2.5">
             <p className="mb-2 text-sm font-black">شغلك النهارده</p>
+            {hotUpdates > 0 && (
+              <button
+                onClick={() => onOpenUpdates?.()}
+                className="mb-1.5 flex w-full items-center gap-2 rounded-xl border border-red-300 bg-red-600 p-2 text-right text-sm text-white"
+              >
+                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-white text-xs font-black text-red-700">🔴</span>
+                <span className="me-auto font-black">عاجل: لانشات وعروض وتغيير أسعار مستنية</span>
+                <span className="font-black">{hotUpdates}</span>
+                <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-black text-red-700">افتح</span>
+              </button>
+            )}
             <button
               onClick={() => setGateOpen(true)}
               className="mb-1.5 flex w-full items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-2 text-right text-sm"
@@ -984,6 +1003,7 @@ export default function WhatsAppInboxTab({
                             <span className="font-black">{item.unit_type || "—"}</span>
                             <span className="block text-xs text-[#556070]">{[item.bedrooms_text, item.phase ? `مرحلة: ${item.phase}` : ""].filter(Boolean).join(" · ")}</span>
                             <div className="mt-1 flex flex-wrap gap-1">
+                              {pending && launchUnits[String(item.id)] && <Badge tone="error">🔴 لانش · من غير قواعد السعر</Badge>}
                               {match && <Badge tone="gold">هتحدّث وحدة موجودة</Badge>}
                               {pending && (() => {
                                 const check = priceChecks[String(item.id)];

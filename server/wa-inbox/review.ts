@@ -244,3 +244,22 @@ export function matchPhase(raw: unknown, phases: string[]): string {
   }
   return "";
 }
+
+// ---------- launches and offers (Dec 2026): top priority, not the unit rules ----------
+
+/** A new launch / phase / EOI in the message (Arabic or English). */
+const LAUNCH_WORDS = /(لانش|طرح|إطلاق|اطلاق|حجز\s*(?:ال)?مبدئي|أولوية\s*(?:ال)?حجز|اولوية\s*(?:ال)?حجز|أسعار\s*الطرح|اسعار\s*الطرح|مرحلة\s*جديدة|\blaunch(?:ing|ed)?\b|\beoi\b|expression\s+of\s+interest|new\s+phase|pre-?launch|soft\s+launch)/i;
+/** A discount / cash offer / promotion. */
+const OFFER_WORDS = /(خصم|كاش|عرض\s|عروض|\bdiscount\b|\boffer\b|\bpromo(?:tion)?\b|\bcash\b)/i;
+
+/** "launch", "offer" or "" from a message's words (launch wins: a launch message often names an offer too). */
+export function hotKind(value: unknown): "launch" | "offer" | "" {
+  const words = text(value);
+  if (!words) return "";
+  if (LAUNCH_WORDS.test(words)) return "launch";
+  if (OFFER_WORDS.test(words)) return "offer";
+  return "";
+}
+
+/** Update types that go first (launch, offer, price change). */
+export const HOT_UPDATE_TYPES = ["launch", "offer", "price_change"];
