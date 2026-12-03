@@ -13,6 +13,8 @@ export interface PriceTokenUnit {
   last_updated_at?: string | null;
 }
 
+import { unitTypeAr } from "../../netlify/functions/_unit-labels.cjs";
+
 type Lang = "ar" | "en";
 const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 const EN_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -87,7 +89,7 @@ function livePrices(units: PriceTokenUnit[], lang: Lang) {
     const area = num(unit.area_sqm);
     return lang === "en"
       ? `${unit.unit_type || "Unit"}${area ? ` from about ${Math.round(area)} m²` : ""} at about ${shortPrice(num(unit.starting_price), lang)}`
-      : `${unit.unit_type || "وحدة"}${area ? ` من حوالي ${Math.round(area)} متر` : ""} بحوالي ${shortPrice(num(unit.starting_price), lang)}`;
+      : `${unitTypeAr(unit.unit_type) || "وحدة"}${area ? ` من حوالي ${Math.round(area)} متر` : ""} بحوالي ${shortPrice(num(unit.starting_price), lang)}`;
   });
   return lang === "en"
     ? `Current prices of the units we have available, in installments: ${parts.join("; ")}${dateNote(units, lang)}.`
