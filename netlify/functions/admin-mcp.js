@@ -455,6 +455,50 @@ const TOOLS = [
     run: (args, key) => callAdmin("cards", "link_question_decide", { id: Number(args.id), answer: args.answer }, key),
   },
   {
+    name: "project_names_list",
+    description:
+      "«بوابة المشاريع»: WhatsApp project names not linked to a website project yet, urgent first (launches / offers / many units). " +
+      "Each name has a key, its spellings, developer, unit count, waiting updates and a suggested website project. search filters by name or developer.",
+    inputSchema: { type: "object", properties: { search: { type: "string" }, urgent_only: { type: "boolean" } } },
+    run: async (args, key) => {
+      const data = await callAdmin("wa", "names_list", {}, key);
+      const wanted = clean(args.search, 100).toLowerCase();
+      let names = data.names || [];
+      if (args.urgent_only) names = names.filter((row) => row.urgent);
+      if (wanted) names = names.filter((row) => [row.name, row.developer, ...(row.spellings || [])].some((value) => String(value || "").toLowerCase().includes(wanted)));
+      return { totals: data.totals, names: names.slice(0, 60) };
+    },
+  },
+  {
+    name: "project_name_decide",
+    description:
+      "One decision for a name in «بوابة المشاريع» (key from project_names_list): link = it is an existing website project (give project: name, slug or id; " +
+      "the name is remembered and all its units and updates move there); new = a new project draft (optional name, developer, area_group); " +
+      "ignore = close its units and updates and ignore the name from now on. Ask the user before calling.",
+    inputSchema: {
+      type: "object",
+      required: ["key", "decision"],
+      properties: {
+        key: { type: "string" },
+        decision: { type: "string", enum: ["link", "new", "ignore"] },
+        project: { type: "string", description: "For link: website project name, slug or id" },
+        name: { type: "string" },
+        developer: { type: "string" },
+        area_group: { type: "string" },
+      },
+    },
+    run: async (args, key) => {
+      const decision = clean(args.decision, 10);
+      const payload = { key: clean(args.key, 300), decision };
+      if (decision === "link") {
+        if (!clean(args.project, 300)) throw new ToolInputError("Send project (the website project to link to).");
+        payload.project_id = (await findProject(args.project, key)).id;
+      }
+      if (decision === "new") Object.assign(payload, { name: clean(args.name, 200), developer: clean(args.developer, 200), area_group: clean(args.area_group, 40) });
+      return callAdmin("wa", "name_decide", payload, key);
+    },
+  },
+  {
     name: "change_requests_list",
     description: "Changes waiting for the owner's approval (pending) or the history.",
     inputSchema: { type: "object", properties: { status: { type: "string", enum: ["pending", "history"] } } },
@@ -624,7 +668,7 @@ const TOOL_BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool]));
 export const WRITE_TOOLS = new Set([
   "whatsapp_update_apply", "whatsapp_updates_ignore", "whatsapp_units_approve", "whatsapp_units_reject",
   "offer_save", "offers_status", "project_details_save", "developer_info_save", "payment_plan_save",
-  "phase_link_decide", "project_image_upload", "project_image_remove", "project_create", "project_video_upload",
+  "phase_link_decide", "project_name_decide", "project_image_upload", "project_image_remove", "project_create", "project_video_upload",
 ]);
 /** Tools a proposer link may not use at all (decisions and publishing stay with the owner). */
 const OWNER_ONLY_TOOLS = new Set(["change_request_decide", "proposal_decide", "rebuild_site"]);
