@@ -1,4 +1,4 @@
-// Homepage "بتتطرح دلوقتي" carousel: the projects the admin picked (projects.targeting.homepage_launch),
+// Homepage «طروحات عقارية جديدة» carousel: the projects the admin picked (projects.targeting.homepage_launch),
 // with live prices from available units. Falls back to the built-in list when nothing is picked.
 import type { Project } from "@/data/projects";
 import { arabicField } from "@/lib/arabicFields";

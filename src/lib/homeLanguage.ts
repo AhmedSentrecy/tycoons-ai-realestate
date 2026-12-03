@@ -88,7 +88,7 @@ const copy: Record<string,string> = {
   "تواصل معنا على واتساب":"Contact us on WhatsApp",
   "واتساب":"WhatsApp",
   "مباشر":"LIVE",
-  "بتتطرح دلوقتي":"Discover current launches",
+  "طروحات عقارية جديدة":"New real estate launches",
   "أول فرصة لمشاريع لسه نازلة — من المطوّرين مباشرة، قبل السوق كله.":"Explore new project launches directly from developers.",
   "اسحب أو استخدم الأسهم":"Swipe or use the arrows",
   "السابق":"Previous",

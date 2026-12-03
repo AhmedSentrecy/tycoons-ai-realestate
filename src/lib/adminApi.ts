@@ -4,7 +4,7 @@ const SUPABASE_URL = viteEnv.VITE_SUPABASE_URL || "https://coqnjymekrkoausiiytm.
 const SUPABASE_PUBLISHABLE_KEY =
   viteEnv.VITE_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_6VFTijqKQB6RD7nIsSj_JQ_eEdoibGg";
 const API = `${SUPABASE_URL}/functions/v1/tycoons-admin`;
-/** Homepage "بتتطرح دلوقتي" carousel (own small function, same admin login). */
+/** Homepage «طروحات عقارية جديدة» carousel (own small function, same admin login). */
 const LAUNCHES_API = `${SUPABASE_URL}/functions/v1/homepage-launches`;
 /** Units from WhatsApp developer groups waiting for approval (own small function, same admin login). */
 const WA_INBOX_API = `${SUPABASE_URL}/functions/v1/wa-inbox`;
@@ -1100,7 +1100,7 @@ export interface WaGroup {
   messages: number;
 }
 
-/** One project in the homepage "بتتطرح دلوقتي" carousel (order = position in the list). */
+/** One project in the homepage «طروحات عقارية جديدة» carousel (order = position in the list). */
 export interface HomepageLaunchItem {
   project_id: string;
   badge: string;
