@@ -57,6 +57,15 @@ function launchStartPrice(details: unknown) {
   return prices.length ? Math.min(...prices) : 0;
 }
 
+/** Bedrooms and areas written in a launch's details («شقة غرفتين» / «102–124 م²»), for cards with no units yet. */
+function launchSpecs(details: unknown) {
+  const units = ((details as Row | null)?.units ?? []) as Row[];
+  const list = Array.isArray(units) ? units : [];
+  const beds = list.map((unit) => { const type = text(unit.type_ar); return /غرفتين/.test(type) ? 2 : num(type.match(/(\d+)\s*غرف/)?.[1]); }).filter((value) => value > 0);
+  const areas = list.flatMap((unit) => (text(unit.area_ar).match(/\d+/g) ?? []).map(Number)).filter((value) => value > 20);
+  return { beds, areas };
+}
+
 export async function loadHomepageLaunches(): Promise<Project[]> {
   // Live launches from the WhatsApp groups (project_offers, kind launch) come first, then the admin's picks.
   const today = new Date().toISOString().slice(0, 10);
@@ -116,8 +125,8 @@ export async function loadHomepageLaunches(): Promise<Project[]> {
         regionSlug,
         price: min ? `${(Math.round((min / 1e6) * 10) / 10).toString()} مليون جنيه` : "السعر عند الطلب",
         priceM: min / 1e6,
-        beds: range(own.map((unit) => num(String(unit.bedrooms_text ?? "").match(/\d+/)?.[0]))),
-        area: range(own.map((unit) => Math.round(num(unit.area_sqm))), " م²"),
+        beds: own.length || !launchRow ? range(own.map((unit) => num(String(unit.bedrooms_text ?? "").match(/\d+/)?.[0]))) : range(launchSpecs(launchRow.details).beds),
+        area: own.length || !launchRow ? range(own.map((unit) => Math.round(num(unit.area_sqm))), " م²") : range(launchSpecs(launchRow.details).areas, " م²"),
         delivery: delivery(own.map((unit) => text(unit.delivery_text))),
         rank: launchRow ? 0 : num(launch.rank) || 99,
       };
