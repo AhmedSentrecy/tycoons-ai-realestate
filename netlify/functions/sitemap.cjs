@@ -143,10 +143,18 @@ exports.handler = async function handler() {
     // Area and developer pages only list projects that have available units, so a project
     // published through its written guide alone must not add a developer/area URL that 404s.
     const projectIdsWithUnits = new Set(units.map((unit) => unit.project_id).filter(Boolean));
+    // A project page changes whenever one of its unit prices changes (live prices in the guide, Dec 2026),
+    // so its lastmod is the newer of the project row and its newest unit price.
+    const newestUnit = new Map();
+    for (const unit of units) {
+      if (!unit.project_id || !unit.last_updated_at) continue;
+      if (!newestUnit.has(unit.project_id) || unit.last_updated_at > newestUnit.get(unit.project_id)) newestUnit.set(unit.project_id, unit.last_updated_at);
+    }
     for (const project of projects) {
       const projectSlug = String(project.slug || "").trim();
       if (!publishedSlugs.has(projectSlug)) continue;
-      const updated = project.last_updated_at || null;
+      const unitUpdated = newestUnit.get(project.id) || null;
+      const updated = [project.last_updated_at, unitUpdated].filter(Boolean).map((value) => new Date(value).toISOString()).sort().pop() || null;
       const area = areaFor(project.location);
       urls.set(`${SITE_URL}/projects/${projectSlug}`, updated);
       // The English project pages exist and are canonical; list them so Google finds them.
