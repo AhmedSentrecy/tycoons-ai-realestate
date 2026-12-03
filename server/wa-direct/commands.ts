@@ -15,7 +15,7 @@ const CONFIRM_MINUTES = 30;
 const AWAITING_MARK = "[[AWAITING_CONFIRMATION]]";
 const READ_TOOLS = [
   "whatsapp_updates_list", "whatsapp_units_list", "offers_list", "project_details_list", "project_details_get",
-  "developer_info_list", "payment_plan_list", "phase_links_list", "change_requests_list", "project_media_get", "proposals_list",
+  "developer_info_list", "payment_plan_list", "phase_links_list", "project_names_list", "change_requests_list", "project_media_get", "proposals_list",
 ];
 
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim());
