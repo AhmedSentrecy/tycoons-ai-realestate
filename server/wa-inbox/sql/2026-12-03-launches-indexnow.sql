@@ -22,7 +22,7 @@ begin
       'key', 'aed450cd95ed460cea887dfb78d4d1ae',
       'keyLocation', 'https://tycoons-inv.com/aed450cd95ed460cea887dfb78d4d1ae.txt',
       'urlList', urls),
-    headers := '{"content-type":"application/json; charset=utf-8"}'::jsonb
+    headers := '{"Content-Type":"application/json"}'::jsonb -- pg_net accepts exactly this header
   );
   return new;
 exception when others then
