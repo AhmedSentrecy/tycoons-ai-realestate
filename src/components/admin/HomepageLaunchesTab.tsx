@@ -4,7 +4,7 @@ import { adminApi, hideLegacyDuplicates, mediaImages } from "@/lib/adminApi";
 import type { AdminProject, HomepageLaunchItem } from "@/lib/adminApi";
 import { useAdmin } from "./AdminContext";
 
-/** Admin control for the homepage "بتتطرح دلوقتي" carousel: pick projects, order, badge and photo. */
+/** Admin control for the homepage «طروحات عقارية جديدة» carousel: pick projects, order, badge and photo. */
 export default function HomepageLaunchesTab({ projects }: { projects: AdminProject[] }) {
   const { token, notify, handleError } = useAdmin();
   const [items, setItems] = useState<HomepageLaunchItem[]>([]);
@@ -71,7 +71,7 @@ export default function HomepageLaunchesTab({ projects }: { projects: AdminProje
       <section className="rounded-3xl border border-[#e3e9f2] bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-xl font-extrabold text-[#0b1b30]">بتتطرح دلوقتي — الصفحة الرئيسية</h2>
+            <h2 className="text-xl font-extrabold text-[#0b1b30]">طروحات عقارية جديدة — الصفحة الرئيسية</h2>
             <p className="mt-1 text-sm text-[#556070]">اختار المشاريع الجديدة وترتيبها والصورة اللي تظهر لكل مشروع. لو القائمة فاضية، الصفحة الرئيسية بتعرض المشاريع الافتراضية.</p>
           </div>
           <button type="button" onClick={() => void save()} disabled={saving} className="inline-flex items-center gap-2 rounded-full bg-[#0b1b30] px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">
