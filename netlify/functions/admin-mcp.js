@@ -280,11 +280,38 @@ const summaryOfCard = (row) => ({
 const TOOLS = [
   {
     name: "whatsapp_updates_list",
-    description: "Project updates read from the WhatsApp groups (payment plans, offers, launches, prices, delivery). status: pending (default), applied, ignored.",
-    inputSchema: { type: "object", properties: { status: { type: "string", enum: ["pending", "applied", "ignored"] } } },
+    description:
+      "Project updates read from the WhatsApp groups (payment plans, offers, launches, prices, delivery), urgent first. status: pending (default), applied, ignored. " +
+      "Filters keep the answer short: project or developer (text in the name), hot_only (launches, offers, price changes), type, limit (default 30, max 80). full=true adds the long texts.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        status: { type: "string", enum: ["pending", "applied", "ignored"] },
+        project: { type: "string" },
+        developer: { type: "string" },
+        hot_only: { type: "boolean" },
+        type: { type: "string", enum: ["payment_plan", "offer", "delivery", "finishing", "price_change", "launch", "other"] },
+        limit: { type: "integer" },
+        full: { type: "boolean" },
+      },
+    },
     run: async (args, key) => {
       const data = await callAdmin("wa", "updates_list", { status: clean(args.status, 20) || "pending" }, key);
-      return { counts: data.counts, items: (data.items || []).slice(0, 80), projects: data.projects };
+      const has = (value, wanted) => !wanted || String(value || "").toLowerCase().includes(wanted);
+      const project = clean(args.project, 100).toLowerCase();
+      const developer = clean(args.developer, 100).toLowerCase();
+      const type = clean(args.type, 20);
+      const limit = Math.min(Math.max(Number(args.limit) || 30, 1), 80);
+      const items = (data.items || [])
+        .filter((row) => has(row.project_name, project) && has(row.developer, developer) && (!type || row.update_type === type) && (!args.hot_only || row.hot))
+        .slice(0, limit)
+        .map((row) => (args.full ? row : {
+          id: row.id, project_name: row.project_name, developer: row.developer, project_id: row.project_id, update_type: row.update_type, hot: row.hot,
+          message_date: row.message_date, source_group: row.source_group, valid_until: row.valid_until, down_payment_text: row.down_payment_text,
+          installments_text: row.installments_text, delivery_text: row.delivery_text, headline_ar: row.headline_ar,
+          details: String(row.details || "").slice(0, 240),
+        }));
+      return { counts: data.counts, shown: items.length, items };
     },
   },
   {
@@ -459,14 +486,15 @@ const TOOLS = [
     description:
       "«بوابة المشاريع»: WhatsApp project names not linked to a website project yet, urgent first (launches / offers / many units). " +
       "Each name has a key, its spellings, developer, unit count, waiting updates and a suggested website project. search filters by name or developer.",
-    inputSchema: { type: "object", properties: { search: { type: "string" }, urgent_only: { type: "boolean" } } },
+    inputSchema: { type: "object", properties: { search: { type: "string" }, urgent_only: { type: "boolean" }, limit: { type: "integer" } } },
     run: async (args, key) => {
       const data = await callAdmin("wa", "names_list", {}, key);
       const wanted = clean(args.search, 100).toLowerCase();
       let names = data.names || [];
       if (args.urgent_only) names = names.filter((row) => row.urgent);
       if (wanted) names = names.filter((row) => [row.name, row.developer, ...(row.spellings || [])].some((value) => String(value || "").toLowerCase().includes(wanted)));
-      return { totals: data.totals, names: names.slice(0, 60) };
+      const limit = Math.min(Math.max(Number(args.limit) || 25, 1), 60);
+      return { totals: data.totals, names: names.slice(0, limit).map((row) => ({ key: row.key, name: row.name, developer: row.developer, units: row.units, updates: row.updates, update_types: row.update_types, headlines: row.headlines, suggestion: row.suggestion, urgent: row.urgent })) };
     },
   },
   {
