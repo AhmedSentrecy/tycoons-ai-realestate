@@ -11,11 +11,14 @@
 // Ahmed's own group «website offers and updates» is different (1 Dec 2026): every message in it is kept (any
 // text length, photos, videos, PDFs, sheets), its file is copied to property-images/wa-site/ and the row gets
 // status "site_new". It is never filtered and never sent to the WhatsApp reader; Claude's site task publishes it.
+// Command mode (3 Dec 2026): a message in that group from Ahmed's number starting with "claude" is a command for
+// Claude Opus 5.5 with the admin tools, answered in the same group (commands.ts).
 // Secrets: ANTHROPIC_API_KEY (Edge Function secret). Settings: wa_inbox_key, wa_waha_base_url, wa_waha_key.
 // Deploy with verify_jwt = false (WAHA cannot send a Supabase JWT; the ?key= check protects it).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
 import { SYSTEM_PROMPT, UNITS_SCHEMA } from "./prompt.ts";
+import { isCommand, isOwner, runCommand, senderNumbers } from "./commands.ts";
 
 type Json = Record<string, unknown>;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -45,7 +48,7 @@ async function automationPaused() {
 let settingsCache: Record<string, string> | null = null;
 async function settings() {
   if (settingsCache) return settingsCache;
-  const { data, error } = await db.from("media_admin_settings").select("key,value").in("key", ["wa_inbox_key", "wa_waha_base_url", "wa_waha_key", "anthropic_api_key", "wa_research_mode", "wa_intensive_until"]);
+  const { data, error } = await db.from("media_admin_settings").select("key,value").in("key", ["wa_inbox_key", "wa_waha_base_url", "wa_waha_key", "anthropic_api_key", "wa_research_mode", "wa_intensive_until", "wa_command_mcp_key", "wa_command_owner"]);
   if (error) throw new Error("settings_unavailable");
   settingsCache = Object.fromEntries((data ?? []).map((row) => [row.key, text(row.value)]));
   return settingsCache;
@@ -254,7 +257,17 @@ async function processSiteMessage(event: Json) {
   }
   const logId = logRow?.id as number | undefined;
   if (!logId) return;
-  if (!mediaUrl) return await readSiteMessage(logId, text(payload.body), null, "");
+  // Ahmed's commands ("claude …" from his number) are carried out and answered, never read as site content.
+  const command = isCommand(text(payload.body)) && isOwner(senderNumbers(payload), (await settings()).wa_command_owner || "");
+  if (command) await logUpdate(logId, { status: "claude_site_command", error: `command from ${senderNumbers(payload).join(",")}`.slice(0, 300) });
+  const handle = async (publicUrl: string, image: { mime: string; bytes: Uint8Array } | null) => {
+    if (!command) return await readSiteMessage(logId, text(payload.body), image, fileName);
+    await runCommand(
+      { db, settings, anthropicKey: siteAnthropicKey, sendToGroup: sendGroupText },
+      { logId, groupId, sender: text(info.PushName) || senderNumbers(payload)[0] || "", body: text(payload.body), mediaUrl: publicUrl, fileName },
+    );
+  };
+  if (!mediaUrl) return await handle("", null);
   try {
     const bytes = await downloadMedia(mediaUrl);
     if (bytes.length > SITE_MAX_BYTES) throw new Error("file_over_50mb");
@@ -267,13 +280,34 @@ async function processSiteMessage(event: Json) {
       up = await db.storage.from("property-images").upload(path, bytes, { contentType: mime || "application/octet-stream", upsert: true });
     }
     if (up.error) throw new Error(`upload_${up.error.message}`);
-    await logUpdate(logId, { media_temp_url: db.storage.from("property-images").getPublicUrl(path).data.publicUrl });
-    await readSiteMessage(logId, text(payload.body), mime.startsWith("image/") && bytes.length <= 5_000_000 ? { mime, bytes } : null, fileName);
+    const publicUrl = db.storage.from("property-images").getPublicUrl(path).data.publicUrl;
+    await logUpdate(logId, { media_temp_url: publicUrl });
+    await handle(publicUrl, mime.startsWith("image/") && bytes.length <= 5_000_000 ? { mime, bytes } : null);
   } catch (err) {
     console.error("site media", logId, err);
     await logUpdate(logId, { media_temp_url: `missing:${text((err as Error)?.message || err).slice(0, 80)}` });
-    await readSiteMessage(logId, text(payload.body), null, fileName);
+    await handle("", null);
   }
+}
+
+async function siteAnthropicKey() {
+  const key = Deno.env.get("ANTHROPIC_API_KEY") || (await settings()).anthropic_api_key;
+  if (!key) throw new Error("ANTHROPIC_API_KEY_missing");
+  return key;
+}
+
+/** Sends a text to a WhatsApp group from the automation number (WAHA session "default"). */
+async function sendGroupText(groupId: string, message: string) {
+  const s = await settings();
+  const base = text(s.wa_waha_base_url).replace(/\/+$/, "");
+  if (!/^https?:\/\//i.test(base) || !s.wa_waha_key) throw new Error("waha_not_configured");
+  const response = await fetch(`${base}/api/sendText`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Api-Key": s.wa_waha_key },
+    body: JSON.stringify({ session: "default", chatId: groupId, text: message }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) throw new Error(`waha_send_failed:${response.status}`);
 }
 
 // ---------- reading the site group at once (Dec 2026): Claude Opus 5.5, effort medium ----------
