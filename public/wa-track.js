@@ -136,12 +136,26 @@
     return "page";
   }
 
-  function projectSlug() {
+  // A card that names its own project (the /new-launches page lists many) wins over the page URL.
+  function cardData(element, name) {
+    try {
+      var card = element && element.closest ? element.closest("[data-" + name + "]") : null;
+      return card ? clip(card.getAttribute("data-" + name), 160) : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function projectSlug(element) {
+    var fromCard = cardData(element, "project-slug");
+    if (fromCard) return fromCard;
     var match = location.pathname.match(/^\/(?:en\/|ar\/)?projects\/([^/?#]+)/i);
     return match ? clip(decodeURIComponent(match[1]), 160) : null;
   }
 
-  function projectName() {
+  function projectName(element) {
+    var fromCard = cardData(element, "project-name");
+    if (fromCard) return fromCard;
     if (!projectSlug()) return null;
     var heading = document.querySelector("h1");
     return heading ? clip(heading.textContent, 160) : null;
@@ -160,8 +174,8 @@
       button_label: label(element),
       page_url: clip(location.origin + location.pathname, 500),
       page_path: clip(location.pathname, 300),
-      project_slug: projectSlug(),
-      project_name: projectName(),
+      project_slug: projectSlug(element),
+      project_name: projectName(element),
       traffic_source: clip(origin.source, 40),
       referrer: clip(origin.referrer, 200),
       landing_path: clip(origin.path, 300),
@@ -251,10 +265,10 @@
       button_label: label(element),
       page_url: clip(location.origin + location.pathname, 500),
       page_path: clip(location.pathname, 300),
-      project_slug: projectSlug(),
+      project_slug: projectSlug(element),
       unit_path: element && element.getAttribute && element.getAttribute("data-unit-path") || null,
       // Only project and unit pages name a project; elsewhere the H1 is a page headline.
-      project_name: projectName() || (/^\/(?:en\/)?units\//i.test(location.pathname) ? clip(document.querySelector("h1") && document.querySelector("h1").textContent, 160) : null),
+      project_name: projectName(element) || (/^\/(?:en\/)?units\//i.test(location.pathname) ? clip(document.querySelector("h1") && document.querySelector("h1").textContent, 160) : null),
       lang: clip(document.documentElement.lang, 10),
       device: device(),
       traffic_source: clip(origin.source, 40),

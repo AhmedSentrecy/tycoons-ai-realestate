@@ -16,6 +16,7 @@ const {
   renderEditorialArticle,
   renderStaticPage,
   renderGuidesIndex,
+  renderLaunches,
   notFound,
   unitPath,
   findUnitByParam,
@@ -106,6 +107,7 @@ exports.handler = async function handler(event) {
   const reportRoute = originalPath.match(/^\/(ar|en)\/reports\/(.+?)\/?$/);
   const staticRoute = originalPath.match(/^\/(about|faq|methodology|corrections|contact|privacy)\/?$/);
   const directoryRoute = originalPath.match(/^\/(ar|en)(?:\/directory)?\/?$/);
+  const launchesRoute = /^\/new-launches\/?$/.test(originalPath);
 
   const lang = reportRoute?.[1] === "en" || route?.[1] === "en" || directoryRoute?.[1] === "en" || guideRoute?.[1] === "en" || guidesIndexRoute?.[1] === "en" || params.lang === "en" ? "en" : "ar";
   let type = String(params.type || "home");
@@ -133,6 +135,8 @@ exports.handler = async function handler(event) {
     rawSlug = staticRoute[1];
   } else if (directoryRoute) {
     type = "home";
+  } else if (launchesRoute) {
+    type = "launches";
   }
 
   const slug = decodeURIComponent(rawSlug.replace(/^\/+|\/+$/g, ""));
@@ -174,6 +178,10 @@ exports.handler = async function handler(event) {
       if (type === "home") {
         const articles = await fetchRest("published_editorial_articles", { select: "title,slug,language,published_at,project_id", language: `eq.${lang}`, order: "published_at.desc", limit: "6" });
         html = renderDirectory(projects, lang, articles);
+      }
+      if (type === "launches") {
+        const offers = await fetchRest("project_offers", { select: "project_id,kind,title_ar,body_ar,valid_until,created_at,updated_at,active", active: "eq.true", order: "created_at.desc", limit: "200" });
+        html = renderLaunches(projects, offers);
       }
       if (type === "project") {
         const hasCanonicalProject = projectsMeta.some((project) =>
@@ -247,6 +255,8 @@ exports.handler = async function handler(event) {
       statusCode: 200,
       headers: {
         ...CACHE_HEADERS,
+        // A new launch must show the same day: this page is cached 10 minutes, not an hour.
+        ...(type === "launches" ? { "cache-control": "public, max-age=0, s-maxage=600", "netlify-cdn-cache-control": "public, durable, s-maxage=600, stale-while-revalidate=3600" } : {}),
         "content-language": lang,
         "content-type": "text/html; charset=utf-8",
       },
