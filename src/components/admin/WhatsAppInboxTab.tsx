@@ -228,6 +228,8 @@ export default function WhatsAppInboxTab({
       map.set(id, [...(map.get(id) ?? []), item]);
     }
     const needle = query.trim().toLowerCase();
+    const urgentIn = (list: WaInboxItem[]) =>
+      list.filter((item) => launchUnits[String(item.id)] || (doubts[String(item.id)] ?? []).some((reason) => reason === "price_suspect" || reason === "phase_raise")).length;
     return [...map.entries()]
       .map(([id, list]) => ({ id, list, project: projectById.get(id) ?? null, draft: id.startsWith(DRAFT) ? drafts[id.slice(DRAFT.length)] ?? null : null }))
       .filter(({ project, draft, list }) =>
@@ -236,8 +238,9 @@ export default function WhatsAppInboxTab({
           String(value || "").toLowerCase().includes(needle),
         ),
       )
-      .sort((a, b) => Number(b.id === UNMATCHED) - Number(a.id === UNMATCHED) || b.list.length - a.list.length);
-  }, [visibleItems, projectById, query, drafts]);
+      // Projects with urgent units (launch, price most likely wrong, phase raise) first (Dec 2026).
+      .sort((a, b) => Number(b.id === UNMATCHED) - Number(a.id === UNMATCHED) || urgentIn(b.list) - urgentIn(a.list) || b.list.length - a.list.length);
+  }, [visibleItems, projectById, query, drafts, launchUnits, doubts]);
 
   // Keep a valid bucket selected (first one by default, as the units tab keeps a project open).
   const activeBucket = buckets.find((row) => row.id === bucket) ?? buckets[0] ?? null;
