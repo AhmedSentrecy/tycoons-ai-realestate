@@ -3,6 +3,8 @@ export interface Project {
   image: string;
   badge: string;
   type: string;
+  /** English unit type as stored (shown on /en/ so no Arabic leaks into English pages). */
+  typeEn?: string;
   developer: string;
   title: string;
   location: string;

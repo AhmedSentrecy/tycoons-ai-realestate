@@ -81,6 +81,7 @@ export async function loadHomepageLaunches(): Promise<Project[]> {
         image: text(launch.image_url) || text(row.image_url) || gallery || "/images/project-apartment.webp",
         badge: text(launch.badge) || "جديد",
         type: arabicField(commonType, commonType) || "وحدات",
+        typeEn: commonType || "Units",
         developer: text(row.developer),
         title: text(row.name),
         location: areaAr,

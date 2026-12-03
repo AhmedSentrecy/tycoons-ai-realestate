@@ -12,6 +12,7 @@ const {
   renderCollection,
   renderApartments,
   renderPriceReport,
+  guideUsesLive,
   renderGuide,
   renderEditorialArticle,
   renderStaticPage,
@@ -144,7 +145,13 @@ exports.handler = async function handler(event) {
   try {
     let html = null;
     if (type === "guide") {
-      html = renderGuide(slug, lang);
+      // Static buying guides quote live per-area prices; load the inventory only for guides that use it.
+      let guideProjects = null;
+      if (guideUsesLive(slug, lang)) {
+        const [units, projectsMeta] = await Promise.all([fetchUnits(), fetchProjectsMeta().catch(() => [])]);
+        guideProjects = groupProjects(units, projectsMeta);
+      }
+      html = renderGuide(slug, lang, guideProjects);
       if (!html) {
         const article = await fetchEditorialArticle(slug, lang);
         const [translation, extras, liveUnits] = article
@@ -156,7 +163,15 @@ exports.handler = async function handler(event) {
         html = renderEditorialArticle(article, translation, { ...extras, liveUnitIds, units: Array.isArray(liveUnits) ? liveUnits : [] });
       }
     }
-    if (type === "static") html = renderStaticPage(slug);
+    if (type === "static") {
+      // The about page states live site-wide counts (projects, units, developers, last update).
+      let live = null;
+      if (slug === "about") {
+        const [units, projectsMeta] = await Promise.all([fetchUnits(), fetchProjectsMeta().catch(() => [])]);
+        live = groupProjects(units, projectsMeta);
+      }
+      html = renderStaticPage(slug, live);
+    }
     if (type === "report") html = renderPriceReport(slug, lang);
     if (type === "guides") {
       const [articles, projectsForGuides, unitsForGuides] = await Promise.all([

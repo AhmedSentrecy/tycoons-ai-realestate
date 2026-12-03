@@ -20,7 +20,7 @@ const NEW_CAIRO = {
         [
           "القاهرة الجديدة مدينة في شرق القاهرة اتعملت بقرار جمهوري رقم 191 لسنة 2000، اللي جمع التجمع الأول والتجمع التالت والتجمع الخامس في مدينة واحدة تابعة لهيئة المجتمعات العمرانية الجديدة. مساحتها النهاردة حوالي 343 كيلومتر مربع، وده بيخليها من أكبر المدن الجديدة حوالين القاهرة.",
           "لما الناس بتقول \"التجمع\" غالبًا بتقصد التجمع الخامس، وهو الجزء الأكبر والأغلى في المدينة، وفيه أغلب الكمبوندات الجديدة والجامعات والمولات. وعلشان كده الصفحة دي بتتكلم عن القاهرة الجديدة والتجمع الخامس مع بعض، لأن المشتري بيدور عليهم بالاسمين.",
-          "في Tycoons عندنا وقت كتابة الصفحة (نوفمبر 2026) حوالي 140 مشروع متاح في القاهرة الجديدة لأكتر من 50 مطور، وأكتر من 400 وحدة بأسعارها. الصفحة دي بتشرح المناطق جوه المدينة، والطرق والمونوريل، والخدمات، ومستويات الأسعار حسب نوع الوحدة، وأنظمة السداد، والاستلام، وإزاي تختار. وتحت الصفحة كل المشاريع المتاحة بأسعارها."
+          "{{live:intro}} الصفحة دي بتشرح المناطق جوه المدينة، والطرق والمونوريل، والخدمات، ومستويات الأسعار حسب نوع الوحدة، وأنظمة السداد، والاستلام، وإزاي تختار. وتحت الصفحة كل المشاريع المتاحة بأسعارها."
         ]
       ],
       [
@@ -52,9 +52,8 @@ const NEW_CAIRO = {
       [
         "أسعار الشقق والفلل في التجمع الخامس 2026",
         [
-          "الأرقام دي من الوحدات المتاحة عندنا وقت كتابة الصفحة (أكتوبر 2026)، وهي أسعار بداية بالتقسيط، مش سعر نهائي. استخدمها علشان تعرف المستوى، وبعدين قارن الوحدات نفسها في القائمة تحت.",
-          "الاستوديو والشقق الصغيرة بتبدأ من حوالي 2.8 لـ 4 مليون في مشاريع زي Notion وSolay. الشقة المتوسطة عندنا حوالي 127 متر، وفي نص الشقق المتاحة سعرها حوالي 12 مليون، يعني سعر متر حوالي 100 ألف جنيه. وفي كمبوندات المطورين الكبار زي Palm Hills New Cairo وMountain View iCity New Cairo وHyde Park New Cairo الشقق بتبدأ من حوالي 9 لـ 16 مليون.",
-          "الدوبلكس بيبدأ من حوالي 10 مليون. التاون هاوس والتوين هاوس بيبدأوا من حوالي 13 مليون، وفي نص المعروض حوالي 30 مليون لمساحة حوالي 220 متر. والفلل المستقلة من حوالي 13 مليون في مشاريع محدودة، لكن أغلبها بين 30 و60 مليون، وفي نص المعروض حوالي 48 مليون.",
+          "{{live:asof}} استخدمها علشان تعرف المستوى، وبعدين قارن الوحدات نفسها في القائمة تحت.",
+          "{{live:prices}}",
           "الفرق في السعر داخل التجمع نفسه كبير: نفس المساحة ممكن يبقى سعرها الضعف بين مشروع جنب التسعين بمطور كبير ومشروع على الأطراف بمطور جديد. علشان كده المقارنة الصح تبقى بين وحدات من نفس النوع والمساحة والتشطيب وموعد الاستلام."
         ]
       ],
@@ -113,7 +112,7 @@ const NEW_CAIRO = {
         [
           "New Cairo is a city in East Cairo created by Presidential Decree 191 of 2000, which merged the First, Third and Fifth Settlements into one city under the New Urban Communities Authority. It covers about 343 km², which makes it one of the largest new cities around Cairo.",
           "When people say \"El Tagamoa\" they usually mean the Fifth Settlement, the largest and most expensive part of the city, home to most new compounds, universities and malls. This guide covers New Cairo and the Fifth Settlement together, because buyers search for both names.",
-          "As of November 2026, Tycoons lists around 140 available projects in New Cairo from more than 50 developers, with more than 400 priced units. Below you will find the districts, roads and monorail, services, price levels by unit type, payment plans, delivery and how to choose, followed by every available project."
+          "{{live:intro}} Below you will find the districts, roads and monorail, services, price levels by unit type, payment plans, delivery and how to choose, followed by every available project."
         ]
       ],
       [
@@ -143,9 +142,8 @@ const NEW_CAIRO = {
       [
         "How to compare New Cairo property prices",
         [
-          "Figures below come from units listed by Tycoons in October 2026 and are starting prices on installments, not final prices.",
-          "Studios and small apartments start at about EGP 2.8–4 million in projects such as Notion and Solay. The typical apartment is about 127 m² at around EGP 12 million, roughly EGP 100,000 per m². In major developers' compounds such as Palm Hills New Cairo, Mountain View iCity New Cairo and Hyde Park New Cairo, apartments start at about EGP 9–16 million.",
-          "Townhouses and twin houses start at about EGP 13 million, with a typical price around EGP 30 million for about 220 m². Most standalone villas are between EGP 30 and 60 million.",
+          "{{live:asof}}",
+          "{{live:prices}}",
           "Compare units with the same type, size, finishing and delivery date, then review the total installment price, down payment and additional payments. A starting price or price per square metre alone does not describe the full deal."
         ]
       ],
@@ -188,7 +186,7 @@ const NORTH_COAST = {
         [
           "الساحل الشمالي هو شريط القرى والمدن السياحية على البحر المتوسط غرب الإسكندرية، على طول طريق الإسكندرية–مطروح الدولي. أغلب الوحدات فيه شاليهات وتاون هاوس وفلل للمصيف، وبتتباع بنظام الحجز المبكر قبل الصيف بتقسيط طويل.",
           "الساحل اتغير كتير في آخر كام سنة. بقى فيه مدن للسكن طول السنة زي العلمين الجديدة، ومشروع ضخم في رأس الحكمة، وطرق أسرع من القاهرة، وقطار سريع جاي. علشان كده المناطق جواه بقت مختلفة جدًا في السعر والاستخدام.",
-          "في Tycoons عندنا وقت كتابة الصفحة (أكتوبر 2026) حوالي 40 مشروع متاح في الساحل لأكتر من 20 مطور، وحوالي 260 وحدة بأسعارها. الصفحة دي بتشرح المناطق، والوصول، ومستويات الأسعار حسب نوع الوحدة، وأنظمة السداد، والإيجار الموسمي، وإزاي تختار. وتحت الصفحة كل المشاريع المتاحة."
+          "{{live:intro}} الصفحة دي بتشرح المناطق، والوصول، ومستويات الأسعار حسب نوع الوحدة، وأنظمة السداد، والإيجار الموسمي، وإزاي تختار. وتحت الصفحة كل المشاريع المتاحة."
         ]
       ],
       [
@@ -220,9 +218,8 @@ const NORTH_COAST = {
       [
         "أسعار الشاليهات والفلل في الساحل الشمالي 2026",
         [
-          "الأرقام دي من الوحدات المتاحة عندنا وقت كتابة الصفحة (أكتوبر 2026)، وهي أسعار بداية بالتقسيط. الساحل أغلى في المتر من القاهرة الجديدة لأن الوحدات غالبًا متشطبة بالكامل وجنب البحر.",
-          "الاستوديو والشقة الصغيرة بتبدأ من حوالي 4 مليون في مشاريع زي Sadaf وIl Latini. الشاليه هو أكتر نوع معروض: بيبدأ من حوالي 5 مليون في D.O.S.E، وفي نص المعروض سعره حوالي 22 مليون لمساحة حوالي 136 متر، يعني متر حوالي 170 ألف جنيه.",
-          "التاون هاوس والتوين هاوس من حوالي 13 مليون، وفي نص المعروض حوالي 36 مليون. والفلل المستقلة أغلبها من 40 لأكتر من 100 مليون، وفي نص المعروض حوالي 76 مليون.",
+          "{{live:asof}} الساحل أغلى في المتر من القاهرة الجديدة لأن الوحدات غالبًا متشطبة بالكامل وجنب البحر.",
+          "{{live:prices}}",
           "أكتر حاجات بتغير السعر في الساحل: الصف (أول صف على البحر ولا على اللاجون ولا ورا)، والمسافة من الشاطئ، والدور (أرضي بجنينة ولا روف)، ومنطقة القرية نفسها. نفس مساحة الشاليه ممكن سعرها يفرق 50% بين صف أول وصف تالت."
         ]
       ],
@@ -274,7 +271,7 @@ const NORTH_COAST = {
         [
           "Egypt's North Coast (Sahel) is the strip of holiday villages and new cities on the Mediterranean west of Alexandria, along the Alexandria–Matrouh road. Most units are chalets, townhouses and villas for summer use, sold off-plan in early-booking phases with long payment plans.",
           "The coast has changed a lot: there are now year-round cities such as New Alamein, a major new city at Ras El Hekma, faster roads from Cairo and a high-speed railway on the way. Areas along the coast now differ widely in price and use.",
-          "As of October 2026, Tycoons lists around 40 available North Coast projects from more than 20 developers, with about 260 priced units. Below you will find the areas, access, prices by unit type, payment plans, seasonal rental and how to choose, followed by every available project."
+          "{{live:intro}} Below you will find the areas, access, prices by unit type, payment plans, seasonal rental and how to choose, followed by every available project."
         ]
       ],
       [
@@ -304,8 +301,8 @@ const NORTH_COAST = {
       [
         "North Coast prices in 2026",
         [
-          "Figures come from units listed by Tycoons in October 2026 and are starting prices on installments. The coast costs more per square metre than New Cairo because units are usually fully finished and close to the sea.",
-          "Studios and small apartments start at about EGP 4 million. Chalets are the most common unit: from about EGP 5 million in D.O.S.E, with a typical chalet around EGP 22 million for about 136 m² (roughly EGP 170,000 per m²). Townhouses and twin houses start at about EGP 13 million (typical around EGP 36 million), and most standalone villas range from EGP 40 million to over 100 million.",
+          "{{live:asof}} The coast costs more per square metre than New Cairo because units are usually fully finished and close to the sea.",
+          "{{live:prices}}",
           "The row (first row on the sea, on a lagoon or further back), distance to the beach and floor change prices the most: the same chalet size can differ by 50% between the first and third row."
         ]
       ],
@@ -347,7 +344,7 @@ const SHEIKH_ZAYED = {
         [
           "مدينة الشيخ زايد في غرب القاهرة الكبرى، تابعة لمحافظة الجيزة، واتأسست في منتصف التسعينات. حدها من الشمال طريق القاهرة–الإسكندرية الصحراوي، ومن الجنوب محور 26 يوليو، وجنبها مدينة 6 أكتوبر. وبعيدة حوالي 20 كيلو عن المهندسين وحوالي 28 كيلو عن ميدان التحرير.",
           "المدينة القديمة أغلبها أحياء وكمبوندات اتسكنت من سنين، وعلشان كده خدماتها مكتملة وطلبها السكني ثابت. والمشاريع الجديدة أغلبها في توسعات المدينة اللي اسمها زايد الجديدة، ومساحتها حوالي 10 آلاف فدان حسب وزارة الإسكان.",
-          "في Tycoons عندنا وقت كتابة الصفحة (أكتوبر 2026) حوالي 26 مشروع متاح في الشيخ زايد وزايد الجديدة لمطورين زي SODIC وPalm Hills وMountain View وTatweer Misr وHyde Park وOra، وحوالي 170 وحدة بأسعارها. الصفحة دي بتشرح المناطق والطرق والخدمات والأسعار وأنظمة السداد وإزاي تختار، وتحت الصفحة كل المشاريع المتاحة."
+          "{{live:intro}} الصفحة دي بتشرح المناطق والطرق والخدمات والأسعار وأنظمة السداد وإزاي تختار، وتحت الصفحة كل المشاريع المتاحة."
         ]
       ],
       [
@@ -377,9 +374,8 @@ const SHEIKH_ZAYED = {
       [
         "أسعار الشقق والفلل في الشيخ زايد 2026",
         [
-          "الأرقام دي من الوحدات المتاحة عندنا وقت كتابة الصفحة (أكتوبر 2026)، وهي أسعار بداية بالتقسيط.",
-          "الشقق بتبدأ من حوالي 5.5 مليون في Rivers، ومن حوالي 6.5 لـ 7 مليون في Signature وGarden Lakes من Hyde Park وVillage West. الشقة المتوسطة عندنا حوالي 146 متر، وفي نص المعروض سعرها حوالي 17 مليون، يعني متر حوالي 120 ألف جنيه. وده أعلى شوية من التجمع الخامس لأن مساحات الشقق في زايد أكبر ونسبة كمبوندات المطورين الكبار أعلى.",
-          "الدوبلكس من حوالي 11.5 مليون. التاون هاوس والتوين هاوس من حوالي 14.5 مليون، وفي نص المعروض حوالي 26 مليون. والفلل المستقلة من حوالي 16.5 مليون، وفي نص المعروض حوالي 43 مليون، وفي مشاريع زي The Estates بتعدي 70 مليون.",
+          "{{live:asof}}",
+          "{{live:prices}}",
           "زي أي منطقة، المقارنة الصح بين وحدات من نفس النوع والمساحة والتشطيب والاستلام، مش بين سعر البداية في مشروع وسعر وحدة كبيرة في مشروع تاني."
         ]
       ],
@@ -428,7 +424,7 @@ const SHEIKH_ZAYED = {
         [
           "Sheikh Zayed City is in West Greater Cairo, in Giza Governorate, founded in the mid-1990s. The Cairo–Alexandria desert road forms its northern edge and the 26th of July corridor its southern edge, next to 6th of October City, about 20 km from Mohandessin and 28 km from Tahrir Square.",
           "The original city is mostly established districts and compounds with complete services and steady demand. Most new projects are in the city's extension, New Zayed, which covers about 10,000 feddans according to the Housing Ministry.",
-          "As of October 2026, Tycoons lists around 26 available projects in Sheikh Zayed and New Zayed from developers including SODIC, Palm Hills, Mountain View, Tatweer Misr, Hyde Park and Ora, with about 170 priced units."
+          "{{live:intro}}"
         ]
       ],
       [
@@ -454,8 +450,7 @@ const SHEIKH_ZAYED = {
       [
         "Sheikh Zayed prices in 2026",
         [
-          "Figures come from units listed by Tycoons in October 2026 and are starting prices on installments. Apartments start at about EGP 5.5 million in Rivers and EGP 6.5–7 million in Signature, Garden Lakes and Village West. The typical apartment is about 146 m² at around EGP 17 million, roughly EGP 120,000 per m².",
-          "Duplexes start at about EGP 11.5 million, townhouses and twin houses at about EGP 14.5 million (typical around EGP 26 million) and standalone villas at about EGP 16.5 million (typical around EGP 43 million, above EGP 70 million in The Estates)."
+          "{{live:asof}} {{live:prices}}",
         ]
       ],
       [

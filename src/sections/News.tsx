@@ -137,6 +137,7 @@ export default function News() {
                     <span className="rounded-full bg-[#ff5a36] px-3 py-1 text-xs font-extrabold text-white shadow-lg">
                       {isFresh(featured.published_at) ? tr("جديد") : tr("مميز")}
                     </span>
+                    {" "}
                     {featured.project_name && (
                       <span className="rounded-full bg-white/90 px-3 py-1 text-xs font-bold text-[#0b1b30] backdrop-blur">
                         {featured.project_name}
@@ -190,6 +191,7 @@ export default function News() {
                     {isFresh(item.published_at) && (
                       <span className="absolute start-1.5 top-1.5 rounded-full bg-[#ff5a36] px-2 py-0.5 text-[10px] font-extrabold text-white">{tr("جديد")}</span>
                     )}
+                    {" "}
                   </div>
                   <div className="min-w-0 flex-1 py-0.5">
                     <h3 className="line-clamp-2 text-[15px] font-bold leading-snug text-[#0f1724] transition-colors group-hover:text-[#e0441f]">
@@ -243,6 +245,7 @@ export function NewsMore() {
                 {isFresh(item.published_at) && (
                   <span className="absolute start-3 top-3 rounded-full bg-[#ff5a36] px-2.5 py-0.5 text-[11px] font-extrabold text-white">{tr("جديد")}</span>
                 )}
+                {" "}
               </div>
               <div className="p-4">
                 <div className="text-[11px] text-[#8a93a3]">{formatDate(item.published_at, english)}</div>

@@ -15,7 +15,7 @@ const points = [
 export default function AboutSection() {
   // Live count from the same inventory as /ar/ (was a fixed "+٧٦٠" that no longer matched the site).
   const { stats } = useInventory();
-  const unitsLabel = stats.units > 0 ? `+${stats.units.toLocaleString("en-US")}` : "+1,300";
+  const unitsLabel = stats.units > 0 ? `+${stats.units.toLocaleString("en-US")}` : "—";
   return (
     <section id="about" className="scroll-mt-20 overflow-hidden bg-[#f4f6fa] py-16 lg:py-20">
       <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 lg:grid-cols-2 lg:px-8">
