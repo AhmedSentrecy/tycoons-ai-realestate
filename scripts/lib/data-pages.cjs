@@ -436,6 +436,8 @@ function renderProjectStatic(shell, project, projectUnits, guides = [], faqConte
   const schemaProjectName = project.name;
   const ownGuide = hasIndexableContent(project, "ar");
   const sourceName = project.name;
+  // The short name («Park Sight») for the launch block and its questions, before the guide H1 replaces it.
+  const shortName = project.name;
   if (localized?.h1) project = { ...project, name: localized.h1 };
   // A written guide that has no FAQ section of its own shows its FAQ under it (the FAQPage
   // schema must match questions the visitor can see).
@@ -477,7 +479,7 @@ function renderProjectStatic(shell, project, projectUnits, guides = [], faqConte
   ${imageList[0] ? `<section class="bg-[#060f1c] px-5 pb-12"><img ${heroSrcAttrs(imageList[0], 1280)} alt="${escapeHtml(project.name)}" width="1280" height="720" fetchpriority="high" class="mx-auto aspect-[16/8] w-full max-w-7xl rounded-3xl object-contain"></section>` : ""}
   ${showcase}${showcase ? '<script src="/showcase.js" defer></script>' : ""}
   <section class="mx-auto max-w-7xl px-5 py-16"><div class="grid gap-12 lg:grid-cols-[1.6fr_0.8fr]"><article>
-  ${offersSectionHtml(project.offers, { projectName: project.name, developerName: developerAr, escapeHtml })}
+  ${offersSectionHtml(project.offers, { projectName: shortName, developerName: developerAr, escapeHtml })}
   ${numbersFaqHtml(numbersItems, { projectName: headingName(project), updated: numbersUpdated, escapeHtml })}
   ${article.length ? linkProjectNames(article.map((section) => `<section class="mb-12"><h2 class="text-3xl font-extrabold">${escapeHtml(replaceTokens(section.heading, minPrice, minArea, maxArea, false, units))}</h2>${arrayValue(section.paragraphs).map((paragraph) => `<p class="mt-5 font-light leading-loose text-[#556070]">${escapeHtml(replaceTokens(paragraph, minPrice, minArea, maxArea, true, units))}</p>`).join("")}</section>`).join(""), faqContext.projectLinks, project.slug) : `<h2 class="text-3xl font-extrabold">عن ${escapeHtml(project.name)}</h2><p class="mt-5">${escapeHtml(description)}</p>`}
   ${visibleFaq.length ? `<section><h2 class="text-2xl font-extrabold">أسئلة شائعة عن ${escapeHtml(headingName(project))}</h2>${visibleFaq.map((item) => `<details class="mt-4 rounded-2xl border border-[#e3e9f2] bg-white/70 p-5"><summary class="font-bold">${escapeHtml(replaceTokens(item.question, minPrice, minArea, maxArea, false, units))}</summary><p class="mt-3 text-[#556070]">${linkProjectNames(escapeHtml(replaceTokens(item.answer, minPrice, minArea, maxArea, true, units)), faqContext.projectLinks, project.slug)}</p></details>`).join("")}</section>` : ""}
@@ -507,7 +509,7 @@ function renderProjectStatic(shell, project, projectUnits, guides = [], faqConte
         "@type": "Question",
         name: item.question,
         acceptedAnswer: { "@type": "Answer", text: item.answer },
-      })), ...liveOffers(project.offers).filter((row) => row.kind === "launch").flatMap((row) => launchFaqItems(row, project.name, developerAr)).map((item) => ({
+      })), ...liveOffers(project.offers).filter((row) => row.kind === "launch").flatMap((row) => launchFaqItems(row, shortName, developerAr)).map((item) => ({
         "@type": "Question",
         name: item.question,
         acceptedAnswer: { "@type": "Answer", text: item.answer },
