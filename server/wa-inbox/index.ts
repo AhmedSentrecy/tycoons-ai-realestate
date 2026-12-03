@@ -9,7 +9,8 @@
 // - The admin page (header x-admin-token, same sessions as tycoons-admin):
 //     list, save, approve, approve_ready, reject, groups, group_toggle, group_developer, auto_approve_save, photo_confirm,
 //     photo_suggest, photo_suggest_approve, photo_suggest_reject, photo_recheck,
-//     draft_save, draft_reject, draft_research, publish_draft
+//     draft_save, draft_reject, draft_research, publish_draft,
+//     names_list, name_decide («بوابة المشاريع»: one decision per unknown WhatsApp name)
 // pg_cron (x-intake-key): research_run -> groups new WhatsApp names and researches new projects
 // Approve writes to public.units through admin_apply_ops and logs the change in
 // admin_change_requests, exactly like a manual edit in the units tab.
@@ -107,7 +108,7 @@ async function requireIntake(req: Request) {
   throw new HttpError(401, "intake_key_invalid");
 }
 
-const PROPOSER_READS = new Set(["list", "groups", "research_settings", "updates_list", "offers_list", "facts_list", "sara_file"]);
+const PROPOSER_READS = new Set(["list", "names_list", "groups", "research_settings", "updates_list", "offers_list", "facts_list", "sara_file"]);
 
 async function requireUser(req: Request): Promise<AdminUser> {
   const token = text(req.headers.get("x-admin-token"));
@@ -478,6 +479,11 @@ async function intake(body: Json) {
     values.developer = project.developer;
     values.location = values.location || project.location;
     values.match_unit_id = await matchUnit(project.id, text(values.unit_type), values.area_sqm as number | null);
+  } else if ((await ignoredNames()).has(aliasKey(values.project_name))) {
+    // «تجاهل الاسم» in «بوابة المشاريع»: units with this name close by themselves (kept for the record).
+    values.status = "rejected";
+    values.note = "ignored_name";
+    values.decided_at = new Date().toISOString();
   } else {
     // A new project already being researched (or waiting for «انشر») under another spelling.
     values.draft_id = await draftForName(text(values.project_name), text(values.developer));
@@ -559,6 +565,16 @@ async function list(body: Json) {
       const page = (data ?? []) as Json[];
       rows.push(...page);
       if (page.length < PAGE) break;
+    }
+  }
+  if (status === "pending") {
+    // Names ignored in «بوابة المشاريع» (rows ChatGPT wrote directly too) close and leave the list.
+    const ignored = await ignoredNames();
+    const drop = rows.filter((row) => !text(row.project_id) && ignored.has(aliasKey(row.project_name)));
+    if (drop.length) {
+      await closeIgnored(ignored, drop, []);
+      const gone = new Set(drop.map((row) => Number(row.id)));
+      for (let i = rows.length - 1; i >= 0; i--) if (gone.has(Number(rows[i].id))) rows.splice(i, 1);
     }
   }
   const autoFilled: Record<string, Record<string, FillSource>> = {};
@@ -943,6 +959,209 @@ async function reject(user: AdminUser, body: Json) {
     .in("id", ids).eq("status", "pending").select("id");
   fail(error);
   return { ok: true, rejected: data?.length ?? 0 };
+}
+
+// ---------- «بوابة المشاريع» (Dec 2026) ----------
+// A WhatsApp name the site does not know is decided ONCE, as a name, not unit by unit:
+//   link   -> every waiting unit and project update with that name goes to the site project, and the name is
+//             remembered (wa_project_aliases) so later units link by themselves.
+//   new    -> one new-project draft holds all the name's units (published later with «انشر»).
+//   ignore -> the name's waiting units and updates close, and later ones close by themselves (wa_ignored_names).
+
+/** A name with this many waiting units (or with a launch / offer waiting) is shown as urgent. */
+const GATE_URGENT_UNITS = 20;
+const GATE_COLUMNS = "id,created_at,project_name,developer,area_group,unit_type,bedrooms_text,area_sqm,starting_price,source_group,draft_id,suggested_project_id";
+
+/** Names the admin chose to ignore (alias key). */
+async function ignoredNames(): Promise<Set<string>> {
+  const { data, error } = await db.from("wa_ignored_names").select("alias_key").limit(10000);
+  fail(error);
+  return new Set(((data ?? []) as Json[]).map((row) => text(row.alias_key)));
+}
+
+/** Every waiting unit with no site project (pages of 1000). */
+async function unlinkedPending(): Promise<Json[]> {
+  const rows: Json[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("wa_unit_inbox").select(GATE_COLUMNS).eq("status", "pending").is("project_id", null)
+      .order("id").range(from, from + 999);
+    fail(error);
+    rows.push(...((data ?? []) as Json[]));
+    if ((data ?? []).length < 1000) break;
+  }
+  return rows;
+}
+
+async function updateIds(table: string, ids: number[], values: Json, status: string) {
+  for (let i = 0; i < ids.length; i += 200) {
+    fail((await db.from(table).update(values).in("id", ids.slice(i, i + 200)).eq("status", status)).error);
+  }
+}
+
+/** Waiting units / updates whose name was ignored close now (ChatGPT can also write rows directly). */
+async function closeIgnored(ignored: Set<string>, units: Json[], updates: Json[]) {
+  if (!ignored.size) return { units: 0, updates: 0 };
+  const now = new Date().toISOString();
+  const unitIds = units.filter((row) => ignored.has(aliasKey(row.project_name))).map((row) => Number(row.id));
+  const updateIdsList = updates.filter((row) => ignored.has(aliasKey(row.project_name))).map((row) => Number(row.id));
+  await updateIds("wa_unit_inbox", unitIds, { status: "rejected", note: "ignored_name", decided_at: now, updated_at: now }, "pending");
+  await updateIds("wa_project_updates", updateIdsList, { status: "ignored", decided_at: now }, "pending");
+  return { units: unitIds.length, updates: updateIdsList.length };
+}
+
+async function unlinkedUpdates(): Promise<Json[]> {
+  const { data, error } = await db.from("wa_project_updates").select("id,project_name,developer,update_type,headline_ar,message_date")
+    .eq("status", "pending").is("project_id", null).limit(5000);
+  fail(error);
+  return (data ?? []) as Json[];
+}
+
+const mostCommonText = (values: string[]) => {
+  const counts = new Map<string, number>();
+  for (const value of values.filter(Boolean)) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+};
+
+/** «بوابة المشاريع»: one card per unknown WhatsApp name, urgent first, then the biggest. */
+async function namesList() {
+  const [units, updates, ignored, aliases, projects] = await Promise.all([unlinkedPending(), unlinkedUpdates(), ignoredNames(), allAliases(), allProjects()]);
+  const closed = await closeIgnored(ignored, units, updates);
+  // A name confirmed since the units arrived links now (same as the units list does).
+  const now = new Date().toISOString();
+  const byProject = new Map<string, number[]>();
+  for (const row of units) {
+    const projectId = aliases.get(aliasKey(row.project_name));
+    if (projectId && projects.some((project) => project.id === projectId)) byProject.set(projectId, [...(byProject.get(projectId) ?? []), Number(row.id)]);
+  }
+  for (const [projectId, ids] of byProject) {
+    const project = projects.find((item) => item.id === projectId)!;
+    await updateIds("wa_unit_inbox", ids, { project_id: project.id, project_name: project.name, developer: project.developer, updated_at: now }, "pending");
+  }
+  const autoLinked = new Set([...byProject.values()].flat());
+
+  const groups = new Map<string, { units: Json[]; updates: Json[] }>();
+  let noName = 0;
+  for (const row of units) {
+    const key = aliasKey(row.project_name);
+    if (ignored.has(key) || autoLinked.has(Number(row.id))) continue;
+    if (NO_NAME_KEYS.has(key) || key.length < 3) { noName++; continue; }
+    const group = groups.get(key) ?? { units: [], updates: [] };
+    group.units.push(row);
+    groups.set(key, group);
+  }
+  for (const row of updates) {
+    const key = aliasKey(row.project_name);
+    if (ignored.has(key) || NO_NAME_KEYS.has(key) || key.length < 3) continue;
+    const group = groups.get(key) ?? { units: [], updates: [] };
+    group.updates.push(row);
+    groups.set(key, group);
+  }
+  const draftIds = [...new Set(units.map((row) => text(row.draft_id)).filter(Boolean))];
+  const drafts = new Map<string, Json>();
+  if (draftIds.length) {
+    const { data, error } = await db.from("wa_project_drafts").select("id,name,status").in("id", draftIds);
+    fail(error);
+    for (const draft of (data ?? []) as Json[]) drafts.set(text(draft.id), draft);
+  }
+  const names = [...groups.entries()].map(([key, group]) => {
+    const all = [...group.units, ...group.updates];
+    const spellings = [...new Set(all.map((row) => text(row.project_name)).filter(Boolean))];
+    const name = mostCommonText(all.map((row) => text(row.project_name)));
+    const developer = mostCommonText(all.map((row) => text(row.developer)).filter((dev) => !isUnknownDeveloper(dev)));
+    const areaGroup = mostCommonText(group.units.map((row) => text(row.area_group)));
+    const prices = group.units.map((row) => Number(row.starting_price)).filter((price) => price > 0);
+    const types = new Map<string, number>();
+    for (const row of group.units) {
+      const label = [text(row.unit_type), text(row.bedrooms_text)].filter(Boolean).join(" · ") || "؟";
+      types.set(label, (types.get(label) ?? 0) + 1);
+    }
+    const suggestion = suggestProject(projects, name, developer, areaGroup);
+    const aiId = mostCommonText(group.units.map((row) => text(row.suggested_project_id)));
+    const ai = !suggestion && aiId ? projects.find((project) => project.id === aiId) : null;
+    const draftId = mostCommonText(group.units.map((row) => text(row.draft_id)));
+    const draft = draftId ? drafts.get(draftId) : null;
+    const updateTypes = [...new Set(group.updates.map((row) => text(row.update_type)))];
+    const hot = updateTypes.filter((type) => type === "launch" || type === "offer");
+    const dates = all.map((row) => text(row.created_at || row.message_date)).filter(Boolean).sort();
+    return {
+      key, name, spellings, developer, area_group: areaGroup,
+      units: group.units.length, updates: group.updates.length, update_types: updateTypes,
+      headlines: group.updates.map((row) => text(row.headline_ar)).filter(Boolean).slice(0, 3),
+      types: [...types.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([label, count]) => ({ label, count })),
+      price_min: prices.length ? Math.min(...prices) : null, price_max: prices.length ? Math.max(...prices) : null,
+      groups: [...new Set(group.units.map((row) => text(row.source_group)).filter(Boolean))].slice(0, 3),
+      first_at: dates[0] ?? null, last_at: dates[dates.length - 1] ?? null,
+      suggestion: suggestion ?? (ai ? { project_id: ai.id, name: ai.name, kind: "ai" as SuggestKind } : null),
+      draft: draft ? { id: text(draft.id), name: text(draft.name), status: text(draft.status) } : null,
+      urgent: hot.length > 0 || group.units.length >= GATE_URGENT_UNITS,
+      urgent_reasons: [...hot, ...(group.units.length >= GATE_URGENT_UNITS ? ["many_units"] : [])],
+    };
+  });
+  names.sort((a, b) => Number(b.urgent) - Number(a.urgent) || b.units - a.units || b.updates - a.updates || a.name.localeCompare(b.name));
+  return {
+    names, no_name: noName, auto_linked: autoLinked.size, closed_ignored: closed,
+    totals: { names: names.length, units: names.reduce((sum, row) => sum + row.units, 0), updates: names.reduce((sum, row) => sum + row.updates, 0), urgent: names.filter((row) => row.urgent).length },
+  };
+}
+
+/** The admin's decision on one name (see «بوابة المشاريع» above). */
+async function nameDecide(user: AdminUser, body: Json) {
+  const key = text(body.key);
+  const decision = text(body.decision);
+  if (!key || NO_NAME_KEYS.has(key) || key.length < 3) throw new HttpError(400, "key_invalid");
+  if (!["link", "new", "ignore"].includes(decision)) throw new HttpError(400, "decision_invalid");
+  const now = new Date().toISOString();
+  const units = (await unlinkedPending()).filter((row) => aliasKey(row.project_name) === key);
+  const updates = (await unlinkedUpdates()).filter((row) => aliasKey(row.project_name) === key);
+  const unitIds = units.map((row) => Number(row.id));
+  const updateIdList = updates.map((row) => Number(row.id));
+  const spellings = [...new Set([...units, ...updates].map((row) => text(row.project_name)).filter(Boolean))];
+  if (!spellings.length) throw new HttpError(404, "name_not_waiting");
+
+  if (decision === "ignore") {
+    fail((await db.from("wa_ignored_names").upsert({ alias_key: key, alias: spellings[0].slice(0, 300), created_by: user.id })).error);
+    await updateIds("wa_unit_inbox", unitIds, { status: "rejected", note: "ignored_name", decided_by: user.id, decided_at: now, updated_at: now }, "pending");
+    await updateIds("wa_project_updates", updateIdList, { status: "ignored", decided_by: user.id, decided_at: now }, "pending");
+    return { ok: true, decision, units: unitIds.length, updates: updateIdList.length };
+  }
+
+  if (decision === "link") {
+    const projectId = text(body.project_id);
+    if (!/^[0-9a-f-]{36}$/i.test(projectId)) throw new HttpError(400, "project_id_invalid");
+    const { data: project } = await db.from("projects").select("id,name,developer").eq("id", projectId).maybeSingle();
+    if (!project) throw new HttpError(404, "project_not_found");
+    await updateIds("wa_unit_inbox", unitIds, { project_id: project.id, project_name: project.name, developer: project.developer, updated_at: now }, "pending");
+    await updateIds("wa_project_updates", updateIdList, { project_id: project.id }, "pending");
+    let remembered = 0;
+    for (const spelling of spellings) if (await rememberAlias(spelling, text(project.id), user.id).catch(() => false)) remembered++;
+    await supersedeOld();
+    return { ok: true, decision, project_id: project.id, units: unitIds.length, updates: updateIdList.length, remembered };
+  }
+
+  // new: one draft for the name (an open draft of these units is kept), confirmed name and developer.
+  const name = text(body.name).slice(0, 200) || mostCommonText(spellings);
+  const developer = text(body.developer).slice(0, 200) || mostCommonText(units.map((row) => text(row.developer)).filter((dev) => !isUnknownDeveloper(dev)));
+  const areaGroup = AREA_GROUPS.includes(text(body.area_group)) ? text(body.area_group) : mostCommonText(units.map((row) => text(row.area_group)));
+  const keys = [...new Set([...spellings, name].map(projectKey).filter(Boolean))];
+  let draftId = mostCommonText(units.map((row) => text(row.draft_id))) || (await draftForName(name, developer)) || "";
+  const confirmed = ["name", ...(developer ? ["developer"] : []), ...(areaGroup ? ["area_group"] : [])];
+  if (draftId) {
+    const draft = await loadDraft(draftId);
+    const merged = { ...draft, name, developer: developer || draft.developer, area_group: areaGroup || draft.area_group, confirmed: [...new Set([...(((draft.confirmed as string[]) ?? []).map(text)), ...confirmed])] };
+    const state = draftState(merged);
+    fail((await db.from("wa_project_drafts").update({
+      name, developer: merged.developer, area_group: merged.area_group || null, confirmed: merged.confirmed, doubts: state.doubts, status: state.status,
+      wa_keys: [...new Set([...(((draft.wa_keys as string[]) ?? [])), ...keys])], decided_by: user.id, updated_at: now,
+    }).eq("id", draftId)).error);
+  } else {
+    const fresh: Json = { name, developer: developer || null, area_group: areaGroup || null, wa_keys: keys, confirmed, doubts: [] };
+    const state = draftState(fresh);
+    const { data, error } = await db.from("wa_project_drafts").insert({ ...fresh, doubts: state.doubts, status: state.status, decided_by: user.id }).select("id").single();
+    fail(error);
+    draftId = text(data.id);
+  }
+  await updateIds("wa_unit_inbox", unitIds, { draft_id: draftId, updated_at: now }, "pending");
+  return { ok: true, decision, draft_id: draftId, units: unitIds.length, updates: updateIdList.length };
 }
 
 async function groups() {
@@ -2210,6 +2429,7 @@ async function supersedeOld(): Promise<number> {
 /** «تحديثات المشاريع»: the newest pending update per project + type, with the project's current values. */
 async function updatesList(body: Json) {
   const imported = await importUpdates();
+  await closeIgnored(await ignoredNames(), [], await unlinkedUpdates());
   const status = ["pending", "applied", "ignored"].includes(text(body.status)) ? text(body.status) : "pending";
   const { data, error } = await db.from("wa_project_updates").select(UPDATE_COLUMNS).eq("status", status)
     .order(status === "pending" ? "message_date" : "decided_at", { ascending: false }).limit(status === "pending" ? 2000 : 300);
@@ -2611,6 +2831,10 @@ async function publishDraft(user: AdminUser, body: Json) {
     .eq("draft_id", text(draft.id)).eq("status", "pending").select("id");
   fail(unitsError);
   const ids = ((units ?? []) as Json[]).map((row) => Number(row.id));
+  // Project updates (offers, payment plans, launches) waiting under the same WhatsApp names join the project.
+  const draftKeys = new Set([...((spellings ?? []) as Json[]).map((row) => aliasKey(row.project_name)), aliasKey(name)].filter((key) => key && !NO_NAME_KEYS.has(key)));
+  const waitingUpdates = (await unlinkedUpdates()).filter((row) => draftKeys.has(aliasKey(row.project_name))).map((row) => Number(row.id));
+  await updateIds("wa_project_updates", waitingUpdates, { project_id: projectId }, "pending");
   const approval = ids.length ? await approveReady(user, { ids }) : { approved: 0, skipped: [] };
   // A new project has no photos: the photo search starts now in the background, and its photos wait in
   // «مشاريع ناقصها صور» as a suggestion for the admin.
@@ -2697,6 +2921,8 @@ Deno.serve(async (req: Request) => {
       case "approve_ready": return reply(await approveReady(user, body));
       case "reject": return reply(await reject(user, body));
       case "link_project": return reply(await linkProject(user, body));
+      case "names_list": return reply(await namesList());
+      case "name_decide": return reply(await nameDecide(user, body));
       case "groups": return reply(await groups());
       case "group_toggle": return reply(await groupToggle(body));
       case "group_developer": return reply(await groupDeveloper(body));

@@ -518,6 +518,11 @@ export const adminApi = {
   /** Links the unit (and every pending unit with the same WhatsApp name) to the project and remembers the name. */
   waInboxLink: (token: string, id: number, projectId: string) =>
     call<{ ok: boolean; linked: number; remembered: boolean }>("link_project", { id, project_id: projectId }, token, WA_INBOX_API),
+  /** «بوابة المشاريع»: one card per WhatsApp name the site does not know (urgent first). */
+  waNames: (token: string) => call<WaNamesList>("names_list", {}, token, WA_INBOX_API),
+  /** One decision for every waiting unit and update with that name: link to a project, new project, or ignore. */
+  waNameDecide: (token: string, input: WaNameDecision) =>
+    call<{ ok: boolean; decision: string; units: number; updates: number; project_id?: string; draft_id?: string; remembered?: number }>("name_decide", input, token, WA_INBOX_API),
   /** Approves the units that are still ready when the server checks again; the others are skipped with the reason. */
   waInboxApproveReady: (token: string, ids: number[]) =>
     call<{ ok: boolean; approved: number; approved_ids: number[]; skipped: { id: number; reason: string }[] }>("approve_ready", { ids }, token, WA_INBOX_API),
@@ -589,6 +594,42 @@ export const adminApi = {
   waGroupToggle: (token: string, groupId: string, track: boolean) =>
     call<{ groups: WaGroup[] }>("group_toggle", { group_id: groupId, track }, token, WA_INBOX_API),
 };
+
+/** A WhatsApp name the site does not know yet («بوابة المشاريع»). */
+export interface WaNameCard {
+  key: string;
+  name: string;
+  spellings: string[];
+  developer: string;
+  area_group: string;
+  units: number;
+  updates: number;
+  update_types: string[];
+  headlines: string[];
+  types: { label: string; count: number }[];
+  price_min: number | null;
+  price_max: number | null;
+  groups: string[];
+  first_at: string | null;
+  last_at: string | null;
+  suggestion: WaProjectSuggestion | null;
+  draft: { id: string; name: string; status: string } | null;
+  urgent: boolean;
+  urgent_reasons: string[];
+}
+
+export interface WaNamesList {
+  names: WaNameCard[];
+  no_name: number;
+  auto_linked: number;
+  closed_ignored: { units: number; updates: number };
+  totals: { names: number; units: number; updates: number; urgent: number };
+}
+
+export type WaNameDecision =
+  | { key: string; decision: "link"; project_id: string }
+  | { key: string; decision: "new"; name?: string; developer?: string; area_group?: string }
+  | { key: string; decision: "ignore" };
 
 export type WaInboxStatus = "pending" | "approved" | "rejected";
 export type WaUpdateStatus = "pending" | "applied" | "ignored";
