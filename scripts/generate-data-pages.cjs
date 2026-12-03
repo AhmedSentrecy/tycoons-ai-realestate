@@ -58,7 +58,7 @@ async function main() {
   // must not stop the build: the pages are then published without the offers section.
   const offersByProject = new Map();
   try {
-    for (const offer of await fetchRows("project_offers", "project_id,kind,title_ar,body_ar,valid_until,created_at,active", { active: "eq.true" })) {
+    for (const offer of await fetchRows("project_offers", "project_id,kind,title_ar,body_ar,valid_until,created_at,updated_at,active,details", { active: "eq.true" })) {
       offersByProject.set(offer.project_id, [...(offersByProject.get(offer.project_id) || []), offer]);
     }
   } catch (error) {

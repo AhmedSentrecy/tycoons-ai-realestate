@@ -50,12 +50,38 @@ function delivery(texts: string[]) {
   return inYears ? `${inYears} سنين` : "—";
 }
 
+/** Lowest price in a launch's developer details (project_offers.details.units[].prices). */
+function launchStartPrice(details: unknown) {
+  const units = ((details as Row | null)?.units ?? []) as Row[];
+  const prices = Array.isArray(units) ? units.flatMap((unit) => Object.values((unit.prices ?? {}) as Row).map(num)).filter((value) => value > 0) : [];
+  return prices.length ? Math.min(...prices) : 0;
+}
+
 export async function loadHomepageLaunches(): Promise<Project[]> {
-  const projects = await rest("projects", new URLSearchParams({
-    select: "id,name,slug,developer,location,image_url,gallery_urls,targeting",
-    "targeting->homepage_launch": "not.is.null",
+  // Live launches from the WhatsApp groups (project_offers, kind launch) come first, then the admin's picks.
+  const today = new Date().toISOString().slice(0, 10);
+  const launchRows = await rest("project_offers", new URLSearchParams({
+    select: "project_id,details,valid_until,created_at",
+    kind: "eq.launch",
+    active: "eq.true",
+    or: `(valid_until.is.null,valid_until.gte.${today})`,
+    order: "created_at.desc",
     limit: "12",
-  }));
+  })).catch(() => [] as Row[]);
+  const launchById = new Map(launchRows.map((row) => [text(row.project_id), row]));
+  const [picked, launched] = await Promise.all([
+    rest("projects", new URLSearchParams({
+      select: "id,name,slug,developer,location,image_url,gallery_urls,targeting",
+      "targeting->homepage_launch": "not.is.null",
+      limit: "12",
+    })),
+    launchById.size ? rest("projects", new URLSearchParams({
+      select: "id,name,slug,developer,location,image_url,gallery_urls,targeting",
+      id: `in.(${[...launchById.keys()].join(",")})`,
+    })).catch(() => [] as Row[]) : Promise.resolve([] as Row[]),
+  ]);
+  const seen = new Set<string>();
+  const projects = [...launched, ...picked].filter((row) => !seen.has(text(row.id)) && Boolean(seen.add(text(row.id))));
   if (!projects.length) return [];
   const ids = projects.map((row) => text(row.id)).filter(Boolean);
   const units = await rest("units", new URLSearchParams({
@@ -68,8 +94,10 @@ export async function loadHomepageLaunches(): Promise<Project[]> {
     .map((row) => {
       const launch = ((row.targeting as Row | null)?.homepage_launch ?? {}) as Row;
       const own = units.filter((unit) => text(unit.project_id) === text(row.id));
+      const launchRow = launchById.get(text(row.id));
       const prices = own.map((unit) => num(unit.starting_price)).filter((value) => value > 0);
-      const min = prices.length ? Math.min(...prices) : 0;
+      const launchMin = launchRow ? launchStartPrice(launchRow.details) : 0;
+      const min = launchMin || (prices.length ? Math.min(...prices) : 0);
       const location = text(row.location);
       const [, regionSlug, areaAr] = AREAS.find(([pattern]) => pattern.test(location)) ?? [null, "new-cairo", location];
       const types = own.map((unit) => text(unit.unit_type)).filter(Boolean);
@@ -79,7 +107,7 @@ export async function loadHomepageLaunches(): Promise<Project[]> {
         id: text(row.id),
         projectSlug: text(row.slug) || undefined,
         image: text(launch.image_url) || text(row.image_url) || gallery || "/images/project-apartment.webp",
-        badge: text(launch.badge) || "جديد",
+        badge: launchRow ? "طرح جديد" : text(launch.badge) || "جديد",
         type: arabicField(commonType, commonType) || "وحدات",
         typeEn: commonType || "Units",
         developer: text(row.developer),
@@ -91,7 +119,7 @@ export async function loadHomepageLaunches(): Promise<Project[]> {
         beds: range(own.map((unit) => num(String(unit.bedrooms_text ?? "").match(/\d+/)?.[0]))),
         area: range(own.map((unit) => Math.round(num(unit.area_sqm))), " م²"),
         delivery: delivery(own.map((unit) => text(unit.delivery_text))),
-        rank: num(launch.rank) || 99,
+        rank: launchRow ? 0 : num(launch.rank) || 99,
       };
       return project;
     })

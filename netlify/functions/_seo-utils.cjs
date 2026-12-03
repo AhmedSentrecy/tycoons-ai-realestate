@@ -1065,7 +1065,7 @@ const WA_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"
 function siteHeader(lang, path = "/", arHref = "", enHref = "") {
   const ar = lang === "ar";
   const links = ar
-    ? [["الرئيسية", "/", "home"], ["المشاريع", "/ar/", "projects"], ["عروض وطروحات", "/new-launches", "launches"], ["المناطق", "/ar/#areas", "areas"], ["المطورين", "/ar/#developers", "developers"], ["الأدلة", "/guides/", "guides"], ["من نحن", "/about", "about"]]
+    ? [["الرئيسية", "/", "home"], ["المشاريع", "/ar/", "projects"], ["طروحات جديدة", "/new-launches", "launches"], ["المناطق", "/ar/#areas", "areas"], ["المطورين", "/ar/#developers", "developers"], ["الأدلة", "/guides/", "guides"], ["من نحن", "/about", "about"]]
     : [["Home", "/en/", "home"], ["Projects", "/en/directory/", "projects"], ["Areas", "/en/directory/#areas", "areas"], ["Developers", "/en/directory/#developers", "developers"], ["Guides", "/en/guides/", "guides"], ["About", "/en/#about", "about"]];
   const p = String(path || "/");
   const active = /^\/new-launches/.test(p) ? "launches" : /\/areas\//.test(p) ? "areas" : /\/developers\//.test(p) ? "developers" : /\/guides\b/.test(p) ? "guides"
@@ -1949,7 +1949,22 @@ function renderUnit(projects, unitId, lang = "ar") {
   });
 }
 
-function renderCollection(projects, kind, slug, lang, guides = []) {
+// Area / developer pages: a box with the live launches there (links to the launch block and to /new-launches).
+function collectionLaunchesHtml(projects, kind, slug, label, launchOffers) {
+  const today = new Date().toISOString().slice(0, 10);
+  const wantedDeveloper = kind === "developer" ? (developerInfo(slug) ? `@${developerInfo(slug).slug}` : slug) : "";
+  const items = (Array.isArray(launchOffers) ? launchOffers : [])
+    .filter((row) => row && row.kind === "launch" && row.active !== false && (!row.valid_until || String(row.valid_until).slice(0, 10) >= today))
+    .map((row) => ({ row, project: projects.find((project) => String(project.id) === String(row.project_id)) }))
+    .filter(({ project }) => project && (kind === "area" ? areaFor(projectLocation(project)).slug === slug : developerKey(project.developer) === wantedDeveloper || slugify(project.developer) === slug));
+  if (!items.length) return "";
+  return `<section class="lbox" style="margin:28px 0;padding:20px 22px;border:1px solid #f0d9a8;border-radius:20px;background:#fffaf1"><h2 style="margin:0 0 8px">طروحات عقارية جديدة ${kind === "area" ? "في" : "من"} ${escapeHtml(label)}</h2><ul style="margin:0;padding-inline-start:18px">${items.map(({ row, project }) => {
+    const start = launchDetails(row) ? launchStart(launchDetails(row)) : null;
+    return `<li style="margin:6px 0"><a href="/projects/${escapeHtml(project.slug)}${launchDetails(row) ? "#launch" : ""}"><b>${escapeHtml(arabicProjectName(project.slug) || project.name)}</b></a>: ${escapeHtml(clean(row.title_ar, ""))}${start ? ` — يبدأ من ${escapeHtml(moneyAr(start.price))}` : ""}</li>`;
+  }).join("")}</ul><p style="margin:10px 0 0"><a href="/new-launches" style="font-weight:700">كل الطروحات العقارية الجديدة في مصر ←</a></p></section>`;
+}
+
+function renderCollection(projects, kind, slug, lang, guides = [], launchOffers = []) {
   const ar = lang === "ar";
   const matches =
     kind === "area"
@@ -2144,6 +2159,7 @@ function renderCollection(projects, kind, slug, lang, guides = []) {
 ${searchMount(lang, placeholder)}
 <div class="stats">${stat(plural, ar ? `${availableAr(matches.length, true)} دلوقتي` : "available now")}${stat(new Intl.NumberFormat("en-EG").format(projectUnitCount), ar ? (projectUnitCount >= 3 && projectUnitCount <= 10 ? "وحدات متاحة" : "وحدة متاحة") : "available units")}${min ? stat(minFmt, ar ? `أقل سعر ${priceScopeAr}` : `lowest ${priceScopeEn}`) : ""}${max ? stat(formatPrice(max, lang), ar ? `أعلى سعر ${priceScopeAr}` : `highest ${priceScopeEn}`) : ""}</div></div></section>
 <main class="dmain">
+  ${ar ? collectionLaunchesHtml(projects, kind, slug, label, launchOffers) : ""}
   ${kind === "area" && contextSection ? `<div class="prose">${contextSection}</div>` : ""}
   ${areaProjects}
   ${branchHtml}
@@ -2944,41 +2960,57 @@ function renderEditorialArticle(article, translation = null, extras = {}) {
   return view ? renderPage(view) : null;
 }
 
-// /new-launches: every live developer launch and offer read from the WhatsApp groups and approved
-// (table project_offers), newest first, each with an interest button. The button is a WhatsApp link
-// that wa-track.js turns into the name + mobile form, so every interest lands in 8X CRM with the
-// project's name (data-project-name / data-project-slug on the card).
+// /new-launches «أحدث الطروحات والمشروعات العقارية الجديدة في مصر» (Dec 2026, after keyword research):
+// bare «طرح جديد» / «مشاريع جديدة» / «لانش» bring government housing, small-business ideas and car tools in Google
+// Egypt, so every heading says «عقارية». Launches first (a numbers card each: start price per payment plan, down
+// payment, booking deposit, area, with a link to the full block on the project page), then «عروض المطورين».
+// The interest button is a WhatsApp link that wa-track.js turns into the name + mobile form (lead → 8X CRM with
+// the card's project, data-project-name / data-project-slug).
+const { launchDetails, launchStart, launchPlans, moneyAr, dateAr: offerDateAr, yearsAr: offerYearsAr } = require("./_project-offers.cjs");
 const LAUNCH_LABELS = { launch: "طرح جديد", offer: "عرض", price_change: "تحديث أسعار", other: "تحديث" };
 
 function launchCardHtml(offer, project) {
   const name = (project && (arabicProjectName(project.slug) || project.name)) || "";
   const href = project ? `/projects/${project.slug}` : "";
   const area = project ? areaFor(projectLocation(project)) : null;
+  const d = launchDetails(offer);
   const min = project ? projectMinPrice(project) : 0;
   const until = String(offer.valid_until || "").slice(0, 10);
-  const untilText = /^\d{4}-\d{2}-\d{2}$/.test(until)
-    ? new Date(`${until}T12:00:00Z`).toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
-    : "";
+  const untilText = /^\d{4}-\d{2}-\d{2}$/.test(until) ? offerDateAr(until) : "";
   const message = encodeURIComponent(`أهلاً Tycoons، مهتم بـ${offer.kind === "launch" ? "طرح" : "عرض"} ${name}\n${clean(offer.title_ar, "")}\n${SITE_URL}${href || "/new-launches"}`);
+  const start = d ? launchStart(d) : null;
+  const plans = d ? launchPlans(d) : [];
+  const numbers = d ? `<ul class="lnums">${start ? `<li><span>يبدأ من</span><b>${escapeHtml(moneyAr(start.price))}</b><small>${escapeHtml(start.type)} على ${escapeHtml(offerYearsAr(start.years))}</small></li>` : ""}${d.down_payment_pct ? `<li><span>المقدم</span><b>${escapeHtml(String(d.down_payment_pct))}%</b></li>` : ""}${plans.length ? `<li><span>التقسيط</span><b>لحد ${escapeHtml(offerYearsAr(plans[0].years))}</b></li>` : ""}${d.eoi?.apartment ? `<li><span>جدية الحجز</span><b>${escapeHtml(moneyAr(d.eoi.apartment))}</b>${d.eoi.refundable ? "<small>بترجع بالكامل</small>" : ""}</li>` : ""}${d.land_feddan ? `<li><span>المساحة</span><b>${escapeHtml(String(d.land_feddan))} فدان</b></li>` : ""}</ul>` : "";
+  const target = `${href}${d ? "#launch" : ""}`;
   return `<article class="lcard" data-wa-source="launches" data-project-slug="${escapeHtml(project?.slug || "")}" data-project-name="${escapeHtml(name)}">
-${project ? `<a class="limg" href="${href}" tabindex="-1" aria-hidden="true"><img ${imgSrcAttrs(projectImage(project), 400)} alt="${escapeHtml(name)}" loading="lazy" decoding="async" width="400" height="200"></a>` : ""}
+${project ? `<a class="limg" href="${target}" tabindex="-1" aria-hidden="true"><img ${imgSrcAttrs(projectImage(project), 400)} alt="${escapeHtml(name)}" loading="lazy" decoding="async" width="400" height="200"></a>` : ""}
 <div class="lbody"><span class="lbadge${offer.kind === "launch" ? " new" : ""}">${escapeHtml(LAUNCH_LABELS[offer.kind] || LAUNCH_LABELS.other)}</span>
-<h3>${href ? `<a href="${href}">${escapeHtml(name)}</a>` : escapeHtml(name)}</h3>
+<h3>${href ? `<a href="${target}">${escapeHtml(name)}</a>` : escapeHtml(name)}</h3>
 ${project ? `<p class="lmeta">${escapeHtml(devDisplayName(project.developer, "ar"))}${area ? ` · ${escapeHtml(area.indexable ? area.ar : projectLocation(project))}` : ""}</p>` : ""}
 <p class="ltitle">${escapeHtml(clean(offer.title_ar, ""))}</p>
-${clean(offer.body_ar, "") ? `<p class="ltext">${escapeHtml(clean(offer.body_ar, ""))}</p>` : ""}
+${numbers}
+${clean(offer.body_ar, "") && !d ? `<p class="ltext">${escapeHtml(clean(offer.body_ar, ""))}</p>` : ""}
 ${untilText ? `<p class="luntil">ساري لحد ${escapeHtml(untilText)}</p>` : ""}
-${min ? `<p class="lprice">الوحدات المتاحة على الموقع تبدأ من <b>${escapeHtml(formatPrice(min, "ar"))}</b></p>` : ""}
-<div class="lcta"><a class="w" href="https://wa.me/${WHATSAPP_NUMBER}?text=${message}" rel="noopener">${offer.kind === "launch" ? "سجّل اهتمامك بالطرح" : "احجز على العرض"}</a>${href ? `<a class="go" href="${href}">تفاصيل المشروع</a>` : ""}</div></div></article>`;
+${d?.prices_date ? `<p class="luntil">الأسعار من المطور بتاريخ ${escapeHtml(offerDateAr(d.prices_date))}</p>` : ""}
+${!d && min ? `<p class="lprice">الوحدات المتاحة على الموقع تبدأ من <b>${escapeHtml(formatPrice(min, "ar"))}</b></p>` : ""}
+<div class="lcta"><a class="w" href="https://wa.me/${WHATSAPP_NUMBER}?text=${message}" rel="noopener">${offer.kind === "launch" ? "سجّل اهتمامك بالطرح" : "احجز على العرض"}</a>${href ? `<a class="go" href="${target}">${d ? "كل الأسعار والتفاصيل" : "تفاصيل المشروع"}</a>` : ""}</div></div></article>`;
 }
 
+// Questions about launches in general (FAQPage on this page); answers never promise returns.
+const LAUNCHES_FAQ = [
+  ["يعني إيه طرح عقاري جديد؟", "الطرح هو أول مرة المطور يفتح فيها مشروع أو مرحلة جديدة للحجز. غالبًا بيبقى فيه أقل سعر وأطول تقسيط، وأول اختيار للوحدات قبل ما الأسعار تزيد في المراحل اللي بعدها."],
+  ["جدية الحجز (EOI) يعني إيه؟ وبترجع؟", "مبلغ بتدفعه قبل التعاقد علشان يبقالك دور في اختيار الوحدة يوم الطرح. شروط رجوعه بتختلف من مطور للتاني، وبنقولك شرط كل مطور قبل ما تدفع."],
+  ["ليه سعر نفس الوحدة بيختلف من موقع للتاني؟", "لأن السعر بيتغير حسب مدة التقسيط (6 أو 8 أو 10 سنين مثلًا)، وكمان بيزيد مع كل مرحلة. علشان كده بنكتب جنب كل سعر مدة التقسيط وتاريخه من المطور."],
+  ["الصفحة دي بتتحدّث كل قد إيه؟", "أول ما مطور يعلن طرح أو عرض جديد بيتضاف هنا في نفس اليوم، والعروض اللي ميعادها خلص بتختفي لوحدها."],
+];
+
 function renderLaunches(projects, offerRows = [], today = new Date().toISOString().slice(0, 10)) {
-  const bySlugOrId = new Map(projects.map((project) => [String(project.id || ""), project]));
+  const byId = new Map(projects.map((project) => [String(project.id || ""), project]));
   const live = (Array.isArray(offerRows) ? offerRows : [])
     .filter((row) => row && clean(row.title_ar, "") && row.active !== false && (!row.valid_until || String(row.valid_until).slice(0, 10) >= today))
-    .map((row) => ({ row, project: bySlugOrId.get(String(row.project_id || "")) || null }))
+    .map((row) => ({ row, project: byId.get(String(row.project_id || "")) || null }))
     .filter((item) => item.project)
-    .sort((a, b) => String(b.row.created_at || "").localeCompare(String(a.row.created_at || "")));
+    .sort((a, b) => Number(Boolean(launchDetails(b.row))) - Number(Boolean(launchDetails(a.row))) || String(b.row.created_at || "").localeCompare(String(a.row.created_at || "")));
   const launches = live.filter((item) => item.row.kind === "launch");
   const offers = live.filter((item) => item.row.kind !== "launch");
   const newest = live.reduce((max, item) => (String(item.row.updated_at || item.row.created_at || "") > max ? String(item.row.updated_at || item.row.created_at) : max), "");
@@ -2986,31 +3018,35 @@ function renderLaunches(projects, offerRows = [], today = new Date().toISOString
   const monthYear = stamp.toLocaleDateString("ar-EG-u-nu-latn", { month: "long", year: "numeric", timeZone: "Africa/Cairo" });
   const updatedText = stamp.toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Cairo" });
   const countAr = (n, one, two, many) => (n === 1 ? one : n === 2 ? two : `${n} ${many}`);
-  const counts = [launches.length ? countAr(launches.length, "طرح جديد واحد", "طرحين جداد", "طروحات جديدة") : "", offers.length ? countAr(offers.length, "عرض واحد ساري", "عرضين ساريين", "عروض سارية") : ""].filter(Boolean).join(" و");
+  const counts = [launches.length ? countAr(launches.length, "طرح عقاري جديد", "طرحين عقاريين جداد", "طروحات عقارية جديدة") : "", offers.length ? countAr(offers.length, "عرض واحد من المطورين", "عرضين من المطورين", "عروض من المطورين") : ""].filter(Boolean).join(" و");
   const section = (title, note, items, id) => items.length
     ? `<section id="${id}"><h2>${escapeHtml(title)}</h2><p class="note">${escapeHtml(note)}</p><div class="lgrid">${items.map((item) => launchCardHtml(item.row, item.project)).join("")}</div></section>`
     : "";
-  const body = `<main><section class="hero"><p class="crumbs"><a href="/">الرئيسية</a> › عروض وطروحات جديدة</p>
-<h1>طروحات وعروض المطورين الجديدة — ${escapeHtml(monthYear)}</h1>
-<div class="answer">${counts ? `دلوقتي فيه ${escapeHtml(counts)} من المطورين، بننزّلهم هنا أول بأول في نفس يوم الإعلان. اضغط «سجّل اهتمامك» واحنا نكلمك بالتفاصيل والأسعار قبل ما الوحدات تخلص.` : "مفيش طرح أو عرض ساري دلوقتي. أول ما يتعلن طرح جديد هتلاقيه هنا في نفس اليوم."}</div>
+  const h1 = `أحدث الطروحات والمشروعات العقارية الجديدة في مصر — ${monthYear}`;
+  const body = `<main><section class="hero"><p class="crumbs"><a href="/">الرئيسية</a> › طروحات عقارية جديدة</p>
+<h1>${escapeHtml(h1)}</h1>
+<div class="answer">${counts ? `دلوقتي فيه ${escapeHtml(counts)}، بننزّلهم هنا في نفس يوم الإعلان بأسعار المطور وتاريخها: السعر على كل مدة تقسيط، والمقدم، وجدية الحجز. اضغط «سجّل اهتمامك» واحنا نكلمك قبل ما الوحدات تخلص.` : "مفيش طرح عقاري أو عرض ساري دلوقتي. أول ما مطور يعلن طرح جديد هتلاقيه هنا في نفس اليوم."}</div>
 <p class="updated">آخر تحديث: ${escapeHtml(updatedText)}</p></section>
-${section("طروحات جديدة", "مشاريع ومراحل لسه بتتطرح: الأسبقية في الحجز بتفرق في اختيار الوحدة والسعر.", launches, "launches")}
-${section("عروض سارية", "خصومات وأنظمة سداد مؤقتة من المطور. العرض ممكن يقف قبل ميعاده لو الوحدات خلصت.", offers, "offers")}
+${section("طروحات عقارية جديدة", "مشاريع ومراحل بتتطرح دلوقتي: الحجز بدري بيفرق في اختيار الوحدة والسعر.", launches, "launches")}
+${section("عروض المطورين السارية", "خصومات وأنظمة سداد مؤقتة من المطور، وممكن العرض يقف قبل ميعاده لو الوحدات خلصت.", offers, "offers")}
 ${live.length ? "" : `<p><a class="cta" href="/ar/">شوف كل المشاريع المتاحة</a></p>`}
-<p class="note">الأسعار والعروض استرشادية ومن المطور مباشرة، وبنأكدها معاك وقت الحجز.</p></main>`;
-  const css = `<style>.lgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.lcard{display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:20px;overflow:hidden}.limg img{display:block;width:100%;height:190px;object-fit:cover}.lbody{display:flex;flex-direction:column;flex:1;padding:16px 18px 18px}.lbadge{align-self:flex-start;padding:3px 12px;border-radius:999px;background:#b47c17;color:#fff;font-size:12px;font-weight:800}.lbadge.new{background:#14352a}.lcard h3{margin:10px 0 2px;font-size:20px}.lcard h3 a{text-decoration:none;color:var(--green)}.lmeta{margin:0;color:var(--muted);font-size:13px}.ltitle{margin:12px 0 4px;font-weight:800}.ltext{margin:0;color:#556070;font-size:14px}.luntil{margin:8px 0 0;color:#8a6a2f;font-size:13px}.lprice{margin:8px 0 0;font-size:14px}.lcta{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:14px}.lcta a{padding:9px 16px;border-radius:999px;font-weight:800;font-size:14px;text-decoration:none}.lcta .w{background:#1faa59;color:#fff}.lcta .go{border:1px solid var(--line);color:#14352a}@media(max-width:800px){.lgrid{grid-template-columns:1fr}}</style>`;
-  const itemList = live.map((item, index) => ({ "@type": "ListItem", position: index + 1, url: `${SITE_URL}/projects/${item.project.slug}`, name: `${clean(item.row.title_ar, "")}` }));
+<section id="faq"><h2>أسئلة عن الطروحات العقارية</h2>${LAUNCHES_FAQ.map(([q, a]) => `<details class="lfaq"><summary>${escapeHtml(q)}</summary><p>${escapeHtml(a)}</p></details>`).join("")}</section>
+<p class="note">الأسعار والعروض من المطور مباشرة وبتاريخها، وبنأكدها معاك وقت الحجز.</p></main>`;
+  const css = `<style>.lgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.lcard{display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:20px;overflow:hidden}.limg img{display:block;width:100%;height:190px;object-fit:cover}.lbody{display:flex;flex-direction:column;flex:1;padding:16px 18px 18px}.lbadge{align-self:flex-start;padding:3px 12px;border-radius:999px;background:#b47c17;color:#fff;font-size:12px;font-weight:800}.lbadge.new{background:#14352a}.lcard h3{margin:10px 0 2px;font-size:20px}.lcard h3 a{text-decoration:none;color:var(--green)}.lmeta{margin:0;color:var(--muted);font-size:13px}.ltitle{margin:12px 0 4px;font-weight:800}.ltext{margin:0;color:#556070;font-size:14px}.lnums{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 0;padding:0;list-style:none}.lnums li{padding:8px 10px;border-radius:12px;background:#f7f2ea}.lnums span{display:block;font-size:12px;color:var(--muted)}.lnums b{font-size:16px;color:var(--green)}.lnums small{display:block;font-size:11px;color:#8a6a2f}.luntil{margin:8px 0 0;color:#8a6a2f;font-size:13px}.lprice{margin:8px 0 0;font-size:14px}.lcta{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:14px}.lcta a{padding:9px 16px;border-radius:999px;font-weight:800;font-size:14px;text-decoration:none}.lcta .w{background:#1faa59;color:#fff}.lcta .go{border:1px solid var(--line);color:#14352a}.lfaq{margin:10px 0;padding:14px 16px;background:#fff;border:1px solid var(--line);border-radius:16px}.lfaq summary{font-weight:700;cursor:pointer}.lfaq p{margin:8px 0 0;color:var(--muted)}@media(max-width:800px){.lgrid{grid-template-columns:1fr}}</style>`;
+  const itemList = live.map((item, index) => ({ "@type": "ListItem", position: index + 1, url: `${SITE_URL}/projects/${item.project.slug}${launchDetails(item.row) ? "#launch" : ""}`, name: clean(item.row.title_ar, "") }));
   return renderPage({
-    title: `طروحات وعروض عقارية جديدة ${monthYear} | Tycoons`,
+    title: `أحدث الطروحات والمشاريع العقارية الجديدة في مصر ${monthYear} | Tycoons`,
     description: counts
-      ? `${counts} من المطورين في مصر، محدّثة ${updatedText}: الأسعار وجدية الحجز ومدة العرض، وسجّل اهتمامك قبل ما الوحدات تخلص.`
-      : "أحدث طروحات وعروض المطورين العقاريين في مصر، بتنزل هنا في نفس يوم الإعلان.",
+      ? `${counts} في مصر، محدّثة ${updatedText}: أسعار المطور على كل مدة تقسيط، والمقدم، وجدية الحجز (EOI). سجّل اهتمامك قبل ما الوحدات تخلص.`
+      : "أحدث الطروحات والمشروعات العقارية الجديدة وعروض المطورين في مصر، بتنزل هنا في نفس يوم الإعلان بأسعار المطور.",
     path: "/new-launches",
     body: css + body,
     image: live[0] ? projectImage(live[0].project) : "",
     schemas: [
-      breadcrumbSchema([{ name: "الرئيسية", path: "/" }, { name: "عروض وطروحات جديدة", path: "/new-launches" }]),
-      ...(itemList.length ? [{ "@context": "https://schema.org", "@type": "ItemList", name: "طروحات وعروض المطورين الجديدة", itemListElement: itemList }] : []),
+      breadcrumbSchema([{ name: "الرئيسية", path: "/" }, { name: "طروحات عقارية جديدة", path: "/new-launches" }]),
+      { "@context": "https://schema.org", "@type": "CollectionPage", name: h1, url: `${SITE_URL}/new-launches`, dateModified: stamp.toISOString(), inLanguage: "ar-EG", publisher: { "@id": `${SITE_URL}/#organization` } },
+      ...(itemList.length ? [{ "@context": "https://schema.org", "@type": "ItemList", name: h1, itemListElement: itemList }] : []),
+      { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: LAUNCHES_FAQ.map(([name, text]) => ({ "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text } })) },
     ],
   });
 }

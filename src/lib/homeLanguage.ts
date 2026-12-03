@@ -49,7 +49,7 @@ const copy: Record<string,string> = {
   "المنصة":"Explore",
   "دليل المشاريع":"Project directory",
   "المشاريع":"Projects",
-  "عروض وطروحات":"Offers & launches",
+  "طروحات جديدة":"New launches",
   "القائمة":"Menu",
   "اقفل القائمة":"Close menu",
   "المطورين":"Developers",
