@@ -209,8 +209,8 @@ const GENERIC_AREA_FACTS = {
 const AREA_SEARCH_CONTENT = {
   "mostakbal-city": {
     ar: {
-      title: ({ minFmt, plural }) => `مشاريع المستقبل سيتي 2026 — الخريطة والأسعار و${plural}`,
-      description: ({ minFmt, plural }) => `دليل مستقبل سيتي 2026: الموقع والطرق والمراحل والخدمات، و${plural} متاحة بأسعار من ${minFmt} وأنظمة سداد من 1.5% مقدم لحد 12 سنة.`,
+      title: () => `كمبوندات المستقبل سيتي 2026: الخريطة والأسعار | Mostakbal`,
+      description: ({ minFmt, plural, updated }) => `كمبوندات المستقبل سيتي: ${plural} متاحة بأسعار من ${minFmt}${updated ? ` (آخر تحديث ${updated})` : ""}. الخريطة والطرق والمراحل وأنظمة السداد في صفحة واحدة.`,
       map: { heading: "خريطة مستقبل سيتي", query: "Mostakbal City, New Cairo, Egypt", locality: "Mostakbal City, New Cairo" },
       // Researched 29 Oct 2026 (master developer, press releases, Tycoons inventory). No external site names in the text.
       sections: [
@@ -399,7 +399,7 @@ const AREA_SEARCH_CONTENT = {
     },
     en: {
       title: ({ minFmt, plural }) => `Mostakbal City Map & Projects 2026 | Tycoons`,
-      description: ({ minFmt, plural }) => `Mostakbal City guide 2026: location, roads, phases and services, plus ${plural} from ${minFmt} with plans from 1.5% down over up to 12 years.`,
+      description: ({ minFmt, plural, updated }) => `Mostakbal City map and compounds: ${plural} from ${minFmt}${updated ? ` (updated ${updated})` : ""}. Location, roads, phases and payment plans in one place.`,
       map: { heading: "Mostakbal City map", query: "Mostakbal City, New Cairo, Egypt", locality: "Mostakbal City, New Cairo" },
       sections: [
         [
@@ -1838,6 +1838,27 @@ function renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updated
   return faq;
 }
 
+// «يعني إيه جي فيلا؟»: a short definition and a comparison table on G-Villa unit pages, written to be
+// quoted as-is by Google's AI answers (people search «يعني ايه g villa»). Qualitative only: no sizes or
+// prices here, those come from the unit itself.
+function gVillaExplainer(unit, project) {
+  if (!/\bg[\s-]?villa\b|جي\s?فيلا/i.test(`${clean(unit.unit_type, "")} ${clean(unit.name, "")}`)) return { html: "", faq: null };
+  const here = /gardens-r8/.test(String(project.slug || ""))
+    ? " في جاردنز R8 من مدن للتطوير العقاري هي واحدة من أربع أنواع وحدات، ومكانها في المنطقة الوسطانية من الكمبوند."
+    : ` وفي ${project.name} اسأل عن النموذج بالتحديد قبل ما تقارن.`;
+  const definition = `جي فيلا (G-Villa) وحدة سكنية على دورين جوه الكمبوند، بتديك إحساس الفيلا بمساحة أصغر من التاون هاوس وأكبر من الشقة، وبسعر أقرب للشقة الكبيرة منه للتاون هاوس.${here}`;
+  const rows = [
+    ["الأدوار", "دور واحد", "دورين", "دورين أو أكتر"],
+    ["المساحة", "الأصغر", "في النص", "الأكبر"],
+    ["الخصوصية", "جوه عمارة", "أقرب للبيت المستقل", "أقرب للبيت المستقل"],
+    ["السعر", "الأقل عادة", "في النص", "الأعلى عادة"],
+  ];
+  const html = `<section id="what-is-g-villa"><h2>يعني إيه جي فيلا (G-Villa)؟</h2><p>${escapeHtml(definition)}</p>
+  <div class="table"><table><thead><tr><th>المقارنة</th><th>شقة</th><th>جي فيلا (G-Villa)</th><th>تاون هاوس</th></tr></thead><tbody>${rows.map((row) => `<tr>${row.map((cell, i) => (i ? `<td>${escapeHtml(cell)}</td>` : `<th scope="row">${escapeHtml(cell)}</th>`)).join("")}</tr>`).join("")}</tbody></table></div>
+  <p class="note">قبل ما تحجز اسأل عن نموذج الجي فيلا بالتحديد: ليها جنينة خاصة ولا روف، ومدخلها مستقل ولا مشترك.</p></section>`;
+  return { html, faq: ["يعني إيه جي فيلا (G-Villa)؟", definition] };
+}
+
 function renderUnit(projects, unitId, lang = "ar") {
   // unitId is the URL parameter: a readable slug (8-hex prefix + words) or a legacy UUID.
   const unit = findUnitByParam(projects.flatMap((item) => item.units), unitId);
@@ -1889,7 +1910,8 @@ function renderUnit(projects, unitId, lang = "ar") {
     .sort((a, b) => Math.abs(numberValue(a.starting_price) - stats.price) - Math.abs(numberValue(b.starting_price) - stats.price))
     .slice(0, 4);
 
-  const faq = renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updatedText);
+  const gVilla = gVillaExplainer(unit, project);
+  const faq = [...(gVilla.faq ? [gVilla.faq] : []), ...renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updatedText)];
 
   const inquiry = unitInquiry(unit, project.slug, lang);
 
@@ -1903,7 +1925,7 @@ function renderUnit(projects, unitId, lang = "ar") {
   ${addedText ? `<div class="fact"><small>${ar ? "اتضافت على الموقع" : "Listed on"}</small><strong>${escapeHtml(addedText)}</strong></div>` : ""}
   <div class="fact"><small>${ar ? "آخر تحديث" : "Last updated"}</small><strong>${escapeHtml(updatedText)}</strong></div></div>
   <a class="cta" href="${escapeHtml(inquiry)}">${ar ? "تأكيد السعر والمتاح" : "Confirm price and availability"}</a></section>
-
+  ${gVilla.html}
   <h2>عن المنطقة — ${escapeHtml(area.ar)}</h2><p>${escapeHtml(areaFacts.context)}</p><p class="note">${escapeHtml(areaFacts.buyerNote)}</p>
 
   ${alternates.length ? `<h2>بدائل قريبة داخل ${escapeHtml(project.name)}</h2><div class="table"><table><thead><tr><th>النوع</th><th>الغرف / المساحة</th><th>السعر</th></tr></thead><tbody>
@@ -2025,19 +2047,27 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
     return pairs.filter(([question, answer]) => question && answer);
   });
   const editorialBodySections = editorialFaq.length ? editorialSections.filter((section) => !isFaqHeading(section.heading)) : editorialSections;
+  // Latest price update of the listed projects, shown in developer and area descriptions.
+  const devUpdated = liveDate(computeLive(matches).updated, ar ? "ar" : "en");
   const devAreas = kind === "developer"
     ? [...new Set(matches.map((project) => { const a = areaFor(projectLocation(project)); return a.indexable ? (ar ? a.ar : a.en) : ""; }).filter(Boolean))].slice(0, 4)
     : [];
-  const devTitle = devInfo && (ar
-    ? `مشاريع ${devInfo.name_ar && devInfo.name_ar.trim() !== devInfo.name.trim() ? `${devInfo.name_ar} (${devInfo.name})` : devInfo.name} 2026 — الأسعار وأنظمة السداد | Tycoons`
-    : `${devInfo.name} Projects 2026 — Prices, Compounds & Payment Plans | Tycoons`);
+  // Developer titles follow the searched form: «<Arabic name> للتطوير العقاري ومشاريعها 2026 | <English name>»
+  // (the suffix is skipped when the Arabic name already says what the company is). Descriptions carry
+  // the live project count, starting price and the date of the latest price update.
+  const devAr = clean(devInfo?.name_ar, "") || devInfo?.name || "";
+  const devArFull = /للتطوير|للاستثمار|العقاري|القابضة|هولدينج|هولدنج|جروب|مجموعة|للإسكان|ديفيلوبمنتس/.test(devAr) || !/[\u0600-\u06FF]/.test(devAr) ? devAr : `${devAr} للتطوير العقاري`;
+  const devTitleOptions = devInfo ? (ar
+    ? [`${devArFull} ومشاريعها 2026 | ${devInfo.name}`, `${devArFull} 2026 | ${devInfo.name}`, `${devAr} ومشاريعها 2026 | ${devInfo.name}`, `مشاريع ${devAr} 2026`]
+    : [`${devInfo.name} Projects & Prices 2026 | Tycoons`, `${devInfo.name} Projects & Prices 2026`, `${devInfo.name} Projects 2026`]) : [];
+  const devTitle = devTitleOptions.find((option) => option.length <= 60) || devTitleOptions[devTitleOptions.length - 1];
   const devDescription = devInfo && (ar
-    ? `${plural} من ${devInfo.name_ar || devInfo.name} بأسعار تبدأ من ${minFmt}${devAreas.length ? ` في ${devAreas.join(" و")}` : ""}. قارن الكمبوندات والوحدات المتاحة وأنظمة السداد والاستلام في مكان واحد.`
-    : `${plural} by ${devInfo.name} starting from ${minFmt}${devAreas.length ? ` in ${devAreas.join(", ")}` : ""}. Compare compounds, available units, payment plans and delivery in one place.`);
+    ? `${devArFull}: ${plural}${devAreas.length ? ` في ${devAreas.join(" و")}` : ""} بأسعار تبدأ من ${minFmt}${devUpdated ? ` (آخر تحديث ${devUpdated})` : ""}. قارن الكمبوندات والوحدات وأنظمة السداد والاستلام.`
+    : `${devInfo.name}: ${plural}${devAreas.length ? ` in ${devAreas.join(", ")}` : ""} from ${minFmt}${devUpdated ? ` (updated ${devUpdated})` : ""}. Compare compounds, units, payment plans and delivery.`);
   const legacyTitle = devTitle || searchContent?.title?.({ minFmt, plural }) || (ar
     ? `مشاريع ${label} 2026 — أسعار من ${minFmt} (${plural}) | Tycoons`
     : `${label} projects 2026 — prices from ${minFmt} (${plural}) | Tycoons`);
-  const legacyDescription = devDescription || searchContent?.description?.({ minFmt, plural }) || (ar
+  const legacyDescription = devDescription || searchContent?.description?.({ minFmt, plural, updated: devUpdated }) || (ar
     ? `${plural} في ${label} بأسعار تبدأ من ${minFmt}. قارن السعر والمساحة وخطة السداد والاستلام لكل مشروع في مكان واحد.`
     : `${plural} in ${label} starting from ${minFmt}. Compare price, size, payment plan and delivery for each project in one place.`);
   const adminSeo = kind === "developer" && devInfo ? { title: clean(ar ? devInfo.seo_title_ar : devInfo.seo_title_en, ""), description: clean(ar ? devInfo.seo_description_ar : devInfo.seo_description_en, "") } : {};
