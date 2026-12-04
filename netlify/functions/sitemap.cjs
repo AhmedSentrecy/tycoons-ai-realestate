@@ -9,7 +9,7 @@ const {
   slugify,
   escapeHtml,
 } = require("./_seo-utils.cjs");
-const { developerGroups, developerKey, isApartmentUnit, APARTMENT_PAGE_AREAS } = require("./_seo-utils.cjs");
+const { developerGroups, developerKey, fetchDevelopers, isApartmentUnit, APARTMENT_PAGE_AREAS } = require("./_seo-utils.cjs");
 const { indexableUnitIds } = require("./_unit-indexing.cjs");
 const { canonicalProjectSlug } = require("./_inventory-facts.cjs");
 const { groupProjects } = require("./_seo-utils.cjs");
@@ -69,6 +69,10 @@ exports.handler = async function handler() {
       }),
       fetchPublishedArticles(),
       fetchRows("project_offers", "created_at,updated_at", { active: "eq.true" }).catch(() => []),
+      // Developer rows give each company its canonical page slug. Without them, name variants
+      // were grouped by a loose key ("Modon Holding" and "Modon Developments" both became "modon"),
+      // so a separate company like Modon Holding had no sitemap URL and others got a wrong slug.
+      fetchDevelopers().catch(() => []),
     ]);
     // /offers-and-launches changes whenever a launch or offer is approved: its lastmod is the newest one.
     const newestOffer = offers.map((row) => row.updated_at || row.created_at).filter(Boolean).sort().pop() || null;
