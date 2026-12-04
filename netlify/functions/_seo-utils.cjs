@@ -254,7 +254,16 @@ const AREA_SEARCH_CONTENT = {
             "من أكبر المشاريع في المدينة: Mountain View Aliva على حوالي 640 أكر، وBloomfields من Tatweer Misr على حوالي 415 أكر، وIl Bosco City من Misr Italia على حوالي 268 أكر، وHAPTown من Hassan Allam على حوالي 250 أكر، وThe Butterfly من Madinet Masr على حوالي 238 أكر.",
             "Hassan Allam عنده في المدينة أكتر من مشروع، زي The Great Lawn وPark Central Terraces وThe Valleys، وTatweer Misr عنده SCENES كمان، وSODIC عنده Eastvale، وPalm Hills عنده Capital Gardens، وMadinet Masr عنده Sarai على طريق السويس. وفيه مطورين تانيين زي Al Ahly Sabbour وWadi Degla وCornerstone وThe Land Developers.",
             "الدليل اللي تحت بيرتب المشاريع المتاحة عندنا حسب المطور، وكل مشروع ليه صفحة فيها الوحدات المتاحة وأسعارها ونظام السداد. ده دليل للمشاريع مش خريطة مساحية، فحدود كل مشروع ومرحلته بتتأكد من الماستر بلان الرسمي للمطور.",
-            "لو بتدور على خريطة المستقبل سيتي بالمشاريع PDF أو الماستر بلان بمكان كل كمبوند، ابعتلنا اسم المشروع اللي بتفكر فيه على واتساب، ونبعتلك مكانه على الماستر بلان وأقرب مدخل ليه والمسافة لطريق السويس."
+          ]
+        ],
+        [
+          "خريطة المستقبل سيتي بالمشاريع PDF",
+          [
+            "خريطة المستقبل سيتي بالمشاريع موجودة في البروشور الرسمي لشركة مدار (طبعة 2026)، وفيها 24 قطعة مرقّمة موزعة على المرحلة الأولى والتالتة والرابعة. ابعتلنا على واتساب ونبعتلك الخريطة PDF، ومعاها مكان المشروع اللي بتفكر فيه وأقرب مدخل ليه والمسافة لطريق السويس.",
+            "مفتاح الأرقام على خريطة مدار (1 لـ 8): 1 ذا 101 من المقاولون العرب، 2 جرين سكوير من الأهلي صبور، 3 زيزينيا من أرديك، 4 لافينير (L'Avenir) من الأهلي صبور، 5 نيوبوليس من وادي دجلة، 6 أريا من الأهلي صبور، 7 لا ميرادا من جراند بلازا، 8 تالدا من التعمير والإسكان للاستثمار العقاري.",
+            "من 9 لـ 16: 9 بلوم فيلدز من تطوير مصر، 10 أوديسيا (The City of Odyssia) من الأهلي صبور، 11 كوميونيتيز 190 (Communities 190)، 12 هاب تاون من حسن علام، 13 إل بوسكو سيتي من مصر إيطاليا، 14 نيوم من المطورون العرب القابضة، 15 بيتا جرينز من بيتا إيجيبت، 16 ماونتن فيو أليفا.",
+            "من 17 لـ 24: 17 ريد (Red) من كورنرستون، 18 آت إيست (At East) من الأهلي صبور، 19 أرض لسه من غير اسم مشروع تبع TAW، 20 بارك سنترال من حسن علام، 21 كوكون من ذا لاند ديفلوبرز، 22 ذا باترفلاي من مدينة مصر، 23 سمو بوليفارد من أدير وباراجون، 24 سيتيزن من القمزي.",
+            "المشروع الواحد ممكن يظهر رقمه في أكتر من قطعة على الخريطة، زي أليفا (16) وأوديسيا (10). وبعض المشاريع المعروفة زي سراي وإيست فيل وكابيتال جاردنز مش ضمن الـ 24 قطعة دول، فاسأل عن مكانها بالاسم."
           ]
         ],
         [
@@ -393,7 +402,7 @@ const AREA_SEARCH_CONTENT = {
         ],
         [
           "فين ألاقي خريطة المستقبل سيتي بالمشاريع PDF؟",
-          "الخريطة اللي في الصفحة دي بتوريك مكان المدينة، والمشاريع المتاحة مترتبة تحت حسب المطور. لو عايز مكان مشروع معين على الماستر بلان، ابعتلنا اسمه على واتساب ونبعتلك مكانه وأقرب مدخل ليه."
+          "الخريطة الرسمية في بروشور مدار، وفيها 24 قطعة مرقّمة: بلوم فيلدز رقم 9، وهاب تاون 12، وأليفا 16، وبارك سنترال 20، وذا باترفلاي 22. المفتاح كامل في الصفحة دي، وبنبعتلك الخريطة PDF على واتساب مع مكان مشروعك وأقرب مدخل ليه."
         ]
       ],
     },
@@ -442,6 +451,16 @@ const AREA_SEARCH_CONTENT = {
             "Among the largest projects: Mountain View Aliva on about 640 acres, Bloomfields by Tatweer Misr on about 415 acres, Il Bosco City by Misr Italia on about 268 acres, HAPTown by Hassan Allam on about 250 acres and The Butterfly by Madinet Masr on about 238 acres.",
             "Hassan Allam has several projects in the city, including The Great Lawn, Park Central Terraces and The Valleys; Tatweer Misr also has SCENES; SODIC has Eastvale; Palm Hills has Capital Gardens; and Madinet Masr has Sarai on the Suez Road. Other developers include Al Ahly Sabbour, Wadi Degla, Cornerstone and The Land Developers.",
             "The directory below groups the projects available with us by developer; each project page lists its available units, prices and payment plans. It is a project directory, not a surveyed plan: confirm each project's boundaries and phase on the developer's official master plan."
+          ]
+        ],
+        [
+          "Mostakbal City map with projects",
+          [
+            "MIDAR's official 2026 brochure map numbers 24 development plots across phases one, three and four of Mostakbal City. Use the key below to find a compound on that map, or message us on WhatsApp for the map as a PDF with your project's position and nearest gate.",
+            "Plots 1 to 8: 1 The 101 by Arab Contractors, 2 Green Square by Al Ahly Sabbour, 3 Zizinia by ARDIC, 4 L'Avenir by Al Ahly Sabbour, 5 Neopolis by Wadi Degla, 6 Aria by Al Ahly Sabbour, 7 La Mirada by Grand Plaza and 8 Talda by Al Taameer Wal Iskan Real Estate Investment.",
+            "Plots 9 to 16: 9 Bloomfields by Tatweer Misr, 10 The City of Odyssia by Al Ahly Sabbour, 11 Communities 190, 12 HAPTown by Hassan Allam, 13 Il Bosco City by Misr Italia, 14 Nyoum by Arab Developers Holding, 15 Beta Greens by Beta Egypt and 16 Aliva by Mountain View.",
+            "Plots 17 to 24: 17 Red by Cornerstone, 18 At East by Al Ahly Sabbour, 19 an unnamed TAW plot, 20 Park Central by Hassan Allam, 21 KUKŪN by The Land Developers, 22 The Butterfly by Madinet Masr, 23 Sumou Boulevard by Adeer and Paragon and 24 Cityzen by Al Qamzi.",
+            "One project can cover several plots on the map, as Aliva (16) and Odyssia (10) do. Some well-known projects, such as Sarai, Eastvale and Capital Gardens, are not among these 24 numbered plots, so ask for their position by name."
           ]
         ],
         [
@@ -576,7 +595,7 @@ const AREA_SEARCH_CONTENT = {
         ],
         [
           "Where can I get a Mostakbal City map with projects (PDF)?",
-          "The map on this page shows the city, and the available projects are listed below by developer. For a specific project's position on the master plan, send us its name on WhatsApp and we will send its location and nearest entrance."
+          "MIDAR's official brochure map numbers 24 plots; for example Bloomfields is 9, HAPTown 12, Aliva 16, Park Central 20 and The Butterfly 22. The full key is on this page, and we send the map as a PDF on WhatsApp with your project's position and nearest gate."
         ]
       ],
     },

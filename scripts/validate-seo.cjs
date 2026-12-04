@@ -186,6 +186,9 @@ assert.match(area, /وسجل تسليم المطور أهم من سعر البد
 assert.match(area, /<h1>مستقبل سيتي<\/h1>/);
 assert.match(area, /موقع مستقبل سيتي فين؟/, "Mostakbal City must answer the location query seen in Search Console");
 assert.match(area, /خريطة مشاريع المستقبل سيتي والمطورين/, "Mostakbal City must cover project-map intent without claiming a geographic map");
+assert.match(area, /<h2[^>]*>خريطة المستقبل سيتي بالمشاريع PDF<\/h2>/, "Mostakbal City must answer the projects-map PDF query with its own H2");
+assert.match(area, /16 ماونتن فيو أليفا/, "Mostakbal City map key must list the numbered plots");
+assert.doesNotMatch(area, /midar\.org/, "no external website may appear on the page");
 assert.match(area, /هل الاستثمار العقاري في مستقبل سيتي مناسب؟/, "Mostakbal City must cover investment intent with a non-guaranteed answer");
 assert.match(area, /الماستر بلان ومراحل مستقبل سيتي/, "Mostakbal City must cover the master-plan intent seen in Search Console");
 assert.match(area, /google\.com\/maps\?q=Mostakbal%20City/, "Mostakbal City must embed a real map for the map intent");
