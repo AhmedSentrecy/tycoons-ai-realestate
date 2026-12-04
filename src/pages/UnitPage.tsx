@@ -1,4 +1,5 @@
 import { sizedImage } from "@/lib/images";
+import { G_VILLA_ROWS, gVillaDefinition, isGVilla } from "@/lib/gVilla";
 import { useSiteSky } from "@/lib/useSiteSky";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
@@ -146,7 +147,9 @@ export default function UnitPage() {
   const alternates = [...siblings]
     .sort((a, b) => Math.abs(a.starting_price - unit.starting_price) - Math.abs(b.starting_price - unit.starting_price))
     .slice(0, 4);
+  const gVilla = isGVilla(unit.unit_type) ? gVillaDefinition(unit.project_slug, unit.project_name) : "";
   const faq: Array<[string, string]> = [
+    ...(gVilla ? [["يعني إيه جي فيلا (G-Villa)؟", gVilla] as [string, string]] : []),
     [
       `كام سعر ${unitTypeAr} في ${unit.project_name}؟`,
       `السعر يبدأ من ${formatPrice(unit.starting_price)} جنيه لمساحة ${unit.area_sqm} م²، حسب آخر تحديث. السعر والتوفر يحتاجان تأكيد وقت الطلب.`,
@@ -229,6 +232,15 @@ export default function UnitPage() {
         ].map(([Icon, label, value]) => { const DetailIcon = Icon as typeof BedDouble; return <div key={String(label)} className="rounded-2xl border border-[#dde4ee] bg-white/70 p-5"><DetailIcon className="h-5 w-5 text-[#b47c17]" /><p className="mt-3 text-xs text-[#7b877f]">{String(label)}</p><p className="mt-1 font-bold">{String(value)}</p></div>; })}</div></article>
         <aside className="rounded-3xl bg-[#0a1628] p-7 text-white lg:sticky lg:top-28 lg:self-start"><p className="text-sm text-white/55">السعر يبدأ من</p><p className="mt-2 text-3xl font-extrabold text-[#f8dfa6]">{formatPrice(unit.starting_price)} جنيه</p><p className="mt-5 text-sm text-white/70">{unit.down_payment_text}</p>{bookingLabel(unit.starting_price, unit.down_payment_text) ? <p className="mt-1 text-base font-bold text-[#f8dfa6]">{bookingLabel(unit.starting_price, unit.down_payment_text)}</p> : null}<Link to={unit.project_slug ? `/projects/${unit.project_slug}` : "/"} className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[#f0bd4f]">شوف المشروع بالكامل <ArrowLeft className="h-4 w-4" /></Link></aside>
       </div></section>
+
+      {gVilla && <section id="what-is-g-villa" className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">
+        <h2 className="text-2xl font-extrabold">يعني إيه جي فيلا (G-Villa)؟</h2>
+        <p className="mt-4 font-light leading-loose text-[#556070]">{gVilla}</p>
+        <div className="mt-5 overflow-x-auto rounded-2xl border border-[#dde4ee] bg-white/70"><table className="w-full text-right text-sm"><thead><tr className="bg-[#f6f1e7]"><th className="p-3">المقارنة</th><th className="p-3">شقة</th><th className="p-3">جي فيلا (G-Villa)</th><th className="p-3">تاون هاوس</th></tr></thead><tbody>
+          {G_VILLA_ROWS.map(([label, ...cells]) => <tr key={label} className="border-t border-[#dde4ee]"><th scope="row" className="p-3">{label}</th>{cells.map((cell, i) => <td key={i} className="p-3">{cell}</td>)}</tr>)}
+        </tbody></table></div>
+        <p className="mt-3 text-sm text-[#7b877f]">قبل ما تحجز اسأل عن نموذج الجي فيلا بالتحديد: ليها جنينة خاصة ولا روف، ومدخلها مستقل ولا مشترك.</p>
+      </section>}
 
       <section className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">
         <h2 className="text-2xl font-extrabold">عن المنطقة — {area.ar}</h2>
