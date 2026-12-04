@@ -260,7 +260,7 @@ const AREA_SEARCH_CONTENT = {
           "خريطة المستقبل سيتي بالمشاريع PDF",
           [
             "خريطة المستقبل سيتي بالمشاريع موجودة في البروشور الرسمي لشركة مدار (طبعة 2026)، وفيها 24 قطعة مرقّمة موزعة على المرحلة الأولى والتالتة والرابعة. ابعتلنا على واتساب ونبعتلك الخريطة PDF، ومعاها مكان المشروع اللي بتفكر فيه وأقرب مدخل ليه والمسافة لطريق السويس.",
-            "مفتاح الأرقام على خريطة مدار (1 لـ 8): 1 ذا 101 من المقاولون العرب، 2 جرين سكوير من الأهلي صبور، 3 زيزينيا من أرديك، 4 لافينير (L'Avenir) من الأهلي صبور، 5 نيوبوليس من وادي دجلة، 6 أريا من الأهلي صبور، 7 لا ميرادا من جراند بلازا، 8 تالدا من التعمير والإسكان للاستثمار العقاري.",
+            "مفتاح الأرقام على خريطة مدار (1 لـ 8): 1 ذا 101 (The 101) من Biography Developments بالشراكة مع المقاولون العرب، 2 جرين سكوير من الأهلي صبور، 3 زيزينيا من أرديك، 4 لافينير (L'Avenir) من الأهلي صبور، 5 نيوبوليس من وادي دجلة، 6 أريا من الأهلي صبور، 7 لا ميرادا من جراند بلازا، 8 تالدا من التعمير والإسكان للاستثمار العقاري.",
             "من 9 لـ 16: 9 بلوم فيلدز من تطوير مصر، 10 أوديسيا (The City of Odyssia) من الأهلي صبور، 11 كوميونيتيز 190 (Communities 190)، 12 هاب تاون من حسن علام، 13 إل بوسكو سيتي من مصر إيطاليا، 14 نيوم من المطورون العرب القابضة، 15 بيتا جرينز من بيتا إيجيبت، 16 ماونتن فيو أليفا.",
             "من 17 لـ 24: 17 ريد (Red) من كورنرستون، 18 آت إيست (At East) من الأهلي صبور، 19 أرض لسه من غير اسم مشروع تبع TAW، 20 بارك سنترال من حسن علام، 21 كوكون من ذا لاند ديفلوبرز، 22 ذا باترفلاي من مدينة مصر، 23 سمو بوليفارد من أدير وباراجون، 24 سيتيزن من القمزي.",
             "المشروع الواحد ممكن يظهر رقمه في أكتر من قطعة على الخريطة، زي أليفا (16) وأوديسيا (10). وبعض المشاريع المعروفة زي سراي وإيست فيل وكابيتال جاردنز مش ضمن الـ 24 قطعة دول، فاسأل عن مكانها بالاسم."
@@ -457,7 +457,7 @@ const AREA_SEARCH_CONTENT = {
           "Mostakbal City map with projects",
           [
             "MIDAR's official 2026 brochure map numbers 24 development plots across phases one, three and four of Mostakbal City. Use the key below to find a compound on that map, or message us on WhatsApp for the map as a PDF with your project's position and nearest gate.",
-            "Plots 1 to 8: 1 The 101 by Arab Contractors, 2 Green Square by Al Ahly Sabbour, 3 Zizinia by ARDIC, 4 L'Avenir by Al Ahly Sabbour, 5 Neopolis by Wadi Degla, 6 Aria by Al Ahly Sabbour, 7 La Mirada by Grand Plaza and 8 Talda by Al Taameer Wal Iskan Real Estate Investment.",
+            "Plots 1 to 8: 1 The 101 by Biography Developments in partnership with Arab Contractors, 2 Green Square by Al Ahly Sabbour, 3 Zizinia by ARDIC, 4 L'Avenir by Al Ahly Sabbour, 5 Neopolis by Wadi Degla, 6 Aria by Al Ahly Sabbour, 7 La Mirada by Grand Plaza and 8 Talda by Al Taameer Wal Iskan Real Estate Investment.",
             "Plots 9 to 16: 9 Bloomfields by Tatweer Misr, 10 The City of Odyssia by Al Ahly Sabbour, 11 Communities 190, 12 HAPTown by Hassan Allam, 13 Il Bosco City by Misr Italia, 14 Nyoum by Arab Developers Holding, 15 Beta Greens by Beta Egypt and 16 Aliva by Mountain View.",
             "Plots 17 to 24: 17 Red by Cornerstone, 18 At East by Al Ahly Sabbour, 19 an unnamed TAW plot, 20 Park Central by Hassan Allam, 21 KUKŪN by The Land Developers, 22 The Butterfly by Madinet Masr, 23 Sumou Boulevard by Adeer and Paragon and 24 Cityzen by Al Qamzi.",
             "One project can cover several plots on the map, as Aliva (16) and Odyssia (10) do. Some well-known projects, such as Sarai, Eastvale and Capital Gardens, are not among these 24 numbered plots, so ask for their position by name."
