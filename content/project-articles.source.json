@@ -147414,6 +147414,54 @@
       ]
      },
      {
+      "key": "what-is-g-villa",
+      "heading": "يعني إيه جي فيلا (G-Villa)؟",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "جي فيلا (G-Villa) وحدة سكنية على دورين جوه الكمبوند، بتديك إحساس الفيلا بمساحة أصغر من التاون هاوس وأكبر من الشقة، وبسعر أقرب للشقة الكبيرة منه للتاون هاوس. في جاردنز R8 من مدن للتطوير العقاري هي واحدة من أربع أنواع وحدات، ومكانها في المنطقة الوسطانية من الكمبوند."
+         }
+        ]
+       },
+       {
+        "type": "subheading",
+        "text": "جي فيلا ولا شقة ولا تاون هاوس؟"
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "الأدوار: الشقة دور واحد، والجي فيلا دورين، والتاون هاوس دورين أو أكتر."
+          }
+         ],
+         [
+          {
+           "text": "المساحة: الشقة الأصغر، والجي فيلا في النص، والتاون هاوس الأكبر."
+          }
+         ],
+         [
+          {
+           "text": "الخصوصية: الشقة في عمارة، والجي فيلا والتاون هاوس أقرب لإحساس البيت المستقل."
+          }
+         ],
+         [
+          {
+           "text": "السعر: الشقة الأقل عادة، والجي فيلا في النص، والتاون هاوس الأعلى عادة."
+          }
+         ],
+         [
+          {
+           "text": "الجنينة والمدخل: اسأل عن نموذج الجي فيلا بالتحديد، ليها جنينة خاصة ولا روف، ومدخلها مستقل ولا مشترك."
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
       "key": "location",
       "heading": "موقع جاردنز R8 وإزاي توصله",
       "blocks": [
@@ -147732,7 +147780,7 @@
     "faq": [
      {
       "question": "يعني إيه جي فيلا؟",
-      "answer": "جي فيلا وحدة على دورين جوه الكمبوند، بتديك إحساس الفيلا بمساحة أصغر من التاون هاوس وأكبر من الشقة. في جاردنز R8 هي واحدة من أربع أنواع وحدات بتطرحها مدن."
+      "answer": "جي فيلا (G-Villa) وحدة سكنية على دورين جوه الكمبوند، بتديك إحساس الفيلا بمساحة أصغر من التاون هاوس وأكبر من الشقة، وبسعر أقرب للشقة الكبيرة منه للتاون هاوس. في جاردنز R8 من مدن للتطوير العقاري هي واحدة من أربع أنواع وحدات، ومكانها في المنطقة الوسطانية من الكمبوند."
      },
      {
       "question": "جي فيلا جاردنز R8 فين بالتحديد؟",
@@ -147803,6 +147851,54 @@
          {
           "text": "Keep in mind that the name \"G Villa\" is used for other things in the market too, such as a villa model in Madinaty and a penthouse marketed under the same name in Sheikh Zayed. This page is only about the G-Villa at Gardens R8 by Modon in the New Capital."
          }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "what-is-g-villa",
+      "heading": "What is a G-Villa?",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "A G-Villa is a two-storey home inside a compound that gives you a villa feel with less space than a townhouse and more than an apartment, at a price closer to a large apartment than to a townhouse. At Gardens R8 by Modon Developments it is one of four unit types, set in the central zone of the compound."
+         }
+        ]
+       },
+       {
+        "type": "subheading",
+        "text": "G-Villa vs apartment vs townhouse"
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Floors: an apartment is on one floor, a G-Villa has two, and a townhouse has two or more."
+          }
+         ],
+         [
+          {
+           "text": "Size: the apartment is the smallest, the G-Villa sits in the middle, and the townhouse is the largest."
+          }
+         ],
+         [
+          {
+           "text": "Privacy: the apartment is in a building, while the G-Villa and the townhouse feel closer to a standalone home."
+          }
+         ],
+         [
+          {
+           "text": "Price: the apartment is usually the lowest, the G-Villa in the middle, and the townhouse usually the highest."
+          }
+         ],
+         [
+          {
+           "text": "Garden and entrance: ask about the exact G-Villa model, whether it has a private garden or roof, and whether its entrance is private or shared."
+          }
+         ]
         ]
        }
       ]
@@ -148062,7 +148158,7 @@
     "faq": [
      {
       "question": "What is a G-Villa?",
-      "answer": "A G-Villa is a two-floor unit inside the compound that gives a villa feel, smaller than a townhouse and larger than an apartment. At Gardens R8 it is one of four unit types launched by Modon."
+      "answer": "A G-Villa is a two-storey home inside a compound that gives you a villa feel with less space than a townhouse and more than an apartment, at a price closer to a large apartment than to a townhouse. At Gardens R8 by Modon Developments it is one of four unit types, set in the central zone of the compound."
      },
      {
       "question": "Where is G-Villa Gardens R8?",
@@ -148176,7 +148272,7 @@
   "wadi-yemm--modon": {
    "ar": {
     "h1": "مدن رأس الحكمة ووادي يم الساحل الشمالي من مدن القابضة — Modon Ras El Hekma",
-    "seo_title": "مدن رأس الحكمة وادي يم 2026 | Modon Ras El Hekma",
+    "seo_title": "مدن راس الحكمة وادي يم أسعار 2026 | Modon Ras El Hekma",
     "seo_description": "مدن رأس الحكمة مدينة مدن القابضة الإماراتية في الساحل الشمالي، ووادي يم أول أحيائها على 2000 فدان. اعرف الموقع والوحدات والعيوب قبل الشراء.",
     "article_sections": [
      {
@@ -148550,6 +148646,10 @@
       "answer": "أيوه، وناس كتير بتسأل من الخليج. اتأكد من طريقة الدفع والتوكيل والمتابعة، وخلّي كل الاتفاق مكتوب قبل ما تدفع."
      },
      {
+      "question": "هل الخليجيين والأجانب يقدروا يتملكوا في مدن رأس الحكمة تمليك حر؟",
+      "answer": "القانون المصري بيسمح لغير المصريين يتملكوا عقارات سكنية بشروط، وتفاصيل زي نوع التملك وطريقة التسجيل بتختلف حسب المشروع والعقد. اسأل المطور عن نوع العقد واطلبه مكتوب. والمعلومات القانونية هنا توضيح عام بس، والمرجع فيها محامي أو جهة متخصصة قبل أي قرار."
+     },
+     {
       "question": "هل فيه فيديو كونستركشن لمدن رأس الحكمة؟",
       "answer": "أيوه، في الصفحة دي فيديو كونستركشن حقيقي من موقع رأس الحكمة بيوضّح الأوناش وأعمال التنفيذ شغّالة على الأرض."
      },
@@ -148561,7 +148661,7 @@
    },
    "en": {
     "h1": "Modon Ras El Hekma and Wadi Yemm, North Coast, by Modon Holding — Wadi Yemm",
-    "seo_title": "Modon Ras El Hekma Wadi Yemm 2026 | North Coast",
+    "seo_title": "Modon Ras El Hekma Wadi Yemm 2026 | Prices & Units",
     "seo_description": "Modon Ras El Hekma is Modon Holding's new North Coast city, and Wadi Yemm is its first district on 2,000 feddan. Location, units and drawbacks before buying.",
     "article_sections": [
      {
@@ -148865,6 +148965,10 @@
      {
       "question": "Can I buy at Modon Ras El Hekma from the UAE or Saudi Arabia?",
       "answer": "Yes, and many buyers do ask from the Gulf. Confirm the payment method, power of attorney and follow-up, and get everything in writing before paying."
+     },
+     {
+      "question": "Can Gulf and foreign buyers own freehold at Modon Ras El Hekma?",
+      "answer": "Egyptian law allows non-Egyptians to own residential property under conditions, and details such as the type of ownership and registration depend on the project and the contract. Ask the developer for the contract type in writing. This legal point is general information only; confirm it with a lawyer or a specialist before any decision."
      }
     ]
    },

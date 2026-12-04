@@ -10,9 +10,9 @@
 
 const NEW_CAIRO = {
   ar: {
-    title: ({ plural }) => `مشاريع التجمع الخامس 2026 — الأسعار و${plural}`,
+    title: () => `كمبوندات التجمع الخامس وأسعارها 2026 | New Cairo`,
     h1: "مشاريع التجمع الخامس والقاهرة الجديدة 2026",
-    description: ({ minFmt, plural }) => `دليل القاهرة الجديدة والتجمع الخامس 2026: المناطق والطرق والمونوريل وأسعار المتر، و${plural} متاحة بأسعار من ${minFmt} ومقدمات من 3%.`,
+    description: ({ minFmt, plural, updated }) => `كمبوندات التجمع الخامس والقاهرة الجديدة: ${plural} متاحة بأسعار من ${minFmt}${updated ? ` (آخر تحديث ${updated})` : ""}. قارن المطورين والمناطق وسعر المتر ومواعيد الاستلام.`,
     map: { heading: "خريطة القاهرة الجديدة والتجمع الخامس", query: "New Cairo, Cairo Governorate, Egypt", locality: "New Cairo" },
     sections: [
       [
@@ -104,7 +104,7 @@ const NEW_CAIRO = {
   en: {
     title: ({ plural }) => `New Cairo Projects 2026 — Prices & ${plural}`,
     h1: "New Cairo & Fifth Settlement Projects 2026",
-    description: ({ minFmt, plural }) => `New Cairo & Fifth Settlement guide 2026: districts, roads, monorail, price per m² and ${plural} from ${minFmt}, with plans from 3% down.`,
+    description: ({ minFmt, plural, updated }) => `New Cairo & Fifth Settlement compounds: ${plural} from ${minFmt}${updated ? ` (updated ${updated})` : ""}. Compare districts, roads, price per m² and delivery dates.`,
     map: { heading: "New Cairo map", query: "New Cairo, Cairo Governorate, Egypt", locality: "New Cairo" },
     sections: [
       [
@@ -177,8 +177,8 @@ const NEW_CAIRO = {
 
 const NORTH_COAST = {
   ar: {
-    title: ({ plural }) => `مشاريع الساحل الشمالي 2026 — أسعار الشاليهات و${plural}`,
-    description: ({ minFmt, plural }) => `دليل الساحل الشمالي 2026: المناطق من العلمين لرأس الحكمة، والطرق والقطار السريع، وأسعار الشاليهات والفلل، و${plural} من ${minFmt} بمقدمات من 2.5%.`,
+    title: () => `قرى الساحل الشمالي وأسعارها 2026 | North Coast`,
+    description: ({ minFmt, plural, updated }) => `قرى الساحل الشمالي من العلمين لرأس الحكمة: ${plural} بأسعار من ${minFmt}${updated ? ` (آخر تحديث ${updated})` : ""}. قارن الشاليهات والفلل وأنظمة السداد والاستلام.`,
     map: { heading: "خريطة الساحل الشمالي", query: "North Coast, Matrouh Governorate, Egypt", locality: "North Coast" },
     sections: [
       [
@@ -262,8 +262,8 @@ const NORTH_COAST = {
     ]
   },
   en: {
-    title: ({ plural }) => `North Coast Projects 2026 — Chalet Prices & ${plural}`,
-    description: ({ minFmt, plural }) => `North Coast guide 2026: Alamein to Ras El Hekma, roads, high-speed rail and chalet prices, with ${plural} from ${minFmt} and 2.5% down plans.`,
+    title: () => `North Coast Egypt Prices & Resorts 2026 | North Coast`,
+    description: ({ minFmt, plural, updated }) => `North Coast Egypt properties from Alamein to Ras El Hekma: ${plural} from ${minFmt}${updated ? ` (updated ${updated})` : ""}. Compare chalets, villas and payment plans.`,
     map: { heading: "North Coast map", query: "North Coast, Matrouh Governorate, Egypt", locality: "North Coast" },
     sections: [
       [
@@ -335,8 +335,8 @@ const NORTH_COAST = {
 
 const SHEIKH_ZAYED = {
   ar: {
-    title: ({ plural }) => `كمبوندات الشيخ زايد 2026 — الأسعار و${plural}`,
-    description: ({ minFmt, plural }) => `دليل الشيخ زايد وزايد الجديدة 2026: المناطق والطرق والمونوريل والخدمات وأسعار المتر، و${plural} متاحة بأسعار من ${minFmt} ومقدمات من 3%.`,
+    title: () => `كمبوندات الشيخ زايد وأسعارها 2026 | Sheikh Zayed`,
+    description: ({ minFmt, plural, updated }) => `كمبوندات الشيخ زايد وزايد الجديدة: ${plural} متاحة بأسعار من ${minFmt}${updated ? ` (آخر تحديث ${updated})` : ""}. قارن المناطق وسعر المتر والمطورين قبل ما تشتري.`,
     map: { heading: "خريطة الشيخ زايد", query: "Sheikh Zayed City, Giza Governorate, Egypt", locality: "Sheikh Zayed City" },
     sections: [
       [
@@ -416,7 +416,7 @@ const SHEIKH_ZAYED = {
   },
   en: {
     title: ({ plural }) => `Sheikh Zayed Compounds 2026 — Prices & ${plural}`,
-    description: ({ minFmt, plural }) => `Sheikh Zayed & New Zayed guide 2026: districts, roads, monorail, services and price per m², with ${plural} from ${minFmt} and plans from 3% down.`,
+    description: ({ minFmt, plural, updated }) => `Sheikh Zayed & New Zayed compounds: ${plural} from ${minFmt}${updated ? ` (updated ${updated})` : ""}. Compare districts, price per m², developers and delivery.`,
     map: { heading: "Sheikh Zayed map", query: "Sheikh Zayed City, Giza Governorate, Egypt", locality: "Sheikh Zayed City" },
     sections: [
       [
