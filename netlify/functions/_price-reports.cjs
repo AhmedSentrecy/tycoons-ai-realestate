@@ -96,7 +96,7 @@ const NEW_CAIRO_PRICES_2026 = {
     ["Mountain View iCity New Cairo", "mountain-view-icity-new-cairo--mountain-view", "Mountain View", 3, 111379, 10.54, 120],
     ["Crescent Walk", "crescent-walk--marakez", "Marakez", 8, 112571, 8.46, 77],
     ["Mountain View 1.1", "mountain-view-1-1--mountain-view", "Mountain View", 1, 113727, 15.92, 140],
-    ["Regent's Square", "regent-s-square--al-dawlia-developments", "Al Dawlia Developments", 6, 115534, 13.5, 117],
+    ["Regent's Square", "regent-s-square--al-dawlia-developments", "Al Dawlia Boutique Developments", 6, 115534, 13.5, 117],
     ["W Signature", "w-signature--the-waterway-developments", "The Waterway Developments", 1, 115812, 26.52, 229],
     ["Galleria Residence", "galleria-residence--arabia-holding", "Arabia Holding", 4, 119083, 13.71, 130],
     ["Katameya 40", "katameya-40--starlight-development", "Starlight Development", 4, 120450, 10, 83],
