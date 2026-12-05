@@ -40,6 +40,18 @@
   force = true
 
 [[redirects]]
+  from = "/ar/developers/al-dawlia-boutique-developments"
+  to = "/ar/developers/al-dawlia-developments"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/developers/al-dawlia-boutique-developments"
+  to = "/en/developers/al-dawlia-developments"
+  status = 301
+  force = true
+
+[[redirects]]
   from = "/ar/developers/city-edge-developments"
   to = "/ar/developers/city-edge"
   status = 301
