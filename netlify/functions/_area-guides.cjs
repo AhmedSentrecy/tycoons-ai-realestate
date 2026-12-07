@@ -415,8 +415,11 @@ const SHEIKH_ZAYED = {
     ]
   },
   en: {
-    title: ({ plural }) => `Sheikh Zayed Compounds 2026 — Prices & ${plural}`,
-    description: ({ minFmt, plural, updated }) => `Sheikh Zayed & New Zayed compounds: ${plural} from ${minFmt}${updated ? ` (updated ${updated})` : ""}. Compare districts, price per m², developers and delivery.`,
+    // Search Console (Dec 2026): 146 impressions, 1 click; title and snippet lead with prices.
+    title: () => `Sheikh Zayed Compounds & Prices 2026 | Tycoons`,
+    description: ({ minFmt, plural, updated, index }) => index?.avgSqm
+      ? `Sheikh Zayed apartment prices 2026: median EGP ${new Intl.NumberFormat("en-US").format(index.avgSqm)}/m²${index.two ? `, ${index.two.en} from EGP ${new Intl.NumberFormat("en-US").format(index.two.from)}` : ""}. ${plural} from ${minFmt}${updated ? ` (updated ${updated})` : ""}, with installment plans.`
+      : `Sheikh Zayed & New Zayed compounds: ${plural} from ${minFmt}${updated ? ` (updated ${updated})` : ""}. Compare districts, price per m², developers and delivery.`,
     map: { heading: "Sheikh Zayed map", query: "Sheikh Zayed City, Giza Governorate, Egypt", locality: "Sheikh Zayed City" },
     sections: [
       [

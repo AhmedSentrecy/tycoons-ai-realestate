@@ -157,6 +157,16 @@ const pricierTwin = { ...unit, id: "unit-4", starting_price: Number(unit.startin
 assert.equal(indexableUnitIds([unit, pricierTwin]).size, 1, "units that differ only in price are near-duplicates");
 const biggerUnit = { ...unit, id: "unit-5", area_sqm: Number(unit.area_sqm) + 20 };
 assert.equal(indexableUnitIds([unit, biggerUnit]).size, 2, "a different size is its own page");
+// Shops and clinics of one mall differ only in size: one indexable commercial page per project (Dec 2026).
+const shopA = { ...unit, id: "shop-a", unit_type: "Retail", bedrooms_text: "", area_sqm: 40 };
+const shopB = { ...unit, id: "shop-b", unit_type: "Retail", bedrooms_text: "", area_sqm: 55 };
+const clinic = { ...unit, id: "clinic-c", unit_type: "Clinic", bedrooms_text: "", area_sqm: 70 };
+assert.equal(indexableUnitIds([shopA, shopB, clinic]).size, 1, "one commercial page per project");
+assert.equal(indexableUnitIds([shopA, { ...shopB, project_id: "project-2" }]).size, 2, "commercial units of two projects");
+// A home without a delivery date or any payment plan waits in noindex until the data is complete.
+assert.equal(indexableUnitIds([{ ...unit, delivery_text: "" }]).size, 0, "no delivery date: noindex");
+assert.equal(indexableUnitIds([{ ...unit, installments_text: "", down_payment_text: "" }]).size, 0, "no payment plan: noindex");
+assert.equal(indexableUnitIds([{ ...unit, finishing: "" }]).size, 1, "finishing is not required (G-Villa has none)");
 const weakHtml = renderUnitStatic(shell, weakUnit, project, [], { indexable: false });
 assert.match(weakHtml, /<meta name="robots" content="noindex,follow">/);
 
