@@ -216,7 +216,7 @@ async function rawProviderCall(request, timeoutMs, safetyId, openAiRetry = null)
 }
 
 async function loadPublicFacts(input) {
-  const select = "id,name,slug,developer,location,sub_area,description,hero_text,highlights,faq";
+  const select = "id,name,slug,developer,location,sub_area,description,hero_text,highlights,faq,merged_into";
   let url;
   if (input.targetType === "project") {
     if (!input.projectId) throw Object.assign(new Error("project_required"), { status: 400 });
@@ -227,6 +227,9 @@ async function loadPublicFacts(input) {
   }
   const rows = await fetchJson(url, { headers: { apikey: SUPABASE_KEY, Accept: "application/json" } });
   if (!Array.isArray(rows) || !rows.length) throw Object.assign(new Error("public_facts_not_found"), { status: 404 });
+  // One page per project (docs/BUILD-RULES.md §6): a phase merged into a main project is a section
+  // of that project's guide, never an article of its own.
+  if (input.targetType === "project" && rows[0]?.merged_into) throw Object.assign(new Error("project_merged_phase"), { status: 409 });
   const projects = rows.map(safeProject);
   const projectIds = projects.map((project) => project.id).filter(Boolean).slice(0, 12);
   const unitSelect = "id,project_id,unit_type,bedrooms_text,area_sqm,starting_price,down_payment_text,installments_text,delivery_text,availability_status,last_updated_at";
@@ -282,10 +285,17 @@ async function siteProjects(brief, project) {
   // targets their names (no two pages competing for one search).
   try {
     const developer = String(project?.developer || "").trim();
-    const rows = developer ? await fetchJson(`${SUPABASE_URL}/rest/v1/projects?select=name&developer=eq.${encodeURIComponent(developer)}&status=eq.available&limit=40`, { headers: { apikey: SUPABASE_KEY, Accept: "application/json" } }) : [];
-    brief.site_projects = (Array.isArray(rows) ? rows : []).map((row) => String(row?.name || "").trim()).filter((name) => name && name !== project?.name).slice(0, 20);
+    const rows = developer ? await fetchJson(`${SUPABASE_URL}/rest/v1/projects?select=id,name,merged_into&developer=eq.${encodeURIComponent(developer)}&limit=60`, { headers: { apikey: SUPABASE_KEY, Accept: "application/json" } }) : [];
+    const list = Array.isArray(rows) ? rows : [];
+    const own = String(project?.id || "");
+    // Phases merged into this project are sections of this guide (one page per project); the
+    // developer's other projects keep their own pages, so the guide never targets their names.
+    brief.phases = list.filter((row) => own && String(row?.merged_into || "") === own).map((row) => String(row?.name || "").trim())
+      .map((name) => name.replace(new RegExp(`^${String(project?.name || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*[-–—:]\\s*`, "i"), "").trim()).filter(Boolean).slice(0, 20);
+    brief.site_projects = list.filter((row) => !row?.merged_into).map((row) => String(row?.name || "").trim()).filter((name) => name && name !== project?.name).slice(0, 20);
   } catch {
     brief.site_projects = [];
+    brief.phases = [];
   }
 }
 

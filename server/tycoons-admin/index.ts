@@ -339,7 +339,7 @@ async function reviewArticle(article: Json) {
   const projectIds = ids("project");
   if (article.target_type === "project" && typeof article.project_id === "string" && article.project_id.length <= 80 && !projectIds.includes(article.project_id)) projectIds.push(article.project_id);
   const { data: projects, error: projectsError } = projectIds.length
-    ? await db.from("projects").select("id,name,slug,developer,location").in("id", projectIds)
+    ? await db.from("projects").select("id,name,slug,developer,location,merged_into").in("id", projectIds)
     : { data: [], error: null };
   fail(projectsError);
   const normalizedArea = text(article.area_name).normalize("NFKC").toLocaleLowerCase();
@@ -351,7 +351,15 @@ async function reviewArticle(article: Json) {
     ? await db.from("units").select(UNIT_COLUMNS).in("id", unitIds).in("project_id", scopedProjects.map((project: Json) => project.id))
     : { data: [], error: null };
   fail(unitsError);
-  return assessArticleReview(article, { projects: scopedProjects, units: units ?? [] });
+  // Other published articles about the same project and language (one page per project).
+  let otherArticles: Json[] = [];
+  if (article.target_type === "project" && typeof article.project_id === "string" && article.project_id.length <= 80) {
+    const { data: others, error: othersError } = await db.from("editorial_articles").select("id,slug")
+      .eq("project_id", article.project_id).eq("language", text(article.language) || "ar").eq("status", "published");
+    fail(othersError);
+    otherArticles = (others ?? []).filter((row: Json) => text(row.id) !== text(article.id)).slice(0, 10);
+  }
+  return assessArticleReview(article, { projects: scopedProjects, units: units ?? [], otherArticles });
 }
 
 async function loadProject(id: string) {
