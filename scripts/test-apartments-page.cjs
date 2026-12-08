@@ -61,7 +61,8 @@ check(u.isApartmentUnit({ unit_type: "Creek View - Millennial" }) && u.isApartme
 check(!u.isApartmentUnit({ unit_type: "I Villa Garden" }) && !u.isApartmentUnit({ unit_type: "Clinic" }) && !u.isApartmentUnit({ unit_type: "Garden Town House Middle" }), "villas, townhouses and clinics excluded");
 // Internal links to the apartments page (Nov 2026).
 check(u.apartmentsPageLinkAr("new-cairo") === '<a href="/ar/areas/new-cairo/apartments-for-sale">شقق للبيع في التجمع الخامس</a>', "link helper uses the target keyword as anchor");
-check(u.apartmentsPageLinkAr("sheikh-zayed") === "", "no link for areas without an apartments page");
+check(u.apartmentsPageLinkAr("north-coast") === "", "no link for areas without an apartments page");
+check(u.apartmentsPageLinkAr("sheikh-zayed") === '<a href="/ar/areas/sheikh-zayed/apartments-for-sale">شقق للبيع في الشيخ زايد</a>', "Sheikh Zayed apartments page link uses its search phrase");
 check(/<a class="more" href="\/ar\/areas\/new-cairo\/apartments-for-sale">شقق للبيع في التجمع الخامس ←<\/a>/.test(area), "area page project grid links to the apartments page");
 const { renderProjectStatic, renderUnitStatic } = require("./lib/data-pages.cjs");
 const shell = `<!doctype html><html lang="ar" dir="rtl"><head><title>x</title><meta name="description" content="x"><link rel="canonical" href="https://tycoons-inv.com/"></head><body><div id="root"></div></body></html>`;
