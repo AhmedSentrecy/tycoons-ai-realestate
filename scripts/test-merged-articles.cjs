@@ -35,4 +35,8 @@ const sarai = require("../content/project-articles.source.json").projects["sarai
 ok(sarai && sarai.ar.seo_title.startsWith("كمبوند سراي القاهرة الجديدة"), "Sarai page title starts with the searched Arabic name");
 ok(sarai.ar.faq.some((item) => item.question.includes("كمبوند سراي")), "Sarai FAQ carries the main keyword");
 
+for (const slug of ["al-burouj--imkan-misr", "hydepark-new-cairo--hydepark-developments"]) {
+  const guide = require("../content/project-articles.source.json").projects[slug];
+  ok(guide && /^كمبوند /.test(guide.ar.seo_title), `${slug}: Arabic title starts with «كمبوند»`);
+}
 console.log(`Merged article tests passed (${checks} checks).`);

@@ -14,6 +14,8 @@ const MERGED_ARTICLES = Object.freeze({
   "sarai-royal-residence-new-cairo-family-guide": "/projects/sarai--madinet-masr",
   "sarai-s1-new-cairo-investment": "/projects/sarai--madinet-masr",
   "sarai-sheya-new-cairo-buyers-guide": "/projects/sarai--madinet-masr",
+  // 8 Dec 2026: Hyde Park New Cairo's Latin-titled article, merged into the project guide.
+  "hyde-park-new-cairo-new-launch-guide": "/projects/hydepark-new-cairo--hydepark-developments",
 });
 
 function mergedArticleTarget(slug) {
