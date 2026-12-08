@@ -48,3 +48,5 @@ assert.match(dev, /مؤشر أسعار مشاريع /, "developer page: index ti
 const oneDev = u.groupProjects(units.filter((x) => x.project_id === "p1").map((x) => ({ ...x, developer: "Small Developer" })), []);
 assert.match(u.renderCollection(oneDev, "developer", "small-developer", "ar", []), /id="price-index"/, "developer with one project: index shown");
 console.log("developer price index tests passed");
+assert.doesNotMatch(dev, /مشاريع مشاريع/, "developer page: no «مشاريع مشاريع»");
+console.log("developer wording ok");
