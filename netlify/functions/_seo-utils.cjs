@@ -2133,7 +2133,11 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
   const searchContent = kind === "area" ? AREA_SEARCH_CONTENT[area.slug]?.[lang] : null;
   // Counts, price levels and dates in the written area guide come from the units listed now (Dec 2026).
   const liveArea = kind === "area" ? computeLive(matches) : null;
-  const priceIndex = kind === "area" ? areaPriceIndex(matches, lang, label) : null;
+  // Build rule (docs/BUILD-RULES.md): every page that groups projects (area or developer) opens
+  // with the live price index, so a new area or developer gets it with no extra work.
+  const priceIndex = kind === "area"
+    ? areaPriceIndex(matches, lang, label)
+    : kind === "developer" ? areaPriceIndex(matches, lang, lang === "ar" ? `مشاريع ${label}` : `${label} projects`) : null;
   const liveSections = searchContent ? fillSections(searchContent.sections, liveArea, label, lang) : [];
   const liveFaq = (searchContent?.faq || []).map(([question, answer]) => [fillLive(question, liveArea, label, lang), fillLive(answer, liveArea, label, lang)]);
   const editorial = kind === "developer" ? developerContent(slug, lang) : null;

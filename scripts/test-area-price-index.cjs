@@ -38,3 +38,10 @@ assert.match(en, /name="description" content="Sheikh Zayed apartment prices 2026
 // Too few projects with apartments: no index rather than a misleading one.
 assert.equal(u.renderCollection(u.groupProjects(units.filter((x) => x.project_id === "p1"), []), "area", "sheikh-zayed", "ar", []).includes('id="price-index"'), false);
 console.log("area price index tests passed");
+
+// Developer pages get the same index (build rule: every page that groups projects).
+const devProjects = u.groupProjects(units.map((x) => ({ ...x, developer: "Same Developer" })), []);
+const dev = u.renderCollection(devProjects, "developer", "same-developer", "ar", []);
+assert.match(dev, /id="price-index"/, "developer page: price index section");
+assert.match(dev, /مؤشر أسعار مشاريع /, "developer page: index titled with the developer's projects");
+console.log("developer price index tests passed");
