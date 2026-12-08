@@ -626,6 +626,19 @@
   status = 301
   force = true
 
+# 8 Dec 2026: Hyde Park New Cairo's separate article merged into the project page.
+[[redirects]]
+  from = "/guides/hyde-park-new-cairo-new-launch-guide"
+  to = "/projects/hydepark-new-cairo--hydepark-developments"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/hyde-park-new-cairo-new-launch-guide/*"
+  to = "/projects/hydepark-new-cairo--hydepark-developments"
+  status = 301
+  force = true
+
 # Guides hub (was a soft 404 that returned the home page).
 [[redirects]]
   from = "/guides"
