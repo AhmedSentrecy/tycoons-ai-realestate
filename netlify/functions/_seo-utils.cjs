@@ -2022,6 +2022,9 @@ function collectionLaunchesHtml(projects, kind, slug, label, launchOffers) {
 // count here is a count of projects, never of units. Offices, shops and clinics are left out.
 function areaPriceIndex(matches, lang, label, { minProjects = 3, minRowProjects = 2 } = {}) {
   const ar = lang === "ar";
+  // On a developer page the label is already «مشاريع X» / «X projects»: don't say «مشاريع مشاريع X».
+  const plansAr = /^مشاريع /.test(label) ? label : `مشاريع ${label}`;
+  const plansEn = / projects$/.test(label) ? label : `${label} projects`;
   const mid = (values) => {
     const sorted = values.filter((value) => value > 0).sort((a, b) => a - b);
     if (!sorted.length) return 0;
@@ -2078,7 +2081,7 @@ function areaPriceIndex(matches, lang, label, { minProjects = 3, minRowProjects 
     ? `<h3>${ar ? `أسعار الشقق في ${escapeHtml(label)} 2026 حسب عدد الغرف` : `${escapeHtml(label)} apartment prices 2026 by bedrooms`}</h3><div class="table"><table><thead><tr><th scope="col">${ar ? "عدد الغرف" : "Bedrooms"}</th><th scope="col">${ar ? "يبدأ من" : "From"}</th><th scope="col">${ar ? "السعر الشائع" : "Typical price"}</th><th scope="col">${ar ? "المساحة الشائعة" : "Typical size"}</th><th scope="col">${ar ? "عدد المشاريع" : "Projects"}</th></tr></thead><tbody>${rows.map((row) => `<tr><th scope="row">${escapeHtml(ar ? row.ar : row.en)}</th><td>${escapeHtml(formatPrice(row.from, lang))}</td><td>${escapeHtml(formatPrice(row.typical, lang))}</td><td>${row.size ? `${row.size} ${ar ? "م²" : "m²"}` : "—"}</td><td>${row.projects}</td></tr>`).join("")}</tbody></table></div>`
     : "";
   const plansTable = plans.length
-    ? `<h3>${ar ? `مشاريع ${escapeHtml(label)} بالتقسيط: أقل مقدم وأطول مدة` : `${escapeHtml(label)} projects with installments: lowest down payment, longest plan`}</h3><div class="table"><table><thead><tr><th scope="col">${ar ? "المشروع" : "Project"}</th><th scope="col">${ar ? "أقل مقدم" : "Lowest down payment"}</th><th scope="col">${ar ? "تقسيط لحد" : "Up to"}</th><th scope="col">${ar ? "يبدأ من" : "From"}</th></tr></thead><tbody>${plans.map((plan) => `<tr><th scope="row"><a href="${escapeHtml(projectHref(plan.project))}">${escapeHtml(plan.project.name)}</a></th><td>${plan.down}%</td><td>${ar ? yearsAr(plan.years) : `${plan.years} years`}</td><td>${escapeHtml(formatPrice(plan.from, lang))}</td></tr>`).join("")}</tbody></table></div>`
+    ? `<h3>${ar ? `${escapeHtml(plansAr)} بالتقسيط: أقل مقدم وأطول مدة` : `${escapeHtml(plansEn)} with installments: lowest down payment, longest plan`}</h3><div class="table"><table><thead><tr><th scope="col">${ar ? "المشروع" : "Project"}</th><th scope="col">${ar ? "أقل مقدم" : "Lowest down payment"}</th><th scope="col">${ar ? "تقسيط لحد" : "Up to"}</th><th scope="col">${ar ? "يبدأ من" : "From"}</th></tr></thead><tbody>${plans.map((plan) => `<tr><th scope="row"><a href="${escapeHtml(projectHref(plan.project))}">${escapeHtml(plan.project.name)}</a></th><td>${plan.down}%</td><td>${ar ? yearsAr(plan.years) : `${plan.years} years`}</td><td>${escapeHtml(formatPrice(plan.from, lang))}</td></tr>`).join("")}</tbody></table></div>`
     : "";
   const html = `<section class="prose pindex" id="price-index"><h2>${ar ? `مؤشر أسعار ${escapeHtml(label)} 2026` : `${escapeHtml(label)} price index 2026`}</h2><p class="answer"><strong>${escapeHtml(answer)}</strong></p>${roomsTable}${plansTable}<p class="note">${ar ? "الأرقام بتتحسب أوتوماتيك من المشاريع المتاحة عندنا وقت فتح الصفحة: سعر المتر هو الوسيط (السعر ÷ المساحة)، والعدّ بالمشروع مش بالوحدة. السعر النهائي ونظام السداد بيتأكدوا مع المطور وقت الطلب." : "Figures are computed automatically from the projects listed with us when the page loads: price per m² is the median (price ÷ size), and counts are projects, not units. Final price and payment plan are confirmed with the developer on request."}</p></section>`;
   const faq = [];
@@ -2089,7 +2092,7 @@ function areaPriceIndex(matches, lang, label, { minProjects = 3, minRowProjects 
     ? [`أسعار الشقق في ${label} 2026 بتبدأ من كام؟`, rows.map((row) => `${row.ar}: من ${fmt(row.from)} جنيه (الشائع ${fmt(row.typical)})`).join("، ") + "."]
     : [`How much are apartments in ${label} in 2026?`, rows.map((row) => `${row.en}: from EGP ${fmt(row.from)} (typical EGP ${fmt(row.typical)})`).join("; ") + "."]);
   if (plans.length) faq.push(ar
-    ? [`إيه أقل مقدم وأطول تقسيط في مشاريع ${label}؟`, `أقل مقدم متاح عندنا ${plans[0].down}% وأطول تقسيط ${yearsAr(Math.max(...plans.map((plan) => plan.years)))}. أسهل الأنظمة: ${plans.slice(0, 3).map((plan) => `${plan.project.name} (${plan.down}% على ${yearsAr(plan.years)})`).join("، ")}.`]
+    ? [`إيه أقل مقدم وأطول تقسيط في ${plansAr}؟`, `أقل مقدم متاح عندنا ${plans[0].down}% وأطول تقسيط ${yearsAr(Math.max(...plans.map((plan) => plan.years)))}. أسهل الأنظمة: ${plans.slice(0, 3).map((plan) => `${plan.project.name} (${plan.down}% على ${yearsAr(plan.years)})`).join("، ")}.`]
     : [`What is the lowest down payment and longest plan in ${label}?`, `The lowest down payment listed with us is ${plans[0].down}% and the longest plan is ${Math.max(...plans.map((plan) => plan.years))} years. Easiest plans: ${plans.slice(0, 3).map((plan) => `${plan.project.name} (${plan.down}% over ${plan.years} years)`).join(", ")}.`]);
   return { html, faq, avgSqm, two, plans, projects: apartmentProjects.size };
 }
