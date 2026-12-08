@@ -1195,9 +1195,9 @@ function millions(value) {
 }
 
 // Areas that also have an /ar/areas/<slug>/apartments-for-sale page (see renderApartments).
-const APARTMENT_PAGE_AREAS = new Set(["new-cairo"]);
+const APARTMENT_PAGE_AREAS = new Set(["new-cairo", "sheikh-zayed"]);
 // Link text for the apartments page: the exact search it targets (Nov 2026 internal-links PR).
-const APARTMENT_PAGE_ANCHORS = { "new-cairo": "شقق للبيع في التجمع الخامس" };
+const APARTMENT_PAGE_ANCHORS = { "new-cairo": "شقق للبيع في التجمع الخامس", "sheikh-zayed": "شقق للبيع في الشيخ زايد" };
 function apartmentsPageLinkAr(areaSlug, before = "", after = "") {
   if (!APARTMENT_PAGE_AREAS.has(areaSlug) || !APARTMENT_PAGE_ANCHORS[areaSlug]) return "";
   return `${before}<a href="/ar/areas/${areaSlug}/apartments-for-sale">${escapeHtml(APARTMENT_PAGE_ANCHORS[areaSlug])}</a>${after}`;
@@ -1297,7 +1297,7 @@ function projectCardHtml(project, lang) {
 <div class="pimg"><a href="${href}" tabindex="-1" aria-hidden="true"><img ${imgSrcAttrs(projectImage(project), 400)} alt="${escapeHtml(`${project.name} — ${ar ? area.ar : area.en}`)}" loading="lazy" decoding="async" width="400" height="190"></a>${tag ? `<span class="tag">${escapeHtml(tag)}</span>` : ""}${logoBadge(projectLogo(project), 28)}</div>
 <div class="pbody"><h3><a href="${href}">${escapeHtml((ar && arabicProjectName(project.slug)) || project.name)}</a></h3><p class="ploc">${escapeHtml(area.indexable ? (ar ? area.ar : area.en) : projectLocation(project))} · ${escapeHtml(devDisplayName(project.developer, lang))}</p>
 <p class="pprice">${min ? `${ar ? "يبدأ من" : "From"} <b>${escapeHtml(new Intl.NumberFormat("en-EG").format(min))}</b> ${ar ? "ج.م" : "EGP"}` : (ar ? "السعر عند الطلب" : "Price on request")}</p>
-<div class="pmeta">${cats.slice(0, 3).map((cat) => `<span>${CATEGORY_LABEL[cat][ar ? 0 : 1]}</span>`).join("")}<span>${ar ? `${unitsAr(project.units.length)} ${availableAr(project.units.length)}` : `${project.units.length} ${project.units.length === 1 ? "unit" : "units"} available`}</span></div>
+<div class="pmeta">${cats.slice(0, 3).map((cat) => `<span>${CATEGORY_LABEL[cat][ar ? 0 : 1]}</span>`).join("")}<span>${ar ? `نماذج متاحة: ${project.units.length}` : `${project.units.length} ${project.units.length === 1 ? "model" : "models"} available`}</span></div>
 <div class="pcta"><a class="go" href="${href}">${ar ? "الوحدات والأسعار" : "Units & prices"}</a><a class="w" href="https://wa.me/${WHATSAPP_NUMBER}?text=${message}" rel="noopener">${ar ? "واتساب" : "WhatsApp"}</a></div></div></article>`;
 }
 
@@ -1346,22 +1346,15 @@ function directoryDevelopersGuide(devList, lang) {
   const ar = lang === "ar";
   const top = devList.filter((group) => group.count >= 2).slice(0, 12);
   if (top.length < 3) return "";
+  // Dec 2026: Search Console showed /ar/ (not the developer page) ranking for «ماونتن فيو» and
+  // «بالم هيلز». So this list only points to each developer page, with the searched wording as the
+  // link text, and no longer describes each developer's areas and projects here.
   const items = top.map((group) => {
     const arName = devDisplayName(group.name, "ar");
     const enName = devDisplayName(group.name, "en");
-    const label = ar ? (arName && arName !== enName ? `${arName} (${enName})` : enName) : enName;
-    const areas = [...new Set(group.projects.map((project) => {
-      const area = areaFor(projectLocation(project));
-      return ar ? area.ar : area.en;
-    }).filter(Boolean))].slice(0, 4);
-    const best = [...group.projects].sort((a, b) => b.units.length - a.units.length).slice(0, 3);
-    const projectLinks = best.map((project) => {
-      const name = ar ? (PROJECT_NAMES_AR[project.slug]?.h1 || "").split(" — ")[0] || project.name : project.name;
-      return `<a href="${ar ? "" : "/en"}/projects/${escapeHtml(project.slug)}">${escapeHtml(name)}</a>`;
-    }).join(ar ? "، " : ", ");
+    const text = ar ? `مشاريع ${arName || enName}` : `${enName} projects`;
     const count = ar ? projectsAr(group.count) : `${group.count} projects`;
-    const where = areas.length ? (ar ? ` في ${areas.join(" و")}` : ` in ${areas.join(", ")}`) : "";
-    return `<li><a href="/${lang}/developers/${escapeHtml(group.slug)}"><b>${escapeHtml(label)}</b></a>: ${escapeHtml(count)}${escapeHtml(where)}${ar ? "، زي " : ", such as "}${projectLinks}.</li>`;
+    return `<li><a href="/${lang}/developers/${escapeHtml(group.slug)}">${escapeHtml(text)}</a>${ar && arName && arName !== enName ? ` (${escapeHtml(enName)})` : ""}: ${escapeHtml(count)}</li>`;
   }).join("");
   const intro = ar
     ? "دي أشهر شركات التطوير العقاري اللي عندنا وحدات متاحة في مشاريعها دلوقتي، وعدد مشاريع كل شركة والمناطق اللي بتبني فيها. اضغط على اسم الشركة تشوف كل كمبوندات الشركة وأسعارها وأنظمة السداد."
@@ -1370,15 +1363,14 @@ function directoryDevelopersGuide(devList, lang) {
 }
 
 function directoryAbout(ar, projectCount, unitCount, developerCount) {
-  const units = new Intl.NumberFormat("en-EG").format(unitCount);
   const paragraphs = ar
     ? [
-        `الدليل ده بيجمع ${projectCount} مشروع و${units} وحدة متاحة من ${developerCount} مطور في مكان واحد. كل سعر ظاهر هنا جاي من مخزون المطور نفسه، وبيتحدث أول بأول، وجنبه تاريخ آخر تحديث عشان تعرف السعر ده جديد ولا قديم.`,
+        `الدليل ده بيجمع ${projectCount} مشروع من ${developerCount} مطور في مكان واحد. كل سعر ظاهر هنا جاي من مخزون المطور نفسه، وبيتحدث أول بأول، وجنبه تاريخ آخر تحديث عشان تعرف السعر ده جديد ولا قديم.`,
         "ابدأ بالمنطقة اللي تناسبك، وبعدها قارن المشاريع بسعر البداية ونظام السداد وميعاد الاستلام، مش بالسعر لوحده. مشروع أرخص في السعر ممكن يكون أغلى في الحقيقة لو مقدمه أعلى أو استلامه أبعد أو محتاج تشطيب كامل.",
         "لو محتار بين مشروعين، افتح صفحة كل مشروع وقارن الوحدات المتاحة بالمساحة وسعر المتر، أو ابعتلنا الميزانية والمنطقة على واتساب ونرشحلك أنسب الاختيارات.",
       ]
     : [
-        `This directory brings together ${projectCount} projects and ${units} available units from ${developerCount} developers in Egypt. Every price comes from the developer's own inventory and carries the date it was last updated, so you can tell a fresh price from an old one.`,
+        `This directory brings together ${projectCount} projects from ${developerCount} developers in Egypt. Every price comes from the developer's own inventory and carries the date it was last updated, so you can tell a fresh price from an old one.`,
         "Start with the area that suits you, then compare projects by starting price, payment plan and delivery date rather than price alone. A cheaper project can cost more in practice if it needs a larger down payment, delivers later or comes without finishing.",
         "Torn between two projects? Open each project page and compare the available units by size and price per square metre, or send us your budget and preferred area on WhatsApp for a shortlist.",
       ];
@@ -1477,12 +1469,12 @@ function homeFaq(facts) {
 function homeAnswer(projectCount, unitCount, developerCount, facts) {
   const down = facts.minDown !== null ? `${facts.minDown}%` : "5%";
   const years = facts.maxYears ? yearsAr(facts.maxYears) : "10 سنين";
-  return `تقدر تشتري شقة أو فيلا أو شاليه من المطور مباشرة في مصر بمقدم يبدأ من ${down} وتقسيط لحد ${years}. الدليل ده بيقارن ${projectCount} مشروع و${fmtNum(unitCount)} وحدة من ${developerCount} مطور في التجمع الخامس والشيخ زايد والساحل الشمالي ومستقبل سيتي، بالسعر وسعر المتر والمقدم وميعاد الاستلام، وكل الأسعار متحدثة من قوايم المطورين.`;
+  return `تقدر تشتري شقة أو فيلا أو شاليه من المطور مباشرة في مصر بمقدم يبدأ من ${down} وتقسيط لحد ${years}. الدليل ده بيقارن ${projectCount} مشروع من ${developerCount} مطور في التجمع الخامس والشيخ زايد والساحل الشمالي ومستقبل سيتي، بالسعر وسعر المتر والمقدم وميعاد الاستلام، وكل الأسعار متحدثة من قوايم المطورين.`;
 }
 function homeTakeaways(projectCount, unitCount, facts, rows) {
   const cheapest = [...rows].filter((row) => row.minPrice).sort((a, b) => a.minPrice - b.minPrice)[0];
   const items = [
-    `${projectCount} مشروع و${fmtNum(unitCount)} وحدة متاحة بأسعارها، من قوايم المطورين مباشرة.`,
+    `${projectCount} مشروع متاح بأسعاره، من قوايم المطورين مباشرة.`,
     facts.minDown !== null && facts.maxYears ? `أقل مقدم ${facts.minDown}% وأطول تقسيط ${yearsAr(facts.maxYears)}، والأشهر مقدم ${facts.usualDown}% وتقسيط ${yearsAr(facts.usualYears)}.` : "",
     cheapest ? `أرخص سعر بداية لوحدة سكني في ${cheapest.area.ar}: ${formatPrice(cheapest.minPrice, "ar")}.` : "",
     facts.ready.length ? `${projectsAr(facts.ready.length)} فيها وحدات استلام فوري.` : "",
@@ -1600,14 +1592,14 @@ function renderDirectory(allProjects, lang, articles = []) {
   const homePlan = ar && facts && facts.minDown !== null && facts.maxYears ? `: مقدم من ${facts.minDown}% وتقسيط لحد ${yearsAr(facts.maxYears)}` : "";
   const description = ar
     ? `أسعار ${listedProjects.length} كمبوند ومشروع عقاري 2026 من ${developerGroups(listedProjects).length} مطور في التجمع الخامس والشيخ زايد والساحل الشمالي ومستقبل سيتي${homePlan}. قارن السعر وسعر المتر والاستلام.`
-    : `Compare ${listedProjects.length} projects and ${unitCount} units in New Cairo, North Coast, Sheikh Zayed and Mostakbal City: prices, payment plans and delivery.`;
+    : `Compare ${listedProjects.length} projects in New Cairo, North Coast, Sheikh Zayed and Mostakbal City: prices, payment plans and delivery.`;
   const body = `<style>${directoryStyles()}${ar ? homeGuideStyles() : ""}${filterCss}</style>
 <section class="dhero"><div class="dwrap"><p class="crumbs"><a href="${ar ? "/" : "/en/"}">${ar ? "الرئيسية" : "Home"}</a> ‹ ${ar ? "دليل المشاريع" : "Project directory"}</p>
 <h1>${ar ? "دليل الكمبوندات والمشاريع العقارية في مصر 2026" : "Egypt property project directory 2026"}</h1>
 <p class="lead">${ar ? escapeHtml(homeAnswer(listedProjects.length, unitCount, devList.length, facts)) : `Compare ${listedProjects.length} projects from Egypt's leading developers by updated price, size, payment plan and delivery — straight from developer inventory.`}</p>
 ${ar ? `<p class="byline">كتبه وراجعه: <a href="/about#ahmed-mahmoud" rel="author">أحمد محمود</a> — خبرة 11 سنة في السوق العقاري المصري${lastUpdated ? ` · آخر تحديث: ${escapeHtml(formatDate(lastUpdated, "ar"))}` : ""}</p>` : ""}
 ${ar ? voiceBox() : ""}${searchMount(lang)}
-<div class="stats"><div><b>${listedProjects.length}</b><span>${ar ? "مشروع متاح" : "projects"}</span></div><div><b>${new Intl.NumberFormat("en-EG").format(unitCount)}</b><span>${ar ? "وحدة محدّثة" : "units"}</span></div><div><b>${devList.length}</b><span>${ar ? "مطور عقاري" : "developers"}</span></div>${lastUpdated ? `<div><b>${escapeHtml(formatDate(lastUpdated, lang))}</b><span>${ar ? "آخر تحديث للأسعار" : "last price update"}</span></div>` : ""}</div>
+<div class="stats"><div><b>${listedProjects.length}</b><span>${ar ? "مشروع متاح" : "projects"}</span></div><div><b>${devList.length}</b><span>${ar ? "مطور عقاري" : "developers"}</span></div>${lastUpdated ? `<div><b>${escapeHtml(formatDate(lastUpdated, lang))}</b><span>${ar ? "آخر تحديث للأسعار" : "last price update"}</span></div>` : ""}</div>
 </div></section>
 <main class="dmain">
 ${ar ? homeTakeaways(listedProjects.length, unitCount, facts, rows) : ""}
@@ -2179,9 +2171,12 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
     ? [`${devArFull} ومشاريعها 2026 | ${devInfo.name}`, `${devArFull} 2026 | ${devInfo.name}`, `${devAr} ومشاريعها 2026 | ${devInfo.name}`, `مشاريع ${devAr} 2026`]
     : [`${devInfo.name} Projects & Prices 2026 | Tycoons`, `${devInfo.name} Projects & Prices 2026`, `${devInfo.name} Projects 2026`]) : [];
   const devTitle = devTitleOptions.find((option) => option.length <= 60) || devTitleOptions[devTitleOptions.length - 1];
+  // Dec 2026: price, price per m² and the update date first (BUILD-RULES §2), then what the page lets
+  // you do. Used for every developer page, written guides included, so the numbers are never stale.
+  const devSqm = priceIndex?.avgSqm ? fmtNum(Math.round(priceIndex.avgSqm)) : "";
   const devDescription = devInfo && (ar
-    ? `${devArFull}: ${plural}${devAreas.length ? ` في ${devAreas.join(" و")}` : ""} بأسعار تبدأ من ${minFmt}${devUpdated ? ` (آخر تحديث ${devUpdated})` : ""}. قارن الكمبوندات والوحدات وأنظمة السداد والاستلام.`
-    : `${devInfo.name}: ${plural}${devAreas.length ? ` in ${devAreas.join(", ")}` : ""} from ${minFmt}${devUpdated ? ` (updated ${devUpdated})` : ""}. Compare compounds, units, payment plans and delivery.`);
+    ? `${devArFull}: ${plural} بأسعار تبدأ من ${minFmt}${devSqm ? `، ومتوسط متر الشقة ${devSqm} جنيه` : ""}${devUpdated ? ` (أسعار محدّثة ${devUpdated})` : ""}. قارن المقدم والتقسيط وسعر المتر، أو ابحث بالذكاء الاصطناعي.`
+    : `${devInfo.name}: ${plural} from ${minFmt}${devSqm ? `, apartments about EGP ${devSqm}/m²` : ""}${devUpdated ? ` (prices updated ${devUpdated})` : ""}. Compare down payments, installments and price per m², or search with AI.`);
   const legacyTitle = devTitle || searchContent?.title?.({ minFmt, plural, index: priceIndex }) || (ar
     ? `مشاريع ${label} 2026 — أسعار من ${minFmt} (${plural}) | Tycoons`
     : `${label} projects 2026 — prices from ${minFmt} (${plural}) | Tycoons`);
@@ -2190,7 +2185,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
     : `${plural} in ${label} starting from ${minFmt}. Compare price, size, payment plan and delivery for each project in one place.`);
   const adminSeo = kind === "developer" && devInfo ? { title: clean(ar ? devInfo.seo_title_ar : devInfo.seo_title_en, ""), description: clean(ar ? devInfo.seo_description_ar : devInfo.seo_description_en, "") } : {};
   const title = adminSeo.title || editorial?.seo_title || legacyTitle;
-  const description = adminSeo.description || editorial?.seo_description || legacyDescription;
+  const description = adminSeo.description || (kind === "developer" && devDescription) || editorial?.seo_description || legacyDescription;
   const crumbs = [
     { name: ar ? "الرئيسية" : "Home", path: "/" },
     { name: label, path },
@@ -2305,7 +2300,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
   const lastUpdated = matches.map(projectLastUpdated).filter(Boolean).sort().pop() || "";
   // Area pages that have a separate "apartments for sale" page link to it (Arabic only for now).
   const apartmentsLink = kind === "area" && ar && APARTMENT_PAGE_AREAS.has(slug)
-    ? `<p class="updated"><a href="/ar/areas/${slug}/apartments-for-sale">${escapeHtml(`شوف الشقق المتاحة للبيع في ${slug === "new-cairo" ? "التجمع الخامس" : label} وسعر المتر لكل كمبوند ←`)}</a></p>`
+    ? `<p class="updated"><a href="/ar/areas/${slug}/apartments-for-sale">${escapeHtml(`شوف الشقق المتاحة للبيع في ${APARTMENT_GUIDES[slug]?.place || label} وسعر المتر لكل كمبوند ←`)}</a></p>`
     : "";
   const areaProjects = kind === "area"
     ? `<div class="sh" id="projects"><div><h2>${ar ? `المشاريع المتاحة في ${escapeHtml(label)}` : `Available projects in ${escapeHtml(label)}`}</h2><p>${ar ? "اضغط على أي مشروع تشوف كل وحداته وأسعارها وأنظمة السداد" : "Open any project to see all its units, prices and payment plans"}</p></div>${kind === "area" && ar && APARTMENT_PAGE_AREAS.has(slug) ? `<a class="more" href="/ar/areas/${slug}/apartments-for-sale">${escapeHtml(APARTMENT_PAGE_ANCHORS[slug] || "شقق للبيع")} ←</a>` : ""}</div><input type="checkbox" id="show-all" hidden><div class="pgrid lim">${matches.map((project) => projectCardHtml(project, lang)).join("")}</div>${matches.length > 12 ? `<div class="showall"><label class="more" for="show-all">${ar ? `اعرض كل المشاريع (${matches.length})` : `Show all projects (${matches.length})`}</label></div>` : ""}`
@@ -2314,7 +2309,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
 <section class="dhero"><div class="dwrap"><p class="crumbs">${crumbs.map((item) => `<a href="${item.path}">${escapeHtml(item.name)}</a>`).join(" ‹ ")}</p>${heroLogo}<span class="eyebrow">${kind === "area" ? (ar ? "دليل منطقة" : "Area guide") : (ar ? "دليل مطور" : "Developer guide")}</span>
 <h1>${escapeHtml(editorial?.h1 || searchContent?.h1 || label)}</h1><p class="lead">${escapeHtml(description)}</p>${lastUpdated ? `<p class="updated">${ar ? "آخر تحديث للأسعار:" : "Prices last updated:"} <time datetime="${escapeHtml(lastUpdated.slice(0, 10))}">${escapeHtml(formatDate(lastUpdated, lang))}</time></p>` : ""}${apartmentsLink}
 ${searchMount(lang, placeholder)}
-<div class="stats">${stat(plural, ar ? `${availableAr(matches.length, true)} دلوقتي` : "available now")}${stat(new Intl.NumberFormat("en-EG").format(projectUnitCount), ar ? (projectUnitCount >= 3 && projectUnitCount <= 10 ? "وحدات متاحة" : "وحدة متاحة") : "available units")}${min ? stat(minFmt, ar ? `أقل سعر ${priceScopeAr}` : `lowest ${priceScopeEn}`) : ""}${max ? stat(formatPrice(max, lang), ar ? `أعلى سعر ${priceScopeAr}` : `highest ${priceScopeEn}`) : ""}</div></div></section>
+<div class="stats">${stat(plural, ar ? `${availableAr(matches.length, true)} دلوقتي` : "available now")}${min ? stat(minFmt, ar ? `أقل سعر ${priceScopeAr}` : `lowest ${priceScopeEn}`) : ""}${max ? stat(formatPrice(max, lang), ar ? `أعلى سعر ${priceScopeAr}` : `highest ${priceScopeEn}`) : ""}</div></div></section>
 <main class="dmain">
   ${priceIndex ? priceIndex.html : ""}
   ${ar ? collectionLaunchesHtml(projects, kind, slug, label, launchOffers) : ""}
@@ -2547,10 +2542,11 @@ function renderApartments(projects, areaSlug, lang = "ar", params = {}) {
   if (en) {
     const metric = withArea.length ? fmtNum(Math.round(mean(withArea.map((r) => r.sqm)))) + " EGP/m²" : "insufficient data";
     const answer = `Average price per m² is ${metric}, based on ${withArea.length} priced apartments with a known area. Average apartment price is ${comparable.length ? "EGP " + fmtNum(Math.round(averagePrice)) : "unavailable"} across ${comparable.length} installment listings in Tycoons inventory. Latest inventory update: ${lastUpdated.slice(0, 10) || "unavailable"}.`;
-    const question = "What is the average apartment price in New Cairo?";
-    const title = "New Cairo apartments for sale and average prices";
+    const placeEn = guide.placeEn || area.en;
+    const question = `What is the average apartment price in ${placeEn}?`;
+    const title = `${placeEn} apartments for sale and average prices`;
     const cards = ordered.map(({ unit, project, price, area }) => `<article class="pcard"><h2><a href="${escapeHtml(unitPath({ ...unit, project_slug: project.slug }))}">${escapeHtml(project.name)} · ${escapeHtml(unit.unit_type)}</a></h2><p>${area ? fmtNum(area) + " m² · " : ""}EGP ${fmtNum(price)}</p><p>Down payment: ${escapeHtml(unit.down_payment_text || "awaiting confirmation")} · Term: ${escapeHtml(unit.installments_text || "awaiting confirmation")}</p><a href="${escapeHtml(unitInquiry(unit, project.slug, lang))}">Ask about this unit</a></article>`).join("");
-    return renderPage({ lang, path, alternatePath, ...variant, title, description: answer, body: `<main><h1>${title}</h1><h2>${question}</h2><p>${escapeHtml(answer)}</p><p><a href="/en/reports/${averageReport.slug}">Dated averages and methodology</a></p><nav><a href="${basePath}#units">All apartments</a> · <a href="${basePath}?filter=ready#units">Ready to move</a> · <a href="${basePath}?filter=installments#units">Installment plans</a></nav><section id="units">${cards}</section>${nav}</main>`, schemas: [{ "@type": "FAQPage", mainEntity: [{ "@type": "Question", name: question, acceptedAnswer: { "@type": "Answer", text: answer } }] }] });
+    return renderPage({ lang, path, alternatePath, ...variant, title, description: answer, body: `<main><h1>${title}</h1><h2>${question}</h2><p>${escapeHtml(answer)}</p>${areaSlug === "new-cairo" ? `<p><a href="/en/reports/${averageReport.slug}">Dated averages and methodology</a></p>` : `<p><a href="/methodology">Methodology</a></p>`}<nav><a href="${basePath}#units">All apartments</a> · <a href="${basePath}?filter=ready#units">Ready to move</a> · <a href="${basePath}?filter=installments#units">Installment plans</a></nav><section id="units">${cards}</section>${nav}</main>`, schemas: [{ "@type": "FAQPage", mainEntity: [{ "@type": "Question", name: question, acceptedAnswer: { "@type": "Answer", text: answer } }] }] });
   }
   const projectRows = [...byProject.entries()].map(([slugValue, list]) => {
     const sqmValues = list.filter(({ unit }) => hasInstallmentPrice(unit)).map((row) => row.sqm).filter(Boolean);
@@ -2561,22 +2557,23 @@ function renderApartments(projects, areaSlug, lang = "ar", params = {}) {
       ready: list.some((row) => unitDeliveryAr(row.unit) === "استلام فوري"),
     };
   }).filter((row) => row.sqm).sort((a, b) => a.sqm - b.sqm);
-  const priceTable = `<div class="table"><table><thead><tr><th>المشروع</th><th>المطور</th><th>شقق متاحة</th><th>يبدأ من</th><th>متوسط سعر المتر</th><th>أقل مقدم</th></tr></thead><tbody>${projectRows.map((row) => `<tr><td><a href="/projects/${escapeHtml(row.slug)}">${escapeHtml(row.project.name)}</a>${row.ready ? " <small>(فيه استلام فوري)</small>" : ""}</td><td>${escapeHtml(devDisplayName(row.project.developer, "ar"))}</td><td>${escapeHtml(fmtNum(row.count))}</td><td>${escapeHtml(formatPrice(row.from, "ar"))}</td><td>${escapeHtml(fmtNum(Math.round(row.sqm)))} جنيه</td><td>${row.down !== null ? `${escapeHtml(String(row.down))}%` : "—"}</td></tr>`).join("")}</tbody></table></div><p class="note">سعر المتر = سعر البداية ÷ المساحة لكل شقة متاحة، والرقم في الجدول هو الوسيط لكل مشروع. أسعار بداية بالتقسيط وبتتأكد مع المطور وقت الطلب.</p>`;
+  const priceTable = `<div class="table"><table><thead><tr><th>المشروع</th><th>المطور</th><th>نماذج متاحة</th><th>يبدأ من</th><th>متوسط سعر المتر</th><th>أقل مقدم</th></tr></thead><tbody>${projectRows.map((row) => `<tr><td><a href="/projects/${escapeHtml(row.slug)}">${escapeHtml(row.project.name)}</a>${row.ready ? " <small>(فيه استلام فوري)</small>" : ""}</td><td>${escapeHtml(devDisplayName(row.project.developer, "ar"))}</td><td>${escapeHtml(fmtNum(row.count))}</td><td>${escapeHtml(formatPrice(row.from, "ar"))}</td><td>${escapeHtml(fmtNum(Math.round(row.sqm)))} جنيه</td><td>${row.down !== null ? `${escapeHtml(String(row.down))}%` : "—"}</td></tr>`).join("")}</tbody></table></div><p class="note">سعر المتر = سعر البداية ÷ المساحة لكل شقة متاحة، والرقم في الجدول هو الوسيط لكل مشروع. أسعار بداية بالتقسيط وبتتأكد مع المطور وقت الطلب.</p>`;
 
   // Filter links (crawlable, no JavaScript): developers with apartments here, and jumps inside the page.
   const devCounts = new Map();
   for (const row of rows) {
     const key = developerKey(row.project.developer);
-    const entry = devCounts.get(key) || { name: row.project.developer, count: 0 };
-    entry.count += 1;
+    const entry = devCounts.get(key) || { name: row.project.developer, projects: new Set() };
+    entry.projects.add(row.project.slug);
+    entry.count = entry.projects.size;
     devCounts.set(key, entry);
   }
   const devGroups = new Map(developerGroups(areaProjects).map((group) => [group.key, group.slug]));
   const devChips = [...devCounts.entries()].sort((a, b) => b[1].count - a[1].count).slice(0, 16)
-    .map(([key, entry]) => `<a class="dchip" href="/ar/developers/${escapeHtml(devGroups.get(key) || slugify(entry.name))}">${escapeHtml(devDisplayName(entry.name, "ar"))} <span>${escapeHtml(apartmentsAr(entry.count))}</span></a>`).join("");
+    .map(([key, entry]) => `<a class="dchip" href="/ar/developers/${escapeHtml(devGroups.get(key) || slugify(entry.name))}">${escapeHtml(devDisplayName(entry.name, "ar"))} <span>${escapeHtml(projectsAr(entry.count))}</span></a>`).join("");
   const jumpChips = [
-    [basePath + "#units", `الشقق المتاحة (${fmtNum(rows.length)})`], ["#price-per-sqm", "سعر المتر لكل مشروع"], ["#budget", "حسب الميزانية"],
-    [listPath(1, "ready") + "#units", `استلام فوري (${fmtNum(readyNumber)})`], [listPath(1, "installments") + "#units", "شقق بالتقسيط"], ["#faq", "أسئلة شائعة"],
+    [basePath + "#units", "الشقق المتاحة"], ["#price-per-sqm", "سعر المتر لكل مشروع"], ["#budget", "حسب الميزانية"],
+    [listPath(1, "ready") + "#units", "استلام فوري"], [listPath(1, "installments") + "#units", "شقق بالتقسيط"], ["#faq", "أسئلة شائعة"],
   ].map(([href, text]) => `<a class="dchip" href="${href}">${escapeHtml(text)}</a>`).join("");
 
   const sectionIds = { "أسعار الشقق حسب الميزانية": "budget", "استلام فوري ولا تحت الإنشاء؟": "ready", "أنظمة السداد والتقسيط": "installments" };
@@ -2587,24 +2584,24 @@ function renderApartments(projects, areaSlug, lang = "ar", params = {}) {
 <section class="dhero"><div class="dwrap"><p class="crumbs">${crumbs.map((item) => `<a href="${item.path}">${escapeHtml(item.name)}</a>`).join(" ‹ ")}</p><span class="eyebrow">شقق للبيع</span>
 <h1>${escapeHtml(guide.h1)}</h1><p class="lead">${escapeHtml(description)}</p>
 ${lastUpdated ? `<p class="updated">آخر تحديث للأسعار: <time datetime="${escapeHtml(lastUpdated.slice(0, 10))}">${escapeHtml(formatDate(lastUpdated, "ar"))}</time></p>` : ""}
-${searchMount("ar", "مثال: شقة غرفتين في التجمع تحت 8 مليون ومقدم 5%")}
-<div class="stats">${stat(fmtNum(rows.length), "شقة متاحة")}${stat(fmtNum(projectIds.size), "مشروع")}${stat(s.minFmt, "أقل سعر ظاهر")}${stat(`${s.medSqmFmt} ج`, "متوسط سعر المتر")}</div></div></section>
+${searchMount("ar", guide.searchExample)}
+<div class="stats">${stat(fmtNum(projectIds.size), "مشروع فيه شقق متاحة")}${stat(s.minFmt, "أقل سعر ظاهر")}${stat(`${s.medSqmFmt} ج`, "متوسط سعر المتر")}</div></div></section>
 <main class="dmain">
   <div class="prose"><p class="answer-box"><strong>الإجابة السريعة:</strong> ${escapeHtml(guide.answer(s))}</p></div>
   ${voiceBox()}
   <p><a href="/methodology">منهجية حساب متوسط سعر الشقة ومتوسط سعر المتر</a></p>
   <nav class="jump" aria-label="اختصارات الصفحة">${jumpChips}</nav>
-  <div class="sh" id="units"><div><h2>شقق متاحة للبيع في التجمع الخامس الآن</h2><p>مرتبة من الأرخص للأغلى — اضغط على أي شقة تشوف تفاصيلها وخطة السداد</p></div></div>
+  <div class="sh" id="units"><div><h2>شقق متاحة للبيع في ${escapeHtml(guide.place)} الآن</h2><p>مرتبة من الأرخص للأغلى — اضغط على أي شقة تشوف تفاصيلها وخطة السداد</p></div></div>
   <div class="pgrid">${ordered.map(unitCard).join("")}</div>${nav}
-  <div class="sh" id="price-per-sqm"><div><h2>سعر متر الشقق في كل مشروع في التجمع الخامس</h2><p>${escapeHtml(`${projectsAr(projectRows.length)} مرتبة من أقل سعر متر لأعلى سعر متر`)}</p></div></div>
+  <div class="sh" id="price-per-sqm"><div><h2>سعر متر الشقق في كل مشروع في ${escapeHtml(guide.place)}</h2><p>${escapeHtml(`${projectsAr(projectRows.length)} مرتبة من أقل سعر متر لأعلى سعر متر`)}</p></div></div>
   ${priceTable}
-  <div class="sh" id="by-developer"><div><h2>شقق التجمع الخامس حسب المطور</h2></div></div><div class="dchips">${devChips}</div>
+  <div class="sh" id="by-developer"><div><h2>شقق ${escapeHtml(guide.place)} حسب المطور</h2></div></div><div class="dchips">${devChips}</div>
   <div class="prose">
   ${sections.join("\n  ")}
-  <h2 id="faq">أسئلة شائعة عن شقق للبيع في التجمع الخامس</h2>${faq.map(([q, a]) => `<section><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></section>`).join("")}
-  <h2>صفحات قريبة</h2><p>${areaSlug === "new-cairo" ? '<a href="/ar/reports/new-cairo-average-prices-2026-11-23">تقرير متوسط سعر الشقة والمتر</a> · <a href="/ar/reports/new-cairo-prices-2026">دليل أسعار الشقق في التجمع الخامس 2026 (سعر المتر لكل مشروع)</a> · ' : ""}<a href="/ar/areas/${escapeHtml(areaSlug)}">دليل مشاريع التجمع الخامس والقاهرة الجديدة</a> · <a href="/ar/areas/mostakbal-city">مشاريع مستقبل سيتي</a> · <a href="/guides/">كل الأدلة والمقالات</a></p>
+  <h2 id="faq">أسئلة شائعة عن شقق للبيع في ${escapeHtml(guide.place)}</h2>${faq.map(([q, a]) => `<section><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></section>`).join("")}
+  <h2>صفحات قريبة</h2><p>${areaSlug === "new-cairo" ? '<a href="/ar/reports/new-cairo-average-prices-2026-11-23">تقرير متوسط سعر الشقة والمتر</a> · <a href="/ar/reports/new-cairo-prices-2026">دليل أسعار الشقق في التجمع الخامس 2026 (سعر المتر لكل مشروع)</a> · ' : ""}<a href="/ar/areas/${escapeHtml(areaSlug)}">${escapeHtml(guide.areaGuideLink)}</a> · ${(guide.nearby || []).map(([href, text]) => `<a href="${escapeHtml(href)}">${escapeHtml(text)}</a> · `).join("")}<a href="/guides/">كل الأدلة والمقالات</a></p>
   <p class="note">الأرقام مبنية على الشقق الظاهرة عندنا وليست تقييمًا للسوق بالكامل. السعر النهائي والتوافر بيتأكدوا مع المطور وقت الطلب.</p></div></main>
-<div class="band"><div class="dwrap"><div><h2>عايز شقة في التجمع الخامس في حدود ميزانيتك؟</h2><p>ابعتلنا المساحة والميزانية والمنطقة، ونرشحلك أنسب 3 شقق بسعر المتر لكل واحدة.</p></div><a class="wa" href="https://wa.me/${WHATSAPP_NUMBER}" rel="noopener">${WA_ICON}<span>كلمنا على واتساب</span></a></div></div>`;
+<div class="band"><div class="dwrap"><div><h2>عايز شقة في ${escapeHtml(guide.place)} في حدود ميزانيتك؟</h2><p>ابعتلنا المساحة والميزانية والمنطقة، ونرشحلك أنسب 3 شقق بسعر المتر لكل واحدة.</p></div><a class="wa" href="https://wa.me/${WHATSAPP_NUMBER}" rel="noopener">${WA_ICON}<span>كلمنا على واتساب</span></a></div></div>`;
   return renderPage({
     ...variant,
     lang: "ar",
