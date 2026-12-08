@@ -1225,6 +1225,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   project_required: "اختار المشروع الأول",
   area_required: "اكتب المساحة الأول",
   price_required: "اكتب السعر الأول",
+  payment_required: "اكتب نظام السداد الأول (المقدم أو سنين التقسيط)",
+  delivery_required: "اكتب ميعاد الاستلام الأول",
   already_decided: "الوحدة دي اتوافق عليها أو اترفضت قبل كده",
   inbox_item_not_found: "الوحدة دي مش موجودة — حدّث الصفحة",
   group_not_found: "الجروب ده مش موجود — حدّث الصفحة",

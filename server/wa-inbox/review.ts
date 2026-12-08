@@ -154,7 +154,8 @@ export function doubtsFor(row: Row, ctx: ReviewContext): Doubt[] {
   if (!(Number(row.starting_price) > 0)) out.push("missing_price");
   if (!text(row.down_payment_text) || !text(row.installments_text)) out.push("missing_payment");
   if (!text(row.delivery_text)) out.push("missing_delivery");
-  if (!text(row.finishing)) out.push("missing_finishing");
+  // Build rule (docs/BUILD-RULES.md §4): finishing is saved when known but never holds a unit back
+  // (the site's top page, the G-Villa unit, has none). Payment plan and delivery do.
   if (!ctx.hasArea(row)) out.push("no_area");
   if (ctx.duplicates[id]?.length) out.push("duplicate");
   if (ctx.rejectedBefore[id]) out.push("rejected_before");
