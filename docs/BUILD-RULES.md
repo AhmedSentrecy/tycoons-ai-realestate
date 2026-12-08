@@ -66,6 +66,11 @@ section of a page). No two pages chase the same search.
   each as a section or FAQ. Phases of one compound are sections of that page, not separate
   articles. Separate articles about one compound are merged into the project page and 301 there
   (`netlify/functions/_merged-articles.cjs` + the same rules in `netlify.toml`).
+- The admin writing tool enforces this: it refuses to write for a phase merged into a main
+  project (`project_merged_phase`), it blocks publishing a second non-guide article for a
+  project that already has one (`one_page_per_project`), an Arabic guide title must start with
+  the Arabic name (`guide_title_arabic_first`), and a project guide lists the merged phases as
+  `###` sections of «المخطط العام والتصميم».
 - Before a new page or article: check the keyword map (the Sheet «خريطة الكلمات» /
   «الكلمات الطويلة») and Search Console; if another page already owns the search, improve that
   page instead.

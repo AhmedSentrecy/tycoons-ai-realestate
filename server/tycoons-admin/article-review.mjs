@@ -127,6 +127,8 @@ function guideIssues(article, add, names = []) {
   const faq = Array.isArray(article?.faq) ? article.faq.filter((item) => clean(item?.question) && clean(item?.answer)) : [];
   const [minWords, maxWords] = lang === "en" ? [600, 1000] : [900, 1400];
   const bodyWords = words(body);
+  // The Google title starts with the searched Arabic name, not the Latin one (BUILD-RULES §6: «كمبوند X المنطقة 2026 | Latin»).
+  if (lang === "ar" && metaTitle && !/^[\u0600-\u06FF]/.test(metaTitle)) add("guide_title_arabic_first", "meta_title", "blocker", "Start the Google title with the Arabic name people search (e.g. كمبوند … 2026 | Latin name), not the Latin name.");
   if (metaTitle.length > 60) add("guide_meta_title_length", "meta_title", "blocker", `Google title is ${metaTitle.length} characters; keep it at 60 or less so it is never cut.`);
   if (metaDescription.length < 100 || metaDescription.length > 165) add("guide_meta_description_length", "meta_description", "blocker", `Google description is ${metaDescription.length} characters; keep it between 120 and 160.`);
   if (bodyWords < minWords) add("guide_too_short", "body_markdown", "blocker", `The guide body has ${bodyWords} words; it needs at least ${minWords}.`);
@@ -222,6 +224,13 @@ export function assessArticleReview(article, sources = {}) {
     add("source_grounding_missing", "body_markdown", "blocker", "Explain which sourced project the article describes, using its current name or project link.");
   }
   const guide = isProjectGuide(article);
+  // One page per project (BUILD-RULES §6, Dec 2026): «سراي» had 9 pages and 4 impressions in 90 days.
+  if (article.target_type === "project") {
+    const target = projects.find((project) => String(project.id) === article.project_id);
+    if (target && clean(target.merged_into)) add("project_merged_phase", "project_id", "blocker", "This project is a phase merged into a main project and has no page of its own. Write the main project's guide; the phase becomes a section inside it.");
+    const others = (Array.isArray(sources.otherArticles) ? sources.otherArticles : []).map((row) => clean(row?.slug)).filter((slug) => slug && slug !== clean(article.slug));
+    if (others.length && !guide) add("one_page_per_project", "body_markdown", "blocker", `This project already has a published article (${others.slice(0, 3).join(", ")}). One page per project: update that page or write the project guide (with the guide headings) instead of another page for the same searches.`);
+  }
   const canonical = new Set(units.filter((unit) => referencedUnits.has(unit.id) && referencedProjects.has(unit.project_id)).flatMap((unit) => canonicalLines(unit, article.language)));
   for (const field of FIELDS) {
     const value = fieldText(article, field);
