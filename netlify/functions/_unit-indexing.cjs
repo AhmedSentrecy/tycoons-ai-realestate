@@ -12,7 +12,14 @@ function numberValue(value) {
 // Same project, type, bedrooms and size = one indexable page. Units that differ only in price
 // (another floor or payment plan) read as near-duplicates to Google ("Duplicate, Google chose
 // different canonical", Oct 2026), so only the most recently updated one is indexed.
+// Offices, shops and clinics in one mall differ only in size, and Google left them out as thin
+// near-duplicates (Search Console "Crawled - currently not indexed", 189 unit pages on 4 Dec 2026,
+// most of them commercial units of the same mall). One indexable commercial page per project;
+// the others stay reachable with noindex,follow and the project page carries the full list.
+const { isCommercialUnit } = require("./_display-text.cjs");
+
 function unitIndexKey(unit) {
+  if (isCommercialUnit(unit)) return [unit.project_id, "commercial"].map((value) => text(value).toLowerCase()).join("|");
   return [
     unit.project_id,
     unit.unit_type,
@@ -32,7 +39,10 @@ function hasIndexableContent(unit) {
       text(unit.unit_type) &&
       numberValue(unit.area_sqm) > 0 &&
       numberValue(unit.starting_price) > 0 &&
-      text(unit.description).length >= 40,
+      text(unit.description).length >= 40 &&
+      // A home page without a payment plan or a delivery date answers none of the buyer's
+      // questions; it waits in noindex until the data is complete (Dec 2026).
+      (isCommercialUnit(unit) || ((text(unit.down_payment_text) || text(unit.installments_text)) && text(unit.delivery_text))),
   );
 }
 

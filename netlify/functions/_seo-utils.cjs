@@ -210,7 +210,11 @@ const AREA_SEARCH_CONTENT = {
   "mostakbal-city": {
     ar: {
       title: () => `كمبوندات المستقبل سيتي 2026: الخريطة والأسعار | Mostakbal`,
-      description: ({ minFmt, plural, updated }) => `كمبوندات المستقبل سيتي: ${plural} متاحة بأسعار من ${minFmt}${updated ? ` (آخر تحديث ${updated})` : ""}. الخريطة والطرق والمراحل وأنظمة السداد في صفحة واحدة.`,
+      // Search Console (Dec 2026): 367 impressions and a 0.8% CTR; the snippet now leads with the
+      // numbers buyers search for (price per m², 2-bedroom start) from the live price index.
+      description: ({ minFmt, plural, updated, index }) => index?.avgSqm
+        ? `أسعار الشقق في المستقبل سيتي 2026: متوسط سعر المتر ${new Intl.NumberFormat("en-US").format(index.avgSqm)} جنيه${index.two ? ` وشقة ${index.two.ar} من ${new Intl.NumberFormat("en-US").format(index.two.from)} جنيه` : ""}. ${plural} بالخريطة وأنظمة السداد${updated ? ` (آخر تحديث ${updated})` : ""}.`
+        : `كمبوندات المستقبل سيتي: ${plural} متاحة بأسعار من ${minFmt}${updated ? ` (آخر تحديث ${updated})` : ""}. الخريطة والطرق والمراحل وأنظمة السداد في صفحة واحدة.`,
       map: { heading: "خريطة مستقبل سيتي", query: "Mostakbal City, New Cairo, Egypt", locality: "Mostakbal City, New Cairo" },
       // Researched 29 Oct 2026 (master developer, press releases, Tycoons inventory). No external site names in the text.
       sections: [
@@ -407,8 +411,10 @@ const AREA_SEARCH_CONTENT = {
       ],
     },
     en: {
-      title: ({ minFmt, plural }) => `Mostakbal City Map & Projects 2026 | Tycoons`,
-      description: ({ minFmt, plural, updated }) => `Mostakbal City map and compounds: ${plural} from ${minFmt}${updated ? ` (updated ${updated})` : ""}. Location, roads, phases and payment plans in one place.`,
+      title: () => `Mostakbal City Prices 2026: Map & Compounds | Tycoons`,
+      description: ({ minFmt, plural, updated, index }) => index?.avgSqm
+        ? `Mostakbal City apartment prices 2026: median EGP ${new Intl.NumberFormat("en-US").format(index.avgSqm)}/m²${index.two ? `, ${index.two.en} from EGP ${new Intl.NumberFormat("en-US").format(index.two.from)}` : ""}. ${plural} with map and payment plans${updated ? ` (updated ${updated})` : ""}.`
+        : `Mostakbal City map and compounds: ${plural} from ${minFmt}${updated ? ` (updated ${updated})` : ""}. Location, roads, phases and payment plans in one place.`,
       map: { heading: "Mostakbal City map", query: "Mostakbal City, New Cairo, Egypt", locality: "Mostakbal City, New Cairo" },
       sections: [
         [
@@ -1585,11 +1591,15 @@ function renderDirectory(allProjects, lang, articles = []) {
     ? guideList.map((article) => `<a class="g3" href="${escapeHtml((ar && embedded.get(article.slug)) || `${lang === "en" ? "/en" : ""}/guides/${article.slug}/`)}"><small>${ar ? "دليل" : "Guide"}</small><h3>${escapeHtml(article.title)}</h3></a>`).join("")
     : Object.entries(ar ? GUIDES : ENGLISH_GUIDES).slice(0, 3).map(([slug, guide]) => `<a class="g3" href="${ar ? "" : "/en"}/guides/${slug}/"><small>${ar ? "دليل" : "Guide"}</small><h3>${escapeHtml(guide.title || guide.h1 || slug)}</h3></a>`).join("");
 
+  // /ar/ (Search Console, Dec 2026): 268 impressions, 1 click. Shorter title that fits Google's
+  // width and a snippet with the payment-plan numbers buyers compare. Counts are projects, not
+  // units (the inventory keeps one unit per type per project).
   const title = ar
-    ? `كمبوندات ومشاريع عقارية 2026 — ${projectsAr(listedProjects.length)} بالأسعار والتقسيط | Tycoons`
+    ? `أسعار الكمبوندات في مصر 2026 — ${projectsAr(listedProjects.length)} بالتقسيط | Tycoons`
     : `Egypt Property Projects 2026 — ${listedProjects.length} Projects with Prices | Tycoons`;
+  const homePlan = ar && facts && facts.minDown !== null && facts.maxYears ? `: مقدم من ${facts.minDown}% وتقسيط لحد ${yearsAr(facts.maxYears)}` : "";
   const description = ar
-    ? `قارن ${listedProjects.length} كمبوند ومشروع و${unitCount} وحدة من ${developerGroups(listedProjects).length} شركة تطوير عقاري في التجمع الخامس والشيخ زايد والساحل الشمالي ومستقبل سيتي: الأسعار وأنظمة السداد والاستلام.`
+    ? `أسعار ${listedProjects.length} كمبوند ومشروع عقاري 2026 من ${developerGroups(listedProjects).length} مطور في التجمع الخامس والشيخ زايد والساحل الشمالي ومستقبل سيتي${homePlan}. قارن السعر وسعر المتر والاستلام.`
     : `Compare ${listedProjects.length} projects and ${unitCount} units in New Cairo, North Coast, Sheikh Zayed and Mostakbal City: prices, payment plans and delivery.`;
   const body = `<style>${directoryStyles()}${ar ? homeGuideStyles() : ""}${filterCss}</style>
 <section class="dhero"><div class="dwrap"><p class="crumbs"><a href="${ar ? "/" : "/en/"}">${ar ? "الرئيسية" : "Home"}</a> ‹ ${ar ? "دليل المشاريع" : "Project directory"}</p>
@@ -2005,6 +2015,85 @@ function collectionLaunchesHtml(projects, kind, slug, label, launchOffers) {
   }).join("")}</ul><p style="margin:10px 0 0"><a href="/offers-and-launches" style="font-weight:700">أحدث العروض والطروحات العقارية في مصر ←</a></p></section>`;
 }
 
+// Area price index (Dec 2026). Gemini and ChatGPT answered "أسعار الشقق في <منطقة> 2026",
+// "سعر متر الشقة" and "مشاريع <منطقة> بالتقسيط" from pages that show three things at the top:
+// apartment prices by bedrooms, the price per m², and a project table of down payment and years.
+// Built from the units listed now; our inventory keeps one unit per type per project, so every
+// count here is a count of projects, never of units. Offices, shops and clinics are left out.
+function areaPriceIndex(matches, lang, label) {
+  const ar = lang === "ar";
+  const mid = (values) => {
+    const sorted = values.filter((value) => value > 0).sort((a, b) => a - b);
+    if (!sorted.length) return 0;
+    const half = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
+  };
+  const round = (value, step) => Math.round(value / step) * step;
+  const fmt = (value) => new Intl.NumberFormat("en-US").format(value);
+  const apartments = [];
+  for (const project of matches) {
+    for (const unit of project.units || []) {
+      if (isApartmentUnit(unit) && numberValue(unit.starting_price) > 0) apartments.push({ unit, project });
+    }
+  }
+  const apartmentProjects = new Set(apartments.map(({ project }) => project.slug));
+  if (apartmentProjects.size < 3) return null;
+  const sqm = apartments.map(({ unit }) => pricePerSqm(unit)).filter((value) => value > 3000 && value < 1000000);
+  const avgSqm = sqm.length >= 3 ? round(mid(sqm), 100) : 0;
+  const buckets = [
+    { key: 1, ar: "استوديو / غرفة", en: "Studio / 1 bedroom", test: (beds) => beds === 0 || beds === 1 },
+    { key: 2, ar: "غرفتين", en: "2 bedrooms", test: (beds) => beds === 2 },
+    { key: 3, ar: "3 غرف", en: "3 bedrooms", test: (beds) => beds === 3 },
+    { key: 4, ar: "4 غرف أو أكتر", en: "4+ bedrooms", test: (beds) => beds !== null && beds >= 4 },
+  ];
+  const rows = buckets.map((bucket) => {
+    const list = apartments.filter(({ unit }) => bucket.test(bedroomsOf(unit)));
+    const projectsIn = new Set(list.map(({ project }) => project.slug));
+    if (projectsIn.size < 2) return null;
+    const prices = list.map(({ unit }) => numberValue(unit.starting_price));
+    return {
+      ...bucket,
+      projects: projectsIn.size,
+      from: Math.min(...prices),
+      typical: round(mid(prices), 50000),
+      size: Math.round(mid(list.map(({ unit }) => numberValue(unit.area_sqm)))),
+    };
+  }).filter(Boolean);
+  if (!rows.length && !avgSqm) return null;
+  // Easiest payment plans: lowest down payment, then the longest plan, then the lower price.
+  const plans = matches.map((project) => {
+    const homes = (project.units || []).filter((unit) => !isCommercialUnit(unit) && numberValue(unit.starting_price) > 0);
+    const downs = homes.map((unit) => percentValue(unit.down_payment_text)).filter((value) => value !== null && value >= 0 && value <= 60);
+    const years = homes.map((unit) => yearsValue(unit.installments_text)).filter((value) => value && value <= 20);
+    if (!homes.length || !downs.length || !years.length) return null;
+    return { project, down: Math.min(...downs), years: Math.max(...years), from: Math.min(...homes.map((unit) => numberValue(unit.starting_price))) };
+  }).filter(Boolean).sort((a, b) => a.down - b.down || b.years - a.years || a.from - b.from).slice(0, 8);
+  const updated = liveDate(computeLive(matches).updated, ar ? "ar" : "en");
+  const two = rows.find((row) => row.key === 2) || rows[0];
+  const projectHref = (project) => (ar ? `/projects/${project.slug}` : `/en/projects/${project.slug}`);
+  const answer = ar
+    ? `${avgSqm ? `متوسط سعر متر الشقة في ${label} 2026 حوالي ${fmt(avgSqm)} جنيه` : `أسعار الشقق في ${label} 2026`}${two ? `، وشقة ${two.ar} بتبدأ من ${fmt(two.from)} جنيه وسعرها الشائع ${fmt(two.typical)} جنيه` : ""}. محسوب من ${projectsAr(apartmentProjects.size)} فيها شقق متاحة عندنا${updated ? ` (آخر تحديث ${updated})` : ""}.`
+    : `${avgSqm ? `The median apartment price per m² in ${label} in 2026 is about EGP ${fmt(avgSqm)}` : `Apartment prices in ${label} in 2026`}${two ? `; a ${two.en.replace(/s$/, "")} apartment starts from EGP ${fmt(two.from)}, typically EGP ${fmt(two.typical)}` : ""}. Based on ${apartmentProjects.size} projects with apartments listed with us${updated ? ` (updated ${updated})` : ""}.`;
+  const roomsTable = rows.length
+    ? `<h3>${ar ? `أسعار الشقق في ${escapeHtml(label)} 2026 حسب عدد الغرف` : `${escapeHtml(label)} apartment prices 2026 by bedrooms`}</h3><div class="table"><table><thead><tr><th scope="col">${ar ? "عدد الغرف" : "Bedrooms"}</th><th scope="col">${ar ? "يبدأ من" : "From"}</th><th scope="col">${ar ? "السعر الشائع" : "Typical price"}</th><th scope="col">${ar ? "المساحة الشائعة" : "Typical size"}</th><th scope="col">${ar ? "عدد المشاريع" : "Projects"}</th></tr></thead><tbody>${rows.map((row) => `<tr><th scope="row">${escapeHtml(ar ? row.ar : row.en)}</th><td>${escapeHtml(formatPrice(row.from, lang))}</td><td>${escapeHtml(formatPrice(row.typical, lang))}</td><td>${row.size ? `${row.size} ${ar ? "م²" : "m²"}` : "—"}</td><td>${row.projects}</td></tr>`).join("")}</tbody></table></div>`
+    : "";
+  const plansTable = plans.length
+    ? `<h3>${ar ? `مشاريع ${escapeHtml(label)} بالتقسيط: أقل مقدم وأطول مدة` : `${escapeHtml(label)} projects with installments: lowest down payment, longest plan`}</h3><div class="table"><table><thead><tr><th scope="col">${ar ? "المشروع" : "Project"}</th><th scope="col">${ar ? "أقل مقدم" : "Lowest down payment"}</th><th scope="col">${ar ? "تقسيط لحد" : "Up to"}</th><th scope="col">${ar ? "يبدأ من" : "From"}</th></tr></thead><tbody>${plans.map((plan) => `<tr><th scope="row"><a href="${escapeHtml(projectHref(plan.project))}">${escapeHtml(plan.project.name)}</a></th><td>${plan.down}%</td><td>${ar ? yearsAr(plan.years) : `${plan.years} years`}</td><td>${escapeHtml(formatPrice(plan.from, lang))}</td></tr>`).join("")}</tbody></table></div>`
+    : "";
+  const html = `<section class="prose pindex" id="price-index"><h2>${ar ? `مؤشر أسعار ${escapeHtml(label)} 2026` : `${escapeHtml(label)} price index 2026`}</h2><p class="answer"><strong>${escapeHtml(answer)}</strong></p>${roomsTable}${plansTable}<p class="note">${ar ? "الأرقام بتتحسب أوتوماتيك من المشاريع المتاحة عندنا وقت فتح الصفحة: سعر المتر هو الوسيط (السعر ÷ المساحة)، والعدّ بالمشروع مش بالوحدة. السعر النهائي ونظام السداد بيتأكدوا مع المطور وقت الطلب." : "Figures are computed automatically from the projects listed with us when the page loads: price per m² is the median (price ÷ size), and counts are projects, not units. Final price and payment plan are confirmed with the developer on request."}</p></section>`;
+  const faq = [];
+  if (avgSqm) faq.push(ar
+    ? [`متوسط سعر متر الشقة في ${label} 2026 كام؟`, `حوالي ${fmt(avgSqm)} جنيه للمتر (الوسيط) حسب الشقق المتاحة عندنا في ${projectsAr(apartmentProjects.size)}${updated ? `، آخر تحديث ${updated}` : ""}. السعر بيختلف حسب الكمبوند والمرحلة والتشطيب.`]
+    : [`What is the average apartment price per m² in ${label} in 2026?`, `About EGP ${fmt(avgSqm)} per m² (median) across ${apartmentProjects.size} projects with apartments listed with us${updated ? `, updated ${updated}` : ""}. It varies by compound, phase and finishing.`]);
+  if (rows.length) faq.push(ar
+    ? [`أسعار الشقق في ${label} 2026 بتبدأ من كام؟`, rows.map((row) => `${row.ar}: من ${fmt(row.from)} جنيه (الشائع ${fmt(row.typical)})`).join("، ") + "."]
+    : [`How much are apartments in ${label} in 2026?`, rows.map((row) => `${row.en}: from EGP ${fmt(row.from)} (typical EGP ${fmt(row.typical)})`).join("; ") + "."]);
+  if (plans.length) faq.push(ar
+    ? [`إيه أقل مقدم وأطول تقسيط في مشاريع ${label}؟`, `أقل مقدم متاح عندنا ${plans[0].down}% وأطول تقسيط ${yearsAr(Math.max(...plans.map((plan) => plan.years)))}. أسهل الأنظمة: ${plans.slice(0, 3).map((plan) => `${plan.project.name} (${plan.down}% على ${yearsAr(plan.years)})`).join("، ")}.`]
+    : [`What is the lowest down payment and longest plan in ${label}?`, `The lowest down payment listed with us is ${plans[0].down}% and the longest plan is ${Math.max(...plans.map((plan) => plan.years))} years. Easiest plans: ${plans.slice(0, 3).map((plan) => `${plan.project.name} (${plan.down}% over ${plan.years} years)`).join(", ")}.`]);
+  return { html, faq, avgSqm, two, plans, projects: apartmentProjects.size };
+}
+
 function renderCollection(projects, kind, slug, lang, guides = [], launchOffers = []) {
   const ar = lang === "ar";
   const matches =
@@ -2044,6 +2133,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
   const searchContent = kind === "area" ? AREA_SEARCH_CONTENT[area.slug]?.[lang] : null;
   // Counts, price levels and dates in the written area guide come from the units listed now (Dec 2026).
   const liveArea = kind === "area" ? computeLive(matches) : null;
+  const priceIndex = kind === "area" ? areaPriceIndex(matches, lang, label) : null;
   const liveSections = searchContent ? fillSections(searchContent.sections, liveArea, label, lang) : [];
   const liveFaq = (searchContent?.faq || []).map(([question, answer]) => [fillLive(question, liveArea, label, lang), fillLive(answer, liveArea, label, lang)]);
   const editorial = kind === "developer" ? developerContent(slug, lang) : null;
@@ -2083,10 +2173,10 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
   const devDescription = devInfo && (ar
     ? `${devArFull}: ${plural}${devAreas.length ? ` في ${devAreas.join(" و")}` : ""} بأسعار تبدأ من ${minFmt}${devUpdated ? ` (آخر تحديث ${devUpdated})` : ""}. قارن الكمبوندات والوحدات وأنظمة السداد والاستلام.`
     : `${devInfo.name}: ${plural}${devAreas.length ? ` in ${devAreas.join(", ")}` : ""} from ${minFmt}${devUpdated ? ` (updated ${devUpdated})` : ""}. Compare compounds, units, payment plans and delivery.`);
-  const legacyTitle = devTitle || searchContent?.title?.({ minFmt, plural }) || (ar
+  const legacyTitle = devTitle || searchContent?.title?.({ minFmt, plural, index: priceIndex }) || (ar
     ? `مشاريع ${label} 2026 — أسعار من ${minFmt} (${plural}) | Tycoons`
     : `${label} projects 2026 — prices from ${minFmt} (${plural}) | Tycoons`);
-  const legacyDescription = devDescription || searchContent?.description?.({ minFmt, plural, updated: devUpdated }) || (ar
+  const legacyDescription = devDescription || searchContent?.description?.({ minFmt, plural, updated: devUpdated, index: priceIndex }) || (ar
     ? `${plural} في ${label} بأسعار تبدأ من ${minFmt}. قارن السعر والمساحة وخطة السداد والاستلام لكل مشروع في مكان واحد.`
     : `${plural} in ${label} starting from ${minFmt}. Compare price, size, payment plan and delivery for each project in one place.`);
   const adminSeo = kind === "developer" && devInfo ? { title: clean(ar ? devInfo.seo_title_ar : devInfo.seo_title_en, ""), description: clean(ar ? devInfo.seo_description_ar : devInfo.seo_description_en, "") } : {};
@@ -2184,6 +2274,15 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
             ],
           ]
         : [];
+  if (priceIndex?.faq?.length) {
+    // The written guide may already ask the same thing ("أسعار الشقق … بتبدأ من كام", "أقل مقدم"):
+    // keep one question per intent, the live one first.
+    const intents = [/سعر متر|price per m²/i, /أسعار الشقق|apartment(?:s)? (?:cost|prices?)|how much (?:are|does an) apartment/i, /أقل مقدم|lowest down payment/i];
+    const intentOf = (question) => intents.findIndex((pattern) => pattern.test(question));
+    const live = new Set(priceIndex.faq.map(([question]) => intentOf(question)).filter((index) => index >= 0));
+    const kept = faq.filter(([question]) => !live.has(intentOf(question)));
+    faq.splice(0, faq.length, ...priceIndex.faq, ...kept);
+  }
   if (editorialFaq.length) {
     const asked = new Set(editorialFaq.map(([question]) => question));
     faq.splice(0, faq.length, ...editorialFaq, ...faq.filter(([question]) => !asked.has(question)));
@@ -2208,6 +2307,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
 ${searchMount(lang, placeholder)}
 <div class="stats">${stat(plural, ar ? `${availableAr(matches.length, true)} دلوقتي` : "available now")}${stat(new Intl.NumberFormat("en-EG").format(projectUnitCount), ar ? (projectUnitCount >= 3 && projectUnitCount <= 10 ? "وحدات متاحة" : "وحدة متاحة") : "available units")}${min ? stat(minFmt, ar ? `أقل سعر ${priceScopeAr}` : `lowest ${priceScopeEn}`) : ""}${max ? stat(formatPrice(max, lang), ar ? `أعلى سعر ${priceScopeAr}` : `highest ${priceScopeEn}`) : ""}</div></div></section>
 <main class="dmain">
+  ${priceIndex ? priceIndex.html : ""}
   ${ar ? collectionLaunchesHtml(projects, kind, slug, label, launchOffers) : ""}
   ${kind === "area" && contextSection ? `<div class="prose">${contextSection}</div>` : ""}
   ${areaProjects}

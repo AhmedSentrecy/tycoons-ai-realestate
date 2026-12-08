@@ -153,7 +153,7 @@ function arabicProse(value) {
 
 // Whole buildings, offices, shops and clinics: excluded from "highest price" stats on
 // area pages so a 5,000 m² building does not read as a home price.
-const COMMERCIAL_UNIT = /office|clinic|retail|shop|admin|commercial|building|mall|store|kiosk|warehouse|pharmacy|مكتب|عيادة|محل|تجاري|إداري|مبنى/i;
+const COMMERCIAL_UNIT = /office|clinic|retail|shop|admin|commercial|building|mall|store|kiosk|warehouse|pharmacy|medical|f\s*&\s*b|restaurant|طبي|مكتب|عيادة|محل|تجاري|إداري|مبنى/i;
 function isCommercialUnit(unit) {
   return COMMERCIAL_UNIT.test(String(unit?.unit_type || ""));
 }
