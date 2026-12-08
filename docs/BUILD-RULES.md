@@ -17,7 +17,8 @@ Rules:
 - Count projects, never units (the inventory keeps one unit per type per project).
 - Offices, shops, clinics, pharmacies, F&B are excluded from home prices (`isCommercialUnit`).
 - Price per m² is the median, not the mean.
-- Fewer than 3 projects with apartments: no index (better nothing than a misleading number).
+- Area page with fewer than 3 projects with apartments: no index (better nothing than a
+  misleading number). A developer page shows it from 1 project (its own figures).
 - The index questions lead the FAQPage; a written question with the same intent is dropped.
 
 ## 2. Titles and descriptions
@@ -35,6 +36,10 @@ Rules:
 - Identical units (same project, type, bedrooms, size): one indexable page.
 - Commercial units: ONE indexable page per project; the rest are `noindex,follow`, out of
   the sitemap, and listed on the project page.
+- Villas, townhouses, twin houses (and iVilla, Sky Villa as their own families): ONE indexable
+  page per family per project. G-Villa is its own product and is not grouped.
+- Listing pages (e.g. `/apartments-for-sale`): a `?filter=` view points its canonical to the
+  main page; pages 2+ are `noindex,follow`.
 - Anything not indexable stays on the site for visitors, `noindex,follow`, out of the sitemap.
 - A deleted unit: 301 to its project when known, otherwise 410.
 

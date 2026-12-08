@@ -2020,7 +2020,7 @@ function collectionLaunchesHtml(projects, kind, slug, label, launchOffers) {
 // apartment prices by bedrooms, the price per m², and a project table of down payment and years.
 // Built from the units listed now; our inventory keeps one unit per type per project, so every
 // count here is a count of projects, never of units. Offices, shops and clinics are left out.
-function areaPriceIndex(matches, lang, label) {
+function areaPriceIndex(matches, lang, label, { minProjects = 3, minRowProjects = 2 } = {}) {
   const ar = lang === "ar";
   const mid = (values) => {
     const sorted = values.filter((value) => value > 0).sort((a, b) => a - b);
@@ -2037,7 +2037,7 @@ function areaPriceIndex(matches, lang, label) {
     }
   }
   const apartmentProjects = new Set(apartments.map(({ project }) => project.slug));
-  if (apartmentProjects.size < 3) return null;
+  if (apartmentProjects.size < minProjects) return null;
   const sqm = apartments.map(({ unit }) => pricePerSqm(unit)).filter((value) => value > 3000 && value < 1000000);
   const avgSqm = sqm.length >= 3 ? round(mid(sqm), 100) : 0;
   const buckets = [
@@ -2049,7 +2049,7 @@ function areaPriceIndex(matches, lang, label) {
   const rows = buckets.map((bucket) => {
     const list = apartments.filter(({ unit }) => bucket.test(bedroomsOf(unit)));
     const projectsIn = new Set(list.map(({ project }) => project.slug));
-    if (projectsIn.size < 2) return null;
+    if (projectsIn.size < minRowProjects) return null;
     const prices = list.map(({ unit }) => numberValue(unit.starting_price));
     return {
       ...bucket,
@@ -2137,7 +2137,9 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
   // with the live price index, so a new area or developer gets it with no extra work.
   const priceIndex = kind === "area"
     ? areaPriceIndex(matches, lang, label)
-    : kind === "developer" ? areaPriceIndex(matches, lang, lang === "ar" ? `مشاريع ${label}` : `${label} projects`) : null;
+    // A developer's figures describe its own projects, so one project with apartments is enough
+    // (Search Console, Dec 2026: Artal, Safwa, Al Dawlia rank 13–19 with no number on the page).
+    : kind === "developer" ? areaPriceIndex(matches, lang, lang === "ar" ? `مشاريع ${label}` : `${label} projects`, { minProjects: 1, minRowProjects: 1 }) : null;
   const liveSections = searchContent ? fillSections(searchContent.sections, liveArea, label, lang) : [];
   const liveFaq = (searchContent?.faq || []).map(([question, answer]) => [fillLive(question, liveArea, label, lang), fillLive(answer, liveArea, label, lang)]);
   const editorial = kind === "developer" ? developerContent(slug, lang) : null;
@@ -2514,6 +2516,12 @@ function renderApartments(projects, areaSlug, lang = "ar", params = {}) {
   }
   const path = listPath(page, filter);
   const alternatePath = path.replace("/" + lang + "/", en ? "/ar/" : "/en/");
+  // Search Console (Dec 2026): ?page=10, ?filter=ready… showed up in Google as pages of their own and
+  // split the main page's strength for «شقق للبيع في التجمع». A filtered view points to the main page
+  // (same list, narrowed); pages 2+ stay crawlable for their unit links but out of the index.
+  const variant = filter
+    ? { canonicalPath: basePath }
+    : page > 1 ? { robots: "noindex,follow" } : {};
   const ordered = resultRows.slice((page - 1) * 36, page * 36);
   const nav = `<p>${en ? "Showing" : "تم عرض"} ${ordered.length ? (page - 1) * 36 + 1 : 0}–${Math.min(page * 36, resultRows.length)} ${en ? "of" : "من"} ${resultRows.length}</p><nav aria-label="${en ? "Pages" : "الصفحات"}">${Array.from({ length: pages }, (_, i) => `<a href="${escapeHtml(listPath(i + 1, filter))}#units"${i + 1 === page ? ' aria-current="page"' : ''}>${i + 1}</a>`).join(" · ")}</nav>`;
   const unitCard = ({ unit, project, area: sqmArea }) => {
@@ -2539,7 +2547,7 @@ function renderApartments(projects, areaSlug, lang = "ar", params = {}) {
     const question = "What is the average apartment price in New Cairo?";
     const title = "New Cairo apartments for sale and average prices";
     const cards = ordered.map(({ unit, project, price, area }) => `<article class="pcard"><h2><a href="${escapeHtml(unitPath({ ...unit, project_slug: project.slug }))}">${escapeHtml(project.name)} · ${escapeHtml(unit.unit_type)}</a></h2><p>${area ? fmtNum(area) + " m² · " : ""}EGP ${fmtNum(price)}</p><p>Down payment: ${escapeHtml(unit.down_payment_text || "awaiting confirmation")} · Term: ${escapeHtml(unit.installments_text || "awaiting confirmation")}</p><a href="${escapeHtml(unitInquiry(unit, project.slug, lang))}">Ask about this unit</a></article>`).join("");
-    return renderPage({ lang, path, alternatePath, title, description: answer, body: `<main><h1>${title}</h1><h2>${question}</h2><p>${escapeHtml(answer)}</p><p><a href="/en/reports/${averageReport.slug}">Dated averages and methodology</a></p><nav><a href="${basePath}#units">All apartments</a> · <a href="${basePath}?filter=ready#units">Ready to move</a> · <a href="${basePath}?filter=installments#units">Installment plans</a></nav><section id="units">${cards}</section>${nav}</main>`, schemas: [{ "@type": "FAQPage", mainEntity: [{ "@type": "Question", name: question, acceptedAnswer: { "@type": "Answer", text: answer } }] }] });
+    return renderPage({ lang, path, alternatePath, ...variant, title, description: answer, body: `<main><h1>${title}</h1><h2>${question}</h2><p>${escapeHtml(answer)}</p><p><a href="/en/reports/${averageReport.slug}">Dated averages and methodology</a></p><nav><a href="${basePath}#units">All apartments</a> · <a href="${basePath}?filter=ready#units">Ready to move</a> · <a href="${basePath}?filter=installments#units">Installment plans</a></nav><section id="units">${cards}</section>${nav}</main>`, schemas: [{ "@type": "FAQPage", mainEntity: [{ "@type": "Question", name: question, acceptedAnswer: { "@type": "Answer", text: answer } }] }] });
   }
   const projectRows = [...byProject.entries()].map(([slugValue, list]) => {
     const sqmValues = list.filter(({ unit }) => hasInstallmentPrice(unit)).map((row) => row.sqm).filter(Boolean);
@@ -2595,6 +2603,7 @@ ${searchMount("ar", "مثال: شقة غرفتين في التجمع تحت 8 م
   <p class="note">الأرقام مبنية على الشقق الظاهرة عندنا وليست تقييمًا للسوق بالكامل. السعر النهائي والتوافر بيتأكدوا مع المطور وقت الطلب.</p></div></main>
 <div class="band"><div class="dwrap"><div><h2>عايز شقة في التجمع الخامس في حدود ميزانيتك؟</h2><p>ابعتلنا المساحة والميزانية والمنطقة، ونرشحلك أنسب 3 شقق بسعر المتر لكل واحدة.</p></div><a class="wa" href="https://wa.me/${WHATSAPP_NUMBER}" rel="noopener">${WA_ICON}<span>كلمنا على واتساب</span></a></div></div>`;
   return renderPage({
+    ...variant,
     lang: "ar",
     title,
     description,

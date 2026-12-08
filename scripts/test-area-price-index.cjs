@@ -44,4 +44,7 @@ const devProjects = u.groupProjects(units.map((x) => ({ ...x, developer: "Same D
 const dev = u.renderCollection(devProjects, "developer", "same-developer", "ar", []);
 assert.match(dev, /id="price-index"/, "developer page: price index section");
 assert.match(dev, /مؤشر أسعار مشاريع /, "developer page: index titled with the developer's projects");
+// One project is enough on a developer page (its own figures), never on an area page.
+const oneDev = u.groupProjects(units.filter((x) => x.project_id === "p1").map((x) => ({ ...x, developer: "Small Developer" })), []);
+assert.match(u.renderCollection(oneDev, "developer", "small-developer", "ar", []), /id="price-index"/, "developer with one project: index shown");
 console.log("developer price index tests passed");
