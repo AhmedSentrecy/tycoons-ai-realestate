@@ -17,6 +17,7 @@ const { publishedProjectSlugs } = require("./_project-indexing.cjs");
 const { hasOwnWrittenGuide, attachPublishedGuides, isProjectGuideArticle } = require("./_localized-project-content.cjs");
 const { unitPath } = require("./_unit-url.cjs");
 const { PRICE_REPORTS } = require("./_price-reports.cjs");
+const { withoutMergedArticles } = require("./_merged-articles.cjs");
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const SUPABASE_KEY =
@@ -50,7 +51,8 @@ async function fetchRows(table, select, filters = {}) {
 async function fetchPublishedArticles() {
   try {
     // Body and FAQ too: a writing-tool project guide is the project page itself (attachPublishedGuides).
-    return await fetchRows("published_editorial_articles", "slug,language,project_id,target_type,published_at,updated_at,title,meta_title,meta_description,body_markdown,faq");
+    // Articles merged into a project page 301 there, so the sitemap never lists them.
+    return withoutMergedArticles(await fetchRows("published_editorial_articles", "slug,language,project_id,target_type,published_at,updated_at,title,meta_title,meta_description,body_markdown,faq"));
   } catch (error) {
     // Safe rollout ordering: before the additive migration exists, publish no
     // dynamic article URLs while keeping the established sitemap available.

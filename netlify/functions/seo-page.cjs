@@ -24,6 +24,7 @@ const {
 } = require("./_seo-utils.cjs");
 const { attachPublishedGuides, isProjectGuideArticle } = require("./_localized-project-content.cjs");
 const { projectForRemovedUnit, parseUnitParam } = require("./_unit-url.cjs");
+const { mergedArticleTarget, withoutMergedArticles } = require("./_merged-articles.cjs");
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const SUPABASE_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || "sb_publishable_6VFTijqKQB6RD7nIsSj_JQ_eEdoibGg";
@@ -73,7 +74,9 @@ async function fetchRest(path, params) {
     });
     if (!response.ok) return [];
     const rows = await response.json();
-    return Array.isArray(rows) ? rows : [];
+    // Articles merged into a project page are never listed or embedded again.
+    if (!Array.isArray(rows)) return [];
+    return path === "published_editorial_articles" ? withoutMergedArticles(rows) : rows;
   } catch {
     return []; // links are optional; never fail the page for them
   }
@@ -150,6 +153,10 @@ exports.handler = async function handler(event) {
   try {
     let html = null;
     if (type === "guide") {
+      // An article merged into one strong page 301s there (netlify.toml catches it first; this
+      // covers the function URL and any spelling the redirect rules miss).
+      const merged = mergedArticleTarget(slug);
+      if (merged) return { statusCode: 301, headers: { ...CACHE_HEADERS, location: lang === "en" ? `/en${merged}` : merged }, body: "" };
       // Static buying guides quote live per-area prices; load the inventory only for guides that use it.
       let guideProjects = null;
       if (guideUsesLive(slug, lang)) {
