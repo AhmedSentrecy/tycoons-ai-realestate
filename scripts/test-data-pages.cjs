@@ -163,6 +163,14 @@ const shopB = { ...unit, id: "shop-b", unit_type: "Retail", bedrooms_text: "", a
 const clinic = { ...unit, id: "clinic-c", unit_type: "Clinic", bedrooms_text: "", area_sqm: 70 };
 assert.equal(indexableUnitIds([shopA, shopB, clinic]).size, 1, "one commercial page per project");
 assert.equal(indexableUnitIds([shopA, { ...shopB, project_id: "project-2" }]).size, 2, "commercial units of two projects");
+// Villas / townhouses of one project: one indexable page per family (Dec 2026); G-Villa and iVilla apart.
+const villaA = { ...unit, id: "villa-a", unit_type: "Villa", bedrooms_text: "4", area_sqm: 300 };
+const villaB = { ...unit, id: "villa-b", unit_type: "Standalone Villa", bedrooms_text: "5", area_sqm: 420 };
+const thA = { ...unit, id: "th-a", unit_type: "Townhouse Middle", bedrooms_text: "3", area_sqm: 200 };
+const thB = { ...unit, id: "th-b", unit_type: "Corner Townhouse", bedrooms_text: "4", area_sqm: 240 };
+const gv = { ...unit, id: "gv", unit_type: "G-Villa", bedrooms_text: "3", area_sqm: 165 };
+const iv = { ...unit, id: "iv", unit_type: "iVilla Garden", bedrooms_text: "3", area_sqm: 210 };
+assert.equal(indexableUnitIds([villaA, villaB, thA, thB, gv, iv]).size, 4, "villa, townhouse, G-Villa, iVilla: one each");
 // A home without a delivery date or any payment plan waits in noindex until the data is complete.
 assert.equal(indexableUnitIds([{ ...unit, delivery_text: "" }]).size, 0, "no delivery date: noindex");
 assert.equal(indexableUnitIds([{ ...unit, installments_text: "", down_payment_text: "" }]).size, 0, "no payment plan: noindex");

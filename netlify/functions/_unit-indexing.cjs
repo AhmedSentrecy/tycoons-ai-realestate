@@ -18,8 +18,24 @@ function numberValue(value) {
 // the others stay reachable with noindex,follow and the project page carries the full list.
 const { isCommercialUnit } = require("./_display-text.cjs");
 
+// Villas, townhouses and twin houses of one project read the same to Google whatever the size
+// (Search Console, Dec 2026: 119 "Google chose a different canonical", e.g. 3 Sarai villas, 2 The
+// Butterfly villas). One indexable page per family per project, like commercial units.
+function homeFamily(unit) {
+  const type = text(unit.unit_type).toLowerCase();
+  if (/g[\s-]?villa/.test(type)) return ""; // G-Villa is its own product (our top page)
+  if (/i[\s-]?villa/.test(type)) return "ivilla"; // Mountain View iVilla: its own product
+  if (/sky\s*villa/.test(type)) return "skyvilla";
+  if (/town\s*-?\s*house|townhome/.test(type)) return "townhouse";
+  if (/twin/.test(type)) return "twin";
+  if (/villa|stand\s*-?\s*alone|quattro|quad/.test(type)) return "villa";
+  return "";
+}
+
 function unitIndexKey(unit) {
   if (isCommercialUnit(unit)) return [unit.project_id, "commercial"].map((value) => text(value).toLowerCase()).join("|");
+  const family = homeFamily(unit);
+  if (family) return [unit.project_id, family].map((value) => text(value).toLowerCase()).join("|");
   return [
     unit.project_id,
     unit.unit_type,
