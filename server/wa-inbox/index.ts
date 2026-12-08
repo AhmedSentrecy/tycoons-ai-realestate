@@ -1048,6 +1048,10 @@ async function approve(user: AdminUser, body: Json) {
   const { data: siteUnits } = await db.from("units").select(`id,project_id,unit_type,area_sqm,availability_status,${FILL_FIELDS.join(",")}`).eq("project_id", project.id).limit(2000);
   const own = (siteUnits ?? []) as Json[];
   fillGaps(saved, own.find((unit) => unit.id === replaceId) ?? null, (projectRows ?? null) as Json | null, own);
+  // Build rule (docs/BUILD-RULES.md §4): a unit goes on the site only with a payment plan and a delivery
+  // date (after filling the gaps from the project). The admin writes the missing one, then approves.
+  if (!text(saved.down_payment_text) && !text(saved.installments_text)) throw new HttpError(400, "payment_required");
+  if (!text(saved.delivery_text)) throw new HttpError(400, "delivery_required");
 
   const unitValues: Json = { area_sqm: Number(saved.area_sqm), starting_price: Number(saved.starting_price), availability_status: status };
   for (const field of UNIT_TEXT_FIELDS) {

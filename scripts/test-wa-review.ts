@@ -56,7 +56,8 @@ const ctx = (over: Partial<ReviewContext> = {}): ReviewContext => ({
   developersByKey: new Map(), replacedPrice: new Map(), hasArea: () => true, ...over,
 });
 assert.deepEqual(doubtsFor(complete, ctx()), []);
-assert.deepEqual(doubtsFor({ ...complete, finishing: "" }, ctx()), ["missing_finishing"]);
+// Finishing never holds a unit back (docs/BUILD-RULES.md §4).
+assert.deepEqual(doubtsFor({ ...complete, finishing: "" }, ctx()), []);
 assert.deepEqual(doubtsFor({ ...complete, installments_text: "" }, ctx()), ["missing_payment"]);
 assert.deepEqual(doubtsFor(complete, ctx({ duplicates: { 1: [2] } })), ["duplicate"]);
 assert.deepEqual(doubtsFor(complete, ctx({ replacedPrice: new Map([["1", 800_000]]) })), ["price_jump"]);
