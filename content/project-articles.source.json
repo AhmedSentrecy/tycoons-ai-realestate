@@ -149203,7 +149203,7 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "سراي مش كمبوند واحد صغير، هو مدينة مقسومة على مراحل، وكل مرحلة ليها طابع واسم. ده معناه إن السعر والتشطيب وميعاد الاستلام بيفرقوا من مرحلة للتانية، فلازم تعرف إنت بتشتري في أنهي مرحلة."
+          "text": "سراي مقام على مساحة حوالي 1300 فدان حسب أرقام مدينة مصر الرسمية، فهو مش كمبوند واحد صغير، هو مدينة مقسومة على مراحل، وكل مرحلة ليها طابع واسم. ده معناه إن السعر والتشطيب وميعاد الاستلام بيفرقوا من مرحلة للتانية، فلازم تعرف إنت بتشتري في أنهي مرحلة."
          }
         ]
        },
@@ -149510,6 +149510,10 @@
       "answer": "شركة مدينة مصر، اللي كان اسمها مدينة نصر للإسكان والتعمير، وهي نفس الشركة اللي بتطور تاج سيتي."
      },
      {
+      "question": "مساحة كمبوند سراي كام فدان؟",
+      "answer": "حوالي 1300 فدان حسب أرقام مدينة مصر الرسمية، ومقسوم على مراحل كتير."
+     },
+     {
       "question": "إيه مراحل كمبوند سراي؟",
       "answer": "المطور بيعلن عن مراحل زي إيس وراي وشية وإيلان وڤارانا وكاڤانا وإيست ويڤ وتاڤال وكرونز وكلوب ڤيوز وإلم تري بارك ورويال ريزيدنس."
      },
@@ -149668,7 +149672,7 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "Sarai is less a single compound than a city split into named phases, so price, finishing and handover differ between them. The phases the developer markets include ESSE, Rai and Sheya; Elan, inspired by French neighbourhoods; Varana with villas and townhouses; Kavana on the large swimming lagoon with serviced apartments; East Wave, Taval and Crowns, each with a clubhouse, with Taval offering Madinet Masr's patented S-Villa; Club Views overlooking the Sarai sports club; Elm Tree Park; and Sarai Royal Residence, which the developer puts at 25.4 feddan."
+          "text": "Sarai covers about 1300 feddan according to Madinet Masr's official figures. It is less a single compound than a city split into named phases, so price, finishing and handover differ between them. The phases the developer markets include ESSE, Rai and Sheya; Elan, inspired by French neighbourhoods; Varana with villas and townhouses; Kavana on the large swimming lagoon with serviced apartments; East Wave, Taval and Crowns, each with a clubhouse, with Taval offering Madinet Masr's patented S-Villa; Club Views overlooking the Sarai sports club; Elm Tree Park; and Sarai Royal Residence, which the developer puts at 25.4 feddan."
          }
         ]
        },
@@ -149902,10 +149906,10 @@
     },
     {
      "fact": "Land area",
-     "value": "Left out: official 5.5 million m², other sites 1200 feddan; no agreed feddan figure",
+     "value": "About 1300 feddan: official 5.5 million m² (madinetmasr.com and ir.madinetmasr.com, the EGX-listed company's IR site) ÷ 4200 m² per feddan. Other sites' 1200 feddan not used.",
      "sources": [
       "https://madinetmasr.com/ar/projects/sarai",
-      "https://www.egyptiancompounds.com/"
+      "https://ir.madinetmasr.com/"
      ]
     }
    ]
