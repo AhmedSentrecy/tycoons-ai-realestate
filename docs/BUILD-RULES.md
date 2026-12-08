@@ -56,7 +56,36 @@ Rules:
   "سعر متر الشقة في X", "مشاريع X بالتقسيط".
 - No other website's name or domain anywhere on our pages.
 
-## 6. Measuring after every change
+## 6. Keywords and search intent (since 8 Dec 2026)
+Every search maps to one entity and one intent, and each entity+intent has ONE page (or one
+section of a page). No two pages chase the same search.
+- Entities: area → developer → project → unit type.
+- Fixed intents: تعريف (what is it), مكان (location / map / master plan), أسعار, شراء,
+  تقسيط, استلام فوري, ريسيل, إيجار/عائد, تقييم (مميزات / عيوب / مشاكل), مقارنة.
+- A project's intents (تعريف, مكان, أسعار, تقسيط, عيوب, phases) all live on its project page,
+  each as a section or FAQ. Phases of one compound are sections of that page, not separate
+  articles. Separate articles about one compound are merged into the project page and 301 there
+  (`netlify/functions/_merged-articles.cjs` + the same rules in `netlify.toml`).
+- Before a new page or article: check the keyword map (the Sheet «خريطة الكلمات» /
+  «الكلمات الطويلة») and Search Console; if another page already owns the search, improve that
+  page instead.
+- Long-tail first: target «كمبوند X + area», «X + developer», «أسعار X», «عيوب X» before head
+  terms that older sites already own.
+
+### Overtaking the top results (per keyword)
+1. Read the live page 1 (Egypt, mobile): who ranks, why (exact Arabic name in the title,
+   area + year, depth, images, phase sections, FAQ, links to the site).
+2. Copy what makes them rank: the title starts with the searched Arabic form
+   («كمبوند X المنطقة 2026 | English name»), the H1 is Arabic, a section per phase, 20+ real
+   photos and the master plan, and the "People also ask" questions answered word for word.
+3. Add what only we have: live prices with their update date, price per m², payment plans
+   compared across phases, resale vs developer price, drawbacks before advantages, nearby
+   compounds compared.
+4. Links: link every phase page and unit page up to the project page; earn outside links to
+   the project page (exact-match sites rank with ~70 weak referring domains).
+5. Measure per section 7 below, then move to the next keyword.
+
+## 7. Measuring after every change
 1. After deploy: Request Indexing for the changed pages.
 2. After 7–10 days: Search Console (impressions, clicks, CTR per changed page), the
    Generative AI report, and the 5 fixed questions to Gemini and ChatGPT.

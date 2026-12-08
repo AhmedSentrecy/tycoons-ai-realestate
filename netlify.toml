@@ -528,6 +528,104 @@
   status = 301
   force = true
 
+# 8 Dec 2026: the 8 Sarai articles were merged into the one Sarai project page (9 URLs split
+# «سراي» to 4 impressions in 90 days). Same list as netlify/functions/_merged-articles.cjs.
+[[redirects]]
+  from = "/guides/sarai-mostakbal-city-units-guide"
+  to = "/projects/sarai--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/sarai-mostakbal-city-units-guide/*"
+  to = "/projects/sarai--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/sarai-club-views-new-cairo-access-guide"
+  to = "/projects/sarai--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/sarai-club-views-new-cairo-access-guide/*"
+  to = "/projects/sarai--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/sarai-elm-tree-park-new-cairo-units-guide"
+  to = "/projects/sarai--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/sarai-elm-tree-park-new-cairo-units-guide/*"
+  to = "/projects/sarai--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/sarai-esse-residences-new-cairo-location"
+  to = "/projects/sarai--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/sarai-esse-residences-new-cairo-location/*"
+  to = "/projects/sarai--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/sarai-rai-valleys-new-cairo-location-services"
+  to = "/projects/sarai--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/sarai-rai-valleys-new-cairo-location-services/*"
+  to = "/projects/sarai--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/sarai-royal-residence-new-cairo-family-guide"
+  to = "/projects/sarai--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/sarai-royal-residence-new-cairo-family-guide/*"
+  to = "/projects/sarai--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/sarai-s1-new-cairo-investment"
+  to = "/projects/sarai--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/sarai-s1-new-cairo-investment/*"
+  to = "/projects/sarai--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/sarai-sheya-new-cairo-buyers-guide"
+  to = "/projects/sarai--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/sarai-sheya-new-cairo-buyers-guide/*"
+  to = "/projects/sarai--madinet-masr"
+  status = 301
+  force = true
+
 # Guides hub (was a soft 404 that returned the home page).
 [[redirects]]
   from = "/guides"

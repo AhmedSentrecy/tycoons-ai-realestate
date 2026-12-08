@@ -7,6 +7,7 @@ const { editorialArticleView, fetchDevelopers, projectLogo } = require("../netli
 const { projectAliases } = require("./lib/project-aliases.cjs");
 const { indexableUnitIds } = require("../netlify/functions/_unit-indexing.cjs");
 const { unitPath } = require("../netlify/functions/_unit-url.cjs");
+const { withoutMergedArticles } = require("../netlify/functions/_merged-articles.cjs");
 const { projectsFromUnits } = require("../src/lib/projectFaq.ts");
 const { hasOwnWrittenGuide, attachPublishedGuides, guideArticleSlug, localizedProjectContent } = require("../netlify/functions/_localized-project-content.cjs");
 
@@ -120,7 +121,8 @@ async function main() {
   // site (header, footer, contact) and crawlers get the article HTML at the same URL.
   let guides = [];
   try {
-    guides = await fetchRows("published_editorial_articles", "*");
+    // Articles merged into a project page 301 there: no static page, no embed, no link.
+    guides = withoutMergedArticles(await fetchRows("published_editorial_articles", "*"));
   } catch (error) {
     console.warn(`Guides skipped: ${error.message}`);
   }
