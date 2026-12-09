@@ -16,6 +16,14 @@ const MERGED_ARTICLES = Object.freeze({
   "sarai-sheya-new-cairo-buyers-guide": "/projects/sarai--madinet-masr",
   // 8 Dec 2026: Hyde Park New Cairo's Latin-titled article, merged into the project guide.
   "hyde-park-new-cairo-new-launch-guide": "/projects/hydepark-new-cairo--hydepark-developments",
+  // 9 Dec 2026: batch 1 articles merged into their project guides.
+  "taj-city-kinda-commercial-new-cairo": "/projects/taj-city--madinet-masr",
+  "taj-city-suez-road-payment-guide": "/projects/taj-city--madinet-masr",
+  "sodic-east-new-heliopolis-amenities": "/projects/sodic-east--sodic",
+  "badya-sixth-of-october-location-services": "/projects/badya--palm-hills-developments",
+  "d2n-new-cairo-units-guide": "/projects/d2n--madinet-masr",
+  "talala-al-shorouk-unit-types": "/projects/talala--madinet-masr",
+  "the-butterfly-mostakbal-city-units": "/projects/the-butterfly--madinet-masr",
 });
 
 function mergedArticleTarget(slug) {
