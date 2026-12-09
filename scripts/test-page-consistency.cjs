@@ -2,6 +2,9 @@
 
 // One page, one answer per fact (content audit, Nov 2026 — Bloomfields project page).
 const assert = require("node:assert/strict");
+// This test renders Bloomfields from a database guide. Bloomfields also has a repo guide since
+// 9 Dec 2026, which would replace it, so it is set aside for this test only.
+delete require("../content/project-articles.source.json").projects["bloomfields--tatweer-misr"];
 const { topicOf, dropCoveredSections, durationMonths, pageNumberConflicts, landAreaClaims } = require("../netlify/functions/_page-consistency.cjs");
 const { renderSafeMarkdown } = require("../netlify/functions/_article-render.cjs");
 const { renderProjectStatic } = require("./lib/data-pages.cjs");
