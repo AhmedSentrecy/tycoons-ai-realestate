@@ -639,6 +639,91 @@
   status = 301
   force = true
 
+# 9 Dec 2026: batch 1 articles merged into their project guides.
+[[redirects]]
+  from = "/guides/taj-city-kinda-commercial-new-cairo"
+  to = "/projects/taj-city--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/taj-city-kinda-commercial-new-cairo/*"
+  to = "/projects/taj-city--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/taj-city-suez-road-payment-guide"
+  to = "/projects/taj-city--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/taj-city-suez-road-payment-guide/*"
+  to = "/projects/taj-city--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/sodic-east-new-heliopolis-amenities"
+  to = "/projects/sodic-east--sodic"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/sodic-east-new-heliopolis-amenities/*"
+  to = "/projects/sodic-east--sodic"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/badya-sixth-of-october-location-services"
+  to = "/projects/badya--palm-hills-developments"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/badya-sixth-of-october-location-services/*"
+  to = "/projects/badya--palm-hills-developments"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/d2n-new-cairo-units-guide"
+  to = "/projects/d2n--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/d2n-new-cairo-units-guide/*"
+  to = "/projects/d2n--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/talala-al-shorouk-unit-types"
+  to = "/projects/talala--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/talala-al-shorouk-unit-types/*"
+  to = "/projects/talala--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/the-butterfly-mostakbal-city-units"
+  to = "/projects/the-butterfly--madinet-masr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/the-butterfly-mostakbal-city-units/*"
+  to = "/projects/the-butterfly--madinet-masr"
+  status = 301
+  force = true
+
 # Guides hub (was a soft 404 that returned the home page).
 [[redirects]]
   from = "/guides"
