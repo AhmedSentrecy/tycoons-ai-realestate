@@ -724,6 +724,224 @@
   status = 301
   force = true
 
+# 9 Dec 2026: batch 2 articles (ar + en) merged into their project guides.
+[[redirects]]
+  from = "/guides/mountain-view-1-1-new-cairo-investment-guide"
+  to = "/projects/mountain-view-1-1--mountain-view"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/mountain-view-1-1-new-cairo-investment-guide/*"
+  to = "/projects/mountain-view-1-1--mountain-view"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/guides/mountain-view-1-1-new-cairo-prices-guide"
+  to = "/en/projects/mountain-view-1-1--mountain-view"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/guides/mountain-view-1-1-new-cairo-prices-guide/*"
+  to = "/en/projects/mountain-view-1-1--mountain-view"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/palm-hills-new-cairo-location-guide"
+  to = "/projects/palm-hills-new-cairo--palm-hills-developments"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/palm-hills-new-cairo-location-guide/*"
+  to = "/projects/palm-hills-new-cairo--palm-hills-developments"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/guides/palm-hills-new-cairo-location-and-units-guide"
+  to = "/en/projects/palm-hills-new-cairo--palm-hills-developments"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/guides/palm-hills-new-cairo-location-and-units-guide/*"
+  to = "/en/projects/palm-hills-new-cairo--palm-hills-developments"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/one-hyde-park-new-cairo-faq"
+  to = "/projects/one-hyde-park--hyde-park"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/one-hyde-park-new-cairo-faq/*"
+  to = "/projects/one-hyde-park--hyde-park"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/guides/one-hyde-park-new-cairo-buyers-questions"
+  to = "/en/projects/one-hyde-park--hyde-park"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/guides/one-hyde-park-new-cairo-buyers-questions/*"
+  to = "/en/projects/one-hyde-park--hyde-park"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/97-hills-new-cairo-units"
+  to = "/projects/97-hills--palm-hills-developments"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/97-hills-new-cairo-units/*"
+  to = "/projects/97-hills--palm-hills-developments"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/guides/97-hills-new-cairo-unit-types-guide"
+  to = "/en/projects/97-hills--palm-hills-developments"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/guides/97-hills-new-cairo-unit-types-guide/*"
+  to = "/en/projects/97-hills--palm-hills-developments"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/eastvale-mostakbal-city-guide"
+  to = "/projects/eastvale--sodic"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/eastvale-mostakbal-city-guide/*"
+  to = "/projects/eastvale--sodic"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/guides/eastvale-sodic-mostakbal-city-location-guide"
+  to = "/en/projects/eastvale--sodic"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/guides/eastvale-sodic-mostakbal-city-location-guide/*"
+  to = "/en/projects/eastvale--sodic"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/villette-new-cairo-guide"
+  to = "/projects/villette--sodic"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/villette-new-cairo-guide/*"
+  to = "/projects/villette--sodic"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/guides/villette-sodic-new-cairo-location-guide"
+  to = "/en/projects/villette--sodic"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/guides/villette-sodic-new-cairo-location-guide/*"
+  to = "/en/projects/villette--sodic"
+  status = 301
+  force = true
+
+# English batch 2 articles: the Arabic-path form too (old links without /en).
+[[redirects]]
+  from = "/guides/mountain-view-1-1-new-cairo-prices-guide"
+  to = "/projects/mountain-view-1-1--mountain-view"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/mountain-view-1-1-new-cairo-prices-guide/*"
+  to = "/projects/mountain-view-1-1--mountain-view"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/palm-hills-new-cairo-location-and-units-guide"
+  to = "/projects/palm-hills-new-cairo--palm-hills-developments"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/palm-hills-new-cairo-location-and-units-guide/*"
+  to = "/projects/palm-hills-new-cairo--palm-hills-developments"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/one-hyde-park-new-cairo-buyers-questions"
+  to = "/projects/one-hyde-park--hyde-park"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/one-hyde-park-new-cairo-buyers-questions/*"
+  to = "/projects/one-hyde-park--hyde-park"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/97-hills-new-cairo-unit-types-guide"
+  to = "/projects/97-hills--palm-hills-developments"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/97-hills-new-cairo-unit-types-guide/*"
+  to = "/projects/97-hills--palm-hills-developments"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/eastvale-sodic-mostakbal-city-location-guide"
+  to = "/projects/eastvale--sodic"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/eastvale-sodic-mostakbal-city-location-guide/*"
+  to = "/projects/eastvale--sodic"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/villette-sodic-new-cairo-location-guide"
+  to = "/projects/villette--sodic"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/villette-sodic-new-cairo-location-guide/*"
+  to = "/projects/villette--sodic"
+  status = 301
+  force = true
+
 # Guides hub (was a soft 404 that returned the home page).
 [[redirects]]
   from = "/guides"

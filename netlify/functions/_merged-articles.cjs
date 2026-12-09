@@ -24,6 +24,19 @@ const MERGED_ARTICLES = Object.freeze({
   "d2n-new-cairo-units-guide": "/projects/d2n--madinet-masr",
   "talala-al-shorouk-unit-types": "/projects/talala--madinet-masr",
   "the-butterfly-mostakbal-city-units": "/projects/the-butterfly--madinet-masr",
+  // 9 Dec 2026: batch 2 articles (ar + en) merged into their project guides.
+  "mountain-view-1-1-new-cairo-investment-guide": "/projects/mountain-view-1-1--mountain-view",
+  "mountain-view-1-1-new-cairo-prices-guide": "/projects/mountain-view-1-1--mountain-view",
+  "palm-hills-new-cairo-location-guide": "/projects/palm-hills-new-cairo--palm-hills-developments",
+  "palm-hills-new-cairo-location-and-units-guide": "/projects/palm-hills-new-cairo--palm-hills-developments",
+  "one-hyde-park-new-cairo-faq": "/projects/one-hyde-park--hyde-park",
+  "one-hyde-park-new-cairo-buyers-questions": "/projects/one-hyde-park--hyde-park",
+  "97-hills-new-cairo-units": "/projects/97-hills--palm-hills-developments",
+  "97-hills-new-cairo-unit-types-guide": "/projects/97-hills--palm-hills-developments",
+  "eastvale-mostakbal-city-guide": "/projects/eastvale--sodic",
+  "eastvale-sodic-mostakbal-city-location-guide": "/projects/eastvale--sodic",
+  "villette-new-cairo-guide": "/projects/villette--sodic",
+  "villette-sodic-new-cairo-location-guide": "/projects/villette--sodic",
 });
 
 function mergedArticleTarget(slug) {
