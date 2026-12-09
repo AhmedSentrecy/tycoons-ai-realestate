@@ -37,6 +37,10 @@ const MERGED_ARTICLES = Object.freeze({
   "eastvale-sodic-mostakbal-city-location-guide": "/projects/eastvale--sodic",
   "villette-new-cairo-guide": "/projects/villette--sodic",
   "villette-sodic-new-cairo-location-guide": "/projects/villette--sodic",
+  // 9 Dec 2026: batch 3 articles merged into their project guides.
+  "jirian-new-zayed-investment-vs-residence": "/projects/jirian--palm-hills-developments",
+  "zed-east-new-cairo-amenities-guide": "/projects/zed-east--ora",
+  "bloomfields-mostakbal-city-compound-guide": "/projects/bloomfields--tatweer-misr",
 });
 
 function mergedArticleTarget(slug) {

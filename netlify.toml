@@ -942,6 +942,43 @@
   status = 301
   force = true
 
+# 9 Dec 2026: batch 3 articles merged into their project guides.
+[[redirects]]
+  from = "/guides/jirian-new-zayed-investment-vs-residence"
+  to = "/projects/jirian--palm-hills-developments"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/jirian-new-zayed-investment-vs-residence/*"
+  to = "/projects/jirian--palm-hills-developments"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/zed-east-new-cairo-amenities-guide"
+  to = "/projects/zed-east--ora"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/zed-east-new-cairo-amenities-guide/*"
+  to = "/projects/zed-east--ora"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/bloomfields-mostakbal-city-compound-guide"
+  to = "/projects/bloomfields--tatweer-misr"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/guides/bloomfields-mostakbal-city-compound-guide/*"
+  to = "/projects/bloomfields--tatweer-misr"
+  status = 301
+  force = true
+
 # Guides hub (was a soft 404 that returned the home page).
 [[redirects]]
   from = "/guides"
