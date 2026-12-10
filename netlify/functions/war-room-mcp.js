@@ -117,7 +117,7 @@ const TOOL_DEFINITIONS = [
     name: "whats_new",
     title: "What's new: launches, offers, payment plans, prices",
     description:
-      "Everything new in the market that reached Tycoons: launches and new phases, offers and discounts, payment plan changes, price changes, delivery and finishing updates from the developers' WhatsApp groups, the offers running on tycoons-inv.com, the projects on the homepage 'launching now' list, and new projects found in the groups. Newest first, each with its date and project. Filter by days, type, developer, area or project, or leave the filters empty to get everything.",
+      "Everything new in the market that reached Tycoons, starting with the homepage 'launching now' projects: launches and new phases, offers and discounts, payment plan changes, price changes, delivery and finishing updates from the developers' WhatsApp groups, the offers running on tycoons-inv.com, the projects on the homepage 'launching now' list, and new projects found in the groups. Newest first, each with its date and project. Filter by days, type, developer, area or project, or leave the filters empty to get everything.",
     inputSchema: {
       type: "object",
       properties: {
@@ -915,7 +915,7 @@ async function whatsNew(args) {
       (!areaQ || normalizeText(it.area).includes(areaQ)) &&
       (!projectQ || normalizeText(it.project).includes(projectQ) || normalizeText(it.headline).includes(projectQ)),
   );
-  filtered.sort((a, b) => (a.type === "launching_now") - (b.type === "launching_now") || String(b.date || "").localeCompare(String(a.date || "")) || (a.rank || 99) - (b.rank || 99));
+  filtered.sort((a, b) => (b.type === "launching_now") - (a.type === "launching_now") || String(b.date || "").localeCompare(String(a.date || "")) || (a.rank || 99) - (b.rank || 99));
 
   const counts = {};
   for (const it of filtered) counts[it.type] = (counts[it.type] || 0) + 1;

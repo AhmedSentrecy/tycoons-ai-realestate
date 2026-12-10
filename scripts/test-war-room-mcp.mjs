@@ -269,7 +269,8 @@ assert.equal(mine.numbers.agent, "mostafa-amr", "agent links always report on th
 const news = ok(await tool(AGENT_KEY, "whats_new", {}));
 assert.deepEqual(news.counts, { launch: 1, offer: 2, launching_now: 1, new_project: 1 });
 assert.ok(!news.items.some((i) => i.headline === "old copy" || i.headline === "منتهي" || i.headline === "قديم" || i.project === "Junk"));
-assert.equal(news.items.at(-1).type, "launching_now", "the homepage list comes after dated news");
+assert.equal(news.items[0].type, "launching_now", "the homepage list comes first");
+assert.equal(news.items[1].type, "new_project", "then dated news, newest first");
 assert.equal(news.items.find((i) => i.type === "launch").on_website, false);
 assert.equal(ok(await tool(OWNER_KEY, "whats_new", { type: "offer", developer: "mountain" })).total, 2);
 assert.equal(ok(await tool(OWNER_KEY, "whats_new", { area: "زايد" })).total, 0, "area text is matched as written");
