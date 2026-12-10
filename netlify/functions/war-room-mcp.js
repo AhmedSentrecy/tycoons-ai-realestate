@@ -20,7 +20,7 @@ import { inventoryUnitId, loadInventory } from "../../src/lib/inventory.ts";
 import { searchInventory } from "../../src/lib/propertySearch.ts";
 
 const SERVER_NAME = "tycoons-sales-war-room";
-const SERVER_VERSION = "1.1.0";
+const SERVER_VERSION = "1.2.0";
 const DEFAULT_SUPABASE_URL = "https://coqnjymekrkoausiiytm.supabase.co";
 const LATEST_PROTOCOL_VERSION = "2025-11-25";
 const SUPPORTED_PROTOCOL_VERSIONS = new Set(["2025-03-26", "2025-06-18", LATEST_PROTOCOL_VERSION]);
@@ -108,6 +108,29 @@ const TOOL_DEFINITIONS = [
         agent: agentProp,
         weeks: { type: "integer", minimum: 4, maximum: 26, default: 12, description: "How many weeks of weekly feedback to return" },
         priority_limit: { type: "integer", minimum: 0, maximum: 100, default: 40 },
+      },
+      additionalProperties: false,
+    },
+    annotations: READ_ONLY,
+  },
+  {
+    name: "whats_new",
+    title: "What's new: launches, offers, payment plans, prices",
+    description:
+      "Everything new in the market that reached Tycoons, starting with the homepage 'launching now' projects: launches and new phases, offers and discounts, payment plan changes, price changes, delivery and finishing updates from the developers' WhatsApp groups, the offers running on tycoons-inv.com, the projects on the homepage 'launching now' list, and new projects found in the groups. Newest first, each with its date and project. Filter by days, type, developer, area or project, or leave the filters empty to get everything.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        days: { type: "integer", minimum: 1, maximum: 90, default: 14, description: "How far back to look" },
+        type: {
+          type: "string",
+          enum: ["all", "launch", "offer", "payment_plan", "price_change", "delivery", "finishing", "new_project", "launching_now", "other"],
+          default: "all",
+        },
+        developer: { type: "string", description: "Part of the developer name, e.g. Mountain View, سوديك" },
+        area: { type: "string", description: "Part of the area or location, e.g. New Cairo, الساحل, Zayed" },
+        project: { type: "string", description: "Part of the project name" },
+        limit: { type: "integer", minimum: 1, maximum: 300, default: 100 },
       },
       additionalProperties: false,
     },
@@ -769,6 +792,146 @@ async function agentReport(args, access) {
   };
 }
 
+// ---------------------------------------------------------------- what's new
+
+const UPDATE_TYPES = new Set(["launch", "offer", "payment_plan", "price_change", "delivery", "finishing", "other"]);
+
+async function whatsNew(args) {
+  const days = boundedInteger(args.days, 14, 1, 90);
+  const limit = boundedInteger(args.limit, 100, 1, 300);
+  const type = cleanText(args.type, 30) || "all";
+  const wantType = (t) => type === "all" || type === t;
+  const developerQ = normalizeText(args.developer);
+  const areaQ = normalizeText(args.area);
+  const projectQ = normalizeText(args.project);
+  const today = cairoToday();
+  const since = new Date(Date.now() - days * 86400000).toISOString();
+
+  const [updates, offers, launching, drafts] = await Promise.all([
+    [...UPDATE_TYPES].some(wantType)
+      ? restAll(
+          `wa_project_updates?select=id,message_date,project_name,developer,project_id,update_type,headline_ar,summary_ar,down_payment_text,installments_text,delivery_text,finishing,valid_until,details,status&message_date=gte.${encodeURIComponent(since)}&status=neq.superseded&order=message_date.desc`,
+        )
+      : [],
+    wantType("offer") || wantType("launch")
+      ? rest("project_offers?select=id,created_at,updated_at,project_id,kind,title_ar,body_ar,valid_until,active&active=is.true&order=created_at.desc&limit=200")
+      : [],
+    wantType("launching_now")
+      ? rest("projects?select=id,name,developer,location,area_group,sub_area,min_price,down_payment_text,installments_text,delivery_text,targeting&targeting->homepage_launch=not.is.null&limit=50")
+      : [],
+    wantType("new_project")
+      ? restAll(
+          `wa_project_drafts?select=id,created_at,status,name,name_ar,developer,area_group,sub_area,location,description,down_payment_text,installments_text,delivery_text,finishing,project_id&created_at=gte.${encodeURIComponent(since)}&status=neq.rejected&order=created_at.desc`,
+        )
+      : [],
+  ]);
+
+  const projectIds = [...new Set([...(updates || []), ...(offers || [])].map((r) => r.project_id).filter(Boolean))];
+  const projects = projectIds.length
+    ? await restAll(`projects?select=id,name,developer,location,area_group,sub_area&id=${inList(projectIds)}`)
+    : [];
+  const projectsById = new Map(projects.map((p) => [p.id, p]));
+  const where = (p, fallback = {}) => [p?.area_group, p?.sub_area, p?.location, fallback.area_group, fallback.sub_area, fallback.location].filter(Boolean).join(" · ") || null;
+
+  const items = [];
+  for (const u of updates || []) {
+    const t = UPDATE_TYPES.has(u.update_type) ? u.update_type : "other";
+    if (!wantType(t)) continue;
+    const p = projectsById.get(u.project_id);
+    items.push({
+      type: t,
+      date: String(u.message_date || "").slice(0, 10),
+      project: p?.name || u.project_name || null,
+      developer: p?.developer || u.developer || null,
+      area: where(p),
+      headline: u.headline_ar || null,
+      summary: u.summary_ar || u.details || null,
+      down_payment: u.down_payment_text || null,
+      installments: u.installments_text || null,
+      delivery: u.delivery_text || null,
+      finishing: u.finishing || null,
+      valid_until: u.valid_until || null,
+      source: "WhatsApp groups",
+      on_website: u.status === "applied",
+    });
+  }
+  for (const o of offers || []) {
+    if (o.valid_until && o.valid_until < today) continue;
+    const t = o.kind === "launch" ? "launch" : "offer";
+    if (!wantType(t)) continue;
+    const p = projectsById.get(o.project_id);
+    items.push({
+      type: t,
+      date: String(o.updated_at || o.created_at || "").slice(0, 10),
+      project: p?.name || null,
+      developer: p?.developer || null,
+      area: where(p),
+      headline: o.title_ar || null,
+      summary: o.body_ar || null,
+      valid_until: o.valid_until || null,
+      source: "tycoons-inv.com offer",
+      on_website: true,
+    });
+  }
+  for (const p of launching || []) {
+    const launch = (p.targeting && p.targeting.homepage_launch) || {};
+    items.push({
+      type: "launching_now",
+      date: null,
+      rank: Number(launch.rank) || null,
+      project: p.name,
+      developer: p.developer || null,
+      area: where(p),
+      headline: launch.badge || "بتتطرح دلوقتي",
+      starting_price_egp: p.min_price ?? null,
+      down_payment: p.down_payment_text || null,
+      installments: p.installments_text || null,
+      delivery: p.delivery_text || null,
+      source: "tycoons-inv.com homepage",
+      on_website: true,
+    });
+  }
+  for (const d of drafts || []) {
+    items.push({
+      type: "new_project",
+      date: String(d.created_at || "").slice(0, 10),
+      project: d.name_ar || d.name || null,
+      developer: d.developer || null,
+      area: where(null, d),
+      headline: d.name || d.name_ar || null,
+      summary: d.description || null,
+      down_payment: d.down_payment_text || null,
+      installments: d.installments_text || null,
+      delivery: d.delivery_text || null,
+      finishing: d.finishing || null,
+      source: "WhatsApp groups",
+      on_website: d.status === "published" || Boolean(d.project_id),
+    });
+  }
+
+  const filtered = items.filter(
+    (it) =>
+      (!developerQ || normalizeText(it.developer).includes(developerQ)) &&
+      (!areaQ || normalizeText(it.area).includes(areaQ)) &&
+      (!projectQ || normalizeText(it.project).includes(projectQ) || normalizeText(it.headline).includes(projectQ)),
+  );
+  filtered.sort((a, b) => (b.type === "launching_now") - (a.type === "launching_now") || String(b.date || "").localeCompare(String(a.date || "")) || (a.rank || 99) - (b.rank || 99));
+
+  const counts = {};
+  for (const it of filtered) counts[it.type] = (counts[it.type] || 0) + 1;
+  const newest = (updates || []).reduce((m, u) => (String(u.message_date) > m ? String(u.message_date) : m), "");
+  return {
+    today_cairo: today,
+    days,
+    filters: { type, developer: args.developer || null, area: args.area || null, project: args.project || null },
+    counts,
+    total: filtered.length,
+    returned: Math.min(limit, filtered.length),
+    newest_whatsapp_update: newest ? newest.slice(0, 10) : null,
+    items: filtered.slice(0, limit),
+  };
+}
+
 const warmValid = (nextAction, nextDate, trigger) =>
   Boolean(String(nextAction || "").trim() && (String(nextDate || "").trim() || String(trigger || "").trim()));
 
@@ -975,6 +1138,7 @@ const TOOL_HANDLERS = {
   get_lead: getLead,
   list_followups: listFollowups,
   agent_report: agentReport,
+  whats_new: whatsNew,
   add_war_room_card: addCard,
   update_feedback: updateFeedback,
   search_units: searchUnits,
@@ -1035,8 +1199,8 @@ async function handleRpc(body, access, protocolHeader) {
         serverInfo: { name: SERVER_NAME, title: "Tycoons Sales War Room", version: SERVER_VERSION },
         instructions:
           access.role === "owner"
-            ? "Owner access: every agent. For any report, dashboard or evaluation of an agent, call agent_report. To list an agent's leads, call search_leads with an empty query. Search leads before adding a card to avoid duplicates. Dates are Cairo time. Confirm with the user before add_war_room_card or update_feedback."
-            : `Agent access for ${access.agentSlug}: only this agent's cards. For a report on this agent's work, call agent_report. Search leads before adding a card. Dates are Cairo time. Confirm with the user before writing.`,
+            ? "Owner access: every agent. For any report, dashboard or evaluation of an agent, call agent_report. For new launches, offers, payment plans or price changes, call whats_new. To list an agent's leads, call search_leads with an empty query. Search leads before adding a card to avoid duplicates. Dates are Cairo time. Confirm with the user before add_war_room_card or update_feedback."
+            : `Agent access for ${access.agentSlug}: only this agent's cards. For a report on this agent's work, call agent_report. For new launches, offers, payment plans or price changes, call whats_new. Search leads before adding a card. Dates are Cairo time. Confirm with the user before writing.`,
       }),
     };
   }
