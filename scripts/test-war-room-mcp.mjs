@@ -34,7 +34,24 @@ const db = {
   sales_pipeline_history: [],
   sales_pipeline_snapshots: [],
   units: [],
-  projects: [],
+  projects: [
+    { id: "p-1", name: "ZED WEST", developer: "Ora", location: "Sheikh Zayed", area_group: "West Cairo", sub_area: null, min_price: 9000000, down_payment_text: "5%", installments_text: "10 years", delivery_text: "2030", targeting: { homepage_launch: { rank: 1, badge: "طرح جديد" } } },
+    { id: "p-2", name: "Talala", developer: "Mountain View", location: "New Cairo", area_group: "New Cairo", sub_area: null, targeting: {} },
+  ],
+  wa_project_updates: [
+    { id: 1, message_date: new Date(Date.now() - 2 * 86400000).toISOString(), project_name: "ZED WEST", developer: "Ora", project_id: "p-1", update_type: "launch", headline_ar: "إطلاق مرحلة Village Views", summary_ar: "تشطيب كامل", status: "pending" },
+    { id: 2, message_date: new Date(Date.now() - 3 * 86400000).toISOString(), project_name: "Talala", developer: "Mountain View", project_id: "p-2", update_type: "offer", headline_ar: "خصم 100 ألف لحد 31 ديسمبر", status: "applied" },
+    { id: 3, message_date: new Date(Date.now() - 3 * 86400000).toISOString(), project_name: "Talala", developer: "Mountain View", project_id: "p-2", update_type: "offer", headline_ar: "old copy", status: "superseded" },
+    { id: 4, message_date: new Date(Date.now() - 40 * 86400000).toISOString(), project_name: "Old", developer: "X", project_id: null, update_type: "price_change", headline_ar: "قديم", status: "applied" },
+  ],
+  project_offers: [
+    { id: 10, created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-01T10:00:00Z", project_id: "p-2", kind: "offer", title_ar: "كاش باك 100 ألف", valid_until: "2999-12-31", active: true },
+    { id: 11, created_at: "2026-11-01T10:00:00Z", updated_at: "2026-11-01T10:00:00Z", project_id: "p-2", kind: "offer", title_ar: "منتهي", valid_until: "2020-01-01", active: true },
+  ],
+  wa_project_drafts: [
+    { id: 20, created_at: new Date(Date.now() - 1 * 86400000).toISOString(), status: "needs_review", name: "New Compound", developer: "Hassan Allam", location: "Mostakbal City", project_id: null },
+    { id: 21, created_at: new Date(Date.now() - 1 * 86400000).toISOString(), status: "rejected", name: "Junk", developer: "?", location: "?", project_id: null },
+  ],
 };
 
 function parseValue(v) {
@@ -52,7 +69,13 @@ function applyFilters(rows, params) {
     else if (value.startsWith("in.(")) {
       const ids = value.slice(4, -1).split(",").map((s) => s.replace(/^"|"$/g, ""));
       out = out.filter((r) => ids.includes(String(r[key])));
-    } else if (value === "not.is.null") out = out.filter((r) => r[key] !== null && r[key] !== undefined);
+    } else if (value === "not.is.null") {
+      const get = (r) => key.split("->").reduce((o, k) => (o == null ? undefined : o[k]), r);
+      out = out.filter((r) => get(r) !== null && get(r) !== undefined);
+    }
+    else if (value.startsWith("neq.")) out = out.filter((r) => String(r[key]) !== value.slice(4));
+    else if (value.startsWith("gte.")) out = out.filter((r) => String(r[key]) >= decodeURIComponent(value.slice(4)));
+    else if (value === "is.true") out = out.filter((r) => r[key] === true);
   }
   return out;
 }
@@ -130,7 +153,7 @@ assert.equal(init.body.result.protocolVersion, "2025-06-18");
 const list = await call(OWNER_KEY, "tools/list");
 assert.deepEqual(
   list.body.result.tools.map((t) => t.name),
-  ["list_agents", "search_leads", "get_lead", "agent_report", "list_followups", "add_war_room_card", "update_feedback", "search_units"],
+  ["list_agents", "search_leads", "get_lead", "agent_report", "whats_new", "list_followups", "add_war_room_card", "update_feedback", "search_units"],
 );
 
 // --- list_agents
@@ -241,6 +264,17 @@ assert.equal(rep.call_first[0].lead_id, L1);
 assert.equal(rep.call_first[0].followup_status, "overdue");
 const mine = ok(await tool(AGENT_KEY, "agent_report", { agent: "ahmed-yehia" }));
 assert.equal(mine.numbers.agent, "mostafa-amr", "agent links always report on themselves");
+
+// --- whats_new
+const news = ok(await tool(AGENT_KEY, "whats_new", {}));
+assert.deepEqual(news.counts, { launch: 1, offer: 2, launching_now: 1, new_project: 1 });
+assert.ok(!news.items.some((i) => i.headline === "old copy" || i.headline === "منتهي" || i.headline === "قديم" || i.project === "Junk"));
+assert.equal(news.items.at(-1).type, "launching_now", "the homepage list comes after dated news");
+assert.equal(news.items.find((i) => i.type === "launch").on_website, false);
+assert.equal(ok(await tool(OWNER_KEY, "whats_new", { type: "offer", developer: "mountain" })).total, 2);
+assert.equal(ok(await tool(OWNER_KEY, "whats_new", { area: "زايد" })).total, 0, "area text is matched as written");
+assert.equal(ok(await tool(OWNER_KEY, "whats_new", { area: "zayed" })).total, 2);
+assert.equal(ok(await tool(OWNER_KEY, "whats_new", { days: 60, type: "price_change" })).total, 1);
 
 // --- search_units responds (empty inventory in this offline test)
 assert.equal(ok(await tool(OWNER_KEY, "search_units", { query: "شقة التجمع" })).results.length, 0);
