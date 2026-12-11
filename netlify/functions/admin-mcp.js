@@ -362,6 +362,21 @@ const TOOLS = [
     run: (args, key) => callAdmin("wa", "approve_ready", { ids: ids(args.ids) }, key),
   },
   {
+    name: "whatsapp_units_import_readings",
+    description:
+      "Move units ChatGPT already read (wa_message_log status chatgpt_read, ai_units) into the WhatsApp units review queue, through the " +
+      "same intake the automatic reader uses (project matching, phases, 7-day rule, duplicates, 100 units per message). message_ids: the " +
+      "wa_message_log ids (max 50); project (optional): only that project's units. Only units with availability_status \"available\" are sent; " +
+      "sold / reserved / missing ones and units older than a queued or site source are listed back. It never approves or publishes; " +
+      "running it again queues nothing twice. Ask the user before calling.",
+    inputSchema: {
+      type: "object",
+      required: ["message_ids"],
+      properties: { message_ids: { type: "array", items: { type: "integer" } }, project: { type: "string" } },
+    },
+    run: (args, key) => callAdmin("wa", "import_readings", { message_ids: ids(args.message_ids).slice(0, 50), ...(clean(args.project, 200) ? { project: clean(args.project, 200) } : {}) }, key),
+  },
+  {
     name: "whatsapp_units_reject",
     description: "Reject WhatsApp units by id. Ask the user before calling.",
     inputSchema: { type: "object", required: ["ids"], properties: { ids: { type: "array", items: { type: "integer" } } } },
@@ -733,7 +748,7 @@ const TOOL_BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool]));
 
 /** Tools that change data. A proposer link turns these into proposals; reads run as usual. */
 export const WRITE_TOOLS = new Set([
-  "whatsapp_update_apply", "whatsapp_updates_ignore", "whatsapp_units_approve", "whatsapp_units_reject",
+  "whatsapp_update_apply", "whatsapp_updates_ignore", "whatsapp_units_approve", "whatsapp_units_reject", "whatsapp_units_import_readings",
   "offer_save", "offers_status", "project_details_save", "developer_info_save", "payment_plan_save",
   "phase_link_decide", "project_name_decide", "project_image_upload", "project_image_remove", "project_create", "project_video_upload",
 ]);
