@@ -518,7 +518,27 @@ function resolvePhase(raw: unknown, waName: unknown, spellings: Map<string, stri
   return fromName ? spellings!.get(fromName)! : "";
 }
 
-async function intake(body: Json) {
+/**
+ * Options only the reading import (importReadings) passes; every other caller gets exactly the old behavior.
+ * phaseInKey: the reader's phase joins the dedupe_key, so two units of one message that differ only by phase are two
+ * rows. A unit with no phase keeps the old key unchanged, and a row already saved under the old key is respected
+ * (see intake).
+ */
+interface IntakeOptions {
+  phaseInKey?: boolean;
+  /**
+   * The reading import only: a unit that would wait for review (pending) is saved set aside instead
+   * ("expired" + note "import_staging"), and becomes pending only after importReadings checked its source is not
+   * older than the site (promoteStaged). An interrupted import leaves it set aside, never waiting unchecked.
+   * held (7-day rule) and rejected (ignored name) rows are saved as before: neither ever waits for approval.
+   */
+  stageForCheck?: boolean;
+}
+
+/** Note on a row the reading import saved set aside until its source check (see IntakeOptions.stageForCheck). */
+const IMPORT_STAGING = "import_staging";
+
+async function intake(body: Json, options: IntakeOptions = {}) {
   const values: Json = {};
   for (const field of TEXT_FIELDS) values[field] = text(body[field]).slice(0, 2000) || null;
   values.project_name = text(values.project_name).split(" @ ")[0].trim() || null;
@@ -570,6 +590,18 @@ async function intake(body: Json) {
   values.dedupe_key = values.message_id
     ? await sha256([values.message_id, norm(values.project_name), norm(values.unit_type), norm(values.bedrooms_text), values.area_sqm ?? "", values.starting_price ?? ""].join("|"))
     : null;
+  const rawPhase = norm((values.original as Json).phase);
+  if (options.phaseInKey && values.dedupe_key && rawPhase) {
+    // The old key (no phase) may already hold this very unit (saved before this option existed): then it is a duplicate.
+    // If it holds the same unit of ANOTHER phase, this one gets its own key with the phase.
+    const { data: old, error: oldError } = await db.from("wa_unit_inbox").select("id,original,phase").eq("dedupe_key", values.dedupe_key).maybeSingle();
+    fail(oldError);
+    if (old) {
+      const oldPhase = norm(((old.original ?? {}) as Json).phase) || norm(old.phase);
+      if (!oldPhase || oldPhase === rawPhase) return { stored: false, reason: "duplicate", id: old.id, dedupe_key: values.dedupe_key };
+    }
+    values.dedupe_key = await sha256([values.message_id, norm(values.project_name), norm(values.unit_type), norm(values.bedrooms_text), values.area_sqm ?? "", values.starting_price ?? "", `phase:${rawPhase}`].join("|"));
+  }
   // The 7-day rule: the same type was updated on the site less than 7 days ago and this is not cheaper.
   const launch = values.message_id ? (await launchMessages([values.message_id])).has(text(values.message_id)) : false;
   const lock = project && !launch ? heldBy(values, await unitLocks([text(values.project_id)])) : null;
@@ -577,18 +609,24 @@ async function intake(body: Json) {
     values.status = "held";
     values.note = `held_7_days_until:${lock.until}`;
   }
+  if (options.stageForCheck && (values.status ?? "pending") === "pending") {
+    values.status = "expired";
+    values.note = IMPORT_STAGING;
+  }
 
   const { data, error } = await db.from("wa_unit_inbox").upsert(values, { onConflict: "dedupe_key", ignoreDuplicates: true }).select("id");
   fail(error);
-  if (lock) return { stored: false, reason: "held_7_days", until: lock.until, id: data?.[0]?.id ?? null };
-  return { stored: Boolean(data?.length), id: data?.[0]?.id ?? null, project_matched: Boolean(project), replaces_unit: values.match_unit_id ?? null };
+  // The reading import also gets the key, to check the row really exists (unchanged answer for other callers).
+  const extra = options.phaseInKey ? { dedupe_key: values.dedupe_key } : {};
+  if (lock) return { stored: false, reason: "held_7_days", until: lock.until, id: data?.[0]?.id ?? null, ...extra };
+  return { stored: Boolean(data?.length), id: data?.[0]?.id ?? null, project_matched: Boolean(project), replaces_unit: values.match_unit_id ?? null, ...extra };
 }
 
 /**
  * One call per WhatsApp message: units_json is Claude's raw answer ({"units":[...]}), the other
  * form fields describe the message. Each unit goes through intake() on its own.
  */
-async function intakeBatch(body: Json) {
+async function intakeBatch(body: Json, options: IntakeOptions = {}) {
   // Make blanks form values that look like JSON, so Make sends Claude's answer base64-encoded (units_b64).
   let raw = text(body.units_json);
   if (!raw && text(body.units_b64)) {
@@ -613,9 +651,223 @@ async function intakeBatch(body: Json) {
   const results = [];
   for (const raw of list.slice(0, 100)) {
     if (!raw || typeof raw !== "object") continue;
-    results.push(await intake({ ...(raw as Json), ...meta }));
+    results.push(await intake({ ...(raw as Json), ...meta }, options));
   }
   return { units: list.length, stored: results.filter((result) => result.stored).length, results };
+}
+
+// ---------- readings ChatGPT already saved (Dec 2026) ----------
+//
+// ChatGPT (the daily 9 am task) saves its reading of a message in wa_message_log.ai_units with status "chatgpt_read".
+// There was no step that moved those units into the review queue. This action does only that, for the message ids
+// the admin names, through intakeBatch exactly as the Claude API path does (same matching, phases, 7-day rule,
+// dedupe_key and the same 100-unit cap). It never approves or publishes anything, and calls no AI.
+// Safety around the existing intake (which does not keep availability):
+//   - only units whose availability_status is exactly "available" are sent; sold / reserved / missing ones are
+//     listed back as skipped, never queued as available;
+//   - only messages with a message_id (dedupe_key needs it): running it again queues nothing twice;
+//   - an old reading never pushes out a newer source: a unit is skipped when the queue already holds the same
+//     project + phase + type + bedrooms + area from a newer message. A new unit is saved set aside ("expired",
+//     note import_staging) and becomes pending only after its source check: if its matched site unit was updated after
+//     the message, it stays set aside (note older_than_site_unit). On every run (also a resume after an interruption)
+//     all waiting / staged rows of the message are checked again; if the check cannot run, nothing waits unchecked.
+//   - a message is marked "stored" only when the queue rows prove every unit sent is there (by dedupe_key) and every
+//     unit left out has a final reason (stated sold / reserved / withdrawn, newer source), with no project filter;
+//     otherwise it stays "chatgpt_read" and can be run again safely.
+//   - the reader's phase is part of this path's dedupe_key (intake option phaseInKey), so two units of one message that
+//     differ only by phase are two rows; units without a phase keep the old key.
+
+const READING_IMPORT_MAX_MESSAGES = 50;
+
+/** Same key the queue uses for duplicates (duplicateLists), from the reader's own project name. */
+const readingKey = (row: Json) =>
+  [aliasKey(row.project_name), norm(row.phase), norm(row.unit_type), norm(row.bedrooms_text), Math.round(Number(row.area_sqm) || 0)].join("|");
+
+/** Waiting units in the queue, key -> newest message date (of the message each one came from). */
+async function queuedSourceDates(): Promise<Map<string, number>> {
+  const rows: Json[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("wa_unit_inbox").select("message_id,original,phase,unit_type,bedrooms_text,area_sqm,project_name,status,note")
+      .in("status", ["pending", "held", "expired"]).order("id").range(from, from + 999);
+    fail(error);
+    // Staged rows (imported, source check not finished) count as a newer reading too.
+    rows.push(...((data ?? []) as Json[]).filter((row) => text(row.status) !== "expired" || text(row.note) === IMPORT_STAGING));
+    if ((data ?? []).length < 1000) break;
+  }
+  const messageIds = [...new Set(rows.map((row) => text(row.message_id)).filter(Boolean))];
+  const dates = new Map<string, number>();
+  for (let i = 0; i < messageIds.length; i += 200) {
+    const { data, error } = await db.from("wa_message_log").select("message_id,created_at").in("message_id", messageIds.slice(i, i + 200));
+    fail(error);
+    for (const log of (data ?? []) as Json[]) dates.set(text(log.message_id), Date.parse(text(log.created_at)));
+  }
+  const out = new Map<string, number>();
+  for (const row of rows) {
+    // The reader's own values (original), as the new reading carries them: phase "ESSE", not the site's "ESSE Residences".
+    const original = (row.original ?? {}) as Json;
+    const key = readingKey({ ...row, ...Object.fromEntries(["project_name", "phase", "unit_type", "bedrooms_text", "area_sqm"].filter((field) => original[field] != null).map((field) => [field, original[field]])) });
+    const when = dates.get(text(row.message_id));
+    if (Number.isFinite(when) && (!out.has(key) || when! > out.get(key)!)) out.set(key, when!);
+  }
+  return out;
+}
+
+async function importReadings(user: AdminUser, body: Json) {
+  if (user.role !== "owner" && user.role !== "editor") throw new HttpError(403, "owner_or_editor_only");
+  const ids = [...new Set((Array.isArray(body.message_ids) ? body.message_ids : []).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))];
+  if (!ids.length) throw new HttpError(400, "message_ids_required");
+  if (ids.length > READING_IMPORT_MAX_MESSAGES) throw new HttpError(400, `max_${READING_IMPORT_MAX_MESSAGES}_messages`);
+  const projectFilter = aliasKey(body.project);
+  const { data: logs, error } = await db.from("wa_message_log")
+    .select("id,status,message_id,group_id,group_name,sender,media_temp_url,ai_units,created_at").in("id", ids);
+  fail(error);
+  const byId = new Map(((logs ?? []) as Json[]).map((log) => [Number(log.id), log]));
+  // Oldest message first, so inside one call a newer message is always queued after an older one.
+  ids.sort((a, b) => (Date.parse(text(byId.get(a)?.created_at)) || 0) - (Date.parse(text(byId.get(b)?.created_at)) || 0) || a - b);
+  const newest = await queuedSourceDates();
+  const messages: Json[] = [];
+  for (const id of ids) {
+    const log = byId.get(id);
+    if (!log) { messages.push({ id, result: "not_found" }); continue; }
+    // "stored" is accepted too, so a run cut short can be repeated (dedupe_key keeps it to one row per unit).
+    if (!["chatgpt_read", "stored"].includes(text(log.status))) { messages.push({ id, result: "not_a_reading", status: log.status }); continue; }
+    if (!text(log.message_id)) { messages.push({ id, result: "no_message_id" }); continue; }
+    const raw = (log.ai_units ?? {}) as Json;
+    const all = Array.isArray(raw) ? raw : Array.isArray(raw.units) ? (raw.units as unknown[]) : [];
+    const sent: Json[] = [];
+    const skipped: { index: number; reason: string; project_name?: string; availability_status?: string }[] = [];
+    all.forEach((unit, index) => {
+      if (!unit || typeof unit !== "object" || Array.isArray(unit)) return skipped.push({ index, reason: "not_an_object" });
+      const row = unit as Json;
+      if (projectFilter && aliasKey(row.project_name) !== projectFilter) return skipped.push({ index, reason: "other_project", project_name: text(row.project_name) });
+      const availability = text(row.availability_status).toLowerCase();
+      if (availability !== "available") return skipped.push({ index, reason: availability ? "not_available" : "availability_missing", project_name: text(row.project_name), availability_status: availability || undefined });
+      const queuedAt = newest.get(readingKey(row));
+      if (queuedAt && queuedAt > Date.parse(text(log.created_at))) return skipped.push({ index, reason: "newer_source_in_queue", project_name: text(row.project_name) });
+      sent.push(row);
+    });
+    if (!sent.length) { messages.push({ id, result: "nothing_to_import", units_in_reading: all.length, skipped }); continue; }
+    try {
+      const result = await intakeBatch({
+        units_json: JSON.stringify({ units: sent }), source_group: log.group_name, source_group_id: log.group_id, sender: log.sender,
+        message_id: log.message_id, image_url: text(log.media_temp_url).startsWith("https://") ? log.media_temp_url : "",
+      }, { phaseInKey: true, stageForCheck: true });
+      const capped = sent.length > 100 ? sent.length - 100 : 0;
+      // 1) Source check for EVERY row of this message that waits or is staged - from this run or an earlier,
+      //    interrupted one. A row whose matched site unit was updated after the message is set aside; a staged row
+      //    that passes becomes pending. If the check cannot run, nothing waits unchecked: pending rows go back to staged.
+      const messageAt = Date.parse(text(log.created_at));
+      // With a project filter, only that project's rows (by the reader's own name) are checked or changed.
+      const inScope = (row: Json) => !projectFilter || aliasKey(((row.original ?? {}) as Json).project_name ?? row.project_name) === projectFilter;
+      const { data: open, error: openError } = await db.from("wa_unit_inbox").select("id,status,note,match_unit_id,dedupe_key,project_name,original")
+        .eq("message_id", text(log.message_id)).in("status", ["pending", "expired"]);
+      fail(openError);
+      const toCheck = ((open ?? []) as Json[]).filter((row) => (text(row.status) === "pending" || text(row.note) === IMPORT_STAGING) && inScope(row));
+      let checkFailed = "";
+      const older: number[] = [];
+      const fresh: number[] = [];
+      try {
+        const matchIds = [...new Set(toCheck.map((row) => text(row.match_unit_id)).filter(Boolean))];
+        const siteDates = new Map<string, number>();
+        if (matchIds.length) {
+          const { data: siteUnits, error: siteError } = await db.from("units").select("id,last_updated_at").in("id", matchIds);
+          fail(siteError);
+          for (const unit of (siteUnits ?? []) as Json[]) siteDates.set(text(unit.id), Date.parse(text(unit.last_updated_at)));
+        }
+        if (!Number.isFinite(messageAt)) throw new Error("message_date_missing");
+        for (const row of toCheck) {
+          const siteAt = siteDates.get(text(row.match_unit_id));
+          (Number.isFinite(siteAt) && siteAt! > messageAt ? older : fresh).push(Number(row.id));
+        }
+      } catch (checkError) {
+        checkFailed = text((checkError as Error)?.message || checkError).slice(0, 200);
+      }
+      const stamp = new Date().toISOString();
+      const writeErrors: string[] = [];
+      const write = async (ids: number[], values: Json, from: { status: string; note?: string }) => {
+        if (!ids.length) return;
+        let query = db.from("wa_unit_inbox").update({ ...values, updated_at: stamp }).in("id", ids).eq("status", from.status);
+        if (from.note) query = query.eq("note", from.note);
+        const { error: writeError } = await query;
+        if (writeError) writeErrors.push(writeError.message);
+      };
+      if (checkFailed) {
+        // Could not check: pending rows of this message go back to staged (never left waiting unchecked).
+        await write(toCheck.filter((row) => text(row.status) === "pending").map((row) => Number(row.id)), { status: "expired", note: IMPORT_STAGING }, { status: "pending" });
+      } else {
+        const olderNote = `older_than_site_unit:${text(log.created_at)}`;
+        await write(older.filter((id) => toCheck.find((row) => Number(row.id) === id && text(row.status) === "pending")), { status: "expired", note: olderNote }, { status: "pending" });
+        await write(older.filter((id) => toCheck.find((row) => Number(row.id) === id && text(row.status) !== "pending")), { note: olderNote }, { status: "expired", note: IMPORT_STAGING });
+        await write(fresh.filter((id) => toCheck.find((row) => Number(row.id) === id && text(row.status) !== "pending")), { status: "pending", note: null }, { status: "expired", note: IMPORT_STAGING });
+      }
+      // 2) Accounting from the rows as they are NOW (read again after the writes), found by each unit's dedupe_key.
+      const outcomes = (result.results as Json[]);
+      const keys = [...new Set(outcomes.map((item) => text(item.dedupe_key)).filter(Boolean))];
+      const rowsByKey = new Map<string, Json>();
+      for (let i = 0; i < keys.length; i += 200) {
+        const { data: found, error: foundError } = await db.from("wa_unit_inbox").select("id,status,note,dedupe_key").in("dedupe_key", keys.slice(i, i + 200));
+        fail(foundError);
+        for (const row of (found ?? []) as Json[]) rowsByKey.set(text(row.dedupe_key), row);
+      }
+      const accounted: { index: number; outcome: string; row_id?: number; row_status?: string; reason?: string }[] = [];
+      outcomes.forEach((item, index) => {
+        const row = rowsByKey.get(text(item.dedupe_key));
+        if (!row) return accounted.push({ index, outcome: "not_in_queue_review", reason: text(item.reason) || "row_not_found" });
+        const status = text(row.status);
+        const note = text(row.note);
+        const outcome = status === "pending" ? "waiting_for_review"
+          : status === "held" ? "held_7_days"
+          : status === "rejected" ? "closed_ignored_name"
+          : note.startsWith("older_than_site_unit:") ? "set_aside_older_than_site"
+          : note === IMPORT_STAGING ? "staged_not_checked"
+          : `other_${status}`;
+        accounted.push({ index, outcome, row_id: Number(row.id), row_status: status, reason: item.stored ? "queued_now" : text(item.reason) || "already_in_queue" });
+      });
+      for (let index = outcomes.length; index < sent.length; index++) accounted.push({ index, outcome: "not_in_queue_review", reason: "cut_by_100_cap" });
+      // Final = nothing left for a person and nothing unchecked: every unit sent has a row in a final state (waiting
+      // after its check, held, closed, or set aside as older), every unit left out has a final reason (stated sold /
+      // reserved / withdrawn, newer source), and no row of this message is still staged. Only then: "stored".
+      const FINAL_SKIPS = new Set(["not_available", "newer_source_in_queue"]);
+      const FINAL_OUTCOMES = new Set(["waiting_for_review", "held_7_days", "closed_ignored_name", "set_aside_older_than_site"]);
+      const { data: stagedRows, error: stagedError } = await db.from("wa_unit_inbox").select("id,project_name,original")
+        .eq("message_id", text(log.message_id)).eq("status", "expired").eq("note", IMPORT_STAGING);
+      fail(stagedError);
+      const stagedLeft = ((stagedRows ?? []) as Json[]).filter(inScope).length;
+      const reviewLeft = accounted.filter((row) => !FINAL_OUTCOMES.has(row.outcome)).length + skipped.filter((row) => !FINAL_SKIPS.has(row.reason)).length;
+      const complete = !projectFilter && !reviewLeft && !(stagedLeft ?? 0) && !checkFailed && !writeErrors.length;
+      const inQueue = accounted.filter((row) => FINAL_OUTCOMES.has(row.outcome)).length;
+      if (complete && text(log.status) === "chatgpt_read") {
+        fail((await db.from("wa_message_log").update({ status: "stored", units_found: all.length, units_stored: inQueue, updated_at: new Date().toISOString() })
+          .eq("id", id).eq("status", "chatgpt_read")).error);
+      }
+      const countOf = (outcome: string) => accounted.filter((row) => row.outcome === outcome).length;
+      messages.push({
+        id, result: "imported", units_in_reading: all.length, sent: sent.length,
+        queued_now: outcomes.filter((item) => item.stored).length, waiting_for_review: countOf("waiting_for_review"), held_7_days: countOf("held_7_days"),
+        set_aside_older_than_site: countOf("set_aside_older_than_site"), staged_not_checked: stagedLeft,
+        rechecked_rows: toCheck.length, check_failed: checkFailed || undefined, write_errors: writeErrors.length ? writeErrors : undefined,
+        review_left: reviewLeft, cut_by_100_cap: capped, units: accounted, skipped, marked_stored: complete && text(log.status) === "chatgpt_read",
+      });
+    } catch (importError) {
+      // Units queued before the error stay (each has its dedupe_key); the message stays as it was, to run again.
+      messages.push({ id, result: "error", error: text((importError as Error)?.message || importError).slice(0, 300), skipped });
+    }
+  }
+  return {
+    ok: true, project: projectFilter || null,
+    totals: {
+      messages: ids.length, imported: messages.filter((row) => row.result === "imported").length,
+      queued_now: messages.reduce((sum, row) => sum + (Number(row.queued_now) || 0), 0),
+      waiting_for_review: messages.reduce((sum, row) => sum + (Number(row.waiting_for_review) || 0), 0),
+      held_7_days: messages.reduce((sum, row) => sum + (Number(row.held_7_days) || 0), 0),
+      set_aside_older_than_site: messages.reduce((sum, row) => sum + (Number(row.set_aside_older_than_site) || 0), 0),
+      staged_not_checked: messages.reduce((sum, row) => sum + (Number(row.staged_not_checked) || 0), 0),
+      review_left: messages.reduce((sum, row) => sum + (Number(row.review_left) || 0), 0),
+      skipped: messages.reduce((sum, row) => sum + ((row.skipped as unknown[] | undefined)?.length ?? 0), 0),
+      errors: messages.filter((row) => row.result === "error").length,
+    },
+    messages,
+  };
 }
 
 // ---------- admin ----------
@@ -3532,6 +3784,7 @@ Deno.serve(async (req: Request) => {
     if (user.role === "proposer" && !PROPOSER_READS.has(action)) return reply({ error: "proposer_read_only" }, 403);
     switch (action) {
       case "list": return reply(await list(body));
+      case "import_readings": return reply(await importReadings(user, body));
       case "save": return reply(await save(body, user));
       case "approve": return reply(await approve(user, body));
       case "approve_ready": return reply(await approveReady(user, body));
