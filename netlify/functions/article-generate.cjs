@@ -139,6 +139,7 @@ function openAiCall(request, timeoutMs, safetyId) {
 // Every paid AI call of an article is logged in article_ai_usage (Dec 2026: 6$ in a day with no
 // record of where). USD per million tokens [input, output]; web search 10$ per 1000.
 const USAGE_PRICES = {
+  "gpt-6.3-astra": [8, 40],
   "claude-opus-5-5": [4, 20], "claude-sonnet-5-5": [2, 10], "claude-haiku-5-5": [0.1, 0.5],
   "gpt-6.1-sol": [2, 10], "gpt-6.1-terra": [1, 5], "gpt-6-luna": [0.1, 0.5], "gpt-5-mini": [0.25, 2],
 };
@@ -148,6 +149,16 @@ const stage = (name, fn) => usageContext.run({ ...(usageContext.getStore() || {}
 function callCost(model, usage = {}) {
   const key = Object.keys(USAGE_PRICES).find((name) => String(model || "").startsWith(name));
   const [inPrice, outPrice] = USAGE_PRICES[key] || [4, 20];
+  if (key === "gpt-6.3-astra") {
+    const total = Number(usage.input_tokens) || 0;
+    const cached = Number(usage.input_tokens_details?.cached_tokens ?? usage.cache_read_input_tokens) || 0;
+    const written = Number(usage.input_tokens_details?.cache_write_tokens ?? usage.cache_creation_input_tokens) || 0;
+    const long = total > 272000;
+    return (Math.max(0, total - cached - written) * (long ? 16 : inPrice)
+      + cached * (long ? 0.8 : 0.4) + written * (long ? 20 : 10)
+      + (Number(usage.output_tokens) || 0) * (long ? 60 : outPrice)) / 1e6
+      + (Number(usage.web_searches) || 0) * 0.01;
+  }
   const cacheRead = Number(usage.cache_read_input_tokens) || 0;
   const cacheWrite = Number(usage.cache_creation_input_tokens) || 0;
   // input_tokens from the Claude provider already includes the cached tokens (allInputTokens).
@@ -171,7 +182,7 @@ async function recordUsage(request, response, error) {
         run_id: ctx.runId, project_id: ctx.projectId || null, language: ctx.language || null, action: ctx.action || null,
         stage: ctx.stage || request?.text?.format?.name || "call", provider: response?.provider || (/^claude-/.test(model) ? "anthropic" : "openai"), model,
         input_tokens: Number(usage.input_tokens) || 0, output_tokens: Number(usage.output_tokens) || 0,
-        cache_read_tokens: (Number(usage.cache_read_input_tokens) || 0) + (Number(usage.cache_creation_input_tokens) || 0), web_searches: Number(usage.web_searches) || 0,
+        cache_read_tokens: (Number(usage.input_tokens_details?.cached_tokens ?? usage.cache_read_input_tokens) || 0) + (Number(usage.cache_creation_input_tokens) || 0), web_searches: Number(usage.web_searches) || 0,
         cost_usd: Number(callCost(model, usage).toFixed(5)), ok: !error, error: error ? String(error.message || error).slice(0, 200) : null,
       }),
       signal: AbortSignal.timeout(8000),

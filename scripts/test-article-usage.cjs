@@ -17,6 +17,9 @@ const check = (ok, label) => { assert.ok(ok, label); checks += 1; };
   check(Math.abs(__test.callCost("claude-sonnet-5-5", { input_tokens: 20000, cache_read_input_tokens: 20000 }) - 0.004) < 1e-9, "cache reads cost 10% of input");
   check(Math.abs(__test.callCost("claude-sonnet-5-5", { input_tokens: 10000, cache_creation_input_tokens: 10000 }) - 0.025) < 1e-9, "cache writes cost 125% of input");
 
+  check(Math.abs(__test.callCost("gpt-6.3-astra", { input_tokens: 10000, input_tokens_details: { cached_tokens: 5000 }, output_tokens: 1000 }) - 0.082) < 1e-9, "Astra standard rates with cached input");
+  check(Math.abs(__test.callCost("gpt-6.3-astra", { input_tokens: 273000, output_tokens: 1000 }) - 4.428) < 1e-9, "Astra long context");
+
   // 2. Every provider call inside a run is logged with its stage, model, tokens and cost.
   const posts = [];
   global.fetch = async (url, options = {}) => {
@@ -70,6 +73,11 @@ const check = (ok, label) => { assert.ok(ok, label); checks += 1; };
   check(!toClaudeRequest(draftReq).output_config?.effort, "the draft keeps the model default (medium)");
   check(toClaudeRequest(buildExpandRequest(draftReq, { body_markdown: "x" }, 1200, 1400)).output_config?.effort === "low", "expand: low effort");
   const tr = buildTranslateRequest({ action: "draft", language: "en", targetType: "project", projectId: "p1", topic: "x", researchFacts: [] }, [project], [], { title: "t", body_markdown: "b", key_takeaways: [], faq: [] });
+  if (!process.env.OPENAI_ARTICLE_MODEL && !process.env.OPENAI_RESEARCH_MODEL) {
+    for (const req of [research, buildKeywordVariantsRequest(project), draftReq, tr]) {
+      check(req.model === "gpt-6.3-astra" && req.reasoning?.effort === "medium", "Astra medium default");
+    }
+  }
   check(toClaudeRequest(tr).output_config?.effort === "low", "translation: low effort");
 
   // 5. A keyword never names another settlement than our data (Nest: 6th, portals say 5th).

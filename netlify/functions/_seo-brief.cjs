@@ -189,7 +189,9 @@ function buildKeywordVariantsRequest(project) {
     // A light job: Sonnet on Claude; on the OpenAI backup the article model.
     claude_model: "claude-sonnet-5-5",
     claude_effort: "low", // short list of spellings: no deep thinking needed (Dec 2026)
-    model: process.env.OPENAI_ARTICLE_MODEL || "gpt-6.1-sol",
+    model: process.env.OPENAI_ARTICLE_MODEL || "gpt-6.3-astra",
+    ...(!process.env.OPENAI_ARTICLE_MODEL || process.env.OPENAI_ARTICLE_MODEL === "gpt-6.3-astra"
+      ? { reasoning: { effort: "medium" } } : {}),
   };
 }
 

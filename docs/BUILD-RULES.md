@@ -94,7 +94,11 @@ section of a page). No two pages chase the same search.
 1. After deploy: Request Indexing for the changed pages.
 2. After 7–10 days: Search Console (impressions, clicks, CTR per changed page), the
    Generative AI report, and the 5 fixed questions to Gemini and ChatGPT.
-3. Only then decide the next change.
+3. Wait for these results before changing the same experiment again. Continue independent
+   work that cannot affect its pages or metrics. Record the URLs, deployment date, baseline,
+   indexing request outcomes and follow-up date. Compare equal periods of complete data
+   before and after deployment. Flag unavailable measurements and avoid attributing
+   changes to an experiment if overlapping edits could explain them.
 
 The 5 fixed questions:
 1. يعني ايه G Villa من مدن وسعرها ومقدمها كام؟

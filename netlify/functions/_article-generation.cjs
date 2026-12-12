@@ -134,11 +134,12 @@ const CONFLICT_RULE = FEDDAN_RULE + " When sources disagree on a physical fact s
 // Documented web-search model used if the configured model rejects the tool.
 const RESEARCH_FALLBACK_MODEL = "gpt-4.1-mini";
 
-// OpenAI backup when Claude fails (Nov 2026): GPT-6.1 Sol, close to Sonnet at the same price.
-const DEFAULT_OPENAI_ARTICLE_MODEL = "gpt-6.1-sol";
+// Default for the OpenAI provider and opt-in OpenAI fallback.
+const DEFAULT_OPENAI_ARTICLE_MODEL = "gpt-6.3-astra";
 
 /** Reasoning effort for GPT-5 and GPT-6 models; other models (e.g. gpt-4.1-mini) take none. */
 function reasoningFor(model, effort) {
+  if (model === DEFAULT_OPENAI_ARTICLE_MODEL) return { effort: "medium" };
   return /^gpt-(?:5|6)(?:[.-]|$)/.test(String(model || "")) ? { effort } : undefined;
 }
 
