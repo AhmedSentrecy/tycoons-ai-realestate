@@ -39,7 +39,7 @@ const draft = {
   check(request.max_output_tokens >= 12000, "drafts have room for a full-length article");
   check(request.reasoning?.effort === "medium", "drafts use medium reasoning");
   const topicRequest = buildOpenAiRequest({ action: "topics", language: "ar", targetType: "project", topic: "" }, projects, []);
-  check(topicRequest.reasoning?.effort === "low", "topic suggestions stay low effort");
+  check(topicRequest.model === "gpt-6.3-astra" && topicRequest.reasoning?.effort === "medium", "Astra topic suggestions use medium effort");
 
   const parsed = parseOpenAiOutput({ status: "completed", output_text: JSON.stringify(draft) }, "draft", { input: { language: "ar" }, projects, units: [] });
   check(parsed.focus_keyword === "كمبوند ماونتن فيو التجمع", "keyword is trimmed to one line");

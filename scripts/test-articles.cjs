@@ -86,7 +86,10 @@ function durableFetch({
 
   const topicRequest = buildOpenAiRequest({ action: "topics", language: "ar", targetType: "project", topic: "" }, []);
   assert.equal(topicRequest.max_output_tokens, 2400, "topic output remains bounded but leaves room for reasoning and JSON");
-  assert.deepEqual(topicRequest.reasoning, { effort: "low" }, "the supported default reasoning model should use low effort");
+  assert.equal(topicRequest.model, "gpt-6.3-astra");
+  assert.deepEqual(topicRequest.reasoning, { effort: "medium" }, "Astra defaults to medium for topics");
+  process.env.OPENAI_ARTICLE_MODEL = "gpt-6.2-sol";
+  assert.deepEqual(buildOpenAiRequest({ action: "topics", language: "ar", targetType: "project", topic: "" }, []).reasoning, { effort: "low" }, "Sol retains low effort for topics");
   process.env.OPENAI_ARTICLE_MODEL = "gpt-4o";
   assert.equal(buildOpenAiRequest({ action: "topics", language: "ar", targetType: "project", topic: "" }, []).reasoning, undefined, "unknown override models must not receive unsupported reasoning parameters");
   delete process.env.OPENAI_ARTICLE_MODEL;
