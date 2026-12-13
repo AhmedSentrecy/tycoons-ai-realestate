@@ -12,13 +12,14 @@ const { pageShell } = require("./page-shell.cjs");
 const { imgSrcAttrs, heroSrcAttrs } = require("../../netlify/functions/_images.cjs");
 const { buildProjectSchemas } = require("../../netlify/functions/_project-schema.cjs");
 const { projectFacts, projectFactsHtml, lastPriceUpdate } = require("../../netlify/functions/_project-facts.cjs");
+const { projectAnswer, projectAnswerHtml } = require("../../netlify/functions/_project-answer.cjs");
 const { unitPath } = require("../../netlify/functions/_unit-url.cjs");
 const { offersSectionHtml, offerKeywords, launchFaqItems, liveOffers } = require("../../netlify/functions/_project-offers.cjs");
 const { numbersFaq, numbersFaqHtml, numbersFaqUpdated } = require("../../netlify/functions/_numbers-faq.cjs");
 const { unitTypeAr, bedroomsAr, arabicHeroLine, defaultHeroLine, hasLatinWords, arabicKeywords } = require("../../netlify/functions/_unit-labels.cjs");
 const { renderSafeMarkdown, priceDateNoteHtml } = require("../../netlify/functions/_article-render.cjs");
 const { topicOf, dropCoveredSections, unlinkSelf, durationMonths, durationAr, pageNumberConflicts, feddanOnly } = require("../../netlify/functions/_page-consistency.cjs");
-const { publicEditorialMarkdown, developerInfo, arabicProjectName, isApartmentUnit, APARTMENT_PAGE_ANCHORS } = require("../../netlify/functions/_seo-utils.cjs");
+const { publicEditorialMarkdown, developerInfo, arabicProjectName, isApartmentUnit, APARTMENT_PAGE_ANCHORS, areaFor } = require("../../netlify/functions/_seo-utils.cjs");
 // Arabic headings use the searched Arabic name ("كمبوند بلوم فيلدز المستقبل سيتي"), never the Latin name alone.
 const headingName = (project) => arabicProjectName(project.slug) || project.name;
 
@@ -452,6 +453,9 @@ function renderProjectStatic(shell, project, projectUnits, guides = [], faqConte
   const heroSwapped = arabicHeroLine(arabicProse(text(project.hero_text) || description), { name: project.name, nameAr: headingName(project), location: text(project.location), areaAr: areaInfo(project.location).ar, developer: project.developer, developerAr });
   const heroLine = heroSwapped && !hasLatinWords(heroSwapped) ? heroSwapped : defaultHeroLine(headingName(project), areaInfo(project.location).ar);
   const areaPath = `/ar/areas/${areaSlug(project.location)}`;
+  // Link the area only when its page exists: a free-text location ("Mohamed Naguib Axis") has no area
+  // page, and linking it sent Google to 62 404s (Search Console, 13 Dec 2026).
+  const areaLinkPath = areaFor(project.location).indexable ? `/ar/areas/${areaFor(project.location).slug}` : "";
   // Projects with apartments in an area that has an /apartments-for-sale page link to it under the units heading.
   const apartmentsAnchor = APARTMENT_PAGE_ANCHORS[areaSlug(project.location)];
   const projectApartmentsLink = apartmentsAnchor && projectUnits.some((unit) => isApartmentUnit(unit))
@@ -468,12 +472,14 @@ function renderProjectStatic(shell, project, projectUnits, guides = [], faqConte
   // «في سطور» under the H1 (same builder as the browser): short labelled facts AI answers can quote.
   const factsHtml = projectFactsHtml(projectFacts({
     developer: developerInfo(project.developer)?.name_ar || project.developer, developerHref: developerHasPage ? developerPath : "",
-    area: areaInfo(project.location).ar, areaHref: areaInfo(project.location).indexable === false ? "" : areaPath, units,
+    area: areaInfo(project.location).ar, areaHref: areaLinkPath, units,
   }), `${headingName(project)} في سطور`);
+  // Answer block under «في سطور» (template test: District 5 and Hyde Park New Cairo only).
+  const answerHtml = projectAnswerHtml(projectAnswer({ slug: project.slug, nameAr: headingName(project), units, unitHref: (unit) => unitPath({ ...unit, project_slug: project.slug }) }));
   const embedded = ownGuide ? "" : unlinkSelf(embeddedArticleHtml(guides[0], faqContext.liveUnitIds, totalOptionCount > 0, coveredTopics, faqContext.unitPaths), [projectPath, `/ar${projectPath}`]);
   const body = `<main dir="rtl" class="min-h-screen bg-[#f4f6fa] text-[#0f1724]">
-  <header class="bg-[#060f1c] px-5 py-5 text-white"><nav class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4"><a href="/" class="font-extrabold">TYCOONS INVESTMENTS</a><span class="flex gap-4 text-sm"><a href="/ar/">دليل المشاريع</a><a href="${areaPath}">${escapeHtml(areaInfo(project.location).ar)}</a>${developerNav}<a href="/en/projects/${escapeHtml(project.slug)}" lang="en" hreflang="en">English</a></span></nav></header>
-  <section class="bg-[#060f1c] px-5 pb-12 pt-16 text-white"><div class="mx-auto max-w-7xl">${project.logo?.src ? `<span style="display:inline-flex;align-items:center;height:56px;padding:8px 14px;margin-bottom:18px;border-radius:14px;${project.logo.dark ? "border:1px solid rgba(255,255,255,.18)" : "background:#fff"}"><img src="${escapeHtml(project.logo.src)}" alt="${escapeHtml(project.logo.alt)}" height="40" style="height:40px;width:auto;max-width:220px;object-fit:contain" decoding="async"></span>` : ""}<p class="text-sm text-[#f0bd4f]">${escapeHtml(developerAr)} · ${escapeHtml(areaInfo(project.location).ar)}</p><h1 class="mt-5 max-w-4xl text-4xl font-extrabold leading-tight sm:text-5xl">${escapeHtml(localized?.h1 ? project.name : (arabicName?.h1 || project.name))}</h1><p class="mt-5 max-w-4xl text-lg text-white/70">${escapeHtml(heroLine)}</p>${factsHtml}</div></section>
+  <header class="bg-[#060f1c] px-5 py-5 text-white"><nav class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4"><a href="/" class="font-extrabold">TYCOONS INVESTMENTS</a><span class="flex gap-4 text-sm"><a href="/ar/">دليل المشاريع</a>${areaLinkPath ? `<a href="${areaLinkPath}">${escapeHtml(areaInfo(project.location).ar)}</a>` : ""}${developerNav}<a href="/en/projects/${escapeHtml(project.slug)}" lang="en" hreflang="en">English</a></span></nav></header>
+  <section class="bg-[#060f1c] px-5 pb-12 pt-16 text-white"><div class="mx-auto max-w-7xl">${project.logo?.src ? `<span style="display:inline-flex;align-items:center;height:56px;padding:8px 14px;margin-bottom:18px;border-radius:14px;${project.logo.dark ? "border:1px solid rgba(255,255,255,.18)" : "background:#fff"}"><img src="${escapeHtml(project.logo.src)}" alt="${escapeHtml(project.logo.alt)}" height="40" style="height:40px;width:auto;max-width:220px;object-fit:contain" decoding="async"></span>` : ""}<p class="text-sm text-[#f0bd4f]">${escapeHtml(developerAr)} · ${escapeHtml(areaInfo(project.location).ar)}</p><h1 class="mt-5 max-w-4xl text-4xl font-extrabold leading-tight sm:text-5xl">${escapeHtml(localized?.h1 ? project.name : (arabicName?.h1 || project.name))}</h1><p class="mt-5 max-w-4xl text-lg text-white/70">${escapeHtml(heroLine)}</p>${factsHtml}${answerHtml}</div></section>
   ${imageList[0] ? `<section class="bg-[#060f1c] px-5 pb-12"><img ${heroSrcAttrs(imageList[0], 1280)} alt="${escapeHtml(project.name)}" width="1280" height="720" fetchpriority="high" class="mx-auto aspect-[16/8] w-full max-w-7xl rounded-3xl object-contain"></section>` : ""}
   ${showcase}${showcase ? '<script src="/showcase.js" defer></script>' : ""}
   <section class="mx-auto max-w-7xl px-5 py-16"><div class="grid gap-12 lg:grid-cols-[1.6fr_0.8fr]"><article>
@@ -517,9 +523,11 @@ function renderProjectStatic(shell, project, projectUnits, guides = [], faqConte
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "الرئيسية", item: SITE_URL },
-        { "@type": "ListItem", position: 2, name: project.location, item: `${SITE_URL}${areaPath}` },
-        ...(developerHasPage ? [{ "@type": "ListItem", position: 3, name: project.developer, item: `${SITE_URL}${developerPath}` }] : []),
-        { "@type": "ListItem", position: developerHasPage ? 4 : 3, name: project.name, item: canonical },
+        ...[
+          ...(areaLinkPath ? [{ "@type": "ListItem", name: project.location, item: `${SITE_URL}${areaLinkPath}` }] : []),
+          ...(developerHasPage ? [{ "@type": "ListItem", name: project.developer, item: `${SITE_URL}${developerPath}` }] : []),
+          { "@type": "ListItem", name: project.name, item: canonical },
+        ].map((item, index) => ({ ...item, position: index + 2 })),
       ],
     },
   ];
@@ -605,11 +613,13 @@ function renderUnitStatic(shell, unit, project, siblings = [], { indexable = tru
   const title = unitTitle(unitType, unit.bedrooms_text, unit.area_sqm, text(unit.project_name), unit.starting_price);
   const area = areaInfo(unit.location || project.location);
   const areaPath = `/ar/areas/${area.slug}`;
+  // Same rule as the project page: no link to an area that has no page.
+  const areaLinked = areaFor(unit.location || project.location).indexable;
   const developerPath = `/ar/developers/${slugify(project.developer)}`;
   // Apartment units in an area with an /apartments-for-sale page get that page as an extra crumb.
   const apartmentsCrumb = isApartmentUnit(unit) && APARTMENT_PAGE_ANCHORS[area.slug]
     ? { name: APARTMENT_PAGE_ANCHORS[area.slug], path: `${areaPath}/apartments-for-sale` } : null;
-  const entityNavigation = `<nav aria-label="Breadcrumb" class="mx-auto flex max-w-7xl flex-wrap gap-3 px-5 py-3"><a href="/">الرئيسية</a><a href="${areaPath}">${escapeHtml(area.ar)}</a>${apartmentsCrumb ? `<a href="${apartmentsCrumb.path}">${escapeHtml(apartmentsCrumb.name)}</a>` : ""}<a href="${developerPath}">${escapeHtml(project.developer)}</a><a href="/projects/${escapeHtml(project.slug)}">${escapeHtml(unit.project_name)}</a></nav>`;
+  const entityNavigation = `<nav aria-label="Breadcrumb" class="mx-auto flex max-w-7xl flex-wrap gap-3 px-5 py-3"><a href="/">الرئيسية</a>${areaLinked ? `<a href="${areaPath}">${escapeHtml(area.ar)}</a>` : ""}${apartmentsCrumb ? `<a href="${apartmentsCrumb.path}">${escapeHtml(apartmentsCrumb.name)}</a>` : ""}<a href="${developerPath}">${escapeHtml(project.developer)}</a><a href="/projects/${escapeHtml(project.slug)}">${escapeHtml(unit.project_name)}</a></nav>`;
   const stats = unitStats(unit, siblings);
   const rank = rankClause(stats);
   const introVars = {
@@ -670,7 +680,7 @@ function renderUnitStatic(shell, unit, project, siblings = [], { indexable = tru
       "@type": "BreadcrumbList",
       itemListElement: [
         { name: "الرئيسية", item: SITE_URL },
-        { name: area.ar, item: `${SITE_URL}${areaPath}` },
+        ...(areaLinked ? [{ name: area.ar, item: `${SITE_URL}${areaPath}` }] : []),
         ...(apartmentsCrumb ? [{ name: apartmentsCrumb.name, item: `${SITE_URL}${apartmentsCrumb.path}` }] : []),
         { name: project.developer, item: `${SITE_URL}${developerPath}` },
         { name: unit.project_name, item: projectUrl },
