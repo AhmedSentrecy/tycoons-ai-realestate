@@ -1258,6 +1258,8 @@ function apartmentsPageLinkAr(areaSlug, before = "", after = "") {
   return `${before}<a href="/ar/areas/${areaSlug}/apartments-for-sale">${escapeHtml(APARTMENT_PAGE_ANCHORS[areaSlug])}</a>${after}`;
 }
 const FOCUS_DEVELOPERS = ["mountain-view", "sodic", "palm-hills-developments", "la-vista-developments", "hyde-park-developments", "ora-developers", "madinet-masr"];
+// Area pairs buyers compare (one «X ولا Y؟» question on each area page).
+const AREA_PAIRS = { "new-cairo": "mostakbal-city", "mostakbal-city": "new-cairo", "sheikh-zayed": "october", october: "sheikh-zayed", "new-capital": "mostakbal-city", "el-shorouk": "new-cairo", "north-coast": "ain-sokhna", "ain-sokhna": "north-coast" };
 const OTHER_AREA_AR = { "el-shorouk": "الشروق", "al-shorouk": "الشروق", alexandria: "الإسكندرية", "el-gouna": "الجونة", "downtown-cairo": "وسط القاهرة", "central-cairo": "وسط القاهرة", "suez-road": "طريق السويس" };
 
 function unitCategories(project) {
@@ -1889,6 +1891,25 @@ const UNIT_FAQ_AREA_BANK = [
   (u) => `${u.buyerNote} ده جزء من تقييمنا العام لمنطقة ${u.areaAr}، مش توصية استثمارية مضمونة.`,
 ];
 
+// Unit FAQ answers as full sentences (Dec 2026): «إيه التشطيب؟» was answered with one word, which
+// neither Google nor AI answers quote. Same wording on the server, pre-rendered and React pages.
+function planAnswerAr(name, plan) {
+  const value = String(plan || "").trim();
+  return value.length < 40 ? `نظام السداد في ${name}: ${value.replace(/[.،]\s*$/, "")}. اطلب جدول السداد كامل مكتوب قبل الحجز.` : value;
+}
+function finishingAnswerAr(name, finishing) {
+  const value = String(finishing || "").trim().replace(/[.،]\s*$/, "");
+  return value
+    ? `${name}: التشطيب ${value}. التشطيب بيفرق في السعر النهائي وميعاد السكن، فقارنه بالوحدات التانية قبل ما تحجز.`
+    : `${name}: التشطيب لسه بيتأكد مع المطور. اسأل عليه قبل الحجز، لأنه بيفرق في السعر النهائي وميعاد السكن.`;
+}
+function deliveryAnswerAr(name, delivery) {
+  const value = String(delivery || "").trim().replace(/[.،]\s*$/, "");
+  return value
+    ? `${name}: الاستلام ${value}. اطلب ميعاد الاستلام مكتوب في العقد، ومعاه غرامة التأخير لو موجودة.`
+    : `${name}: ميعاد الاستلام لسه بيتأكد مع المطور. اطلبه مكتوب في العقد قبل أي دفع.`;
+}
+
 function renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updatedText, plansText = "") {
   const seed = unit.id || `${unit.project_name}-${unit.unit_type}-${unit.area_sqm}`;
   const faq = [
@@ -1905,10 +1926,10 @@ function renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updated
     [
       "إيه خطة السداد المتاحة؟",
       // Every plan the developer announced for this unit, when the unit has its list; else the two old fields.
-      plansText || `${payText(unit.down_payment_text, "ar", "المقدم يُحدَّد حسب المشروع.")} ${payText(unit.installments_text, "ar", "الأقساط تُحدَّد حسب المشروع وموعد الاستلام.")}`,
+      planAnswerAr(`${unitTypeAr} في ${project.name}`, plansText || `${payText(unit.down_payment_text, "ar", "المقدم يُحدَّد حسب المشروع.")} ${payText(unit.installments_text, "ar", "الأقساط تُحدَّد حسب المشروع وموعد الاستلام.")}`),
     ],
-    ["إيه التشطيب؟", payText(unit.finishing, "ar", "التشطيب قيد التأكيد مع المطور.")],
-    ["امتى الاستلام؟", payText(unit.delivery_text, "ar", "موعد الاستلام يتأكد مع المطور وقت الطلب.")],
+    ["إيه التشطيب؟", finishingAnswerAr(`${unitTypeAr} في ${project.name}`, clean(unit.finishing, "") ? payText(unit.finishing, "ar", "") : "")],
+    ["امتى الاستلام؟", deliveryAnswerAr(`${unitTypeAr} في ${project.name}`, clean(unit.delivery_text, "") ? payText(unit.delivery_text, "ar", "") : "")],
     [
       `هل ${area.ar} مكان مناسب للسكن أو الاستثمار؟`,
       pick(UNIT_FAQ_AREA_BANK, seed, "area")({ buyerNote: area.buyerNote, areaAr: area.ar }),
@@ -2609,11 +2630,31 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
   if (priceIndex?.faq?.length) {
     // The written guide may already ask the same thing ("أسعار الشقق … بتبدأ من كام", "أقل مقدم"):
     // keep one question per intent, the live one first.
-    const intents = [/سعر متر|price per m²/i, /أسعار الشقق|apartment(?:s)? (?:cost|prices?)|how much (?:are|does an) apartment/i, /أقل مقدم|lowest down payment/i];
+    // Dec 2026: «كام سعر شقة أو وحدة في X؟», «أسعار مشاريع X بتبدأ من كام؟» and «فين أشوف أسعار X؟» are
+    // the same intent as the live «أسعار الشقق … بتبدأ من كام؟», so they go too.
+    const intents = [/سعر متر|price per m²/i, /أسعار الشقق|أسعار مشاريع|كام سعر شقة|فين أشوف أسعار|بتبدأ من كام|apartment(?:s)? (?:cost|prices?)|how much (?:are|does an) apartment/i, /أقل مقدم|أطول تقسيط|lowest down payment/i];
     const intentOf = (question) => intents.findIndex((pattern) => pattern.test(question));
     const live = new Set(priceIndex.faq.map(([question]) => intentOf(question)).filter((index) => index >= 0));
     const kept = faq.filter(([question]) => !live.has(intentOf(question)));
     faq.splice(0, faq.length, ...priceIndex.faq, ...kept);
+    // Written developer/area copy asks the same thing too («فين أشوف أسعار سوديك؟»): drop it there as well.
+    editorialFaq.splice(0, editorialFaq.length, ...editorialFaq.filter(([question]) => !live.has(intentOf(question))));
+  }
+  // «X ولا Y؟» (Dec 2026): the comparison buyers ask AI assistants, answered with both areas' live
+  // median price per m² from the price index.
+  if (kind === "area" && ar && AREA_PAIRS[slug]) {
+    const rows = priceIndexRows(projects);
+    const mine = rows.find((row) => row.area.slug === slug);
+    const other = rows.find((row) => row.area.slug === AREA_PAIRS[slug]);
+    // A written «التجمع الخامس ولا مستقبل سيتي؟» already covers it: one question per intent.
+    const asked = faq.some(([question]) => /ولا/.test(question) && question.includes(other?.area.ar || "\u0000"));
+    if (mine && other && !asked) {
+      const cheaper = mine.median <= other.median ? mine : other;
+      const pricier = cheaper === mine ? other : mine;
+      const gap = Math.round(((pricier.median - cheaper.median) / pricier.median) * 100);
+      const fmt = (value) => new Intl.NumberFormat("en-US").format(value);
+      faq.push([`${mine.area.ar} ولا ${other.area.ar}: أنهي أرخص؟`, `${cheaper.area.ar} أرخص في سعر متر الشقة دلوقتي: حوالي ${fmt(cheaper.median)} جنيه للمتر مقابل ${fmt(pricier.median)} جنيه في ${pricier.area.ar}${gap > 0 ? `، يعني أقل بحوالي ${gap}%` : ""}. الأرقام وسيط الشقق المتاحة عندنا، وقارن كمان ميعاد الاستلام والخدمات الشغالة قبل ما تقرر.`]);
+    }
   }
   if (editorialFaq.length) {
     const asked = new Set(editorialFaq.map(([question]) => question));
@@ -3709,6 +3750,9 @@ module.exports = {
   projectLocation,
   projectLastUpdated,
   renderDirectory,
+  planAnswerAr,
+  finishingAnswerAr,
+  deliveryAnswerAr,
   renderAreasIndex,
   renderPriceIndex,
   priceIndexRows,

@@ -100,4 +100,12 @@ check(/مطورين تانيين تقارنهم/.test(devPage) && devPage.includ
 check(projectHtml.includes(">اكتشف أكتر</h2>") && projectHtml.includes('href="/ar/price-index"') && projectHtml.includes('href="/ar/areas/new-cairo">كل مشاريع'), "project page explore-more block");
 check(u.areaFor("Al Shorouk").slug === "el-shorouk" && u.areaFor("El Shorouk").slug === "el-shorouk", "one Shorouk area");
 
+// 8. FAQ cleanup (Dec 2026).
+const unitFaq = u.finishingAnswerAr("شقة في Creek", "") + u.deliveryAnswerAr("شقة في Creek", "2029") + u.planAnswerAr("شقة في Creek", "8 سنين");
+check(unitFaq.split(/\s+/).length > 40 && unitFaq.includes("الاستلام 2029") && unitFaq.includes("نظام السداد في شقة في Creek: 8 سنين."), "unit FAQ answers are full sentences");
+check(projectHtml.length > 0 && !/<summary[^>]*>إيه التشطيب؟<\/summary><p[^>]*>قيد التأكيد/.test(unitHtml), "no one-line finishing answer on the unit page");
+const ncFaq = [...area.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1]);
+check(!ncFaq.some((q) => /كام سعر شقة أو وحدة/.test(q)), "area page: no second «starting price» question");
+check(ncFaq.some((q) => q === "القاهرة الجديدة والتجمع ولا مستقبل سيتي: أنهي أرخص؟") || !u.priceIndexRows(grouped).some((r) => r.area.slug === "mostakbal-city"), "area page: comparison question when both areas have an index");
+
 console.log(`Site nav and index pages: all checks passed (${checks}).`);
