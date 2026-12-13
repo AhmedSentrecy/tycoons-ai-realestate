@@ -9,6 +9,7 @@ import {
   WA_FILL_LABELS,
   WA_SUGGEST_LABELS,
   WA_DOUBT_LABELS,
+  WA_UNIT_TYPES,
   WA_DRAFT_FIELD_LABELS,
   AREA_GROUPS,
   waDraftDoubtLabel,
@@ -33,6 +34,7 @@ import {
   type WaPhotoSuggestion,
   type WaPriceCheck,
   type WaPriceRaise,
+  type WaPaymentPlan,
 } from "../../lib/adminApi";
 import { writeAndPublishProjectArticles, type BatchLanguage, type BatchStep, type PublishResult } from "../../lib/articleBatch";
 import { useAdmin } from "./AdminContext";
@@ -360,6 +362,22 @@ export default function WhatsAppInboxTab({
     }
   };
 
+  /** «قراية الصور» / «قراية الشيتات» / «البحث على النت»: each costly kind of reading on its own switch (13 Dec 2026). */
+  const toggleReading = async (name: "read_images" | "read_sheets" | "research", label: string) => {
+    if (!autoApprove) return;
+    const next = !(autoApprove[name] ?? true);
+    if (!window.confirm(next ? `تشغّل ${label}؟` : `توقف ${label}؟ الرسايل بتتحفظ بس مش هتتقري.`)) return;
+    setAutoBusy(true);
+    try {
+      setAutoApprove(await adminApi.waAutoApproveSave(token, { [name]: next }));
+      notify(next ? `${label} اشتغلت` : `${label} وقفت`);
+    } catch (error) {
+      handleError(error);
+    } finally {
+      setAutoBusy(false);
+    }
+  };
+
   /** «تشييك الصور» on/off: off = Claude checks no photos and nothing goes on the site by itself. */
   const togglePhotoCheck = async () => {
     if (!autoApprove) return;
@@ -533,6 +551,42 @@ export default function WhatsAppInboxTab({
             >
               {autoApprove.paused ? "شغّل الأتمتة" : "وقّف كل الأتمتة"}
             </button>
+          </div>
+        )}
+        {status === "pending" && autoApprove && (
+          <div className="mt-2 rounded-2xl border border-[#e3e9f2] p-2.5 text-sm">
+            <p className="font-black">
+              صرف Claude النهارده على الواتساب:{" "}
+              {autoApprove.usage_today
+                ? `$${Object.values(autoApprove.usage_today).reduce((sum, slot) => sum + slot.usd, 0).toFixed(2)} من $${(autoApprove.daily_cap ?? 3.5).toFixed(2)}`
+                : "—"}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {([
+                ["read_images", "قراية الصور", "image"],
+                ["read_sheets", "قراية الشيتات", "sheet"],
+                ["research", "البحث على النت", "research"],
+              ] as const).map(([name, label, kind]) => {
+                const on = autoApprove[name] ?? true;
+                const used = autoApprove.usage_today?.[kind];
+                return (
+                  <button
+                    key={name}
+                    onClick={() => void toggleReading(name, label)}
+                    disabled={autoBusy}
+                    className={`rounded-full border px-3 py-1.5 text-xs font-black disabled:opacity-40 ${on ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "border-red-300 bg-red-50 text-red-700"}`}
+                  >
+                    {label}: {on ? "شغالة" : "واقفة"}
+                    {used ? ` · $${used.usd.toFixed(2)} (${used.calls})` : ""}
+                  </button>
+                );
+              })}
+              {autoApprove.usage_today && (
+                <span className="self-center text-[11px] text-[#556070]">
+                  نصوص ${autoApprove.usage_today.text.usd.toFixed(2)} · PDF ${autoApprove.usage_today.pdf.usd.toFixed(2)}
+                </span>
+              )}
+            </div>
           </div>
         )}
         {status === "pending" && (
@@ -1009,6 +1063,12 @@ export default function WhatsAppInboxTab({
                           )}
                           <td className="p-2">
                             <span className="font-black">{item.unit_type || "—"}</span>
+                            {item.unit_type_raw && item.unit_type_raw.trim().toLowerCase() !== (item.unit_type || "").trim().toLowerCase() && (
+                              <span className="block text-[11px] text-[#556070]">في الرسالة: {item.unit_type_raw}</span>
+                            )}
+                            {pending && priceChecks[String(item.id)]?.type_suggestion && (
+                              <span className="block text-[11px] font-bold text-sky-700">بالسعر والمساحة أقرب لـ {priceChecks[String(item.id)]?.type_suggestion}</span>
+                            )}
                             <span className="block text-xs text-[#556070]">{[item.bedrooms_text, item.phase ? `مرحلة: ${item.phase}` : ""].filter(Boolean).join(" · ")}</span>
                             <div className="mt-1 flex flex-wrap gap-1">
                               {pending && launchUnits[String(item.id)] && <Badge tone="error">🔴 لانش · من غير قواعد السعر</Badge>}
@@ -1073,12 +1133,18 @@ export default function WhatsAppInboxTab({
                             )}
                           </td>
                           <td className="p-2 text-xs text-[#556070]">
-                            {item.down_payment_text || "—"}
-                            <AutoMark source={filled.down_payment_text} />
-                            <span className="block">
-                              {item.installments_text || ""}
-                              <AutoMark source={filled.installments_text} />
-                            </span>
+                            {item.payment_plans?.length ? (
+                              <PlanLines plans={item.payment_plans} />
+                            ) : (
+                              <>
+                                {item.down_payment_text || "—"}
+                                <AutoMark source={filled.down_payment_text} />
+                                <span className="block">
+                                  {item.installments_text || ""}
+                                  <AutoMark source={filled.installments_text} />
+                                </span>
+                              </>
+                            )}
                             {item.finishing && (
                               <span className="block">
                                 {item.finishing}
@@ -1346,8 +1412,28 @@ function when(iso: string | null) {
   return new Date(iso).toLocaleString("ar-EG", { timeZone: "Africa/Cairo", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 }
 
+/** Every payment plan of the message, one line each: «5% · 8 سنين», «كاش · خصم 30% = 9,951,200». */
+function PlanLines({ plans }: { plans: WaPaymentPlan[] }) {
+  return (
+    <>
+      {plans.map((plan, index) => {
+        const months = Math.round(Number(plan.years || 0) * 12);
+        const term = plan.kind === "cash" ? "كاش" : months % 12 ? `${months} شهر` : `${months / 12} سنين`;
+        const down = plan.kind === "cash" || plan.down_payment_pct === null ? "" : `${plan.down_payment_pct}% · `;
+        const discount = Number(plan.discount_pct) > 0 ? ` · خصم ${plan.discount_pct}% = ${formatPrice(plan.price)}` : "";
+        return (
+          <span key={index} className="block whitespace-nowrap">
+            {down}{term}{discount}
+            {plan.later && <span className="block whitespace-normal text-[10px] text-[#7b877f]">{plan.later}</span>}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
 const TEXT_INPUTS: { key: keyof WaInboxValues; label: string; placeholder: string }[] = [
-  { key: "unit_type", label: "النوع *", placeholder: "Apartment / Villa / Chalet" },
+  { key: "unit_type", label: "النوع *", placeholder: "Apartment / Townhouse / Standalone Villa" },
   { key: "bedrooms_text", label: "الغرف", placeholder: "3 Bedrooms" },
   { key: "phase", label: "المرحلة", placeholder: "ESSE Residences / Zone 4" },
   { key: "down_payment_text", label: "المقدم", placeholder: "10%" },
@@ -1450,7 +1536,8 @@ function EditDialog({
     try {
       if (approve) {
         const result = await adminApi.waInboxApprove(token, item.id, values, replaceId, availability, images);
-        await onDone(result.action === "update" ? "اتحدثت الوحدة الموجودة على الموقع" : "اتضافت وحدة جديدة على الموقع");
+        const hidden = result.hidden_units?.length ?? 0;
+        await onDone(`${result.action === "update" ? "اتحدثت الوحدة الموجودة على الموقع" : "اتضافت وحدة جديدة على الموقع"}${hidden ? ` — واتنقلت ${hidden} وحدة قديمة بسعر أقل 20%+ لـ «محتاجة تأكيد» (اتشالت من الموقع)` : ""}`);
       } else {
         await adminApi.waInboxSave(token, item.id, values);
         await onDone("اتحفظت التعديلات — لسه مستنية موافقة");
@@ -1535,8 +1622,21 @@ function EditDialog({
                 value={String(values[key] ?? "")}
                 onChange={(event) => set(key, event.target.value)}
                 placeholder={placeholder}
+                list={key === "unit_type" ? "wa-unit-types" : undefined}
                 className={`${inputClass} ${filled[key] && values[key] === item[key as keyof WaInboxItem] ? "border-sky-300 bg-sky-50" : ""}`}
               />
+            )}
+            {key === "unit_type" && (
+              <>
+                <datalist id="wa-unit-types">{WA_UNIT_TYPES.map((type) => <option key={type} value={type} />)}</datalist>
+                {item.unit_type_raw && <span className="mt-1 block text-[11px] text-[#556070]">الاسم في الرسالة: {item.unit_type_raw} — النوع اللي تختاره هيتحفظ للاسم ده.</span>}
+              </>
+            )}
+            {key === "installments_text" && (item.payment_plans?.length ?? 0) > 0 && (
+              <span className="mt-1 block text-[11px] text-[#556070]">
+                الرسالة فيها {item.payment_plans?.length === 1 ? "خطة واحدة" : `${item.payment_plans?.length} خطط`} وكلها هتنزل على الموقع:
+                <PlanLines plans={item.payment_plans ?? []} />
+              </span>
             )}
             {filled[key] && (
               <span className="mt-1 block text-[11px] font-bold text-sky-700">الرسالة ماذكرتهاش — اتملت {WA_FILL_LABELS[filled[key]]}. راجعها.</span>

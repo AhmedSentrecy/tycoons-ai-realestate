@@ -15,6 +15,8 @@ export interface FakeDb {
   failInsert?: { table: string; at: number; count: number };
   /** Fail the Nth select on a table (1-based), once. */
   failSelect?: { table: string; columns: string };
+  /** Optional stand-in for database functions (admin_apply_ops in test-rules-path.ts). Without it every rpc fails. */
+  rpc?: (name: string, args: Row) => { data: unknown; error: { message: string } | null };
   nextId: number;
 }
 const g = globalThis as unknown as { __fakeDb: FakeDb };
@@ -54,6 +56,7 @@ class Builder implements PromiseLike<{ data: unknown; error: { message: string }
   not(col: string, op: string, v: unknown) { if (op === "is" && v === null) this.filters.push((r) => r[col] != null); return this; }
   gte(col: string, v: unknown) { this.filters.push((r) => String(r[col] ?? "") >= String(v)); return this; }
   gt(col: string, v: unknown) { this.filters.push((r) => String(r[col] ?? "") > String(v)); return this; }
+  lt(col: string, v: unknown) { this.filters.push((r) => String(r[col] ?? "") < String(v)); return this; }
   lte(col: string, v: unknown) { this.filters.push((r) => String(r[col] ?? "") <= String(v)); return this; }
   like(col: string, pattern: string) {
     const re = new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*")}$`);
@@ -129,7 +132,7 @@ class Builder implements PromiseLike<{ data: unknown; error: { message: string }
 export function createClient(_url: string, _key: string, _opts?: unknown) {
   return {
     from: (table: string) => new Builder(table),
-    rpc: () => Promise.resolve({ data: null, error: { message: "rpc not available in the fake" } }),
+    rpc: (name: string, args: Row) => Promise.resolve(fakeDb().rpc ? fakeDb().rpc!(name, args) : { data: null, error: { message: "rpc not available in the fake" } }),
     storage: { from: () => ({ upload: () => Promise.resolve({ error: { message: "no storage in the fake" } }), getPublicUrl: () => ({ data: { publicUrl: "" } }) }) },
   };
 }

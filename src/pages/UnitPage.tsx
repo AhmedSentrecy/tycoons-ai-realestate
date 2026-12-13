@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useScrollTopOnNavigation } from "@/hooks/useScrollTopOnNavigation";
 import { unitInquiry } from "../../netlify/functions/_inventory-facts.cjs";
+import { hasDiscountedPlan, planRows, plansSentence, projectPlanText } from "../../netlify/functions/_payment-plans.cjs";
 import { unitPath } from "@/lib/unitUrl";
 import {
   ArrowLeft,
@@ -131,6 +132,13 @@ export default function UnitPage() {
   const area = areaFor(unit.location);
   const facts = areaFacts(area.slug);
   const stats = computeUnitStats(unit.starting_price, unit.area_sqm, siblings);
+  // The unit's price is the original price; every plan the developer announced is listed with its own discount.
+  const plans = planRows(unit, "ar", (value) => arabicField(value));
+  const plansText = plansSentence(unit, "ar");
+  const discounted = hasDiscountedPlan(unit);
+  const projectPlan = plans.length || unit.down_payment_text || unit.installments_text
+    ? ""
+    : projectPlanText({ down_payment_text: unit.project_down_payment_text, installments_text: unit.project_installments_text }, "ar", (value) => arabicField(value));
   const seed = unit.id;
   const introVars = {
     unitType: unitTypeAr,
@@ -154,7 +162,7 @@ export default function UnitPage() {
       `كام سعر ${unitTypeAr} في ${unit.project_name}؟`,
       `السعر يبدأ من ${formatPrice(unit.starting_price)} جنيه لمساحة ${unit.area_sqm} م²، حسب آخر تحديث. السعر والتوفر يحتاجان تأكيد وقت الطلب.`,
     ],
-    ["إيه خطة السداد المتاحة؟", `${arabicField(unit.down_payment_text, "المقدم يُحدَّد حسب المشروع.")} ${arabicField(unit.installments_text, "الأقساط تُحدَّد حسب المشروع وموعد الاستلام.")}`],
+    ["إيه خطة السداد المتاحة؟", plansText || projectPlan || `${arabicField(unit.down_payment_text, "المقدم يُحدَّد حسب المشروع.")} ${arabicField(unit.installments_text, "الأقساط تُحدَّد حسب المشروع وموعد الاستلام.")}`],
     ["إيه التشطيب؟", arabicField(unit.finishing, "قيد التأكيد مع المطور.")],
     ["امتى الاستلام؟", arabicField(unit.delivery_text, "موعد الاستلام يتأكد مع المطور وقت الطلب.")],
     [`هل ${area.ar} مكان مناسب للسكن أو الاستثمار؟`, facts.buyerNote],
@@ -232,8 +240,34 @@ export default function UnitPage() {
           [WalletCards, "خطة السداد", arabicField(unit.installments_text, "حسب آخر تحديث")],
           [Building2, "التشطيب", arabicField(unit.finishing, "قيد التأكيد")],
         ].map(([Icon, label, value]) => { const DetailIcon = Icon as typeof BedDouble; return <div key={String(label)} className="rounded-2xl border border-[#dde4ee] bg-white/70 p-5"><DetailIcon className="h-5 w-5 text-[#b47c17]" /><p className="mt-3 text-xs text-[#7b877f]">{String(label)}</p><p className="mt-1 font-bold">{String(value)}</p></div>; })}</div></article>
-        <aside className="rounded-3xl bg-[#0a1628] p-7 text-white lg:sticky lg:top-28 lg:self-start"><p className="text-sm text-white/55">السعر يبدأ من</p><p className="mt-2 text-3xl font-extrabold text-[#f8dfa6]">{formatPrice(unit.starting_price)} جنيه</p><p className="mt-5 text-sm text-white/70">{unit.down_payment_text}</p>{bookingLabel(unit.starting_price, unit.down_payment_text) ? <p className="mt-1 text-base font-bold text-[#f8dfa6]">{bookingLabel(unit.starting_price, unit.down_payment_text)}</p> : null}<Link to={unit.project_slug ? `/projects/${unit.project_slug}` : "/"} className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[#f0bd4f]">شوف المشروع بالكامل <ArrowLeft className="h-4 w-4" /></Link></aside>
+        <aside className="rounded-3xl bg-[#0a1628] p-7 text-white lg:sticky lg:top-28 lg:self-start"><p className="text-sm text-white/55">{discounted ? "السعر قبل الخصم" : "السعر يبدأ من"}</p><p className="mt-2 text-3xl font-extrabold text-[#f8dfa6]">{formatPrice(unit.starting_price)} جنيه</p><p className="mt-5 text-sm text-white/70">{unit.down_payment_text}</p>{bookingLabel(unit.starting_price, unit.down_payment_text) ? <p className="mt-1 text-base font-bold text-[#f8dfa6]">{bookingLabel(unit.starting_price, unit.down_payment_text)}</p> : null}<Link to={unit.project_slug ? `/projects/${unit.project_slug}` : "/"} className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[#f0bd4f]">شوف المشروع بالكامل <ArrowLeft className="h-4 w-4" /></Link></aside>
       </div></section>
+
+      {plans.length > 0 && <section id="payment-plans" className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">
+        <h2 className="text-2xl font-extrabold">خطط السداد المتاحة</h2>
+        <div className="mt-5 overflow-x-auto rounded-2xl border border-[#dde4ee] bg-white/70">
+          <table className="w-full min-w-[480px] text-right text-sm">
+            <thead className="bg-[#eef2f8] text-[#556070]"><tr><th scope="col" className="p-3 font-bold">الخطة</th><th scope="col" className="p-3 font-bold">الخصم</th><th scope="col" className="p-3 font-bold">السعر</th></tr></thead>
+            <tbody>
+              {plans.map((plan, index) => (
+                <tr key={`${plan.name}-${index}`} className="border-t border-[#dde4ee]">
+                  <td className="p-3 font-bold">{plan.name}{plan.later && <span className="mt-1 block text-xs font-normal text-[#7b877f]">{plan.later}</span>}</td>
+                  <td className="p-3">{plan.discount}</td>
+                  <td className="p-3 font-bold">{plan.price}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-xs text-[#7b877f]">{discounted
+          ? `السعر الأصلي للوحدة ${formatPrice(unit.starting_price)} جنيه قبل أي خصم، وكل خطة مكتوب قدامها الخصم بتاعها والسعر بعده، زي ما المطور أعلنها.`
+          : "دي خطط السداد اللي المطور أعلنها للوحدة دي على السعر المكتوب."} الخطط والخصومات بتتغير ولازم تتأكد وقت الطلب.</p>
+      </section>}
+
+      {projectPlan && <section id="payment-plans" className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">
+        <h2 className="text-2xl font-extrabold">خطة السداد</h2>
+        <p className="mt-4 font-light leading-loose text-[#556070]">{projectPlan}</p>
+      </section>}
 
       {gVilla && <section id="what-is-g-villa" className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">
         <h2 className="text-2xl font-extrabold">يعني إيه جي فيلا (G-Villa)؟</h2>

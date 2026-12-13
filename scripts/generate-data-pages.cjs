@@ -5,7 +5,7 @@ const path = require("node:path");
 const { renderProjectStatic, renderUnitStatic, pageShell } = require("./lib/data-pages.cjs");
 const { editorialArticleView, fetchDevelopers, projectLogo } = require("../netlify/functions/_seo-utils.cjs");
 const { projectAliases } = require("./lib/project-aliases.cjs");
-const { indexableUnitIds } = require("../netlify/functions/_unit-indexing.cjs");
+const { indexableUnitIds, projectPlanIds } = require("../netlify/functions/_unit-indexing.cjs");
 const { unitPath } = require("../netlify/functions/_unit-url.cjs");
 const { withoutMergedArticles } = require("../netlify/functions/_merged-articles.cjs");
 const { projectsFromUnits } = require("../src/lib/projectFaq.ts");
@@ -106,7 +106,7 @@ async function main() {
     .map((project) => ({ ...project, logo: projectLogo(project) }));
   const bySlug = new Map(normalizedProjects.map((p) => [p.slug, p]));
   const projectById = new Map(normalizedProjects.map((project) => [project.id, project]));
-  const indexableIds = indexableUnitIds(units);
+  const indexableIds = indexableUnitIds(units, projectPlanIds(projects));
   const unitsByProject = new Map();
   for (const unit of units) {
     const source = projectById.get(unit.project_id);

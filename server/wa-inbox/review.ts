@@ -97,7 +97,12 @@ export type Doubt =
   | "draft_review" | "draft_researching"
   // Price rules (Dec 2026): 10-20% from the site's price = a look; over 20% = most likely wrong; a raise of the
   // whole phase waits as one card; the first unit of its type with no phase shown waits for the admin.
-  | "price_review" | "price_suspect" | "phase_raise" | "first_no_phase";
+  | "price_review" | "price_suspect" | "phase_raise" | "first_no_phase"
+  // Rules of 13 Dec 2026: a payment plan whose numbers do not add up, a price per m2 far from the rest of the
+  // project, and a developer product name that is not in the fixed type list yet.
+  | "plan_error" | "price_per_meter" | "unknown_type"
+  // The project has phases on the site and the message names none: the admin picks the phase (or approves as is).
+  | "no_phase";
 
 export interface ReviewContext {
   /** The unit is linked to a project on the site. */
@@ -116,6 +121,14 @@ export interface ReviewContext {
   priceCheck?: (row: Row) => PriceVerdict | "";
   /** The project has a main area (site project or draft). */
   hasArea: (row: Row) => boolean;
+  /** The unit's payment plans failed their check (price after discount, duration, down payment). */
+  planError?: (row: Row) => boolean;
+  /** The unit's price per m2 is far from its project's (under half or over 2.5 times the median). */
+  pricePerMeterOff?: (row: Row) => boolean;
+  /** The unit's type wording is not in the fixed list (a developer product name nobody mapped yet). */
+  unknownType?: (row: Row) => boolean;
+  /** The unit's project has phases on the site and the unit has none. */
+  phaseMissing?: (row: Row) => boolean;
 }
 
 /** Collects the developers seen per project key (dev_conflict). */
@@ -152,7 +165,10 @@ export function doubtsFor(row: Row, ctx: ReviewContext): Doubt[] {
   if (!text(row.unit_type)) out.push("missing_type");
   if (!(Number(row.area_sqm) > 0)) out.push("missing_area");
   if (!(Number(row.starting_price) > 0)) out.push("missing_price");
-  if (!text(row.down_payment_text) || !text(row.installments_text)) out.push("missing_payment");
+  // 13 Dec 2026: a unit never borrows its project's payment plan, so a message with no plan is not a doubt:
+  // the unit shows its price and the project page shows the project's plan.
+  if (ctx.planError?.(row)) out.push("plan_error");
+  if (ctx.unknownType?.(row)) out.push("unknown_type");
   if (!text(row.delivery_text)) out.push("missing_delivery");
   // Build rule (docs/BUILD-RULES.md §4): finishing is saved when known but never holds a unit back
   // (the site's top page, the G-Villa unit, has none). Payment plan and delivery do.
@@ -165,6 +181,8 @@ export function doubtsFor(row: Row, ctx: ReviewContext): Doubt[] {
     else if (verdict === "suspect") out.push("price_suspect");
     else if (verdict === "raise") out.push("phase_raise");
     else if (verdict === "first_no_phase") out.push("first_no_phase");
+    if (ctx.pricePerMeterOff?.(row)) out.push("price_per_meter");
+    if (ctx.phaseMissing?.(row) && verdict !== "first_no_phase") out.push("no_phase");
   } else {
     const old = ctx.replacedPrice?.get(id);
     const price = Number(row.starting_price);

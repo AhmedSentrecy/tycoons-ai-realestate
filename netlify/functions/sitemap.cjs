@@ -10,7 +10,7 @@ const {
   escapeHtml,
 } = require("./_seo-utils.cjs");
 const { developerGroups, developerKey, fetchDevelopers, isApartmentUnit, APARTMENT_PAGE_AREAS } = require("./_seo-utils.cjs");
-const { indexableUnitIds } = require("./_unit-indexing.cjs");
+const { indexableUnitIds, projectPlanIds } = require("./_unit-indexing.cjs");
 const { canonicalProjectSlug } = require("./_inventory-facts.cjs");
 const { groupProjects } = require("./_seo-utils.cjs");
 const { publishedProjectSlugs } = require("./_project-indexing.cjs");
@@ -64,7 +64,7 @@ async function fetchPublishedArticles() {
 exports.handler = async function handler() {
   try {
     const [projects, units, articles, offers] = await Promise.all([
-      fetchRows("projects", "id,name,slug,developer,location,last_updated_at,image_url,gallery_urls,targeting,merged_into"),
+      fetchRows("projects", "id,name,slug,developer,location,last_updated_at,image_url,gallery_urls,targeting,merged_into,down_payment_text,installments_text"),
       fetchRows("units", "id,project_id,project_name,developer,location,unit_type,bedrooms_text,area_sqm,starting_price,description,down_payment_text,installments_text,delivery_text,last_updated_at", {
         availability_status: "eq.available",
         project_id: "not.is.null",
@@ -86,7 +86,7 @@ exports.handler = async function handler() {
     }
     const projectsById = new Map(projects.map((project) => [project.id, project]));
     const publishedSlugs = publishedProjectSlugs(projects, units);
-    const indexableIds = indexableUnitIds(units);
+    const indexableIds = indexableUnitIds(units, projectPlanIds(projects));
     const urls = new Map([
       [`${SITE_URL}/about`, null],
       [`${SITE_URL}/faq`, null],

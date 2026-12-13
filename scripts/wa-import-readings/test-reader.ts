@@ -1,0 +1,187 @@
+// End-to-end test of the WhatsApp reader (server/wa-direct/index.ts) after the cost rules of 13 Dec 2026. TEST DATA ONLY.
+// The real function runs in Deno. Nothing leaves the machine: the database is the in-memory fake, and every outgoing
+// request (Claude, wa-inbox, the WAHA file download) is answered here and recorded, so the test can say exactly which
+// model was asked, how often, and with what.
+// Run: deno run --no-lock --no-config --allow-env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,ANTHROPIC_API_KEY \
+//        --import-map=scripts/wa-import-readings/import_map_reader.json scripts/wa-import-readings/test-reader.ts
+import { deepStrictEqual as assertEquals, ok as assert } from "node:assert/strict";
+
+Deno.env.set("SUPABASE_URL", "http://fake.invalid");
+Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "fake");
+Deno.env.set("ANTHROPIC_API_KEY", "test-key-not-real");
+const KEY = "test-intake-key-only-in-this-fixture";
+type Row = Record<string, unknown>;
+
+(globalThis as unknown as { __fakeDb: unknown }).__fakeDb = {
+  nextId: 1,
+  unique: { wa_message_log: "message_id" },
+  tables: {
+    media_admin_settings: [{ key: "wa_inbox_key", value: KEY }, { key: "wa_reader_daily_cap", value: "3.5" }],
+    wa_groups: [
+      { group_id: "g-mar@g.us", name: "Marakez / Tai Tycoons", track: true, developer: "Marakez" },
+      { group_id: "g-brokers@g.us", name: "New Cairo deals", track: true, developer: null },
+      { group_id: "g-con@g.us", name: "Concrete 🤝 Tai Tycoons", track: true, developer: null },
+    ],
+    developers: [{ name: "Marakez", aliases: [] }, { name: "Concrete Development", aliases: ["Concrete"] }],
+    projects: [
+      { name: "DISTRICT 5", developer: "Marakez", location: "South New Cairo", merged_into: null },
+      { name: "Jiwar Residence", developer: "Concrete Development", location: "6th Settlement, New Cairo", merged_into: null },
+    ],
+    wa_message_log: [] as Row[], ai_usage: [] as Row[], wa_sheet_seen: [],
+  },
+};
+const { fakeDb } = await import("./fake-supabase.ts");
+const db = fakeDb();
+const logs = () => db.tables.wa_message_log;
+const logOf = (id: string) => logs().find((row) => row.message_id === id)!;
+
+// ---------- everything the function sends out is answered here ----------
+const claude: { model: string; system: number; text: string; image: boolean }[] = [];
+const intake: Row[] = [];
+/** What "Claude" answers, by model: the test sets it before each message. */
+let answers: Record<string, Row> = {};
+const files: Record<string, Uint8Array> = {};
+globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
+  const url = String(input instanceof Request ? input.url : input);
+  if (url.startsWith("https://api.anthropic.com/")) {
+    const body = JSON.parse(String(init?.body));
+    const content = body.messages[0].content as Row[];
+    claude.push({ model: body.model, system: String(body.system[0].text).length, text: String(content[0].text), image: content.some((part) => part.type === "image") });
+    const answer = answers[body.model] ?? { is_inventory: false, message_note: "not inventory", units: [] };
+    return Promise.resolve(new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(answer) }], stop_reason: "end_turn", usage: { input_tokens: 3000, output_tokens: 500 } }), { status: 200 }));
+  }
+  if (url.endsWith("/functions/v1/wa-inbox")) {
+    const form = Object.fromEntries(new URLSearchParams(String(init?.body)));
+    if (form.action === "track") return Promise.resolve(new Response(JSON.stringify({ track: true }), { status: 200 }));
+    const units = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(form.units_b64), (c) => c.charCodeAt(0)))).units as Row[];
+    intake.push({ message_id: form.message_id, units });
+    return Promise.resolve(new Response(JSON.stringify({ stored: units.length }), { status: 200 }));
+  }
+  if (files[url]) return Promise.resolve(new Response(files[url], { status: 200 }));
+  return Promise.resolve(new Response("not found", { status: 404 }));
+}) as typeof fetch;
+
+let handler: (req: Request) => Response | Promise<Response> = () => new Response("no handler");
+(Deno as unknown as { serve: unknown }).serve = (h: typeof handler) => { handler = h; return {}; };
+await import("../../server/wa-direct/index.ts");
+
+let n = 0;
+const send = async (group: string, body: string, media?: { url: string; mimetype: string; filename?: string }, sender = "Agent") => {
+  const id = `fixture.wa.${++n}`;
+  const res = await handler(new Request(`http://fake.invalid/?key=${KEY}`, { method: "POST", body: JSON.stringify({
+    event: "message", payload: { from: group, id, body, fromMe: false, ...(media ? { media } : {}), _data: { Info: { PushName: sender } } } }) }));
+  assertEquals(res.status, 200);
+  return id;
+};
+const unit = (o: Row = {}): Row => ({ project_name: "DISTRICT 5", developer: "Marakez", unit_type: "Apartment", bedrooms_text: "2", area_sqm: 126, starting_price: 14_216_000,
+  payment_plans: [{ kind: "installment", down_payment_pct: 5, years: 8, discount_pct: 0, price: 0, later: "" }], ...o });
+const reading = (units: Row[]) => ({ is_inventory: true, message_note: "", units });
+const HAIKU = "claude-haiku-5-5", SONNET = "claude-sonnet-5-5";
+const TEXT = "DISTRICT 5 by Marakez: apartment 2 bedrooms 126 sqm, total price 14,216,000 EGP, 5% down payment over 8 years. Call 01000000001";
+
+// ---------- 1) A text message: the small model, a short prompt, only the group's developer's projects ----------
+answers = { [HAIKU]: reading([unit()]) };
+const m1 = await send("g-mar@g.us", TEXT);
+assertEquals(claude.length, 1);
+assertEquals(claude[0].model, HAIKU);
+assert(claude[0].system < 10_000, "the fixed prompt no longer carries the whole site");
+assert(claude[0].text.includes("KNOWN PROJECTS (developer of this group: Marakez): DISTRICT 5 = South New Cairo"));
+assert(!claude[0].text.includes("Jiwar Residence"), "another developer's projects do not ride along");
+assertEquals([logOf(m1).status, logOf(m1).units_stored], ["stored", 1]);
+assertEquals(intake.length, 1);
+assertEquals(db.tables.ai_usage.map((row) => [row.source, row.model]), [["wa_reader_text", HAIKU]]);
+
+// ---------- 2) The same announcement in another group, signed by another agent: not read again ----------
+const m2 = await send("g-brokers@g.us", TEXT.replace("01000000001", "01222222222"), undefined, "Other agent");
+assertEquals([claude.length, logOf(m2).status], [1, "duplicate_content"]);
+assert(String(logOf(m2).error).includes("same text as message"));
+
+// ---------- 3) A group with no developer set: named in its title; no developer at all: every project name ----------
+answers = {};
+await send("g-con@g.us", "Jiwar Residence new units available now, prices start 6,831,000 EGP for 138 sqm");
+assert(claude[1].text.includes("KNOWN PROJECTS (developer of this group: Concrete Development): Jiwar Residence = 6th Settlement, New Cairo"));
+await send("g-brokers@g.us", "Looking for units: any 3 bedroom apartment under 9,000,000 in New Cairo please");
+assert(claude[2].text.includes('KNOWN PROJECTS (all developers, written "projects @ developer"): DISTRICT 5 @ Marakez | Jiwar Residence @ Concrete Development'));
+assertEquals(logs().at(-1)!.status, "not_inventory");
+
+// ---------- 4) A photo of a price table: the small model reads, and the dense table goes to the strong model ----------
+files["http://waha.invalid/files/table.jpg"] = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+const table = Array.from({ length: 6 }, (_, i) => unit({ area_sqm: 100 + i * 10, starting_price: 11_000_000 + i * 1_000_000 }));
+answers = { [HAIKU]: reading(table.map((row) => ({ ...row, starting_price: 1 }))), [SONNET]: reading(table) };
+const before = claude.length;
+const m4 = await send("g-mar@g.us", "Updated availability", { url: "http://waha.invalid/files/table.jpg", mimetype: "image/jpeg", filename: "table.jpg" });
+assertEquals(claude.slice(before).map((call) => [call.model, call.image]), [[HAIKU, true], [SONNET, true]]);
+assertEquals([logOf(m4).status, logOf(m4).units_found, logOf(m4).error], ["stored", 6, "read twice: price_per_meter"]);
+assertEquals((intake.at(-1)!.units as Row[])[0].starting_price, 11_000_000, "the strong model's reading is the one kept");
+assertEquals(db.tables.ai_usage.at(-1)!.source, "wa_reader_image_check");
+
+// ---------- 5) The very same photo forwarded to another group: not read again. Same caption, other photo: read ----------
+const m5 = await send("g-brokers@g.us", "Updated availability", { url: "http://waha.invalid/files/table.jpg", mimetype: "image/jpeg", filename: "IMG-1.jpg" });
+assertEquals([claude.length, logOf(m5).status], [before + 2, "duplicate_content"]);
+files["http://waha.invalid/files/other.jpg"] = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9, 9]);
+answers = { [HAIKU]: reading([unit({ area_sqm: 164, bedrooms_text: "3", starting_price: 21_158_000 })]) };
+const m5b = await send("g-mar@g.us", "Updated availability", { url: "http://waha.invalid/files/other.jpg", mimetype: "image/jpeg", filename: "table.jpg" });
+assertEquals([logOf(m5b).status, claude.at(-1)!.model, claude.length], ["stored", HAIKU, before + 3], "one clean unit: the small model is enough");
+
+// ---------- 6) A plan that does not add up in a text message: the strong model re-reads it ----------
+answers = {
+  [HAIKU]: reading([unit({ project_name: "Jiwar Residence", developer: "Concrete Development", area_sqm: 138, starting_price: 6_831_000,
+    payment_plans: [{ kind: "installment", down_payment_pct: 10, years: 10, discount_pct: 10, price: 4_781_700, later: "" }] })]),
+  [SONNET]: reading([unit({ project_name: "Jiwar Residence", developer: "Concrete Development", area_sqm: 138, starting_price: 6_831_000,
+    payment_plans: [{ kind: "installment", down_payment_pct: 10, years: 10, discount_pct: 10, price: 6_147_900, later: "" }, { kind: "installment", down_payment_pct: 15, years: 8, discount_pct: 30, price: 4_781_700, later: "" }] })]),
+};
+const m6 = await send("g-con@g.us", "JIWAR Residence 138 sqm 6,831,000. 10% over 10 years with 10% discount = 6,147,900. 15% over 8 years with 30% discount = 4,781,700");
+assertEquals(logOf(m6).error, "read twice: plan_error");
+assertEquals(((intake.at(-1)!.units as Row[])[0].payment_plans as Row[]).length, 2);
+
+// ---------- 7) The day's cap: ordinary messages wait, a launch is still read, nothing is lost ----------
+const spentSoFar = (db.tables.ai_usage as Row[]).reduce((sum, row) => sum + Number(row.cost_usd), 0);
+assert(spentSoFar > 0 && spentSoFar < 0.2, `a day of this test costs cents: ${spentSoFar}`);
+db.tables.ai_usage.push({ source: "wa_research", model: SONNET, cost_usd: 3.0, created_at: new Date().toISOString() });
+const calls = claude.length;
+answers = { [HAIKU]: reading([unit({ area_sqm: 90, bedrooms_text: "1", starting_price: 9_021_000 })]) };
+const m7 = await send("g-mar@g.us", "Crescent Walk apartment 1 bedroom 90 sqm total 9,021,000 EGP over 10 years");
+assertEquals([logOf(m7).status, claude.length], ["waiting_budget", calls], "85% of the cap is spent: it waits, and costs nothing");
+const m7b = await send("g-mar@g.us", "NEW LAUNCH District 5 phase 2: EOI 100,000 EGP, prices from 9,021,000 for 90 sqm");
+assertEquals([logOf(m7b).status, claude.length], ["stored", calls + 1], "a launch may use the reserved 15%");
+db.tables.ai_usage.push({ source: "wa_reader", model: SONNET, cost_usd: 0.6, created_at: new Date().toISOString() });
+const m7c = await send("g-mar@g.us", "NEW LAUNCH Ramla: EOI 200,000 EGP, chalets from 22,176,000 for 131 sqm");
+assertEquals(logOf(m7c).status, "waiting_budget", "the whole cap is spent: even a launch waits");
+
+// ---------- 8) The next day (yesterday's spend no longer counts): the drain reads what waited, the launch first ----------
+for (const row of db.tables.ai_usage as Row[]) row.created_at = new Date(Date.now() - 2 * 86_400_000).toISOString();
+const order: string[] = [];
+const seenBefore = intake.length;
+const drain = await handler(new Request("http://fake.invalid/", { method: "POST", headers: { "x-intake-key": KEY }, body: JSON.stringify({ action: "drain" }) }));
+assertEquals(await drain.json(), { waiting: 2, read: 2, given_up: 0 });
+for (const item of intake.slice(seenBefore)) order.push(String(item.message_id));
+assertEquals(order, [m7c, m7], "the launch is read before the ordinary message");
+assertEquals([logOf(m7).status, logOf(m7c).status], ["stored", "stored"]);
+assertEquals((await handler(new Request("http://fake.invalid/?key=wrong", { method: "POST", body: JSON.stringify({ action: "drain" }) }))).status, 401);
+
+// ---------- 9) A message that waited more than 3 days is given up, not read ----------
+logs().push({ id: 9001, message_id: "fixture.old", group_id: "g-mar@g.us", group_name: "Marakez / Tai Tycoons", kind: "text", body: TEXT + " again", status: "waiting_budget", created_at: new Date(Date.now() - 4 * 86_400_000).toISOString() });
+const late = await handler(new Request("http://fake.invalid/", { method: "POST", headers: { "x-intake-key": KEY }, body: JSON.stringify({ action: "drain" }) }));
+assertEquals((await late.json()).read, 0);
+assertEquals(logOf("fixture.old").status, "budget_expired");
+
+// ---------- 10) «وقّف كل الأتمتة»: nothing is read, nothing is drained ----------
+db.tables.media_admin_settings.push({ key: "wa_automation_paused", value: "on" });
+const total = claude.length;
+const m10 = await send("g-mar@g.us", "DISTRICT 5 duplex 3 bedrooms 218 sqm total 24,051,000 EGP over 8 years");
+assertEquals([logOf(m10).status, claude.length], ["paused", total]);
+assertEquals(await (await handler(new Request("http://fake.invalid/", { method: "POST", headers: { "x-intake-key": KEY }, body: JSON.stringify({ action: "drain" }) }))).json(), { paused: true });
+
+// ---------- 11) «قراية الصور» off: a photo is kept, not read, and costs nothing; text is still read ----------
+db.tables.media_admin_settings.splice(db.tables.media_admin_settings.findIndex((row: Row) => row.key === "wa_automation_paused"), 1);
+db.tables.media_admin_settings.push({ key: "wa_read_images", value: "off" });
+files["http://waha.invalid/files/third.jpg"] = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 7, 7, 7, 7]);
+const before11 = claude.length;
+const m11 = await send("g-mar@g.us", "Availability", { url: "http://waha.invalid/files/third.jpg", mimetype: "image/jpeg", filename: "third.jpg" });
+assertEquals([logOf(m11).status, claude.length], ["kind_off", before11]);
+answers = { [HAIKU]: reading([unit({ area_sqm: 140, bedrooms_text: "3", starting_price: 18_000_000 })]) };
+const m11b = await send("g-mar@g.us", "DISTRICT 5 apartment 3 bedrooms 140 sqm total 18,000,000 EGP 5% over 8 years, ready to move soon");
+assertEquals([logOf(m11b).status, claude.length], ["stored", before11 + 1]);
+
+console.log(`WhatsApp reader, cost rules of 13 Dec 2026 (test data only): all checks passed — ${claude.length} Claude calls for ${n} messages`);
+Deno.exit(0);

@@ -8,6 +8,13 @@
 //   4. sends the text / image / PDF / sheet (as CSV) to Claude with the Tycoons rules (prompt.ts)
 //   5. wa-inbox "intake_batch" -> units wait in the admin page for approval
 // Every message that passed the filter is logged in public.wa_message_log.
+// Reading cost (13 Dec 2026, after November's credit was spent in six days):
+//   - a text already read in another group in the last 7 days, or the very same file, is not read again;
+//   - reading stops for the day at the daily cap (setting wa_reader_daily_cap, US dollars, shared with the research
+//     in wa-inbox). A message that arrives after that waits (status "waiting_budget") and is read by the "drain"
+//     action (pg_cron) once there is room again, launches and offers first; after 3 days it is given up;
+//   - the small model reads first and the strong model re-reads only what fails the checks (setting wa_reader_mode);
+//   - the prompt carries only the projects of the group's developer, not the whole site.
 // Ahmed's own group «website offers and updates» is different (1 Dec 2026): every message in it is kept (any
 // text length, photos, videos, PDFs, sheets), its file is copied to property-images/wa-site/ and the row gets
 // status "site_new". It is never filtered and never sent to the WhatsApp reader; Claude's site task publishes it.
@@ -17,14 +24,20 @@
 // Deploy with verify_jwt = false (WAHA cannot send a Supabase JWT; the ?key= check protects it).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
-import { SYSTEM_PROMPT, UNITS_SCHEMA } from "./prompt.ts";
+import { SYSTEM_PROMPT, UNITS_SCHEMA, knownProjectsText } from "./prompt.ts";
+import { contentKey, firstModel, isHotMessage, mayReadNow, needsSecondRead, STRONG_MODEL, type ReaderMode } from "./rules.ts";
 import { isCommand, isOwner, runCommand, senderNumbers } from "./commands.ts";
 
 type Json = Record<string, unknown>;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const db = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-const MODEL = "claude-sonnet-5-5";
 const SHEET_REPEAT_DAYS = 7;
+/** The same text or file read again within these days is a repeat. */
+const REPEAT_DAYS = 7;
+/** A message that waited this long for room in the daily cap is given up (its inventory is stale by then). */
+const WAIT_DAYS = 3;
+/** The drain stops starting new readings after this long (the function itself is stopped at 150 seconds). */
+const DRAIN_MS = 60_000;
 const MAX_SHEET_CHARS = 120_000;
 const KEYWORDS = /sold|reserved|available|price|مباع|اتباع|خلص|محجوز|متاح|سعر|اسعار|أسعار|متر|مليون|مقدم|تقسيط|استلام|شيت|لانش|launch|payment ?plan|backloaded|back ?loaded|installments?|down ?payment|quarterly|خط[ةه] ال?سداد|جدول ال?سداد|نظام ال?سداد|أنظمة ال?سداد|انظمة ال?سداد|سداد|أقساط|اقساط|قسط|دفعات|دفعة|سنوي|ربع ?سنوي|نص ?سنوي|على الاستلام|سنين/i;
 
@@ -52,6 +65,61 @@ async function settings() {
   if (error) throw new Error("settings_unavailable");
   settingsCache = Object.fromEntries((data ?? []).map((row) => [row.key, text(row.value)]));
   return settingsCache;
+}
+
+/** Settings that must work at once when the admin changes them (never cached). */
+async function freshSetting(key: string) {
+  const { data } = await db.from("media_admin_settings").select("value").eq("key", key).maybeSingle();
+  return text(data?.value);
+}
+
+/** What the WhatsApp work (this reader + the research in wa-inbox) spent on Claude since midnight, Cairo time. */
+async function waSpentToday(): Promise<number> {
+  const cairo = new Date(Date.now() + 2 * 3600_000);
+  const day = new Date(Date.UTC(cairo.getUTCFullYear(), cairo.getUTCMonth(), cairo.getUTCDate()) - 2 * 3600_000).toISOString();
+  const { data, error } = await db.from("ai_usage").select("cost_usd").like("source", "wa_%").gte("created_at", day).limit(20000);
+  if (error) throw new Error(`spend_unavailable:${error.message}`);
+  return (data ?? []).reduce((sum, row) => sum + (Number(row.cost_usd) || 0), 0);
+}
+
+const sha256 = async (value: Uint8Array | string) =>
+  Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", (typeof value === "string" ? new TextEncoder().encode(value) : value) as BufferSource)))
+    .map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+/** The image type from the file itself (a waiting message is read later from its saved link, with no MIME type). */
+function imageType(bytes: Uint8Array) {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return "image/jpeg";
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "image/png";
+  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) return "image/gif";
+  if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[8] === 0x57 && bytes[9] === 0x45) return "image/webp";
+  return "";
+}
+
+const plain = (value: unknown) => text(value).toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, "");
+let projectsCache: { at: number; projects: Json[]; developers: Json[] } | null = null;
+
+/**
+ * The site's projects the reader may match, as text for the message (prompt.ts knownProjectsText). Only the projects
+ * of the group's developer: the one the admin set for the group, else a developer named in the group's title. The
+ * whole site (about 350 projects with their locations) used to ride along with every single message.
+ */
+async function knownProjects(groupId: string, groupName: string) {
+  if (!projectsCache || Date.now() - projectsCache.at > 10 * 60_000) {
+    const [{ data: projects }, { data: developers }] = await Promise.all([
+      db.from("projects").select("name,developer,location").is("merged_into", null).limit(5000),
+      db.from("developers").select("name,aliases").limit(2000),
+    ]);
+    projectsCache = { at: Date.now(), projects: (projects ?? []) as Json[], developers: (developers ?? []) as Json[] };
+  }
+  const { data: group } = await db.from("wa_groups").select("developer").eq("group_id", groupId).maybeSingle();
+  let developer = text(group?.developer);
+  if (!developer) {
+    const title = plain(groupName.replace(/tai\s*tycoons|tycoons/gi, " "));
+    const named = projectsCache.developers.find((row) => [row.name, ...(Array.isArray(row.aliases) ? row.aliases : [])]
+      .map(plain).some((name) => name.length >= 4 && title.includes(name)));
+    developer = text(named?.name);
+  }
+  return knownProjectsText(projectsCache.projects, developer);
 }
 
 // ---------- 1. light filter (same as the last Make filter) ----------
@@ -167,7 +235,7 @@ export async function logClaudeUsage(source: string, model: string, usage: unkno
  */
 const LONG_TEXT = 1500;
 
-async function askClaude(content: unknown[], big = false): Promise<Json> {
+async function askClaude(content: unknown[], big: boolean, model: string, source: string): Promise<Json> {
   const s = await settings();
   const key = Deno.env.get("ANTHROPIC_API_KEY") || s.anthropic_api_key;
   if (!key) throw new Error("ANTHROPIC_API_KEY_missing");
@@ -175,7 +243,7 @@ async function askClaude(content: unknown[], big = false): Promise<Json> {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
-      model: MODEL,
+      model,
       max_tokens: 16000,
       // Prompt caching: the long Tycoons rules are the same for every WhatsApp message, so Claude keeps
       // them for a few minutes and re-reads them at about 10% of the normal input price.
@@ -187,9 +255,9 @@ async function askClaude(content: unknown[], big = false): Promise<Json> {
     signal: AbortSignal.timeout(130_000),
   });
   const data = (await response.json().catch(() => ({}))) as Json;
-  if (response.ok) await logClaudeUsage("wa_reader", MODEL, data.usage);
+  if (response.ok) await logClaudeUsage(source, model, data.usage);
   // Safety net: if the API refuses the big-message settings, read it the normal way.
-  if (!response.ok && big && response.status === 400) return askClaude(content, false);
+  if (!response.ok && big && response.status === 400) return askClaude(content, false, model, source);
   if (!response.ok) throw new Error(`claude_${response.status}:${text((data.error as Json | undefined)?.message).slice(0, 300)}`);
   const block = ((data.content as Json[]) ?? []).find((item) => item.type === "text");
   try {
@@ -397,6 +465,12 @@ async function readSiteMessage(logId: number, body: string, image: { mime: strin
 
 // ---------- 2-5. background work for one message ----------
 
+/** One group message, from the webhook or from the waiting list. */
+interface Incoming {
+  logId: number | null; messageId: string; groupId: string; groupName: string; sender: string; kind: Kind;
+  body: string; mediaUrl: string; fileName: string; mime: string;
+}
+
 async function processMessage(event: Json, kind: Kind) {
   const payload = (event.payload ?? {}) as Json;
   const media = (payload.media ?? {}) as Json;
@@ -426,61 +500,178 @@ async function processMessage(event: Json, kind: Kind) {
     if (tracked.track === false) return await logUpdate(logId, { status: "group_off" });
     // «وقّف كل الأتمتة» in the admin: the message is kept (text + media link) but not sent to Claude.
     if (await automationPaused()) return await logUpdate(logId, { status: "paused" });
-
-    const header = `WhatsApp group: ${groupName}\nSender: ${sender || "unknown"}\nAttached file: ${fileName || "none"} (${text(media.mimetype) || "none"})\nMessage text:\n${body || "(no text)"}`;
-    const content: unknown[] = [{ type: "text", text: header }];
-    let seenKey = "";
-
-    if (kind === "image" && mediaUrl) {
-      const bytes = await downloadMedia(mediaUrl);
-      if (bytes.length > 5_000_000) throw new Error("image_too_large_for_claude");
-      content.push({ type: "image", source: { type: "base64", media_type: text(media.mimetype).toLowerCase(), data: base64(bytes) } });
-    } else if (kind === "pdf" && mediaUrl) {
-      const bytes = await downloadMedia(mediaUrl);
-      if (bytes.length > 30_000_000) throw new Error("pdf_too_large_for_claude");
-      content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: base64(bytes) } });
-    } else if (kind === "sheet" && mediaUrl) {
-      seenKey = sheetKey(fileName);
-      const { data: seen } = await db.from("wa_sheet_seen").select("last_processed").eq("group_id", groupId).eq("file_key", seenKey).maybeSingle();
-      if (seen && Date.now() - new Date(seen.last_processed).getTime() < SHEET_REPEAT_DAYS * 86_400_000) {
-        return await logUpdate(logId, { status: "duplicate_sheet", error: `same sheet (${seenKey}) already read on ${seen.last_processed}` });
-      }
-      const csv = sheetToCsv(await downloadMedia(mediaUrl), fileName);
-      if (!csv) throw new Error("sheet_empty");
-      content.push({ type: "text", text: `Excel sheet "${fileName}" as CSV:\n\n${csv}` });
-    }
-
-    const result = await askClaude(content, kind === "sheet" || body.length > LONG_TEXT);
-    const units = Array.isArray(result.units) ? (result.units as Json[]) : [];
-    if (seenKey) {
-      await db.from("wa_sheet_seen").upsert({ group_id: groupId, file_key: seenKey, group_name: groupName, file_name: fileName, last_processed: new Date().toISOString() });
-    }
-    if (result.is_inventory !== true || !units.length) {
-      return await logUpdate(logId, { status: "not_inventory", units_found: 0, error: text(result.message_note).slice(0, 500) || null });
-    }
-    const stored = await waInbox({
-      action: "intake_batch",
-      units_b64: base64(new TextEncoder().encode(JSON.stringify({ units }))),
-      source_group: groupName,
-      source_group_id: groupId,
-      sender,
-      message_id: messageId,
-      image_url: mediaUrl,
-    });
-    await logUpdate(logId, { status: "stored", units_found: units.length, units_stored: Number(stored.stored ?? 0) });
+    await readMessage({ logId, messageId, groupId, groupName, sender, kind, body, mediaUrl, fileName, mime: text(media.mimetype).toLowerCase() });
   } catch (error) {
     console.error("wa-direct", messageId, error);
     await logUpdate(logId, { status: "error", error: text((error as Error)?.message || error).slice(0, 1000) });
   }
 }
 
+/** Statuses of a message whose content was read (or waits to be): the same content again is a repeat. */
+const READ_STATUSES = ["stored", "not_inventory", "waiting_budget", "reading", "chatgpt_read", "chatgpt_not_inventory", "chatgpt_project_update"];
+
+/** An earlier message of the last 7 days with the same text or the very same file, or null. */
+async function repeatOf(key: string, logId: number | null): Promise<number | null> {
+  const since = new Date(Date.now() - REPEAT_DAYS * 86_400_000).toISOString();
+  const { data } = await db.from("wa_message_log").select("id").eq("content_key", key).gte("created_at", since).in("status", READ_STATUSES)
+    .order("id", { ascending: true }).limit(5);
+  const twin = (data ?? []).find((row) => Number(row.id) !== logId);
+  return twin ? Number(twin.id) : null;
+}
+
+/**
+ * Reads one logged message and hands its units to wa-inbox. Stops early, at no cost, when the content is a repeat or
+ * when the day's Claude cap is spent (then the message waits for the drain).
+ */
+async function readMessage(m: Incoming) {
+  const { logId, kind, body } = m;
+  // The admin's switches «قراية الصور» / «قراية الشيتات» (13 Dec 2026): off = the message is kept (text and file
+  // link) but costs nothing. It is not read later by itself.
+  if (kind === "image" && await freshSetting("wa_read_images") === "off") return await logUpdate(logId, { status: "kind_off" });
+  if (kind === "sheet" && await freshSetting("wa_read_sheets") === "off") return await logUpdate(logId, { status: "kind_off" });
+  // 1. The same text announcement in another group: read once.
+  const textKey = kind === "text" ? contentKey(body) : "";
+  if (textKey) {
+    const key = await sha256(textKey);
+    const twin = await repeatOf(key, logId);
+    await logUpdate(logId, { content_key: key });
+    if (twin) return await logUpdate(logId, { status: "duplicate_content", error: `same text as message ${twin}` });
+  }
+  // 2. The day's cap. Launches, offers and price changes are read first and may use the reserved part.
+  const hot = isHotMessage(body);
+  const cap = await freshSetting("wa_reader_daily_cap");
+  if (!mayReadNow(await waSpentToday(), cap, hot)) return await logUpdate(logId, { status: "waiting_budget" });
+
+  const header = `WhatsApp group: ${m.groupName}\nSender: ${m.sender || "unknown"}\nAttached file: ${m.fileName || "none"} (${m.mime || "none"})\n${await knownProjects(m.groupId, m.groupName)}\nMessage text:\n${body || "(no text)"}`;
+  const content: unknown[] = [{ type: "text", text: header }];
+  let seenKey = "";
+  let bytes: Uint8Array | null = null;
+
+  if (kind === "sheet" && m.mediaUrl) {
+    seenKey = sheetKey(m.fileName);
+    const { data: seen } = await db.from("wa_sheet_seen").select("last_processed").eq("group_id", m.groupId).eq("file_key", seenKey).maybeSingle();
+    if (seen && Date.now() - new Date(seen.last_processed).getTime() < SHEET_REPEAT_DAYS * 86_400_000) {
+      return await logUpdate(logId, { status: "duplicate_sheet", error: `same sheet (${seenKey}) already read on ${seen.last_processed}` });
+    }
+  }
+  if ((kind === "image" || kind === "pdf" || kind === "sheet") && m.mediaUrl) {
+    bytes = await downloadMedia(m.mediaUrl);
+    // 3. The very same file (a forward to another group): read once. Never matched by caption or file name.
+    const key = await sha256(bytes);
+    const twin = await repeatOf(key, logId);
+    await logUpdate(logId, { content_key: key });
+    if (twin) return await logUpdate(logId, { status: "duplicate_content", error: `same file as message ${twin}` });
+  }
+  if (kind === "image" && bytes) {
+    if (bytes.length > 5_000_000) throw new Error("image_too_large_for_claude");
+    const type = m.mime.startsWith("image/") ? m.mime : imageType(bytes);
+    if (!type) throw new Error("image_type_unknown");
+    content.push({ type: "image", source: { type: "base64", media_type: type, data: base64(bytes) } });
+  } else if (kind === "pdf" && bytes) {
+    if (bytes.length > 30_000_000) throw new Error("pdf_too_large_for_claude");
+    content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: base64(bytes) } });
+  } else if (kind === "sheet" && bytes) {
+    const csv = sheetToCsv(bytes, m.fileName);
+    if (!csv) throw new Error("sheet_empty");
+    content.push({ type: "text", text: `Excel sheet "${m.fileName}" as CSV:\n\n${csv}` });
+  }
+
+  // 4. Two steps (wa_reader_mode, default two_step): the small model reads; the strong model re-reads only a reading
+  //    that fails the checks (a plan that does not add up, an impossible price per m2, nothing read, a dense table).
+  const setMode = await freshSetting("wa_reader_mode");
+  const mode: ReaderMode = setMode === "strong" || setMode === "light" ? setMode : "two_step";
+  const big = kind === "sheet" || body.length > LONG_TEXT;
+  const first = firstModel(kind, mode);
+  // Every cost is labelled by what was read (wa_reader_image, wa_reader_sheet_check, ...): table ai_usage, view wa_usage_daily.
+  let result = await askClaude(content, big, first, `wa_reader_${kind}`);
+  let checked = "";
+  if (mode === "two_step" && first !== STRONG_MODEL && result.is_inventory === true) {
+    const why = needsSecondRead(result.units, kind);
+    if (why) {
+      // No room left today for the second reading: the message waits whole, rather than going in half-checked.
+      if (!mayReadNow(await waSpentToday(), cap, hot)) return await logUpdate(logId, { status: "waiting_budget", error: `second reading needed: ${why}` });
+      result = await askClaude(content, big, STRONG_MODEL, `wa_reader_${kind}_check`);
+      checked = why;
+    }
+  }
+  const units = Array.isArray(result.units) ? (result.units as Json[]) : [];
+  if (seenKey) {
+    await db.from("wa_sheet_seen").upsert({ group_id: m.groupId, file_key: seenKey, group_name: m.groupName, file_name: m.fileName, last_processed: new Date().toISOString() });
+  }
+  if (result.is_inventory !== true || !units.length) {
+    return await logUpdate(logId, { status: "not_inventory", units_found: 0, error: text(result.message_note).slice(0, 500) || null });
+  }
+  const stored = await waInbox({
+    action: "intake_batch",
+    units_b64: base64(new TextEncoder().encode(JSON.stringify({ units }))),
+    source_group: m.groupName,
+    source_group_id: m.groupId,
+    sender: m.sender,
+    message_id: m.messageId,
+    image_url: m.mediaUrl,
+  });
+  await logUpdate(logId, { status: "stored", units_found: units.length, units_stored: Number(stored.stored ?? 0), error: checked ? `read twice: ${checked}` : null });
+}
+
+/**
+ * pg_cron every 5 minutes: reads the messages that waited for room in the day's cap, launches and offers first, then
+ * the newest. Each one is claimed before it is read, so two runs never read the same message. Nothing here when the
+ * admin has «وقّف كل الأتمتة» on.
+ */
+async function drainWaiting() {
+  if (await automationPaused()) return { paused: true };
+  const started = Date.now();
+  const now = new Date();
+  // A reading that never finished (the function was stopped) goes back to waiting after 15 minutes.
+  await db.from("wa_message_log").update({ status: "waiting_budget", updated_at: now.toISOString() }).eq("status", "reading").lt("updated_at", new Date(started - 15 * 60_000).toISOString());
+  const { count: givenUp } = await db.from("wa_message_log").update({ status: "budget_expired", updated_at: now.toISOString() }, { count: "exact" })
+    .eq("status", "waiting_budget").lt("created_at", new Date(started - WAIT_DAYS * 86_400_000).toISOString());
+  const { data, error } = await db.from("wa_message_log").select("id,message_id,group_id,group_name,sender,kind,body,media_url,media_temp_url,file_name")
+    .eq("status", "waiting_budget").order("id", { ascending: false }).limit(300);
+  if (error) throw new Error(`waiting_list_unavailable:${error.message}`);
+  const waiting = ((data ?? []) as Json[]).sort((a, b) => Number(isHotMessage(b.body)) - Number(isHotMessage(a.body)) || Number(b.id) - Number(a.id));
+  const cap = await freshSetting("wa_reader_daily_cap");
+  let read = 0;
+  for (const row of waiting) {
+    if (Date.now() - started > DRAIN_MS) break;
+    // The list is launches first: when this one does not fit in what is left of the day, none after it does.
+    if (!mayReadNow(await waSpentToday(), cap, isHotMessage(row.body))) break;
+    const { data: claimed } = await db.from("wa_message_log").update({ status: "reading", updated_at: new Date().toISOString() })
+      .eq("id", Number(row.id)).eq("status", "waiting_budget").select("id");
+    if (!claimed?.length) continue;
+    const kind = (["text", "image", "pdf", "sheet"].includes(text(row.kind)) ? text(row.kind) : "other") as Kind;
+    try {
+      await readMessage({
+        logId: Number(row.id), messageId: text(row.message_id), groupId: text(row.group_id), groupName: text(row.group_name) || text(row.group_id),
+        sender: text(row.sender), kind, body: text(row.body), mediaUrl: text(row.media_url) || text(row.media_temp_url), fileName: text(row.file_name), mime: "",
+      });
+      read++;
+    } catch (error) {
+      console.error("wa-direct drain", row.id, error);
+      await logUpdate(Number(row.id), { status: "error", error: text((error as Error)?.message || error).slice(0, 1000) });
+    }
+  }
+  return { waiting: waiting.length, read, given_up: givenUp ?? 0 };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return reply({ ok: true, service: "wa-direct" });
   try {
     const s = await settings();
-    const key = new URL(req.url).searchParams.get("key") || "";
+    // WAHA sends the key in the URL; pg_cron sends it as x-intake-key, like its calls to wa-inbox.
+    const key = new URL(req.url).searchParams.get("key") || req.headers.get("x-intake-key") || "";
     if (!timingSafeEqual(key, s.wa_inbox_key || "")) return reply({ error: "key_invalid" }, 401);
     const event = ((await req.json().catch(() => ({}))) ?? {}) as Json;
+    if (text(event.action) === "drain") {
+      // deno-lint-ignore no-explicit-any
+      const background = (globalThis as any).EdgeRuntime;
+      const job = drainWaiting().catch((error) => { console.error("wa-direct drain", error); return { error: true }; });
+      if (background?.waitUntil) {
+        background.waitUntil(job);
+        return reply({ accepted: true, action: "drain" });
+      }
+      return reply(await job);
+    }
     // deno-lint-ignore no-explicit-any
     const edge = (globalThis as any).EdgeRuntime;
     const groupId = text(((event.payload ?? {}) as Json).from);

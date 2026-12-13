@@ -509,7 +509,8 @@ export const adminApi = {
     availabilityStatus: "available" | "new_launch",
     images: string[] = [],
   ) =>
-    call<{ ok: boolean; unit_id: string; action: "create" | "update" }>(
+    // hidden_units: older units of the same kind whose price is 20%+ lower, moved to «محتاجة تأكيد» (off the site).
+    call<{ ok: boolean; unit_id: string; action: "create" | "update"; hidden_units?: string[] }>(
       "approve",
       { id, values, replace_unit_id: replaceUnitId, availability_status: availabilityStatus, image_url: images[0] ?? "", gallery_urls: images },
       token,
@@ -536,7 +537,7 @@ export const adminApi = {
     call<WaResearchSettings>("research_settings_save", { mode, daily_cap: dailyCap, intensive_until: intensiveUntil }, token, WA_INBOX_API),
   /** Turns the automatic approval of ready WhatsApp units on or off. */
   /** The two switches: «النزول التلقائي» (on) and «تشييك الصور» (photo_check). */
-  waAutoApproveSave: (token: string, values: { on?: boolean; photo_check?: boolean; paused?: boolean }) => call<WaAutoApprove>("auto_approve_save", values, token, WA_INBOX_API),
+  waAutoApproveSave: (token: string, values: { on?: boolean; photo_check?: boolean; paused?: boolean; read_images?: boolean; read_sheets?: boolean; research?: boolean }) => call<WaAutoApprove>("auto_approve_save", values, token, WA_INBOX_API),
   /** «دوّر على صور»: searches the developer's official website now for the project's photos. */
   waPhotoSuggest: (token: string, projectId: string) => call<{ suggestion: WaPhotoSuggestion }>("photo_suggest", { project_id: projectId }, token, WA_INBOX_API),
   /** «ضيف الصور»: the picked suggested photos become the project's photos. */
@@ -846,6 +847,14 @@ export interface WaAutoApprove {
   paused_since: string | null;
   /** What the photo checks cost (Sonnet 5.5 list price). */
   photo_usage: { today: WaPhotoUsage; total: WaPhotoUsage; firecrawl_credits: number };
+  /** «قراية الصور» / «قراية الشيتات» / «البحث على النت» (13 Dec 2026). */
+  read_images?: boolean;
+  read_sheets?: boolean;
+  research?: boolean;
+  /** The day's limit for everything WhatsApp asks of Claude, US dollars. */
+  daily_cap?: number;
+  /** Spent since Cairo midnight, by kind. */
+  usage_today?: Record<"image" | "sheet" | "pdf" | "text" | "research" | "other", { calls: number; usd: number }> | null;
 }
 export interface WaPhotoUsage {
   checks: number;
@@ -901,7 +910,8 @@ export type WaDoubt =
   | "no_project" | "no_name" | "dev_unknown" | "dev_conflict" | "suggested_project" | "missing_type" | "missing_area" | "missing_price"
   | "missing_payment" | "missing_delivery" | "missing_finishing" | "no_area" | "duplicate" | "rejected_before" | "price_jump"
   | "draft_review" | "draft_researching"
-  | "price_review" | "price_suspect" | "phase_raise" | "first_no_phase";
+  | "price_review" | "price_suspect" | "phase_raise" | "first_no_phase"
+  | "plan_error" | "price_per_meter" | "unknown_type" | "no_phase";
 export const WA_DOUBT_LABELS: Record<WaDoubt, string> = {
   no_project: "المشروع مش على الموقع",
   no_name: "اسم المشروع مش واضح",
@@ -924,9 +934,28 @@ export const WA_DOUBT_LABELS: Record<WaDoubt, string> = {
   price_suspect: "🔴 السعر غالبًا غلط (أكتر من 20%)",
   phase_raise: "🔴 زيادة أسعار على المرحلة",
   first_no_phase: "أول وحدة من نوعها والمرحلة مش ظاهرة",
+  plan_error: "🔴 خطة سداد حسابها مش مظبوط (السعر والخصم مش راكبين)",
+  price_per_meter: "🔴 سعر المتر بعيد عن باقي وحدات المشروع",
+  unknown_type: "اسم النوع مش معروف — اختار النوع مرة واحدة",
+  no_phase: "المشروع ليه مراحل والوحدة مش مكتوب مرحلتها",
 };
+/** The fixed unit types of the site (server/wa-inbox/rules.ts UNIT_TYPES): the developer's own name is kept beside it. */
+export const WA_UNIT_TYPES = [
+  "Apartment", "Garden Apartment", "Studio", "Duplex", "Garden Duplex", "Penthouse", "Loft",
+  "Townhouse", "Twin House", "Standalone Villa", "Chalet", "Cabin",
+  "Serviced Apartment", "Office", "Retail", "Clinic", "F&B", "Pharmacy",
+] as const;
+/** One payment plan of a unit, as the message gave it (price = the unit's price under this plan). */
+export interface WaPaymentPlan { kind: "installment" | "cash"; down_payment_pct: number | null; years: number | null; discount_pct: number; price: number; later: string }
 /** The price rule's answer for one waiting unit (Dec 2026). diff: +0.12 = 12% above the site's price. */
-export interface WaPriceCheck { verdict: "ok" | "review" | "suspect" | "raise" | "first_no_phase"; diff: number | null; ref_price: number | null; ref_unit_id: string | null }
+export interface WaPriceCheck {
+  verdict: "ok" | "review" | "suspect" | "raise" | "first_no_phase"; diff: number | null; ref_price: number | null; ref_unit_id: string | null;
+  /** The price per m² is under half or over 2.5 times the project's usual one. */
+  ppm_off?: boolean;
+  /** For a type name the fixed list does not know: the type this unit is priced and sized like in its project. */
+  type_suggestion?: string;
+  phase_missing?: boolean;
+}
 /** 3+ types of one phase up by about the same % (or announced by the developer): approved together. */
 export interface WaPriceRaise { group: string; project_id: string; project_name: string; phase: string; diff: number; ids: number[]; types: number; notice: boolean }
 /** Where a detail the WhatsApp message left out was filled from. */
@@ -1082,6 +1111,10 @@ export interface WaInboxItem {
   draft_id?: string | null;
   /** Phase / zone / release of the project (spelled the site's way when known). */
   phase?: string | null;
+  /** Every payment plan the message gave for the unit; starting_price is the original price before any discount. */
+  payment_plans?: WaPaymentPlan[] | null;
+  /** The type as the developer wrote it ("Quad A"); unit_type is the fixed type shown on the site. */
+  unit_type_raw?: string | null;
   /** What the web said without 2 sites (developer, project, missing details). */
   web_candidates?: WaUnitWebCandidates | null;
   decided_at: string | null;
