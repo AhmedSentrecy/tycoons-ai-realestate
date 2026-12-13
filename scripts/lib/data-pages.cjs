@@ -18,7 +18,7 @@ const { offersSectionHtml, offerKeywords, launchFaqItems, liveOffers } = require
 const { numbersFaq, numbersFaqHtml, numbersFaqUpdated } = require("../../netlify/functions/_numbers-faq.cjs");
 const { unitTypeAr, bedroomsAr, arabicHeroLine, defaultHeroLine, hasLatinWords, arabicKeywords } = require("../../netlify/functions/_unit-labels.cjs");
 const { renderSafeMarkdown, priceDateNoteHtml } = require("../../netlify/functions/_article-render.cjs");
-const { topicOf, dropCoveredSections, unlinkSelf, durationMonths, durationAr, pageNumberConflicts, feddanOnly } = require("../../netlify/functions/_page-consistency.cjs");
+const { topicOf, dropCoveredSections, unlinkSelf, deliveryYear, durationMonths, durationAr, pageNumberConflicts, feddanOnly } = require("../../netlify/functions/_page-consistency.cjs");
 const { publicEditorialMarkdown, developerInfo, arabicProjectName, isApartmentUnit, APARTMENT_PAGE_ANCHORS, areaFor } = require("../../netlify/functions/_seo-utils.cjs");
 // Arabic headings use the searched Arabic name ("كمبوند بلوم فيلدز المستقبل سيتي"), never the Latin name alone.
 const headingName = (project) => arabicProjectName(project.slug) || project.name;
@@ -63,7 +63,7 @@ function formatPrice(value) {
 function deliverySummary(units, projectDelivery) {
   const texts = (units || []).map((unit) => text(unit.delivery_text)).filter(Boolean);
   if (texts.some((value) => /ready|immediate|فوري|جاهز/i.test(value)) && texts.every((value) => /ready|immediate|فوري|جاهز/i.test(value))) return "استلام فوري";
-  const years = [...new Set(texts.map((value) => (value.match(/20\d\d/) || [])[0]).filter(Boolean))].sort();
+  const years = [...new Set(texts.map(deliveryYear).filter(Boolean))].sort();
   if (years.length > 1) return `الاستلام من ${years[0]} لـ ${years[years.length - 1]} حسب الوحدة`;
   // Durations instead of years ("within 3 months", "in 4.5 years"): the sidebar must agree with
   // the unit cards, never quote the project's single line when the units differ (audit Nov 2026:
@@ -78,6 +78,14 @@ function deliverySummary(units, projectDelivery) {
   const projectLine = arabicField(projectDelivery);
   if (projectLine) return /استلام/.test(projectLine) ? projectLine : `الاستلام: ${projectLine}`;
   return years.length ? `الاستلام ${years[0]}` : "";
+}
+
+// The plan under «الأسعار تبدأ من»: the cheapest unit's own plan, or the project's labelled «خطة المشروع».
+function priceBoxHtml(units, project) {
+  const box = require("../../netlify/functions/_payment-plans.cjs").priceBoxPlan(units, project, (value) => arabicField(value));
+  if (!box.lines.length) return "";
+  const title = box.label === "project" ? "خطة المشروع" : "خطة الوحدة دي";
+  return `<p class="mt-3 text-xs text-white/50">${title}</p>${box.lines.map((line) => `<p class="mt-1 text-sm text-white/70">${escapeHtml(line)}</p>`).join("")}`;
 }
 
 function replaceTokens(value, minPrice, minArea, maxArea, dated = false, units = []) {
@@ -492,7 +500,7 @@ function renderProjectStatic(shell, project, projectUnits, guides = [], faqConte
   ${embedded}
   ${developerHasPage ? (ownGuide || coveredTopics.has("developer") ? developerLinkHtml(project) : developerAboutHtml(project)) : ""}
   ${buyerQuestionsHtml({ ...project, name: schemaProjectName }, ownGuide ? guides : guides.slice(1))}
-  </article><aside class="rounded-3xl bg-[#060f1c] p-7 text-white">${minPrice ? `<p class="text-sm text-white/55">الأسعار تبدأ من</p><p class="mt-2 text-3xl font-extrabold text-[#ffe3a3]">${formatPrice(minPrice)} جنيه</p>` : `<p class="text-sm text-white/55">السعر حسب آخر طرح</p><p class="mt-2 text-xl font-extrabold text-[#ffe3a3]">اسأل عن أحدث الأسعار</p>`}${text(project.down_payment_text) ? `<p class="mt-3 text-sm text-white/70">${escapeHtml(/^\d+(?:\.\d+)?\s*%$/.test(text(project.down_payment_text)) ? `مقدم ${text(project.down_payment_text).replace(/\s+/g, "")}` : arabicField(project.down_payment_text))}</p>` : ""}${text(project.installments_text) ? `<p class="mt-1 text-sm text-white/70">${escapeHtml(arabicField(project.installments_text))}</p>` : ""}${deliverySummary(units, project.delivery_text) ? `<p class="mt-1 text-sm text-white/70">${escapeHtml(deliverySummary(units, project.delivery_text))}</p>` : ""}<a href="https://wa.me/201110100025" class="mt-6 inline-block rounded-full bg-[#1faa59] px-6 py-3 font-bold">اسأل عن المشروع</a></aside></div></section>
+  </article><aside class="rounded-3xl bg-[#060f1c] p-7 text-white">${minPrice ? `<p class="text-sm text-white/55">الأسعار تبدأ من</p><p class="mt-2 text-3xl font-extrabold text-[#ffe3a3]">${formatPrice(minPrice)} جنيه</p>` : `<p class="text-sm text-white/55">السعر حسب آخر طرح</p><p class="mt-2 text-xl font-extrabold text-[#ffe3a3]">اسأل عن أحدث الأسعار</p>`}${priceBoxHtml(units, project)}${deliverySummary(units, project.delivery_text) ? `<p class="mt-1 text-sm text-white/70">${escapeHtml(deliverySummary(units, project.delivery_text))}</p>` : ""}<a href="https://wa.me/201110100025" class="mt-6 inline-block rounded-full bg-[#1faa59] px-6 py-3 font-bold">اسأل عن المشروع</a></aside></div></section>
   ${totalOptionCount ? `<section id="units" class="border-y border-[#e3e9f2] bg-[#ecf0f6] px-5 py-16"><div class="mx-auto max-w-7xl"><h2 class="text-3xl font-extrabold">اختار وحدتك واعرف خطة السداد</h2><p class="mt-3 text-[#556070]">${totalOptionCount >= 3 && totalOptionCount <= 10 ? `${totalOptionCount} اختيارات متاحة` : countAr(totalOptionCount, "اختيار", "اختيارين متاحين", "اختيارات", "واحد متاح") + (totalOptionCount > 10 ? " متاح" : "")} من البيانات الحالية للصفحة.</p>${projectApartmentsLink}${priceRanges.length || villaUnits.length ? `<section class="mt-9 rounded-3xl bg-[#060f1c] p-6 text-white"><h3 class="text-2xl font-extrabold">فلل وتاون هاوس</h3><div class="mt-6 grid gap-5 md:grid-cols-2 xl:grid-cols-3">${priceRanges.map((range) => `<details class="overflow-hidden rounded-3xl bg-white p-6 text-[#0f1724]"><summary class="cursor-pointer list-none"><h4 class="text-xl font-extrabold">${escapeHtml(unitTypeAr(range.unit_type) || arabicField(range.unit_type))}</h4><p class="mt-3">${range.area_sqm} م² · ${formatPrice(range.min_price)}–${formatPrice(range.max_price)} جنيه</p><span class="mt-4 inline-block font-bold text-[#9a640f]">اعرض المقدم وخطة التقسيط</span></summary><p class="mt-5 border-t border-[#ecf0f6] pt-5 text-[#556070]">${escapeHtml([text(project.down_payment_text), text(project.installments_text)].filter(Boolean).map(arabicField).join(" · "))}</p></details>`).join("")}${villaUnits.map((row) => staticUnitCard(row, project.slug)).join("")}</div></section>` : ""}${otherUnits.length ? `<section class="mt-10"><h3 class="text-2xl font-extrabold">${villaUnits.length || priceRanges.length ? "شقق ووحدات أخرى" : "الوحدات المتاحة"}</h3><div class="mt-6 grid gap-5 md:grid-cols-2">${otherUnits.map((row) => staticUnitCard(row, project.slug)).join("")}</div></section>` : ""}</div></section>` : ownGuide ? "" : `<section class="border-y border-[#e3e9f2] bg-[#ecf0f6] px-5 py-16"><div class="mx-auto max-w-7xl"><h2 class="text-3xl font-extrabold">الوحدات في ${escapeHtml(headingName(project))}</h2><p class="mt-5 max-w-3xl leading-loose text-[#556070]">لا توجد وحدات منشورة بأسعار تفصيلية لهذا المشروع حالياً. تواصل معنا على واتساب وسنرسل لك أحدث قائمة أسعار وخطط سداد متاحة من المطور.</p><a href="https://wa.me/201110100025" class="mt-6 inline-block rounded-full bg-[#1faa59] px-6 py-3 font-bold text-white">اطلب أحدث الأسعار</a></div></section>`}
   </main>`;
 

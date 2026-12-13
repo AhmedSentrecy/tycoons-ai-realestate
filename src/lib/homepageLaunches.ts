@@ -2,6 +2,7 @@
 // with live prices from available units. Falls back to the built-in list when nothing is picked.
 import type { Project } from "@/data/projects";
 import { arabicField } from "@/lib/arabicFields";
+import { deliveryYear } from "../../netlify/functions/_page-consistency.cjs";
 
 const viteEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {};
 const SUPABASE_URL = viteEnv.VITE_SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
@@ -44,7 +45,8 @@ function range(values: number[], suffix = "") {
 
 function delivery(texts: string[]) {
   if (texts.some((value) => /ready|immediate|فوري|جاهز/i.test(value))) return "فوري";
-  const years = texts.map((value) => (value.match(/20\d\d/) || [])[0]).filter(Boolean).sort();
+  // A year that only starts a duration ("within 4 years of November 2026 launch") is not the delivery year.
+  const years = texts.map(deliveryYear).filter(Boolean).sort();
   if (years.length) return years[0] as string;
   const inYears = texts.map((value) => Number((value.match(/(\d+(?:\.\d+)?)\s*years?/i) || [])[1])).filter(Boolean).sort((a, b) => a - b)[0];
   return inYears ? `${inYears} سنين` : "—";

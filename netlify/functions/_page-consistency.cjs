@@ -52,6 +52,25 @@ function unlinkSelf(html, paths) {
 
 // "خلال 3 شهور" / "within 3 months" / "in 4.5 years" / "خلال سنة" / "سنتين" -> months.
 const AR_NUM = { "سنة": 1, "سنه": 1, "عام": 1, "سنتين": 2, "سنتين ونص": 2.5, "عامين": 2 };
+/**
+ * The delivery year a unit's delivery text says, or "" (Dec 2026). A year that is only the starting point of a
+ * duration is not the delivery year: "Within 4 years of November 2026 launch" is delivered by 2030, not in 2026
+ * (Gridline Mall showed «استلام 2026» from it).
+ */
+function deliveryYear(value) {
+  const text = String(value || "").replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
+  const year = text.match(/20[2-4]\d/);
+  if (!year) return "";
+  const relative = /\b(of|from|after|since|following)\b|launch|contract|signing|reservation|من الطرح|من التعاقد|من الحجز|من الإطلاق|من تاريخ/i.test(text);
+  const years = text.match(/(\d+(?:\.\d+)?)\s*(?:years?|yrs?|سنين|سنوات|سنة|عام)/i);
+  const months = text.match(/(\d+(?:\.\d+)?)\s*(?:months?|شهور|شهر|أشهر)/i);
+  if (relative && (years || months)) {
+    const add = years ? Number(years[1]) : Number(months[1]) / 12;
+    return String(Number(year[0]) + Math.ceil(add));
+  }
+  return year[0];
+}
+
 function durationMonths(text) {
   const value = String(text || "").replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).toLowerCase();
   if (/ready|immediate|فوري|جاهز/.test(value)) return 0;
@@ -122,4 +141,4 @@ function pageNumberConflicts({ texts = [], minPrice = 0 } = {}) {
   return problems;
 }
 
-module.exports = { topicOf, dropCoveredSections, unlinkSelf, durationMonths, durationAr, landAreaClaims, pageNumberConflicts, feddanOnly, FEDDAN_PER_ACRE };
+module.exports = { topicOf, dropCoveredSections, unlinkSelf, deliveryYear, durationMonths, durationAr, landAreaClaims, pageNumberConflicts, feddanOnly, FEDDAN_PER_ACRE };

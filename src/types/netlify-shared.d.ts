@@ -66,6 +66,11 @@ declare module "*/_project-showcase.cjs" {
   export function showcaseConfig(slug: string): Record<string, unknown> | null;
 }
 
+declare module "*netlify/functions/_page-consistency.cjs" {
+  /** The delivery year of a delivery text; a year that only starts a duration counts from it ("" when none). */
+  export function deliveryYear(value: unknown): string;
+}
+
 declare module "*netlify/functions/_payment-plans.cjs" {
   export interface ShownPlan { cash: boolean; down: number | null; years: number; discount: number; price: number; later: string }
   export interface PlanRow { name: string; discount: string; price: string; later: string; hasDiscount: boolean }
@@ -77,6 +82,7 @@ declare module "*netlify/functions/_payment-plans.cjs" {
   export function plansSentence(unit: PricedUnit, lang?: "ar" | "en"): string;
   export function plansHtml(unit: PricedUnit, lang?: "ar" | "en", display?: ((value: string) => string) | null): string;
   export function hasDiscountedPlan(unit: PricedUnit): boolean;
+  export function priceBoxPlan(units: unknown[], project: { down_payment_text?: string | null; installments_text?: string | null } | null, display?: ((value: string) => string) | null): { lines: string[]; label: "unit" | "project" | "" };
   export function projectPlanText(project: { down_payment_text?: string | null; installments_text?: string | null }, lang?: "ar" | "en", display?: ((value: string) => string) | null): string;
 }
 

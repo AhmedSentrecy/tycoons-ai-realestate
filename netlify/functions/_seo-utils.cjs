@@ -3,6 +3,7 @@ const { fillPriceTokens } = require("./_price-tokens.cjs");
 const { unitPlan } = require("./_project-showcase.cjs");
 const { publicUnit, hasInstallmentPrice, mean, uniqueUnits, unitInquiry, canonicalProjectSlug } = require("./_inventory-facts.cjs");
 const { plansHtml, plansSentence, hasDiscountedPlan, projectPlanText } = require("./_payment-plans.cjs");
+const { deliveryYear } = require("./_page-consistency.cjs");
 const averageReport = require("../../content/new-cairo-prices-2026-11-23.json");
 const { PRICE_REPORTS } = require("./_price-reports.cjs");
 
@@ -1252,7 +1253,7 @@ function deliveryTag(project, ar) {
   const texts = project.units.map((unit) => String(unit.delivery_text || "")).filter(Boolean);
   if (!texts.length) return "";
   if (texts.some((t) => /ready|immediate|فوري|جاهز/i.test(t))) return ar ? "استلام فوري" : "Ready to move";
-  const years = texts.map((t) => (t.match(/20\d\d/) || [])[0]).filter(Boolean).sort();
+  const years = texts.map(deliveryYear).filter(Boolean).sort();
   if (years.length) return ar ? `استلام ${years[0]}` : `Delivery ${years[0]}`;
   const inYears = texts.map((t) => Number((t.match(/(\d+)\s*years?/i) || [])[1])).filter(Boolean).sort((x, y) => x - y)[0];
   if (inYears) return ar ? deliveryInAr(inYears) : inYears === 1 ? "Delivery in 1 year" : `Delivery in ${inYears} years`;
@@ -2468,8 +2469,8 @@ function apartmentLabelAr(unit) {
 function unitDeliveryAr(unit) {
   const text = String(unit.delivery_text || "");
   if (/ready|immediate|فوري|جاهز/i.test(text)) return "استلام فوري";
-  const year = text.match(/20[2-4]\d/);
-  if (year) return `استلام ${year[0]}`;
+  const year = deliveryYear(text);
+  if (year) return /launch|contract|from|of|من/i.test(text) ? `استلام لحد ${year}` : `استلام ${year}`;
   const years = text.match(/(\d+(?:\.\d)?)\s*(?:years?|سن)/i);
   if (years) return `استلام بعد ${Number(years[1]) === 1 ? "سنة" : `${years[1]} سنين`}`;
   const months = text.match(/(\d+)\s*(?:months?|شهور|شهر)/i);
