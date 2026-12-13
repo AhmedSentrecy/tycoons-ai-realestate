@@ -40,7 +40,7 @@ declare module "*/_project-answer.cjs" {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   export function projectAnswer(input: { slug: string; nameAr: string; units?: any[]; unitHref?: (unit: any) => string; now?: Date }): ProjectAnswerResult | null;
   export function projectAnswerHtml(answer: ProjectAnswerResult | null): string;
-  export const ANSWER_PROJECTS: Record<string, { phase?: { name: string; href: string } }>;
+  export const ANSWER_PROJECTS: Record<string, { nameAr?: string; phase?: { name: string; href: string } }>;
 }
 
 declare module "*/_unit-labels.cjs" {

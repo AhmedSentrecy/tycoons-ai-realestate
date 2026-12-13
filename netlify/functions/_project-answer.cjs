@@ -18,8 +18,10 @@ const MAX_AGE_DAYS = 30;
 
 // Projects that show the block. Add a project here only after its numbers were checked by hand.
 const ANSWER_PROJECTS = {
-  "district-5--marakez": {},
+  // nameAr: the Arabic name people search, used in the question (the page's own name can be Latin).
+  "district-5--marakez": { nameAr: "كمبوند ديستريكت 5" },
   "hydepark-new-cairo--hydepark-developments": {
+    nameAr: "هايد بارك التجمع",
     // Ahmed, 10 Dec 2026: One Hyde Park is a new phase of this project with its own page.
     phase: { name: "وان هايد بارك", href: "/projects/one-hyde-park--hyde-park" },
   },
@@ -87,7 +89,7 @@ function projectAnswer(input) {
   const pool = twoBed.length ? twoBed : apartments.length ? apartments : fresh.filter(isHome);
   if (!pool.length) return null;
   const unit = [...pool].sort((a, b) => num(a.starting_price) - num(b.starting_price))[0];
-  const name = text(input.nameAr);
+  const name = text(config.nameAr) || text(input.nameAr);
   const what = twoBed.length ? "شقة غرفتين" : apartments.length ? "شقة" : "وحدة سكنية";
   const price = num(unit.starting_price);
   const size = num(unit.area_sqm);

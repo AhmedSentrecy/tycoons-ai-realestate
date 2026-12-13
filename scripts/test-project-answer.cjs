@@ -18,7 +18,7 @@ const answer = projectAnswer({ slug: d5, nameAr: "ديستريكت 5", now, unit
   unit({ unit_type: "Apartment", bedrooms_text: "2", area_sqm: 127, starting_price: 17142000, down_payment_text: "5%", installments_text: "8 Years", finishing: "Semi Finished", delivery_text: "2026-07-14" }),
   unit({ unit_type: "Office", area_sqm: 40, starting_price: 3000000 }),
 ] });
-assert.equal(answer.question, "بكام شقة غرفتين في ديستريكت 5؟");
+assert.equal(answer.question, "بكام شقة غرفتين في كمبوند ديستريكت 5؟");
 assert.match(answer.lines[0], /127 م² وسعرها 17,142,000 جنيه/);
 assert.match(answer.lines[1], /5% يعني 857,100 جنيه/);
 assert.match(answer.lines[1], /على 8 سنين/);
@@ -39,6 +39,7 @@ const hp = projectAnswer({ slug: "hydepark-new-cairo--hydepark-developments", na
 const html = projectAnswerHtml(hp);
 assert.match(html, /href="\/projects\/one-hyde-park--hyde-park"/);
 assert.match(html, /من غير تشطيب/);
+assert.match(hp.question, /هايد بارك التجمع/);
 assert.doesNotMatch(html, /application\/ld\+json|itemprop|Core/);
 assert.doesNotMatch(html, /20\d\d-\d\d-\d\d/);
 
