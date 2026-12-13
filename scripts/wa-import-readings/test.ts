@@ -191,9 +191,16 @@ assertEquals(compat.body.messages[0].queued_now, 1, "the Elm Tree Park unit gets
 assertEquals(inbox().filter((r) => r.message_id === "fx.wamid.18").length, 2);
 // No phase: keep the legacy key but never infer a replacement from area and type.
 log(23, { message_id: "fx.wamid.23", status: "chatgpt_read", created_at: daysAgo(4), ai_units: { units: [
-  unit({ project_name: "Taj City", phase: "", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 160, starting_price: 14_000_000 }),
+  unit({ project_name: "Taj City", phase: "", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 160, starting_price: 14_000_000, area_group: "New Cairo" }),
 ] } });
 await call(TOKENS.editor, { action: "import_readings", message_ids: [23] });
+// A project found by name in another area is not linked (Azha Ras El Hekma's units landed on Azha, Ain Sokhna).
+log(24, { message_id: "fx.wamid.24", status: "chatgpt_read", created_at: daysAgo(4), ai_units: { units: [
+  unit({ project_name: "Taj City", phase: "East", unit_type: "Apartment", bedrooms_text: "2", area_sqm: 120, starting_price: 9_000_000, area_group: "North Coast" }),
+] } });
+await call(TOKENS.editor, { action: "import_readings", message_ids: [24] });
+const otherArea = inbox().find(r => r.message_id === "fx.wamid.24")!;
+assert(otherArea && !otherArea.project_id && otherArea.status === "pending", "not linked across areas: it waits for a person");
 const tajOldKey = await sha(["fx.wamid.23", "tajcity", "apartment", "3", 160, 14_000_000].join("|"));
 assert(inbox().some(r => r.dedupe_key === tajOldKey && !r.match_unit_id && r.status === "pending"));
 

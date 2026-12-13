@@ -2,7 +2,7 @@
 // Cases are real messages and site units from December 2026.
 import assert from "node:assert/strict";
 import {
-  bedrooms, contentKey, describe, firstModel, isHotMessage, mainPlan, mayReadNow, priceAfterFinishing, needsSecondRead, planFromFields, plans, pricePerMeterOutlier,
+  bedrooms, contentKey, describe, firstModel, isHotMessage, mainPlan, mayReadNow, priceAfterFinishing, sameArea, needsSecondRead, planFromFields, plans, pricePerMeterOutlier,
   sameUnit, staleUnits, typeByPrice, unitKey, unitLabel, unitToReplace, unitType, withinDailyCap, smallGenericVilla, type UnitType,
 } from "../server/wa-inbox/rules.ts";
 
@@ -300,5 +300,14 @@ assert.equal(priceAfterFinishing(5000000, "Total with finishing EGP 500000"), 50
 assert.equal(priceAfterFinishing(null, "Total with finishing EGP 9932900"), 9932900);
 assert.equal(priceAfterFinishing(8000000, "السعر شامل التشطيب 9,500,000"), 9500000);
 assert.ok(SYSTEM_PROMPT.includes("The price is the price AFTER finishing"));
+
+// ---- a project found by name is linked only in the same area (Azha Ras El Hekma vs Azha Ain Sokhna) ----
+assert.equal(sameArea("Ain Sokhna", "North Coast"), false);
+assert.equal(sameArea("Ain Sokhna", "Ain Sokhna"), true);
+assert.equal(sameArea("North Coast", "New Alamein"), true);
+assert.equal(sameArea("Ain Sokhna", ""), true, "the reader gave no area");
+assert.equal(sameArea("Other", "New Cairo"), true);
+assert.equal(sameArea("New Capital", "New Cairo"), true, "same side of Cairo: a reading often mixes them");
+assert.equal(sameArea("October", "Mostakbal City"), false, "Nyoum October vs Nyoum Mostakbal");
 
 console.log("wa rules: all checks passed");
