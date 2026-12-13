@@ -33,6 +33,7 @@ import {
   type ProjectContentSegment,
 } from "@/lib/projectPages";
 import { arabicField, downPaymentAr, yearsAr } from "@/lib/arabicFields";
+import { exactUnitPlan, monthlyUnitEstimate } from "../../netlify/functions/_unit-financing.cjs";
 import { bookingLabel } from "@/lib/booking";
 import { areaFor } from "@/lib/unitContent";
 
@@ -71,26 +72,6 @@ function formatPrice(value: number) {
   return new Intl.NumberFormat("en-US").format(value);
 }
 
-interface ConfirmedPaymentPlan {
-  downPercent: number;
-  years: number;
-}
-
-function parseConfirmedPaymentPlan(downText: string, installmentsText: string): ConfirmedPaymentPlan | null {
-  const combined = `${downText || ""} ${installmentsText || ""}`;
-  const ambiguous = /حسب|قد تصل|تبدأ من|يبدأ من|starts? from|up to|varies|options?|depending|where applicable/i;
-  if (!downText || !installmentsText || ambiguous.test(combined)) return null;
-
-  const percentages = [...downText.matchAll(/(\d+(?:\.\d+)?)\s*%/g)].map((match) => Number(match[1]));
-  const durations = [...installmentsText.matchAll(/(\d+(?:\.\d+)?)\s*(?:سنة|سنوات|سنين|year|years)/gi)]
-    .map((match) => Number(match[1]));
-  const uniqueDurations = [...new Set(durations)];
-  const downPercent = percentages.reduce((sum, value) => sum + value, 0);
-
-  if (!percentages.length || uniqueDurations.length !== 1 || downPercent <= 0 || downPercent >= 100) return null;
-  return { downPercent, years: uniqueDurations[0] };
-}
-
 function isVillaLike(unit: InventoryUnit) {
   const value = `${unit.unit_type || ""} ${unit.bedrooms_text || ""}`;
   return /villa|townhouse|town\s*house|townhome|twin\s*house|twinhome|standalone|فيلا|تاون\s*هاوس|توين\s*هاوس/i.test(value);
@@ -107,9 +88,10 @@ function FinancingDetails({
   installmentsText: string;
   startsFrom?: boolean;
 }) {
-  const plan = parseConfirmedPaymentPlan(downText, installmentsText);
+  const plan = startsFrom ? null : exactUnitPlan(downText, installmentsText);
+  const estimate = monthlyUnitEstimate(price, plan);
 
-  if (!plan) {
+  if (!plan || !estimate) {
     return (
       <div className="grid gap-3 border-t border-[#e8decd] bg-[#faf7f1] p-5 sm:grid-cols-2">
         <div>
@@ -119,14 +101,13 @@ function FinancingDetails({
         <div>
           <p className="text-xs text-[#7b877f]">خطة التقسيط</p>
           <p className="mt-1 font-extrabold text-[#9a640f]">{arabicField(installmentsText, "تُحدد حسب الوحدة")}</p>
-          <p className="mt-2 text-xs text-[#7b877f]">القسط الشهري يحتاج تأكيد خطة سداد واحدة محددة.</p>
+          <p className="mt-2 text-xs text-[#7b877f]">القسط الشهري يحتاج خطة محددة للوحدة وأقساط متساوية.</p>
         </div>
       </div>
     );
   }
 
-  const downAmount = Math.round(price * plan.downPercent / 100);
-  const monthlyInstallment = Math.round((price - downAmount) / (plan.years * 12));
+  const { down: downAmount, monthly: monthlyInstallment } = estimate;
   return (
     <div className="grid gap-3 border-t border-[#e8decd] bg-[#faf7f1] p-5 sm:grid-cols-3">
       <div>
@@ -136,14 +117,15 @@ function FinancingDetails({
       <div>
         <p className="text-xs text-[#7b877f]">إجمالي المقدم {plan.downPercent}%</p>
         <p className="mt-1 font-extrabold text-[#0b1b30]">
-          {startsFrom ? "يبدأ من " : ""}{formatPrice(downAmount)} جنيه
+          {formatPrice(downAmount)} جنيه
         </p>
       </div>
       <div>
         <p className="text-xs text-[#7b877f]">القسط الشهري على {yearsAr(String(plan.years))}</p>
         <p className="mt-1 font-extrabold text-[#9a640f]">
-          {startsFrom ? "يبدأ من " : ""}{formatPrice(monthlyInstallment)} جنيه تقريبًا
+          {formatPrice(monthlyInstallment)} جنيه تقريبًا
         </p>
+        <p className="mt-2 text-xs text-[#7b877f]">بافتراض أقساط متساوية وبدون رسوم إضافية.</p>
       </div>
     </div>
   );

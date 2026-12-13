@@ -97,3 +97,16 @@ declare module "*netlify/functions/_numbers-faq.cjs" {
   export function numbersFaqHtml(items: NumbersFaqItem[], options: { projectName: string; updated: string; escapeHtml: (value: unknown) => string }): string;
   export const LISTING_SITES: RegExp;
 }
+
+declare module "*/_unit-financing.cjs" {
+  interface UnitFinancingPlan {
+    parts: Array<{ percent: number; months: number }>;
+    months: number;
+    years: number;
+    downPercent: number;
+  }
+  export function exactUnitPlan(downValue: unknown, termValue: unknown): UnitFinancingPlan | null;
+  export function monthlyUnitEstimate(
+    priceValue: unknown, plan: UnitFinancingPlan | null,
+  ): { down: number; monthly: number; months: number } | null;
+}
