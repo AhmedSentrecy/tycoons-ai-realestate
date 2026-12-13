@@ -105,3 +105,27 @@ console.log("payment plans display: all checks passed");
   assert.ok(!own.includes("خطة المشروع:"), "a unit with its own plan never shows the project's");
   console.log("project plan fallback: all checks passed");
 }
+
+// ---- the two page errors found on 13 Dec 2026 ----
+{
+  const { priceBoxPlan } = require("../netlify/functions/_payment-plans.cjs");
+  const { deliveryYear } = require("../netlify/functions/_page-consistency.cjs");
+  // IL Mondo: the cheapest unit (6,120,000) is 25% over 5 years; the project says 10% over 15 years.
+  const ilMondo = [
+    { starting_price: 6120000, down_payment_text: "25%", installments_text: "5 years" },
+    { starting_price: 8362000, down_payment_text: "25%", installments_text: "10 years" },
+  ];
+  assert.deepEqual(priceBoxPlan(ilMondo, { down_payment_text: "10%", installments_text: "15 years" }), { lines: ["مقدم 25%", "5 years"], label: "unit" });
+  assert.deepEqual(priceBoxPlan([{ starting_price: 6120000 }], { down_payment_text: "10%", installments_text: "15 years" }), { lines: ["مقدم 10%", "15 years"], label: "project" }, "no plan on the unit: the project's, labelled");
+  assert.deepEqual(priceBoxPlan([{ starting_price: 6831000, payment_plans: [{ kind: "installment", down_payment_pct: 10, years: 10, discount_pct: 10, price: 6147900 }, { kind: "cash", discount_pct: 40, price: 4098600 }] }], {}),
+    { lines: ["مقدم 10% وتقسيط على 10 سنين (و1 خطة تانية)"], label: "unit" });
+  assert.deepEqual(priceBoxPlan([], {}), { lines: [], label: "" });
+  // Gridline Mall: "Within 4 years of November 2026 launch" is delivered by 2030, not in 2026.
+  assert.equal(deliveryYear("Within 4 years of November 2026 launch"), "2030");
+  assert.equal(deliveryYear("2028"), "2028");
+  assert.equal(deliveryYear("Delivery Q2 2027"), "2027");
+  assert.equal(deliveryYear("18 months from contract, launched March 2026"), "2028");
+  assert.equal(deliveryYear("Ready to deliver"), "");
+  assert.equal(deliveryYear("Delivery within 2 years"), "");
+  console.log("price box plan and delivery year: all checks passed");
+}

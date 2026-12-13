@@ -33,6 +33,7 @@ import {
   type ProjectContentSegment,
 } from "@/lib/projectPages";
 import { arabicField, downPaymentAr, yearsAr } from "@/lib/arabicFields";
+import { priceBoxPlan } from "../../netlify/functions/_payment-plans.cjs";
 import { exactUnitPlan, monthlyUnitEstimate } from "../../netlify/functions/_unit-financing.cjs";
 import { bookingLabel } from "@/lib/booking";
 import { areaFor } from "@/lib/unitContent";
@@ -781,10 +782,19 @@ export default function ProjectPage() {
                 {formatPrice(minPrice)} جنيه
               </p>
               <div className="mt-6 space-y-4 border-t border-white/10 pt-6 text-sm">
-                <div className="flex items-center gap-3">
-                  <WalletCards className="h-5 w-5 text-[#f0bd4f]" />
-                  {downPaymentAr(project.down_payment_text)}، {arabicField(project.installments_text)}
-                </div>
+                {(() => {
+                  // The cheapest unit's own plan next to its price; the project's only when it has none, labelled so.
+                  const box = priceBoxPlan(projectUnits, project, (value) => arabicField(value));
+                  return box.lines.length ? (
+                    <div className="flex items-start gap-3">
+                      <WalletCards className="mt-0.5 h-5 w-5 text-[#f0bd4f]" />
+                      <span>
+                        <span className="block text-xs text-white/50">{box.label === "project" ? "خطة المشروع" : "خطة الوحدة دي"}</span>
+                        {box.lines.join("، ")}
+                      </span>
+                    </div>
+                  ) : null;
+                })()}
                 <div className="flex items-center gap-3">
                   <Maximize2 className="h-5 w-5 text-[#f0bd4f]" />
                   {minArea === maxArea ? `المساحة ${minArea} م²` : `مساحات من ${minArea} إلى ${maxArea} م²`}

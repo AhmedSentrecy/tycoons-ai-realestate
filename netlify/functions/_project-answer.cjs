@@ -65,8 +65,8 @@ function deliveryAr(value, now) {
     const end = new Date(Date.UTC(year, month + 1, 0));
     return { text: `ميعاد الاستلام المكتوب في العرض ${MONTHS_AR[month]} ${year}`, passed: end.getTime() < now.getTime() };
   }
-  const year = v.match(/20[2-4]\d/);
-  if (year) return { text: `ميعاد الاستلام المكتوب في العرض ${year[0]}`, passed: Number(year[0]) < now.getUTCFullYear() };
+  const year = require("./_page-consistency.cjs").deliveryYear(v);
+  if (year) return { text: `ميعاد الاستلام المكتوب في العرض ${year}`, passed: Number(year) < now.getUTCFullYear() };
   const count = v.match(/(\d+(?:\.\d)?)\s*(?:years?|سن)/i);
   if (count) return { text: `الاستلام المكتوب في العرض بعد ${Number(count[1]) === 1 ? "سنة" : Number(count[1]) === 2 ? "سنتين" : `${count[1]} سنين`} (من غير تاريخ بداية)`, passed: false };
   return { text: "", passed: false };

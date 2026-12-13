@@ -153,4 +153,28 @@ function projectPlanText(project, lang = "ar", display = null) {
     : `Project plan: ${parts.join(" · ")}. This is the project's announced plan; the developer gave no plan for this unit, so confirm it when you ask.`;
 }
 
-module.exports = { projectPlanText, unitPlans, planName, planRows, plansSentence, plansHtml, hasDiscountedPlan };
+/**
+ * The payment lines under «الأسعار تبدأ من» on a project page (Dec 2026). The price there is the cheapest unit's,
+ * so the plan must be that unit's too: IL Mondo showed 6,120,000 next to the project's «10% / 15 years» while that
+ * unit's own plan is 25% over 5 years. Falls back to the project's plan, labelled as the project's.
+ * Returns { lines: string[], label: "unit" | "project" | "" }.
+ */
+function priceBoxPlan(units, project, display = null) {
+  const shown = (value) => String((display && display(value)) || value || "").trim();
+  const pct = (value) => {
+    const v = String(value == null ? "" : value).replace(/\s+/g, "");
+    return /^\d+(?:\.\d+)?%$/.test(v) ? `مقدم ${v}` : shown(value);
+  };
+  const priced = (Array.isArray(units) ? units : []).filter((unit) => number(unit && unit.starting_price) > 0);
+  const cheapest = priced.sort((a, b) => number(a.starting_price) - number(b.starting_price))[0];
+  if (cheapest) {
+    const plans = unitPlans(cheapest);
+    if (plans.length) return { lines: [planName(plans[0], "ar") + (plans.length > 1 ? ` (و${plans.length - 1} ${plans.length === 2 ? "خطة تانية" : "خطط تانية"})` : "")], label: "unit" };
+    const own = [cheapest.down_payment_text ? pct(cheapest.down_payment_text) : "", cheapest.installments_text ? shown(cheapest.installments_text) : ""].filter(Boolean);
+    if (own.length) return { lines: own, label: "unit" };
+  }
+  const projectLines = [project && project.down_payment_text ? pct(project.down_payment_text) : "", project && project.installments_text ? shown(project.installments_text) : ""].filter(Boolean);
+  return projectLines.length ? { lines: projectLines, label: "project" } : { lines: [], label: "" };
+}
+
+module.exports = { priceBoxPlan, projectPlanText, unitPlans, planName, planRows, plansSentence, plansHtml, hasDiscountedPlan };
