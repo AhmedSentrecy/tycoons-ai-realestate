@@ -2637,6 +2637,8 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
     const live = new Set(priceIndex.faq.map(([question]) => intentOf(question)).filter((index) => index >= 0));
     const kept = faq.filter(([question]) => !live.has(intentOf(question)));
     faq.splice(0, faq.length, ...priceIndex.faq, ...kept);
+    // Written developer/area copy asks the same thing too («فين أشوف أسعار سوديك؟»): drop it there as well.
+    editorialFaq.splice(0, editorialFaq.length, ...editorialFaq.filter(([question]) => !live.has(intentOf(question))));
   }
   // «X ولا Y؟» (Dec 2026): the comparison buyers ask AI assistants, answered with both areas' live
   // median price per m² from the price index.
