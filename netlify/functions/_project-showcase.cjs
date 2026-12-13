@@ -50,30 +50,12 @@ function unitLabel(unit, en) {
   return [unitName(unit.unit_type), bedrooms(unit.bedrooms_text, en), number(unit.area_sqm) ? `${number(unit.area_sqm)} ${en ? "m²" : "م²"}` : ""].filter(Boolean).join(en ? ", " : "، ");
 }
 
-// A unit's own payment plan, read from the inventory text. Returns null unless the text is a plain
-// list of percentages ("5%", "2% + 2% + 2%", "5% down payment + 5% after 3 months") and the term is
-// a plain number of years, so a vague line ("المقدمات تبدأ من 3% في بعض المشاريع") shows nothing
-// instead of a wrong number.
+// The card and hydrated page share one strict payment parser.
 const { unitInquiry } = require("./_inventory-facts.cjs");
 const { unitPath } = require("./_unit-url.cjs");
-const VAGUE = /حسب|قد تصل|تبدأ من|يبدأ من|starts? from|up to|varies|options?|depending|where applicable|egp|جنيه|:/i;
+const { exactUnitPlan } = require("./_unit-financing.cjs");
 function unitPlan(unit) {
-  const down = String(unit?.down_payment_text ?? "").trim();
-  const term = String(unit?.installments_text ?? "").trim();
-  if (!down || !term || VAGUE.test(down) || /حسب|قد تصل|depending|varies/i.test(term)) return null;
-  const parts = [];
-  for (const segment of down.split("+")) {
-    const match = segment.trim().match(/^(\d+(?:\.\d+)?)\s*%\s*(.*)$/);
-    if (!match) return null;
-    const rest = match[2].replace(/down\s*payment|\bdp\b|مقدم/gi, "").trim();
-    const after = rest.match(/^after\s+(\d+)\s+months?$/i);
-    if (rest && !after) return null;
-    parts.push({ percent: Number(match[1]), months: after ? Number(after[1]) : 0 });
-  }
-  const total = parts.reduce((sum, part) => sum + part.percent, 0);
-  const years = Number((term.match(/(\d{1,2})\s*(?:years?|سنوات|سنين|سنة)/i) || [])[1]);
-  if (!parts.length || parts.length > 3 || !(parts[0].percent > 0) || !(total < 50) || !(years >= 1 && years <= 20)) return null;
-  return { parts, years };
+  return exactUnitPlan(unit?.down_payment_text, unit?.installments_text);
 }
 
 // Fixed wording of the block, per language. {name} is the project; the other values come from the plans.

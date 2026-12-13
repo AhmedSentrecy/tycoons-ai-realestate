@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [react()],
   build: {
     cssCodeSplit: true,
-    commonjsOptions: { include: [/node_modules/, /_(?:article-render|project-schema|unit-url)\.cjs$/] },
+    commonjsOptions: { include: [/node_modules/, /_(?:article-render|project-schema|unit-url|unit-financing)\.cjs$/] },
     sourcemap: false,
     rollupOptions: {
       // A second entry: the AI search + voice widget for server-rendered pages, at a

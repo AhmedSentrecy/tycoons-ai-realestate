@@ -73,6 +73,20 @@ assert.match(projectHtml, /اختار وحدتك واعرف خطة السداد/
 assert.doesNotMatch(projectHtml, /قارن المشاريع والوحدات العقارية/);
 assert.match(projectHtml, /<script type="module" src="\/assets\/app\.js"><\/script>/);
 
+// A 7.5-year term is 90 months, not the last integer before the word "years".
+const clinicPlan = { ...unit, starting_price: 7100000, down_payment_text: "10%", installments_text: "7.5 years" };
+const clinicHtml = renderProjectStatic(shell, project, [clinicPlan]);
+assert.match(clinicHtml, /القسط الشهري التقريبي 71,000 جنيه/);
+assert.doesNotMatch(clinicHtml, /106,500 جنيه/);
+for (const term of ["5–7 years", "up to 7.5 years", "cash", "7.5 years with annual bulk payments"]) {
+  const unresolved = renderProjectStatic(shell, project, [{ ...clinicPlan, installments_text: term }]);
+  assert.doesNotMatch(unresolved, /القسط الشهري التقريبي/, term);
+}
+const { showcaseHtml } = require("../netlify/functions/_project-showcase.cjs");
+const englishPlan = showcaseHtml({ slug: "the-ark-west--the-ark-development", units: [{ ...clinicPlan, installments_text: "٧٫٥ سنوات" }], lang: "en" });
+assert.match(englishPlan, /data-term="7.5 years"/);
+assert.doesNotMatch(englishPlan, /data-term="5 years"/);
+
 const localizedHtml = renderProjectStatic(shell, {
   ...project,
   targeting: { localized_content: { ar: {
