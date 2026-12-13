@@ -596,10 +596,27 @@ export default function ProjectPage() {
 
       <section className="bg-[#0a1628] px-5 pb-12 pt-32 text-white lg:px-8">
         <div className="mx-auto max-w-6xl">
-          <Link to="/" className="inline-flex items-center gap-2 text-sm text-white/65 hover:text-white">
-            <ArrowRight className="h-4 w-4" />
-            الرئيسية
-          </Link>
+          {/* Visible breadcrumb, same trail as the BreadcrumbList schema (Dec 2026). */}
+          <nav aria-label="مسار الصفحة" className="flex flex-wrap items-center gap-2 text-sm text-white/65">
+            <Link to="/" className="inline-flex items-center gap-2 hover:text-white">
+              <ArrowRight className="h-4 w-4" />
+              الرئيسية
+            </Link>
+            {areaFor(project.location).indexable && (
+              <>
+                <span aria-hidden="true">‹</span>
+                <a href={`/ar/areas/${areaFor(project.location).slug}`} className="hover:text-white">{areaFor(project.location).ar}</a>
+              </>
+            )}
+            {developerHasPage && (
+              <>
+                <span aria-hidden="true">‹</span>
+                <a href={`/ar/developers/${slugify(project.developer)}`} className="hover:text-white">{developerBrand?.name_ar || project.developer}</a>
+              </>
+            )}
+            <span aria-hidden="true">‹</span>
+            <span aria-current="page" className="text-white/85">{arabicHeadingName || project.project_name}</span>
+          </nav>
           <div className="mt-8 grid items-end gap-8 lg:grid-cols-[1fr_auto]">
             <div>
               <div className="flex flex-wrap items-center gap-3 text-sm text-[#f0bd4f]">

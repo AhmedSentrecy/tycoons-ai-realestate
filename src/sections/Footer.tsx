@@ -1,12 +1,13 @@
-import { tr, localeHref, isEnglish } from "@/lib/homeLanguage";
+import { tr, isEnglish } from "@/lib/homeLanguage";
 import { motion } from "framer-motion";
 import { Link } from "react-router";
 import { MessageCircle, Mic, Search } from "lucide-react";
-import { regions } from "@/data/content";
+import siteNav from "../../content/site-nav.json";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
 export default function Footer({ cta = true }: { cta?: boolean }) {
+  const footerGroups = siteNav.footer[isEnglish() ? "en" : "ar"];
   return (
     <footer className="bg-[#060f1c]">
       {/* CTA (the homepage leaves it out: it repeats the hero search) */}
@@ -50,7 +51,7 @@ export default function Footer({ cta = true }: { cta?: boolean }) {
 
       {/* Links */}
       <div className={cta ? "border-t border-white/10" : ""}>
-        <div className="mx-auto grid max-w-6xl gap-8 px-5 py-10 sm:grid-cols-2 lg:grid-cols-4 lg:px-8">
+        <div className="mx-auto grid max-w-6xl gap-8 px-5 py-10 sm:grid-cols-2 lg:grid-cols-5 lg:px-8">
           <div>
             <div className="flex items-center gap-3">
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#0b1b30]">
@@ -75,75 +76,20 @@ export default function Footer({ cta = true }: { cta?: boolean }) {
               {tr("ابحث عن عقارك بالذكاء الاصطناعي والصوت — من المطوّرين مباشرة.")}</p>
           </div>
 
-          <div>
-            <h4 className="mb-5 text-sm font-bold tracking-wide text-[#f0bd4f]">{tr("المنصة")}</h4>
-            <ul className="space-y-3.5">
-              {[
-                { label: tr("ابدأ البحث"), to: "/" },
-                { label: tr("دليل المشاريع"), to: localeHref("/ar/"), external: true },
-                { label: tr("الأسئلة الشائعة"), to: "/faq" },
-                { label: tr("من نحن"), to: "/about" },
-              ].map((it) => (
-                <li key={it.label}>
-                  {it.external ? (
-                    <a href={it.to} className="text-sm font-light text-white/55 transition-colors hover:text-white">
+          {/* Same link groups as the server pages' footer (content/site-nav.json). */}
+          {footerGroups.map((group, index) => (
+            <div key={group.title}>
+              <h4 className="mb-5 text-sm font-bold tracking-wide text-[#f0bd4f]">{group.title}</h4>
+              <ul className="space-y-3.5">
+                {group.links.map((it) => (
+                  <li key={it.href}>
+                    <a href={it.href} className="text-sm font-light text-white/55 transition-colors hover:text-white">
                       {it.label}
                     </a>
-                  ) : (
-                    <Link to={it.to} className="text-sm font-light text-white/55 transition-colors hover:text-white">
-                      {it.label}
-                    </Link>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div>
-            <h4 className="mb-5 text-sm font-bold tracking-wide text-[#f0bd4f]">{tr("المناطق")}</h4>
-            <ul className="space-y-3.5">
-              {regions.map((r) => (
-                <li key={r.slug}>
-                  <a
-                    href={localeHref(`/ar/areas/${r.areaSlug}`)}
-                    className="text-sm font-light text-white/55 transition-colors hover:text-white"
-                  >
-                    {tr(r.name)}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div>
-            <h4 className="mb-5 text-sm font-bold tracking-wide text-[#f0bd4f]">Tycoons</h4>
-            <ul className="space-y-3.5">
-              {[
-                { label: tr("من نحن"), to: "/about" },
-                { label: tr("الأسئلة الشائعة"), to: "/faq" },
-                { label: tr("منهجية البيانات"), to: "/methodology", external: true },
-                { label: tr("سياسة التصحيح"), to: "/corrections", external: true },
-                { label: tr("سياسة الخصوصية"), to: "/privacy", external: true },
-                { label: tr("تواصل معنا"), to: "https://wa.me/201110100025", external: true },
-              ].map((it) => (
-                <li key={it.label}>
-                  {it.external ? (
-                    <a
-                      href={it.to}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-sm font-light text-white/55 transition-colors hover:text-white"
-                    >
-                      {it.label}
-                    </a>
-                  ) : (
-                    <Link to={it.to} className="text-sm font-light text-white/55 transition-colors hover:text-white">
-                      {it.label}
-                    </Link>
-                  )}
-                </li>
-              ))}
-            </ul>
+                  </li>
+                ))}
+              </ul>
+              {index === footerGroups.length - 1 && (
             <details id="voice-privacy" className="mt-5 text-sm leading-7 text-white/70" dir={isEnglish() ? "ltr" : "rtl"}>
               <summary className="cursor-pointer font-bold text-[#f0bd4f]">{tr("الخصوصية والمحادثات الصوتية")}</summary>
               <div className="mt-3 space-y-3">
@@ -153,7 +99,9 @@ export default function Footer({ cta = true }: { cta?: boolean }) {
                 <p>{tr("مشاركة الاسم ورقم التواصل اختيارية، ولا تعني الموافقة على رسائل تسويقية. لا تشارك بيانات بطاقات الدفع أو كلمات المرور في المحادثة. يمكنك طلب توضيح بشأن بياناتك أو تصحيحها أو حذفها عبر")}<a className="underline" href="https://wa.me/201110100025">{tr("التواصل مع Tycoons")}</a>.</p>
               </div>
             </details>
-          </div>
+              )}
+            </div>
+          ))}
         </div>
 
         <div className="border-t border-white/10 py-6 text-center text-xs font-light text-white/40">
