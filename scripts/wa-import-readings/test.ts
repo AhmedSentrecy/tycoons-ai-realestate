@@ -35,7 +35,7 @@ const daysAgo = (d: number) => new Date(now - d * 86_400_000).toISOString();
       // Site unit updated long ago (older than the readings).
       { id: "u-esse-2br", project_id: "p-sarai", phase: "ESSE Residences", unit_type: "Apartment", bedrooms_text: "2", area_sqm: 120, starting_price: 9_000_000, availability_status: "available", last_updated_at: daysAgo(40) },
       // Site unit updated AFTER message 11 (a newer source): message 11 must not replace it.
-      { id: "u-taj-3br", project_id: "p-taj", phase: null, unit_type: "Apartment", bedrooms_text: "3", area_sqm: 160, starting_price: 15_000_000, availability_status: "available", last_updated_at: daysAgo(1) },
+      { id: "u-taj-3br", project_id: "p-taj", phase: "East", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 160, starting_price: 15_000_000, availability_status: "available", last_updated_at: daysAgo(1) },
     ],
     wa_groups: [{ group_id: "g1@g.us", name: "Madinet Masr ?? Tai Tycoons", track: true, developer: "Madinet Masr", messages: 10 }],
     wa_project_aliases: [], wa_ignored_names: [], wa_project_drafts: [], wa_project_updates: [],
@@ -45,7 +45,15 @@ const daysAgo = (d: number) => new Date(now - d * 86_400_000).toISOString();
 };
 const { fakeDb } = await import("./fake-supabase.ts");
 const db = fakeDb();
-const log = (id: number, extra: Record<string, unknown>) => db.tables.wa_message_log.push({ id, group_id: "g1@g.us", group_name: "Madinet Masr ?? Tai Tycoons", sender: "Test", kind: "text", ...extra });
+// Matching synthetic transcripts for the transport tests. Independent mismatches are tested separately.
+const log = (id: number, extra: Record<string, unknown>) => {
+  const raw = extra.ai_units as { units: Record<string, unknown>[]; verification?: unknown };
+  if (raw?.units) raw.verification = ["first", "second"].map(reader => ({
+    log_id: id, reader, route: "text", parts: [{ name: "body", rows: raw.units.length }],
+    offers: raw.units.map((row, n) => ({ ...row, part: "body", row: n + 1, plan_id: "base", mode: "installment", months: 96, later: "" })),
+  }));
+  db.tables.wa_message_log.push({ id, group_id: "g1@g.us", group_name: "Madinet Masr ?? Tai Tycoons", sender: "Test", kind: "text", ...extra });
+};
 const unit = (o: Record<string, unknown>) => ({
   project_match: "Existing", developer: "Madinet Masr", location: "", area_group: "Mostakbal City", down_payment_text: "5%", installments_text: "8 years",
   delivery_text: "2029", finishing: "Fully Finished", description: "Test unit description for the fixture only, not real data.", internal_notes: "", availability_status: "available", ...o,
@@ -55,7 +63,7 @@ const unit = (o: Record<string, unknown>) => ({
 log(11, { message_id: "fx.wamid.11", status: "chatgpt_read", created_at: daysAgo(3), ai_units: { units: [
   unit({ project_name: "Sarai", phase: "ESSE", unit_type: "Apartment", bedrooms_text: "2", area_sqm: 120, starting_price: 9_200_000, internal_notes: "other option 130 m2 at 9.9M" }),
   unit({ project_name: "Sarai", phase: "Elm Tree Park", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 150, starting_price: 12_000_000 }),
-  unit({ project_name: "Taj City", phase: "", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 160, starting_price: 14_000_000, area_group: "New Cairo" }),
+  unit({ project_name: "Taj City", phase: "East", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 160, starting_price: 14_000_000, area_group: "New Cairo" }),
   unit({ project_name: "Sarai", phase: "ESSE", unit_type: "Townhouse", bedrooms_text: "3", area_sqm: 220, starting_price: 20_000_000, availability_status: "sold" }),
   unit({ project_name: "Sarai", phase: "ESSE", unit_type: "Duplex", bedrooms_text: "4", area_sqm: 250, starting_price: 22_000_000, availability_status: "" }),
 ] } });
@@ -174,16 +182,20 @@ assertEquals(inbox().filter((r) => r.message_id === "fx.wamid.17").length, 2, "r
 
 // 8) Compatibility with a row saved earlier under the OLD key (no phase) for message 18.
 const oldKey = await sha(["fx.wamid.18", "sarai", "apartment", "1", 75, 5_100_000].join("|"));
-inbox().push({ id: 2, status: "pending", message_id: "fx.wamid.18", project_id: "p-sarai", project_name: "Sarai", phase: "ESSE Residences", unit_type: "Apartment", bedrooms_text: "1", area_sqm: 75, starting_price: 5_100_000, dedupe_key: oldKey, original: { phase: "ESSE" } });
+inbox().push({ ...unit({}), id: 2, status: "pending", message_id: "fx.wamid.18", project_id: "p-sarai", project_name: "Sarai", phase: "ESSE Residences", unit_type: "Apartment", bedrooms_text: "1", area_sqm: 75, starting_price: 5_100_000, dedupe_key: oldKey, original: { phase: "ESSE" } });
 const twin18 = { project_name: "Sarai", unit_type: "Apartment", bedrooms_text: "1", area_sqm: 75, starting_price: 5_100_000 };
 log(18, { message_id: "fx.wamid.18", status: "chatgpt_read", created_at: new Date(now).toISOString(), ai_units: { units: [unit({ ...twin18, phase: "ESSE" }), unit({ ...twin18, phase: "Elm Tree Park" })] } });
 const compat = await call(TOKENS.editor, { action: "import_readings", message_ids: [18] });
 assertEquals(compat.body.messages[0].units.filter((u: Record<string, unknown>) => u.reason === "duplicate").length, 1, "the ESSE unit is the row saved under the old key");
 assertEquals(compat.body.messages[0].queued_now, 1, "the Elm Tree Park unit gets its own row");
 assertEquals(inbox().filter((r) => r.message_id === "fx.wamid.18").length, 2);
-// A unit WITHOUT a phase keeps exactly the old key (Taj City unit of message 11).
-const tajOldKey = await sha(["fx.wamid.11", "tajcity", "apartment", "3", 160, 14_000_000].join("|"));
-assert(inbox().some((r) => r.message_id === "fx.wamid.11" && r.dedupe_key === tajOldKey), "no phase: old dedupe_key unchanged");
+// No phase: keep the legacy key but never infer a replacement from area and type.
+log(23, { message_id: "fx.wamid.23", status: "chatgpt_read", created_at: daysAgo(4), ai_units: { units: [
+  unit({ project_name: "Taj City", phase: "", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 160, starting_price: 14_000_000 }),
+] } });
+await call(TOKENS.editor, { action: "import_readings", message_ids: [23] });
+const tajOldKey = await sha(["fx.wamid.23", "tajcity", "apartment", "3", 160, 14_000_000].join("|"));
+assert(inbox().some(r => r.dedupe_key === tajOldKey && !r.match_unit_id && r.status === "pending"));
 
 // 9) A unit not in the queue for a non-final reason (group switched off): message NOT marked stored.
 log(19, { message_id: "fx.wamid.19", status: "chatgpt_read", created_at: new Date(now).toISOString(), group_id: "g-off@g.us", ai_units: { units: [unit({ project_name: "Sarai", phase: "ESSE", unit_type: "Penthouse", bedrooms_text: "3", area_sqm: 200, starting_price: 19_000_000 })] } });
@@ -196,7 +208,7 @@ assertEquals(db.tables.wa_message_log.find((m) => m.id === 19)!.status, "chatgpt
 // 10) The source check fails right after the insert: the unit stays staged (not pending); the message is not marked.
 log(20, { message_id: "fx.wamid.20", status: "chatgpt_read", created_at: new Date(now).toISOString(), ai_units: { units: [unit({ project_name: "Sarai", phase: "ESSE", unit_type: "Apartment", bedrooms_text: "2", area_sqm: 120, starting_price: 9_100_000 })] } });
 // Fail exactly the post-insert check (the read of the matched site units' last_updated_at).
-db.failSelect = { table: "units", columns: "id,last_updated_at" };
+db.failSelect = { table: "units", columns: "id,project_id,phase,unit_type,bedrooms_text,area_sqm,starting_price,last_updated_at" };
 const check = await call(TOKENS.editor, { action: "import_readings", message_ids: [20] });
 const row20 = inbox().find((r) => r.message_id === "fx.wamid.20")!;
 console.log("CALL check-failure:", JSON.stringify({ result: check.body.messages[0].result, check_failed: check.body.messages[0].check_failed, row_status: row20?.status, note: row20?.note }));
@@ -209,10 +221,10 @@ assertEquals(row20.status, "pending");
 assertEquals(resume20.body.messages[0].marked_stored, true);
 
 // 10b) DOT'S CASE: an OLD price (message older than the site unit) imported, interrupted before the check, then resumed.
-//      Plus a row left PENDING for the same message by an earlier run (e.g. the previous version): both must be set aside.
-log(21, { message_id: "fx.wamid.21", status: "chatgpt_read", created_at: daysAgo(5), ai_units: { units: [unit({ project_name: "Taj City", phase: "", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 160, starting_price: 13_000_000, area_group: "New Cairo" })] } });
+//      Plus a row left PENDING for the same message by an earlier run (e.g. the previous version): only the genuine match may be set aside.
+log(21, { message_id: "fx.wamid.21", status: "chatgpt_read", created_at: daysAgo(5), ai_units: { units: [unit({ project_name: "Taj City", phase: "East", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 160, starting_price: 13_000_000, area_group: "New Cairo" })] } });
 inbox().push({ id: 3, status: "pending", message_id: "fx.wamid.21", project_id: "p-taj", unit_type: "Apartment", bedrooms_text: "2", area_sqm: 120, starting_price: 9_000_000, match_unit_id: "u-taj-3br", dedupe_key: "earlier-run-row", original: { project_name: "Taj City" } });
-db.failSelect = { table: "units", columns: "id,last_updated_at" };
+db.failSelect = { table: "units", columns: "id,project_id,phase,unit_type,bedrooms_text,area_sqm,starting_price,last_updated_at" };
 const cut = await call(TOKENS.editor, { action: "import_readings", message_ids: [21] });
 const rows21 = () => inbox().filter((r) => r.message_id === "fx.wamid.21");
 console.log("DOT CASE after interruption:", JSON.stringify(rows21().map((r) => ({ id: r.id, status: r.status, note: r.note }))), "message:", db.tables.wa_message_log.find((m) => m.id === 21)!.status);
@@ -221,7 +233,8 @@ assertEquals(db.tables.wa_message_log.find((m) => m.id === 21)!.status, "chatgpt
 assertEquals(cut.body.messages[0].marked_stored, false);
 const resumed = await call(TOKENS.editor, { action: "import_readings", message_ids: [21] });
 console.log("DOT CASE after resume:", JSON.stringify(rows21().map((r) => ({ id: r.id, status: r.status, note: r.note }))), "message:", db.tables.wa_message_log.find((m) => m.id === 21)!.status);
-assert(rows21().every((r) => r.status === "expired" && String(r.note).startsWith("older_than_site_unit:")), "resume: both old-price rows set aside, none pending");
+assert(rows21().some(r => r.id === 3 && r.status === "pending"), "stale pointer with different rooms and area cannot expire a row");
+assert(rows21().some(r => r.id !== 3 && r.status === "expired" && String(r.note).startsWith("older_than_site_unit:")));
 assertEquals(resumed.body.messages[0].set_aside_older_than_site, 1);
 assertEquals(resumed.body.messages[0].rechecked_rows, 2, "the earlier row was checked too");
 assertEquals(db.tables.wa_message_log.find((m) => m.id === 21)!.status, "stored", "message status matches the real result: nothing left to check");
@@ -231,9 +244,9 @@ assertEquals(db.tables.wa_message_log.find((m) => m.id === 21)!.status, "stored"
 //     exactly as it was.
 log(22, { message_id: "fx.wamid.22", status: "chatgpt_read", created_at: daysAgo(4), ai_units: { units: [
   unit({ project_name: "Sarai", phase: "Elm Tree Park", unit_type: "Duplex", bedrooms_text: "4", area_sqm: 240, starting_price: 21_000_000 }),
-  unit({ project_name: "Taj City", phase: "", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 160, starting_price: 13_500_000, area_group: "New Cairo" }),
+  unit({ project_name: "Taj City", phase: "East", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 160, starting_price: 13_500_000, area_group: "New Cairo" }),
 ] } });
-inbox().push({ id: 4, status: "pending", note: null, message_id: "fx.wamid.22", project_id: "p-taj", project_name: "Taj City", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 160,
+inbox().push({ id: 4, status: "pending", note: null, message_id: "fx.wamid.22", project_id: "p-taj", project_name: "Taj City", phase: "East", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 160,
   starting_price: 13_500_000, match_unit_id: "u-taj-3br", dedupe_key: "taj-row-already-in-admin", original: { project_name: "Taj City" } });
 const tajBefore = JSON.stringify(inbox().find((r) => r.id === 4));
 const onlySarai = await call(TOKENS.editor, { action: "import_readings", message_ids: [22], project: "Sarai" });
@@ -254,7 +267,60 @@ assert(!("dedupe_key" in legacy.results[0]), "original answer has no new field")
 const legacyKey = await sha(["fx.wamid.legacy", "sarai", "studio", "studio", 55, 3_900_000].join("|"));
 assert(inbox().some((r) => r.message_id === "fx.wamid.legacy" && r.dedupe_key === legacyKey), "original path: old dedupe_key (no phase)");
 
-// 7) Nothing approved or published, no site unit changed.
+// 13) 110 m² is not an identity. A newer A/3 cannot expire B/2, including on replay.
+const flat = { project_name: "Sarai", phase: "B", unit_type: "Apartment", bedrooms_text: "2", area_sqm: 110, starting_price: 7_500_000 };
+db.tables.units.push({ ...flat, id: "fixture-a", project_id: "p-sarai", phase: "A", bedrooms_text: "3", last_updated_at: daysAgo(1) });
+const submit = (id: number) => call(TOKENS.editor, { action: "import_readings", message_ids: [id] });
+const fixture = (id: number, changes = {}) => log(id, { message_id: "fixture-" + id, status: "chatgpt_read", created_at: daysAgo(2),
+  ai_units: { units: [unit({ ...flat, ...changes })] } });
+fixture(24);
+await submit(24);
+const row24 = inbox().find(r => r.message_id === "fixture-24")!;
+assertEquals([row24.status, row24.match_unit_id], ["pending", null]);
+row24.match_unit_id = "fixture-a";
+await submit(24);
+assertEquals(row24.status, "pending");
+assertEquals(inbox().filter(r => r.message_id === "fixture-24").length, 1);
+const approve = (id: unknown, replace_unit_id = "") => call(TOKENS.editor, { action: "approve", id, replace_unit_id });
+assertEquals((await approve(row24.id, "fixture-a")).body.error, "unit_match_changed");
+db.tables.units.pop();
+fixture(25, { starting_price: 7_600_000 });
+await submit(25);
+assertEquals((await approve(row24.id)).body.error, "same_day_conflict");
+row24.installments_text = "12 years";
+assertEquals((await approve(row24.id)).body.error, "source_readback_mismatch");
+assertEquals(row24.status, "pending");
+assertEquals((await approve(inbox().find(r => r.message_id === "fx.wamid.23")!.id)).body.error, "uncertain_identity");
+
+fixture(26);
+const wrong = db.tables.wa_message_log.find(r => r.id === 26)!;
+(wrong.ai_units as { verification: { offers: Record<string, unknown>[] }[] }).verification[1].offers[0].starting_price = 1;
+assertEquals((await submit(26)).body.messages[0].result, "reading_conflict");
+wrong.file_name = "availability.xlsx";
+assertEquals((await submit(26)).body.messages[0].result, "attachment_missing");
+assert(!inbox().some(r => r.message_id === "fixture-26"));
+fixture(27, { availability_status: "uncertain" });
+assertEquals((await submit(27)).body.messages[0].skipped[0].reason, "availability_uncertain");
+
+fixture(29, { area_sqm: 112, installments_text: "8 years | 5% after 6 months" });
+const sheet = db.tables.wa_message_log.find(r => r.id === 29)!;
+Object.assign(sheet, { kind: "sheet", file_name: "fixture.xlsx", media_url: "https://fixture.invalid/sheet" });
+for (const read of (sheet.ai_units as { verification: { offers: Record<string, unknown>[] }[] }).verification) {
+  Object.assign(read, { route: "sheet", opened: true });
+  read.offers[0].later = "5% after 6 months";
+}
+await submit(29);
+assertEquals(inbox().find(r => r.message_id === "fixture-29")!.installments_text, "8 years | 5% after 6 months");
+const projectBefore = JSON.stringify(db.tables.projects);
+const valid_until = "2099-01-01";
+db.tables.wa_project_updates.push({ id: 28, project_id: "p-sarai", status: "pending", update_type: "offer",
+  valid_until, down_payment_text: "1%", installments_text: "20 years" });
+const promo = await call(TOKENS.editor, { action: "updates_apply", id: 28, offer: { title_ar: "Fixture", valid_until } });
+assertEquals(promo.body.changed, []);
+assertEquals(promo.body.offer.valid_until, valid_until);
+assertEquals(JSON.stringify(db.tables.projects), projectBefore);
+
+// 7) No unit approved or published, no site unit changed.
 assertEquals(JSON.stringify(db.tables.units), siteBefore, "site units untouched");
 assertEquals(inbox().filter((r) => r.status === "approved").length, 1, "only the fixture's pre-existing approved row");
 snapshot("AFTER ALL");
