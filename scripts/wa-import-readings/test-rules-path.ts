@@ -256,5 +256,15 @@ assertEquals(gApproved.status, 200);
 const gUnit = db.tables.units.find((row) => row.project_id === "p-r8")!;
 assertEquals([gUnit.unit_type, gUnit.unit_type_raw], ["G-Villa", "G.Villa"]);
 
+// ---------- 12) «الـ API والأتمتة»: the state for the status bar; cap and reading mode saved, wrong values refused ----------
+const state = await admin({ action: "automation_state" });
+assertEquals([state.status, state.body.read_images, state.body.read_sheets, state.body.daily_cap, state.body.reader_mode], [200, true, true, 3.5, "two_step"]);
+const capped = await admin({ action: "auto_approve_save", daily_cap: 2.25, reader_mode: "strong" });
+assertEquals([capped.body.daily_cap, capped.body.reader_mode], [2.25, "strong"]);
+assertEquals((await admin({ action: "auto_approve_save", daily_cap: 500 })).status, 400);
+assertEquals((await admin({ action: "auto_approve_save", reader_mode: "fast" })).status, 400);
+const imagesOff = await admin({ action: "auto_approve_save", read_images: false });
+assertEquals([imagesOff.body.read_images, imagesOff.body.read_sheets], [false, true]);
+
 console.log("WhatsApp rules of 13 Dec 2026, reader path end to end (test data only): all checks passed");
 Deno.exit(0);

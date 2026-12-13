@@ -11,10 +11,12 @@ import {
   type AdminUser,
   type MediaFields,
   type StorageUsage,
+  type WaAutoApprove,
 } from "../lib/adminApi";
 import { AdminContext } from "../components/admin/AdminContext";
 import AgentUsageTab from "../components/admin/AgentUsageTab";
 import WhatsAppClicksTab from "../components/admin/WhatsAppClicksTab";
+import AutomationTab, { AutomationStatusBar } from "../components/admin/AutomationTab";
 import WhatsAppInboxTab, { WhatsAppGroupsPanel } from "../components/admin/WhatsAppInboxTab";
 import ProjectGatePanel from "../components/admin/ProjectGatePanel";
 import ProjectUpdatesTab from "../components/admin/ProjectUpdatesTab";
@@ -232,7 +234,7 @@ function LoginScreen({ onLogin }: { onLogin: (token: string, user: AdminUser) =>
   );
 }
 
-type Tab = "projects" | "media" | "units" | "developers" | "launches" | "articles" | "faq" | "approvals" | "users" | "agents" | "whatsapp" | "wainbox" | "waupdates" | "salesfacts" | "expertcards" | "developerinfo" | "adminmcp" | "phaselinks" | "wagate" | "wagroups";
+type Tab = "projects" | "media" | "units" | "developers" | "launches" | "articles" | "faq" | "approvals" | "users" | "agents" | "whatsapp" | "wainbox" | "waupdates" | "salesfacts" | "expertcards" | "developerinfo" | "adminmcp" | "phaselinks" | "wagate" | "wagroups" | "waapi";
 
 /**
  * The admin tabs in 4 groups, so related pages sit next to each other and the bar never needs a
@@ -253,6 +255,7 @@ const NAV_GROUPS: { label: string; tabs: { tab: Tab; label: string; hint?: strin
   ] },
   // Everything that comes from the WhatsApp groups, in the order it's worked (Dec 2026).
   { label: "وحدات الواتساب", tabs: [
+    { tab: "waapi", label: "⚙️ الـ API والأتمتة", hint: "إيه اللي شغال وإيه اللي واقف وصرف النهارده", ownerOnly: true },
     { tab: "waupdates", label: "🔴 العاجل والتحديثات", hint: "لانشات وعروض وتغيير أسعار — أولوية أولى" },
     { tab: "wagate", label: "بوابة المشاريع", hint: "اسم مشروع جديد = قرار واحد" },
     { tab: "wainbox", label: "الوحدات", hint: "جاهزة للنزول ومحتاجة مراجعة" },
@@ -337,8 +340,19 @@ function Dashboard({ token, user, onSignOut }: { token: string; user: AdminUser;
   const [projectFormOpen, setProjectFormOpen] = useState(false);
   const [creatingProject, setCreatingProject] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
+  // What runs and what is stopped in the WhatsApp automation: the bar on every page and the API tab share it.
+  const [automation, setAutomation] = useState<WaAutoApprove | null>(null);
 
   const notify = useCallback((text: string, tone: "ok" | "error" = "ok") => setNotice({ text, tone }), []);
+
+  useEffect(() => {
+    if (!isOwner) return;
+    let stop = false;
+    const read = () => adminApi.waAutomationState(token).then((next) => { if (!stop) setAutomation(next); }).catch(() => undefined);
+    void read();
+    const timer = window.setInterval(read, 60_000);
+    return () => { stop = true; window.clearInterval(timer); };
+  }, [token, isOwner, tab]);
 
   const handleError = useCallback(
     (error: unknown) => {
@@ -473,6 +487,7 @@ function Dashboard({ token, user, onSignOut }: { token: string; user: AdminUser;
             </button>
           </div>
           <AdminNav tab={tab} setTab={setTab} isOwner={isOwner} pendingTotal={pendingTotal} />
+          {isOwner && <AutomationStatusBar state={automation} onOpen={() => setTab("waapi")} />}
         </header>
 
         {notice && (
@@ -515,6 +530,7 @@ function Dashboard({ token, user, onSignOut }: { token: string; user: AdminUser;
               onCreateProject={() => setProjectFormOpen(true)}
             />
           )}
+          {tab === "waapi" && isOwner && <AutomationTab state={automation} onState={setAutomation} />}
           {tab === "wainbox" && (
             <WhatsAppInboxTab
               projects={projects}
