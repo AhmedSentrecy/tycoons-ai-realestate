@@ -89,7 +89,23 @@ function monthsAr(n) {
 }
 
 // Arabic rendering of a stored payment / delivery / unit-type string.
+// The Arabic of a stored payment, delivery, finishing or bedrooms value. The wording below is kept; when it leaves
+// English words or a raw date ("Immediate", "OFF PLAN - 2.5", "Core & Shell", "2029-06-30", "12/31/2030"),
+// _field-text.cjs reads the value instead (site review, 13 Dec 2026). The static and React pages call this same
+// function for these fields, so the three kinds of page say the same thing.
 function arabicDisplay(value) {
+  const { fieldAr } = require("./_field-text.cjs");
+  // A dash saved in the wrong encoding ("5â€“8 years").
+  const fixed = typeof value === "string" ? value.replace(/â€[“”"]/g, "–") : value;
+  const known = fieldAr(fixed);
+  // A delivery date that has already passed always carries its warning.
+  if (known && known.includes("عدّى")) return known;
+  const out = arabicDisplayBase(fixed);
+  if (out && !/[A-Za-z]{2,}/.test(out) && !/\d[/-]\d{1,2}[/-]\d|\d{1,2}[/-]20\d\d|20\d\d-\d\d/.test(out)) return out;
+  return known !== null ? known : out;
+}
+
+function arabicDisplayBase(value) {
   let out = stripInternalNotes(value);
   if (!out) return "";
   out = out
