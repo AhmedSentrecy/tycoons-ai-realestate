@@ -1,0 +1,65 @@
+"use strict";
+
+// /ar/price-index and the apartments pages of more areas (Dec 2026), on fixture inventory.
+const assert = require("node:assert/strict");
+const u = require("../netlify/functions/_seo-utils.cjs");
+
+let checks = 0;
+const check = (ok, message) => { assert.ok(ok, message); checks += 1; };
+
+const P = (id, slug, developer, location) => ({ id, name: slug, slug, developer, location, image_url: "https://example.com/a.jpg" });
+const projects = [
+  P("a1", "nc-one", "Mountain View", "New Cairo"), P("a2", "nc-two", "SODIC", "Fifth Settlement, New Cairo"), P("a3", "nc-three", "Marakez", "New Cairo"),
+  P("b1", "sz-one", "SODIC", "Sheikh Zayed"), P("b2", "sz-two", "Ora Developers", "Sheikh Zayed"), P("b3", "sz-three", "Palm Hills Developments", "Sheikh Zayed"),
+  P("c1", "mc-one", "Mountain View", "Mostakbal City, New Cairo"), P("c2", "mc-two", "Madinet Masr", "Mostakbal City"),
+];
+let n = 0;
+const U = (project_id, unit_type, beds, area_sqm, starting_price) => {
+  const project = projects.find((p) => p.id === project_id);
+  return { id: `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`, project_id, project_name: project.name, developer: project.developer, location: project.location, unit_type, bedrooms_text: `${beds} Bedrooms`, area_sqm, starting_price, down_payment_text: "5%", installments_text: "8 years", delivery_text: "2029", availability_status: "available", last_updated_at: "2026-12-10T10:00:00Z", created_at: "2026-08-01T00:00:00Z" };
+};
+const units = [
+  U("a1", "Apartment", 2, 120, 12000000), U("a1", "Apartment", 3, 160, 16800000), U("a2", "Apartment", 2, 110, 10450000), U("a2", "Apartment", 1, 70, 7000000), U("a3", "Apartment", 2, 130, 11700000),
+  U("b1", "Apartment", 2, 120, 14400000), U("b1", "Apartment", 3, 170, 20400000), U("b2", "Apartment", 2, 125, 15000000), U("b3", "Apartment", 2, 118, 13000000), U("b3", "Apartment", 3, 150, 18000000),
+  U("c1", "Apartment", 2, 120, 8400000), U("c1", "Apartment", 3, 150, 10500000), U("c2", "Apartment", 2, 110, 7150000), U("c2", "Apartment", 1, 75, 5000000), U("c2", "Townhouse", 3, 220, 20000000),
+];
+const grouped = u.groupProjects(units, projects);
+
+// 1. Rows: median price per m², areas sorted highest first, only areas with 3+ projects.
+const rows = u.priceIndexRows(grouped);
+check(rows.length === 2, `two areas have 3+ projects with apartments (got ${rows.map((r) => r.area.slug).join(",")})`);
+check(rows[0].area.slug === "sheikh-zayed" && rows[1].area.slug === "new-cairo", "sorted from the highest price per m²");
+check(rows[0].median === 120000 && rows[1].median === 100000, `median per m² (got ${rows[0].median}, ${rows[1].median})`);
+check(rows.every((row) => row.low <= row.median && row.median <= row.high), "typical range brackets the median");
+check(!rows.some((row) => row.area.slug === "mostakbal-city"), "an area with 2 projects is left out");
+
+// 2. Page.
+const html = u.renderPriceIndex(grouped, "ar");
+check(/<link rel="canonical" href="https:\/\/tycoons-inv\.com\/ar\/price-index">/.test(html), "own canonical");
+const title = html.match(/<title>([^<]*)<\/title>/)[1];
+check(title.length <= 60 && /مؤشر أسعار الشقق في مصر/.test(title), `title fits and carries the search phrase (${title})`);
+check(/أغلى منطقة في سعر متر الشقة دلوقتي الشيخ زايد \(120,000 جنيه للمتر\)/.test(html), "answer sentence leads with the live numbers");
+check(html.includes('"@type":"Dataset"') && html.includes('"license":"https://creativecommons.org/licenses/by/4.0/"'), "Dataset schema with the reuse licence");
+check(html.includes('"@type":"FAQPage"') && html.includes("سعر متر الشقة في القاهرة الجديدة والتجمع 2026 كام؟"), "FAQ answers the price per m² question per area");
+check(html.includes('href="/ar/areas/sheikh-zayed"') && html.includes('href="/ar/areas/new-cairo"'), "links every area page");
+check(!/\d+ وحد[ةا]/.test(html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, "")), "counts projects and apartments, never units");
+check(html.includes('href="/ar/price-index"'), "footer links the price index");
+check(u.renderPriceIndex(u.groupProjects(units.slice(0, 5), projects), "ar") === null, "fewer than 2 areas: no page");
+check(/<link rel="canonical" href="https:\/\/tycoons-inv\.com\/en\/price-index">/.test(u.renderPriceIndex(grouped, "en")), "English page");
+
+// 3. Apartments pages of more areas, linked only when live.
+const zayed = u.renderApartments(grouped, "sheikh-zayed", "ar");
+check(zayed && /<title>شقق للبيع في الشيخ زايد 2026/.test(zayed), "Sheikh Zayed apartments page renders with its own title");
+check(zayed.includes("<h1>شقق للبيع في الشيخ زايد</h1>") && !zayed.replace(/<footer[\s\S]*<\/footer>/, "").includes("التجمع الخامس الآن"), "no New Cairo wording on the Zayed page");
+check(u.renderApartments(grouped, "mostakbal-city", "ar") === null, "an area with fewer than 5 apartments has no page");
+check(u.apartmentsPageLinkAr("sheikh-zayed") === "", "before the inventory is loaded only New Cairo is linked");
+const live = u.setLiveApartmentAreas(grouped);
+check(live.has("sheikh-zayed") && live.has("new-cairo") && !live.has("mostakbal-city"), "live areas follow the 5-apartment rule");
+check(u.apartmentsPageLinkAr("sheikh-zayed").includes("/ar/areas/sheikh-zayed/apartments-for-sale"), "a live area is linked");
+const area = u.renderCollection(grouped, "area", "sheikh-zayed", "ar", []);
+check(area.includes('href="/ar/areas/sheikh-zayed/apartments-for-sale"'), "the Zayed area page links its apartments page");
+const nc = u.renderApartments(grouped, "new-cairo", "ar");
+check(nc.includes("شقق متاحة للبيع في التجمع الخامس الآن") && nc.includes('href="/ar/areas/sheikh-zayed/apartments-for-sale"'), "New Cairo keeps its wording and links the other apartments pages");
+u.setLiveApartmentAreas([]);
+
+console.log(`Price index and area apartments pages: all checks passed (${checks}).`);

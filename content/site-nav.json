@@ -2,21 +2,73 @@
   "_note": "One source for the site header menu and footer links (Dec 2026, competitor comparison claude/مقارنة-touchitproperty-مع-tycoons-التنظيم-واللينكات-2026-12-13.md). Used by netlify/functions/_site-nav.cjs (server pages and pre-rendered project/unit pages) and src/sections/Footer.tsx. Every href must be a live page on tycoons-inv.com; scripts/test-site-nav.cjs checks the format.",
   "header": {
     "ar": [
-      { "key": "home", "label": "الرئيسية", "href": "/" },
-      { "key": "projects", "label": "المشاريع", "href": "/ar/" },
-      { "key": "launches", "label": "عروض وطروحات", "href": "/offers-and-launches" },
-      { "key": "areas", "label": "المناطق", "href": "/ar/areas" },
-      { "key": "developers", "label": "المطورين", "href": "/ar/developers" },
-      { "key": "guides", "label": "الأدلة", "href": "/guides/" },
-      { "key": "about", "label": "من نحن", "href": "/about" }
+      {
+        "key": "home",
+        "label": "الرئيسية",
+        "href": "/"
+      },
+      {
+        "key": "projects",
+        "label": "المشاريع",
+        "href": "/ar/"
+      },
+      {
+        "key": "launches",
+        "label": "عروض وطروحات",
+        "href": "/offers-and-launches"
+      },
+      {
+        "key": "areas",
+        "label": "المناطق",
+        "href": "/ar/areas"
+      },
+      {
+        "key": "developers",
+        "label": "المطورين",
+        "href": "/ar/developers"
+      },
+      {
+        "key": "guides",
+        "label": "الأدلة",
+        "href": "/guides/"
+      },
+      {
+        "key": "about",
+        "label": "من نحن",
+        "href": "/about"
+      }
     ],
     "en": [
-      { "key": "home", "label": "Home", "href": "/en/" },
-      { "key": "projects", "label": "Projects", "href": "/en/directory/" },
-      { "key": "areas", "label": "Areas", "href": "/en/areas" },
-      { "key": "developers", "label": "Developers", "href": "/en/developers" },
-      { "key": "guides", "label": "Guides", "href": "/en/guides/" },
-      { "key": "about", "label": "About", "href": "/en/#about" }
+      {
+        "key": "home",
+        "label": "Home",
+        "href": "/en/"
+      },
+      {
+        "key": "projects",
+        "label": "Projects",
+        "href": "/en/directory/"
+      },
+      {
+        "key": "areas",
+        "label": "Areas",
+        "href": "/en/areas"
+      },
+      {
+        "key": "developers",
+        "label": "Developers",
+        "href": "/en/developers"
+      },
+      {
+        "key": "guides",
+        "label": "Guides",
+        "href": "/en/guides/"
+      },
+      {
+        "key": "about",
+        "label": "About",
+        "href": "/en/#about"
+      }
     ]
   },
   "footer": {
@@ -24,49 +76,137 @@
       {
         "title": "المناطق",
         "links": [
-          { "label": "مشاريع التجمع الخامس والقاهرة الجديدة", "href": "/ar/areas/new-cairo" },
-          { "label": "مشاريع الشيخ زايد", "href": "/ar/areas/sheikh-zayed" },
-          { "label": "مشاريع مستقبل سيتي", "href": "/ar/areas/mostakbal-city" },
-          { "label": "مشاريع العاصمة الإدارية", "href": "/ar/areas/new-capital" },
-          { "label": "قرى الساحل الشمالي", "href": "/ar/areas/north-coast" },
-          { "label": "مشاريع العين السخنة", "href": "/ar/areas/ain-sokhna" },
-          { "label": "مشاريع 6 أكتوبر", "href": "/ar/areas/october" },
-          { "label": "كل المناطق", "href": "/ar/areas" }
+          {
+            "label": "مشاريع التجمع الخامس والقاهرة الجديدة",
+            "href": "/ar/areas/new-cairo"
+          },
+          {
+            "label": "مشاريع الشيخ زايد",
+            "href": "/ar/areas/sheikh-zayed"
+          },
+          {
+            "label": "مشاريع مستقبل سيتي",
+            "href": "/ar/areas/mostakbal-city"
+          },
+          {
+            "label": "مشاريع العاصمة الإدارية",
+            "href": "/ar/areas/new-capital"
+          },
+          {
+            "label": "قرى الساحل الشمالي",
+            "href": "/ar/areas/north-coast"
+          },
+          {
+            "label": "مشاريع العين السخنة",
+            "href": "/ar/areas/ain-sokhna"
+          },
+          {
+            "label": "مشاريع 6 أكتوبر",
+            "href": "/ar/areas/october"
+          },
+          {
+            "label": "كل المناطق",
+            "href": "/ar/areas"
+          }
         ]
       },
       {
         "title": "الأسعار والشقق",
         "links": [
-          { "label": "شقق للبيع في التجمع الخامس", "href": "/ar/areas/new-cairo/apartments-for-sale" },
-          { "label": "دليل أسعار الشقق في التجمع 2026", "href": "/ar/reports/new-cairo-prices-2026" },
-          { "label": "عروض وطروحات جديدة", "href": "/offers-and-launches" },
-          { "label": "كل المشاريع والأسعار", "href": "/ar/" }
+          {
+            "label": "مؤشر أسعار الشقق في مصر",
+            "href": "/ar/price-index"
+          },
+          {
+            "label": "شقق للبيع في التجمع الخامس",
+            "href": "/ar/areas/new-cairo/apartments-for-sale"
+          },
+          {
+            "label": "دليل أسعار الشقق في التجمع 2026",
+            "href": "/ar/reports/new-cairo-prices-2026"
+          },
+          {
+            "label": "عروض وطروحات جديدة",
+            "href": "/offers-and-launches"
+          },
+          {
+            "label": "كل المشاريع والأسعار",
+            "href": "/ar/"
+          }
         ]
       },
       {
         "title": "المطورين",
         "links": [
-          { "label": "مشاريع ماونتن فيو", "href": "/ar/developers/mountain-view" },
-          { "label": "مشاريع سوديك", "href": "/ar/developers/sodic" },
-          { "label": "مشاريع بالم هيلز", "href": "/ar/developers/palm-hills-developments" },
-          { "label": "مشاريع لافيستا", "href": "/ar/developers/la-vista-developments" },
-          { "label": "مشاريع هايد بارك", "href": "/ar/developers/hyde-park-developments" },
-          { "label": "مشاريع مدينة مصر", "href": "/ar/developers/madinet-masr" },
-          { "label": "مشاريع أورا", "href": "/ar/developers/ora-developers" },
-          { "label": "مشاريع تطوير مصر", "href": "/ar/developers/tatweer-misr" },
-          { "label": "كل المطورين", "href": "/ar/developers" }
+          {
+            "label": "مشاريع ماونتن فيو",
+            "href": "/ar/developers/mountain-view"
+          },
+          {
+            "label": "مشاريع سوديك",
+            "href": "/ar/developers/sodic"
+          },
+          {
+            "label": "مشاريع بالم هيلز",
+            "href": "/ar/developers/palm-hills-developments"
+          },
+          {
+            "label": "مشاريع لافيستا",
+            "href": "/ar/developers/la-vista-developments"
+          },
+          {
+            "label": "مشاريع هايد بارك",
+            "href": "/ar/developers/hyde-park-developments"
+          },
+          {
+            "label": "مشاريع مدينة مصر",
+            "href": "/ar/developers/madinet-masr"
+          },
+          {
+            "label": "مشاريع أورا",
+            "href": "/ar/developers/ora-developers"
+          },
+          {
+            "label": "مشاريع تطوير مصر",
+            "href": "/ar/developers/tatweer-misr"
+          },
+          {
+            "label": "كل المطورين",
+            "href": "/ar/developers"
+          }
         ]
       },
       {
         "title": "Tycoons",
         "links": [
-          { "label": "أدلة الشراء", "href": "/guides/" },
-          { "label": "من نحن", "href": "/about" },
-          { "label": "الأسئلة الشائعة", "href": "/faq" },
-          { "label": "منهجية البيانات", "href": "/methodology" },
-          { "label": "سياسة التصحيح", "href": "/corrections" },
-          { "label": "سياسة الخصوصية", "href": "/privacy" },
-          { "label": "تواصل معنا", "href": "/contact" }
+          {
+            "label": "أدلة الشراء",
+            "href": "/guides/"
+          },
+          {
+            "label": "من نحن",
+            "href": "/about"
+          },
+          {
+            "label": "الأسئلة الشائعة",
+            "href": "/faq"
+          },
+          {
+            "label": "منهجية البيانات",
+            "href": "/methodology"
+          },
+          {
+            "label": "سياسة التصحيح",
+            "href": "/corrections"
+          },
+          {
+            "label": "سياسة الخصوصية",
+            "href": "/privacy"
+          },
+          {
+            "label": "تواصل معنا",
+            "href": "/contact"
+          }
         ]
       }
     ],
@@ -74,46 +214,125 @@
       {
         "title": "Areas",
         "links": [
-          { "label": "New Cairo projects", "href": "/en/areas/new-cairo" },
-          { "label": "Sheikh Zayed projects", "href": "/en/areas/sheikh-zayed" },
-          { "label": "Mostakbal City projects", "href": "/en/areas/mostakbal-city" },
-          { "label": "New Capital projects", "href": "/en/areas/new-capital" },
-          { "label": "North Coast resorts", "href": "/en/areas/north-coast" },
-          { "label": "Ain Sokhna projects", "href": "/en/areas/ain-sokhna" },
-          { "label": "6th of October projects", "href": "/en/areas/october" },
-          { "label": "All areas", "href": "/en/areas" }
+          {
+            "label": "New Cairo projects",
+            "href": "/en/areas/new-cairo"
+          },
+          {
+            "label": "Sheikh Zayed projects",
+            "href": "/en/areas/sheikh-zayed"
+          },
+          {
+            "label": "Mostakbal City projects",
+            "href": "/en/areas/mostakbal-city"
+          },
+          {
+            "label": "New Capital projects",
+            "href": "/en/areas/new-capital"
+          },
+          {
+            "label": "North Coast resorts",
+            "href": "/en/areas/north-coast"
+          },
+          {
+            "label": "Ain Sokhna projects",
+            "href": "/en/areas/ain-sokhna"
+          },
+          {
+            "label": "6th of October projects",
+            "href": "/en/areas/october"
+          },
+          {
+            "label": "All areas",
+            "href": "/en/areas"
+          }
         ]
       },
       {
         "title": "Prices",
         "links": [
-          { "label": "Apartments for sale in New Cairo", "href": "/en/areas/new-cairo/apartments-for-sale" },
-          { "label": "New Cairo price guide 2026", "href": "/en/reports/new-cairo-prices-2026" },
-          { "label": "All projects and prices", "href": "/en/directory/" }
+          {
+            "label": "Egypt apartment price index",
+            "href": "/en/price-index"
+          },
+          {
+            "label": "Apartments for sale in New Cairo",
+            "href": "/en/areas/new-cairo/apartments-for-sale"
+          },
+          {
+            "label": "New Cairo price guide 2026",
+            "href": "/en/reports/new-cairo-prices-2026"
+          },
+          {
+            "label": "All projects and prices",
+            "href": "/en/directory/"
+          }
         ]
       },
       {
         "title": "Developers",
         "links": [
-          { "label": "Mountain View projects", "href": "/en/developers/mountain-view" },
-          { "label": "SODIC projects", "href": "/en/developers/sodic" },
-          { "label": "Palm Hills projects", "href": "/en/developers/palm-hills-developments" },
-          { "label": "La Vista projects", "href": "/en/developers/la-vista-developments" },
-          { "label": "Hyde Park projects", "href": "/en/developers/hyde-park-developments" },
-          { "label": "Madinet Masr projects", "href": "/en/developers/madinet-masr" },
-          { "label": "Ora projects", "href": "/en/developers/ora-developers" },
-          { "label": "Tatweer Misr projects", "href": "/en/developers/tatweer-misr" },
-          { "label": "All developers", "href": "/en/developers" }
+          {
+            "label": "Mountain View projects",
+            "href": "/en/developers/mountain-view"
+          },
+          {
+            "label": "SODIC projects",
+            "href": "/en/developers/sodic"
+          },
+          {
+            "label": "Palm Hills projects",
+            "href": "/en/developers/palm-hills-developments"
+          },
+          {
+            "label": "La Vista projects",
+            "href": "/en/developers/la-vista-developments"
+          },
+          {
+            "label": "Hyde Park projects",
+            "href": "/en/developers/hyde-park-developments"
+          },
+          {
+            "label": "Madinet Masr projects",
+            "href": "/en/developers/madinet-masr"
+          },
+          {
+            "label": "Ora projects",
+            "href": "/en/developers/ora-developers"
+          },
+          {
+            "label": "Tatweer Misr projects",
+            "href": "/en/developers/tatweer-misr"
+          },
+          {
+            "label": "All developers",
+            "href": "/en/developers"
+          }
         ]
       },
       {
         "title": "Tycoons",
         "links": [
-          { "label": "Buying guides", "href": "/en/guides/" },
-          { "label": "Methodology", "href": "/methodology" },
-          { "label": "Corrections", "href": "/corrections" },
-          { "label": "Privacy", "href": "/privacy" },
-          { "label": "Contact", "href": "/contact" }
+          {
+            "label": "Buying guides",
+            "href": "/en/guides/"
+          },
+          {
+            "label": "Methodology",
+            "href": "/methodology"
+          },
+          {
+            "label": "Corrections",
+            "href": "/corrections"
+          },
+          {
+            "label": "Privacy",
+            "href": "/privacy"
+          },
+          {
+            "label": "Contact",
+            "href": "/contact"
+          }
         ]
       }
     ]

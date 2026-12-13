@@ -106,6 +106,8 @@ exports.handler = async function handler() {
       [`${SITE_URL}/en/areas`, null],
       [`${SITE_URL}/ar/developers`, null],
       [`${SITE_URL}/en/developers`, null],
+      [`${SITE_URL}/ar/price-index`, null],
+      [`${SITE_URL}/en/price-index`, null],
     ]);
     // Image sitemap entries: Google Images is a real discovery path for project searches.
     const images = new Map();
