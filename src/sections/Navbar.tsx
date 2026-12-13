@@ -10,8 +10,8 @@ const links = [
   { label: tr("الرئيسية"), to: isEnglish() ? "/en/" : "/", external: true },
   { label: tr("المشاريع"), to: isEnglish() ? "/en/directory/" : "/ar/", external: true },
   ...(isEnglish() ? [] : [{ label: tr("عروض وطروحات"), to: "/offers-and-launches", external: true }]),
-  { label: tr("المناطق"), to: isEnglish() ? "/en/directory/#areas" : "/ar/#areas", external: true },
-  { label: tr("المطورين"), to: isEnglish() ? "/en/directory/#developers" : "/ar/#developers", external: true },
+  { label: tr("المناطق"), to: isEnglish() ? "/en/areas" : "/ar/areas", external: true },
+  { label: tr("المطورين"), to: isEnglish() ? "/en/developers" : "/ar/developers", external: true },
   { label: tr("الأدلة"), to: isEnglish() ? "/en/guides/" : "/guides/", external: true },
   { label: tr("من نحن"), to: isEnglish() ? "/en/#about" : "/about", external: true },
 ];

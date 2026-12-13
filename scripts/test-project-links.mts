@@ -23,7 +23,7 @@ const html: string = renderProjectStatic(shell, project, units, [], { otherProje
 let checks = 0;
 const check = (condition: boolean, message: string) => { assert.ok(condition, message); checks += 1; };
 check(/<a href="\/projects\/valory-mall--menassat-developments"[^>]*>Valory Mall<\/a>/.test(html), "FAQ names a nearby project as a link");
-check(!/<a href="\/projects\/hydepark-fixture--hydepark-developments"[^>]*>Hydepark New Cairo<\/a>/.test(html.split("مشاريع قريبة")[0].split("<article>")[1] || ""), "the page never links its own name");
+check(!/<a href="\/projects\/hydepark-fixture--hydepark-developments"[^>]*>Hydepark New Cairo<\/a>/.test((html.split("<article>")[1] || "").split("مشاريع قريبة")[0]), "the page never links its own name");
 check(/مشاريع قريبة من Hydepark New Cairo/.test(html), "nearby projects section");
 check(!/caesar--sodic" class="block/.test(html), "nearby is the same area only");
 check(!/5a--waterway" class="block/.test(html), "nearby prefers a similar budget");
@@ -34,7 +34,8 @@ const withArticle = { ...project, article_sections: [
   { heading: "Hydepark New Cairo و Cattleya", paragraphs: ["قارن مع Cattleya قبل ما تقرر.", "Cattleya تاني مرة."] },
 ] };
 const articleHtml: string = renderProjectStatic(shell, withArticle, units, [], { otherProjects, projectLinks: links });
-const articlePart = articleHtml.split("مشاريع قريبة")[0].split("أسئلة شائعة")[0];
+// The contents bar above the article repeats the section names, so read from <article> on.
+const articlePart = (articleHtml.split("<article>")[1] || "").split("مشاريع قريبة")[0].split("أسئلة شائعة")[0];
 check(/مع <a href="\/projects\/cattleya--arabco-developments"[^>]*>Cattleya<\/a> قبل/.test(articlePart), "article text links a mentioned project");
 check((articlePart.match(/href="\/projects\/cattleya--arabco-developments"/g) || []).length === 1, "only the first mention in the article is linked");
 check(!/<h2[^>]*>[^<]*<a /.test(articlePart), "headings are never linked");

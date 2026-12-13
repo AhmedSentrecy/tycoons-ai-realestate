@@ -13,6 +13,7 @@ const { imgSrcAttrs, heroSrcAttrs } = require("./_images.cjs");
 const { localizedProjectContent, renderSections: renderLocalizedSections, hasIndexableContent, hasOwnWrittenGuide, isProjectGuideArticle } = require("./_localized-project-content.cjs");
 const { showcaseHtml } = require("./_project-showcase.cjs");
 const { retheme, SKY_CSS } = require("./_site-theme.cjs");
+const { headerLinks, footerLinksHtml, FOOTER_CSS, TOC_CSS, withToc } = require("./_site-nav.cjs");
 // Arabic H1/title for the top projects (audit SEO-07); shared with the static and React pages.
 const PROJECT_NAMES_AR = require("../../src/content/project-names-ar.json").projects;
 const { developerContent } = require("./_developer-content.cjs");
@@ -1107,7 +1108,7 @@ function styles() {
   .price-date-note{padding:14px 16px;margin:18px 0;border:1px solid var(--line);border-radius:14px;background:#fffaf1;color:var(--muted)}.answer{padding:22px 24px;margin:24px 0;background:#fffaf1}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.card{padding:18px;text-decoration:none}.card img{width:100%;height:180px;object-fit:cover;border-radius:16px}.card p{color:var(--muted)}.brand-logo{display:inline-flex;align-items:center;height:44px;padding:6px 12px;margin:12px 0 2px;border:1px solid var(--line);border-radius:12px;background:#fff}.brand-logo.on-dark{background:#0d1f18;border-color:#0d1f18}.brand-logo img,.card .brand-logo img{width:auto;height:28px;max-width:160px;object-fit:contain;border-radius:0}.hero .brand-logo{height:56px}.hero .brand-logo img{height:40px;max-width:220px}
   .facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:24px}.fact{padding:14px;border:1px solid var(--line);border-radius:15px}.fact small{display:block;color:var(--muted)}.cta{display:inline-block;margin-top:18px;padding:11px 18px;border-radius:999px;background:#1faa59;color:#fff;text-decoration:none;font-weight:800}
   .table{overflow:auto}.table table{width:100%;min-width:760px;border-collapse:collapse}.table th,.table td{padding:13px 15px;text-align:start;border-bottom:1px solid var(--line)}.table th{background:#efe7d8}.updated,.note,.crumbs{font-size:13px;color:var(--muted)}
-  .guide section{padding:22px 0;border-bottom:1px solid var(--line)}footer{padding:36px max(20px,calc((100% - 1180px)/2));background:var(--green);color:#fff}footer a{margin-inline-end:14px}
+  .guide section{padding:22px 0;border-bottom:1px solid var(--line)}footer{padding:36px max(20px,calc((100% - 1180px)/2));background:var(--green);color:#fff}footer a{margin-inline-end:14px}${FOOTER_CSS}${TOC_CSS}
   @media(max-width:800px){.grid{grid-template-columns:1fr}.facts{grid-template-columns:1fr 1fr}main{width:min(100% - 24px,1120px);padding:24px 0 54px}.hero{padding:24px 20px;border-radius:20px}h1{font-size:clamp(30px,9vw,40px)}h2{margin-top:32px;font-size:28px}.lead{font-size:16px}.card{padding:16px}}
   `;
 }
@@ -1118,11 +1119,10 @@ const WA_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"
 // One header for every server-rendered page: same look, links and order as the homepage navbar.
 function siteHeader(lang, path = "/", arHref = "", enHref = "") {
   const ar = lang === "ar";
-  const links = ar
-    ? [["الرئيسية", "/", "home"], ["المشاريع", "/ar/", "projects"], ["عروض وطروحات", "/offers-and-launches", "launches"], ["المناطق", "/ar/#areas", "areas"], ["المطورين", "/ar/#developers", "developers"], ["الأدلة", "/guides/", "guides"], ["من نحن", "/about", "about"]]
-    : [["Home", "/en/", "home"], ["Projects", "/en/directory/", "projects"], ["Areas", "/en/directory/#areas", "areas"], ["Developers", "/en/directory/#developers", "developers"], ["Guides", "/en/guides/", "guides"], ["About", "/en/#about", "about"]];
+  // Menu links come from content/site-nav.json (same list in the footer and React pages).
+  const links = headerLinks(lang);
   const p = String(path || "/");
-  const active = /^\/offers-and-launches/.test(p) ? "launches" : /\/areas\//.test(p) ? "areas" : /\/developers\//.test(p) ? "developers" : /\/guides\b/.test(p) ? "guides"
+  const active = /^\/offers-and-launches/.test(p) ? "launches" : /\/areas(\/|$)/.test(p) ? "areas" : /\/developers(\/|$)/.test(p) ? "developers" : /\/guides\b/.test(p) ? "guides"
     : /^\/(about|contact|methodology|corrections|privacy|faq)\b/.test(p) ? "about" : /^\/(ar\/|en\/directory|projects\/|en\/projects\/|units\/)/.test(p) ? "projects" : "";
   const nav = links.map(([label, href, key]) => `<a href="${href}"${key === active ? ' aria-current="page"' : ""}>${label}</a>`).join("");
   const arLink = arHref || "/";
@@ -1177,9 +1177,7 @@ ${String(body).includes('class="dhero"') ? '<link rel="preload" as="image" href=
 <style>${styles()}${SKY_CSS}</style></head><body>
 ${siteHeader(lang, path, ar ? canonical : alternate, ar ? alternate : canonical)}${body}
 <footer><strong>Tycoons Investments</strong><p>${ar ? "بيانات الأسعار والتوفر استرشادية ويتم تأكيدها وقت الطلب. العوائد تقديرية وليست ضمانًا." : "Prices and availability are indicative and reconfirmed on request. Returns are estimates, not guarantees."}</p>
-<a href="/methodology">${ar ? "منهجية البيانات" : "Methodology"}</a>
-<a href="/corrections">${ar ? "سياسة التصحيح" : "Corrections"}</a>
-<a href="/contact">${ar ? "تواصل معنا" : "Contact"}</a></footer>${String(body).includes("data-tycoons-search") ? '<script type="module" src="/widget/search-widget.js"></script>' : ""}<script src="/wa-track.js" defer></script><script src="/voice-cta.js" defer></script><script src="/site-sky.js" defer></script><script src="/guide-orb.js" defer></script><script src="/img-fallback.js" defer></script></body></html>`);
+${footerLinksHtml(lang)}</footer>${String(body).includes("data-tycoons-search") ? '<script type="module" src="/widget/search-widget.js"></script>' : ""}<script src="/wa-track.js" defer></script><script src="/voice-cta.js" defer></script><script src="/site-sky.js" defer></script><script src="/guide-orb.js" defer></script><script src="/img-fallback.js" defer></script></body></html>`);
 }
 
 function cards(projects, lang) {
@@ -2136,6 +2134,139 @@ function areaPriceIndex(matches, lang, label, { minProjects = 3, minRowProjects 
   return { html, faq, avgSqm, two, plans, projects: apartmentProjects.size };
 }
 
+// Adds a contents bar at the start of <main class="dmain"> listing that main's own h2 sections.
+function withMainToc(body, lang) {
+  const html = String(body);
+  const start = html.indexOf('<main class="dmain">');
+  const end = start >= 0 ? html.indexOf("</main>", start) : -1;
+  if (start < 0 || end < 0) return html;
+  const open = '<main class="dmain">';
+  const { body: inner, toc } = withToc(html.slice(start + open.length, end), lang);
+  return `${html.slice(0, start)}${open}${toc}${inner}${html.slice(end)}`;
+}
+
+// /ar/areas and /ar/developers (Dec 2026 competitor comparison): real index pages instead of the
+// homepage under those URLs (it was served there with its canonical on /ar/). Every number is
+// live from inventory; counts are projects, never units.
+function indexAreaList(projects) {
+  const stats = new Map();
+  const others = new Map();
+  for (const project of projects.filter(hasAvailableUnits)) {
+    const area = areaFor(projectLocation(project));
+    if (!area.indexable) { if (area.slug) others.set(area.slug, area); continue; }
+    const entry = stats.get(area.slug) || { area, projects: [], min: 0 };
+    entry.projects.push(project);
+    const min = projectMinPrice(project);
+    if (min && (!entry.min || min < entry.min)) entry.min = min;
+    stats.set(area.slug, entry);
+  }
+  return { list: [...stats.values()].sort((a, b) => b.projects.length - a.projects.length), others: [...others.values()] };
+}
+
+function indexPage({ lang, kind, title, description, h1, lead, html, faq, items, lastUpdated }) {
+  const ar = lang === "ar";
+  const path = `/${lang}/${kind}`;
+  const alternatePath = `/${ar ? "en" : "ar"}/${kind}`;
+  const label = kind === "areas" ? (ar ? "المناطق" : "Areas") : (ar ? "المطورين" : "Developers");
+  const crumbs = [{ name: ar ? "الرئيسية" : "Home", path: ar ? "/" : "/en/" }, { name: label, path }];
+  const faqHtml = faq.length ? `<h2>${ar ? "أسئلة شائعة" : "Frequently asked questions"}</h2>${faq.map(([q, a]) => `<section><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></section>`).join("")}` : "";
+  const body = `<style>${directoryStyles()}.ix td,.ix th{white-space:nowrap}</style>
+<section class="dhero"><div class="dwrap"><p class="crumbs">${crumbs.map((item) => `<a href="${item.path}">${escapeHtml(item.name)}</a>`).join(" ‹ ")}</p>
+<h1>${escapeHtml(h1)}</h1><p class="lead">${escapeHtml(lead)}</p>${lastUpdated ? `<p class="updated">${ar ? "آخر تحديث للأسعار:" : "Prices last updated:"} <time datetime="${escapeHtml(lastUpdated.slice(0, 10))}">${escapeHtml(formatDate(lastUpdated, lang))}</time></p>` : ""}
+${searchMount(lang)}</div></section>
+<main class="dmain">${html}<div class="prose">${faqHtml}<p class="note">${ar ? "الأسعار أسعار بداية من الوحدات المتاحة عندنا، وبتتأكد مع المطور وقت الطلب." : "Prices are starting prices of the units we list and are reconfirmed with the developer on request."} <a href="/methodology">${ar ? "منهجية البيانات" : "Methodology"}</a></p></div></main>
+<div class="band"><div class="dwrap"><div><h2>${ar ? "محتار تختار منين؟" : "Not sure where to start?"}</h2><p>${ar ? "ابعتلنا الميزانية والمنطقة ونرشحلك أنسب 3 مشاريع." : "Send us your budget and area and we'll shortlist the best 3 projects."}</p></div><a class="wa" href="https://wa.me/${WHATSAPP_NUMBER}" rel="noopener">${WA_ICON}<span>${ar ? "كلمنا على واتساب" : "Chat on WhatsApp"}</span></a></div></div>`;
+  return renderPage({
+    lang, title, description, path, alternatePath, body: withMainToc(body, lang),
+    schemas: [
+      breadcrumbSchema(crumbs),
+      { "@type": "CollectionPage", name: title, url: `${SITE_URL}${path}`, description, inLanguage: ar ? "ar-EG" : "en", ...(lastUpdated ? { dateModified: lastUpdated } : {}) },
+      { "@type": "ItemList", name: h1, numberOfItems: items.length, itemListElement: items.slice(0, 100).map(([name, href], index) => ({ "@type": "ListItem", position: index + 1, name, url: `${SITE_URL}${href}` })) },
+      ...(faq.length ? [{ "@type": "FAQPage", inLanguage: ar ? "ar-EG" : "en", mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) }] : []),
+    ],
+  });
+}
+
+function renderAreasIndex(projects, lang = "ar") {
+  const ar = lang === "ar";
+  const { list, others } = indexAreaList(projects);
+  if (!list.length) return null;
+  const listed = projects.filter(hasAvailableUnits);
+  const lastUpdated = listed.map(projectLastUpdated).filter(Boolean).sort().pop() || "";
+  const rows = new Map(areaRows(list).map((row) => [row.area.slug, row]));
+  const name = (area) => (ar ? area.ar : area.en);
+  const href = (area) => `/${lang}/areas/${area.slug}`;
+  const projectCount = list.reduce((sum, entry) => sum + entry.projects.length, 0);
+  const cheapest = [...list].filter((entry) => entry.min).sort((a, b) => a.min - b.min)[0];
+  const biggest = list[0];
+  const image = (entry) => {
+    const top = [...entry.projects].sort((a, b) => b.units.length - a.units.length).find((project) => clean(project.image_url, ""));
+    return projectImage(top || entry.projects[0]);
+  };
+  const cards = list.map((entry) => `<a class="area" href="${href(entry.area)}"><img ${imgSrcAttrs(image(entry), 400)} alt="${escapeHtml(name(entry.area))}" loading="lazy" decoding="async" width="400" height="190"><div><h3>${escapeHtml(name(entry.area))}</h3><span>${ar ? projectsAr(entry.projects.length) : `${entry.projects.length} projects`}${entry.min ? ` · ${ar ? "من" : "from"} ${escapeHtml(formatPrice(entry.min, lang))}` : ""}</span></div></a>`).join("");
+  const table = `<div class="table ix"><table><thead><tr><th>${ar ? "المنطقة" : "Area"}</th><th>${ar ? "المشاريع" : "Projects"}</th><th>${ar ? "يبدأ من" : "From"}</th><th>${ar ? "أقل مقدم" : "Lowest down payment"}</th><th>${ar ? "أطول تقسيط" : "Longest plan"}</th></tr></thead><tbody>${list.map((entry) => {
+    const row = rows.get(entry.area.slug);
+    return `<tr><td><a href="${href(entry.area)}">${escapeHtml(name(entry.area))}</a></td><td>${entry.projects.length}</td><td>${entry.min ? escapeHtml(formatPrice(entry.min, lang)) : "—"}</td><td>${row && row.minDown !== null ? `${row.minDown}%` : "—"}</td><td>${row && row.maxYears ? escapeHtml(ar ? yearsAr(row.maxYears) : `${row.maxYears} years`) : "—"}</td></tr>`;
+  }).join("")}</tbody></table></div>`;
+  const apartments = ar ? [...APARTMENT_PAGE_AREAS].map((slug) => apartmentsPageLinkAr(slug)).filter(Boolean).join(" · ") : "";
+  const otherChips = others.filter((area) => (ar ? OTHER_AREA_AR[area.slug] : area.en)).filter((area, i, all) => all.findIndex((a) => (ar ? OTHER_AREA_AR[a.slug] : a.en) === (ar ? OTHER_AREA_AR[area.slug] : area.en)) === i);
+  const html = `<div class="sh" id="all-areas"><div><h2>${ar ? "كل المناطق" : "All areas"}</h2><p>${ar ? "مرتبة من الأكتر مشاريع للأقل، وسعر البداية من الوحدات المتاحة" : "Most projects first, with starting prices from available units"}</p></div></div>
+<div class="areas">${cards}</div>
+${otherChips.length ? `<div class="chips"><span class="chip">${ar ? "مناطق تانية:" : "Other areas:"}</span>${otherChips.map((area) => `<a class="chip" href="${href(area)}">${escapeHtml(ar ? OTHER_AREA_AR[area.slug] : area.en)}</a>`).join("")}</div>` : ""}
+<div class="sh" id="compare-areas"><div><h2>${ar ? "مقارنة المناطق: السعر والمقدم والتقسيط" : "Areas compared: price, down payment and plan"}</h2></div></div>${table}
+${apartments ? `<p class="updated">${apartments}</p>` : ""}`;
+  const faq = ar ? [
+    ["أكتر منطقة فيها مشاريع متاحة؟", `${name(biggest.area)}: فيها ${projectsAr(biggest.projects.length)} متاحة دلوقتي من أصل ${projectsAr(projectCount)} في ${countAr(list.length, "منطقة", "منطقتين", "مناطق")} رئيسية.`],
+    ...(cheapest ? [["أرخص منطقة أبدأ فيها؟", `أقل سعر بداية دلوقتي في ${name(cheapest.area)}: من ${formatPrice(cheapest.min, lang)}. قارن كمان المقدم وسنين التقسيط في الجدول، لأن أقل سعر مش دايمًا أسهل نظام سداد.`]] : []),
+    ["أختار المنطقة إزاي؟", "ابدأ بمكان شغلك ومدارس الأولاد، وبعدها الميزانية ونظام السداد اللي يناسبك، وبعدها ميعاد الاستلام. افتح صفحة المنطقة تلاقي مؤشر الأسعار والمشاريع والمطورين فيها."],
+  ] : [];
+  const title = ar ? `مناطق الكمبوندات في مصر 2026 وأسعار كل منطقة | Tycoons` : `Egypt Property Areas 2026: Projects & Prices | Tycoons`;
+  const description = ar
+    ? `${projectsAr(projectCount)} في ${countAr(list.length, "منطقة", "منطقتين", "مناطق")}: ${list.slice(0, 4).map((entry) => name(entry.area)).join("، ")}. قارن سعر البداية والمقدم والتقسيط في كل منطقة${lastUpdated ? ` — تحديث ${formatDate(lastUpdated, "ar")}` : ""}.`
+    : `${projectCount} projects in ${list.length} areas: ${list.slice(0, 4).map((entry) => name(entry.area)).join(", ")}. Compare starting prices, down payments and plans${lastUpdated ? ` — updated ${formatDate(lastUpdated, "en")}` : ""}.`;
+  return indexPage({
+    lang, kind: "areas", title, description, faq, lastUpdated,
+    h1: ar ? "مناطق الكمبوندات والمشاريع العقارية في مصر 2026" : "Property areas in Egypt 2026",
+    lead: ar ? `${projectsAr(projectCount)} متاحة في ${countAr(list.length, "منطقة", "منطقتين", "مناطق")}. اختار المنطقة تشوف مؤشر أسعارها ومشاريعها ومطوريها.` : `${projectCount} projects available in ${list.length} areas. Open an area for its price index, projects and developers.`,
+    html,
+    items: list.map((entry) => [name(entry.area), href(entry.area)]),
+  });
+}
+
+function renderDevelopersIndex(projects, lang = "ar") {
+  const ar = lang === "ar";
+  const devsAr = (count) => countAr(count, "مطور", "مطورين", "مطورين", "واحد");
+  const listed = projects.filter(hasAvailableUnits);
+  const groups = developerGroups(listed);
+  if (!groups.length) return null;
+  const lastUpdated = listed.map(projectLastUpdated).filter(Boolean).sort().pop() || "";
+  const href = (group) => `/${lang}/developers/${group.slug}`;
+  const areasOf = (group) => [...new Set(group.projects.map((project) => areaFor(projectLocation(project))).filter((area) => area.indexable).map((area) => (ar ? area.ar : area.en)))];
+  const minOf = (group) => group.projects.map(projectMinPrice).filter(Boolean).sort((a, b) => a - b)[0] || 0;
+  const top = groups.slice(0, 25);
+  const table = `<div class="table ix"><table><thead><tr><th>${ar ? "المطور" : "Developer"}</th><th>${ar ? "المشاريع" : "Projects"}</th><th>${ar ? "المناطق" : "Areas"}</th><th>${ar ? "يبدأ من" : "From"}</th></tr></thead><tbody>${top.map((group) => `<tr><td><a href="${href(group)}">${escapeHtml(devDisplayName(group.name, lang))}</a></td><td>${group.count}</td><td>${escapeHtml(areasOf(group).slice(0, 3).join(ar ? "، " : ", ") || "—")}</td><td>${minOf(group) ? escapeHtml(formatPrice(minOf(group), lang)) : "—"}</td></tr>`).join("")}</tbody></table></div>`;
+  const html = `<div class="sh" id="top-developers"><div><h2>${ar ? `أشهر ${devsAr(top.length)}: المشاريع والمناطق وسعر البداية` : `Top ${top.length} developers: projects, areas and starting price`}</h2></div></div>${table}
+<div class="sh" id="all-developers"><div><h2>${ar ? `كل شركات التطوير العقاري (${groups.length})` : `All developers (${groups.length})`}</h2><p>${ar ? "مرتبين من الأشهر للأقل شهرة — اضغط على أي شركة تشوف كل مشاريعها" : "Best-known first — open any developer to see all its projects"}</p></div></div>
+<div class="devs">${groups.map((group) => developerTile(group, lang)).join("")}</div>`;
+  const projectCount = listed.length;
+  const faq = ar ? [
+    ["كام شركة تطوير عقاري عندكم؟", `${devsAr(groups.length)} عندهم ${projectsAr(projectCount)} فيها وحدات متاحة دلوقتي، وكل مطور ليه صفحة فيها مشاريعه وأسعارها وأنظمة السداد.`],
+    ["مين أشهر شركات التطوير العقاري في مصر؟", `على حسب الترتيب عندنا: ${top.slice(0, 6).map((group) => devDisplayName(group.name, "ar")).join("، ")}. الشهرة مش كفاية، فقارن ميعاد التسليم وجودة التنفيذ في مشاريعهم اللي اتسلمت.`],
+    ["أتأكد من المطور إزاي قبل ما أحجز؟", "شوف مشاريعه اللي اتسلمت فعلًا وزورها، واسأل عن نسبة التنفيذ في المرحلة اللي هتحجز فيها، واطلب العقد وراجعه مع محامي قبل أي دفع."],
+  ] : [];
+  const title = ar ? `شركات التطوير العقاري في مصر 2026 ومشاريعها | Tycoons` : `Real Estate Developers in Egypt 2026 & Projects | Tycoons`;
+  const description = ar
+    ? `${countAr(groups.length, "شركة تطوير عقاري", "شركتين تطوير عقاري", "شركات تطوير عقاري")} و${projectsAr(projectCount)} متاحة: ${top.slice(0, 4).map((group) => devDisplayName(group.name, "ar")).join("، ")}. قارن المشاريع والمناطق وسعر البداية${lastUpdated ? ` — تحديث ${formatDate(lastUpdated, "ar")}` : ""}.`
+    : `${groups.length} developers and ${projectCount} available projects: ${top.slice(0, 4).map((group) => devDisplayName(group.name, "en")).join(", ")}. Compare projects, areas and starting prices${lastUpdated ? ` — updated ${formatDate(lastUpdated, "en")}` : ""}.`;
+  return indexPage({
+    lang, kind: "developers", title, description, faq, lastUpdated,
+    h1: ar ? "شركات التطوير العقاري في مصر ومشاريعها 2026" : "Real estate developers in Egypt 2026",
+    lead: ar ? `${devsAr(groups.length)} و${projectsAr(projectCount)} فيها وحدات متاحة دلوقتي.` : `${groups.length} developers and ${projectCount} projects with units available now.`,
+    html,
+    items: groups.map((group) => [devDisplayName(group.name, lang), href(group)]),
+  });
+}
+
 function renderCollection(projects, kind, slug, lang, guides = [], launchOffers = []) {
   const ar = lang === "ar";
   const matches =
@@ -2349,7 +2480,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
   const areaProjects = kind === "area"
     ? `<div class="sh" id="projects"><div><h2>${ar ? `المشاريع المتاحة في ${escapeHtml(label)}` : `Available projects in ${escapeHtml(label)}`}</h2><p>${ar ? "اضغط على أي مشروع تشوف كل وحداته وأسعارها وأنظمة السداد" : "Open any project to see all its units, prices and payment plans"}</p></div>${kind === "area" && ar && APARTMENT_PAGE_AREAS.has(slug) ? `<a class="more" href="/ar/areas/${slug}/apartments-for-sale">${escapeHtml(APARTMENT_PAGE_ANCHORS[slug] || "شقق للبيع")} ←</a>` : ""}</div><input type="checkbox" id="show-all" hidden><div class="pgrid lim">${matches.map((project) => projectCardHtml(project, lang)).join("")}</div>${matches.length > 12 ? `<div class="showall"><label class="more" for="show-all">${ar ? `اعرض كل المشاريع (${matches.length})` : `Show all projects (${matches.length})`}</label></div>` : ""}`
     : "";
-  const body = `<style>${directoryStyles()}</style>
+  const rawBody = `<style>${directoryStyles()}</style>
 <section class="dhero"><div class="dwrap"><p class="crumbs">${crumbs.map((item) => `<a href="${item.path}">${escapeHtml(item.name)}</a>`).join(" ‹ ")}</p>${heroLogo}<span class="eyebrow">${kind === "area" ? (ar ? "دليل منطقة" : "Area guide") : (ar ? "دليل مطور" : "Developer guide")}</span>
 <h1>${escapeHtml(editorial?.h1 || searchContent?.h1 || label)}</h1><p class="lead">${escapeHtml(description)}</p>${lastUpdated ? `<p class="updated">${ar ? "آخر تحديث للأسعار:" : "Prices last updated:"} <time datetime="${escapeHtml(lastUpdated.slice(0, 10))}">${escapeHtml(formatDate(lastUpdated, lang))}</time></p>` : ""}${apartmentsLink}
 ${searchMount(lang, placeholder)}
@@ -2367,6 +2498,8 @@ ${searchMount(lang, placeholder)}
   ${faq.length ? `<h2>${ar ? `أسئلة شائعة عن ${escapeHtml(label)}` : `Frequently asked questions about ${escapeHtml(label)}`}</h2>${faq.map(([q, a]) => `<section><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></section>`).join("")}` : ""}
   <p class="note">${ar ? "النطاق مبني على الوحدات الظاهرة وليس تقييمًا للسوق بالكامل." : "The range is based on listed units and is not a valuation of the whole market."}</p></div></main>
 <div class="band"><div class="dwrap"><div><h2>${ar ? `محتار بين مشاريع ${escapeHtml(label)}؟` : `Not sure which ${escapeHtml(label)} project fits?`}</h2><p>${ar ? "ابعتلنا الميزانية ونرشحلك أنسب 3 مشاريع." : "Send us your budget and we'll shortlist the best 3 projects."}</p></div><a class="wa" href="https://wa.me/${WHATSAPP_NUMBER}" rel="noopener">${WA_ICON}<span>${ar ? "كلمنا على واتساب" : "Chat on WhatsApp"}</span></a></div></div>`;
+  // Table of contents from the page's own sections, at the top of the main column (Dec 2026).
+  const body = withMainToc(rawBody, lang);
   return renderPage({
     lang,
     title,
@@ -3395,6 +3528,8 @@ module.exports = {
   projectLocation,
   projectLastUpdated,
   renderDirectory,
+  renderAreasIndex,
+  renderDevelopersIndex,
   embeddedGuidePaths,
   arabicProjectName,
   renderProject,

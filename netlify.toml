@@ -221,6 +221,13 @@
   status = 301
   force = true
 
+# /en/projects with no slug is the English project directory (Dec 2026).
+[[redirects]]
+  from = "/en/projects"
+  to = "/en/directory/"
+  status = 301
+  force = true
+
 [[redirects]]
   from = "/en/projects/hyde-park-new-cairo-new-launch--hyde-park-developments"
   to = "/en/projects/hydepark-new-cairo--hydepark-developments"
@@ -486,6 +493,32 @@
   from = "/en/areas/east-cairo"
   to = "/en/areas/new-cairo"
   status = 301
+  force = true
+
+# Index pages (Dec 2026): /ar/areas and /ar/developers list every area and developer.
+# Before this they served the homepage with its canonical on /ar/.
+[[redirects]]
+  from = "/ar/areas"
+  to = "/.netlify/functions/seo-page?lang=ar&type=areas-index"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/en/areas"
+  to = "/.netlify/functions/seo-page?lang=en&type=areas-index"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/ar/developers"
+  to = "/.netlify/functions/seo-page?lang=ar&type=developers-index"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/en/developers"
+  to = "/.netlify/functions/seo-page?lang=en&type=developers-index"
+  status = 200
   force = true
 
 [[redirects]]
@@ -1241,6 +1274,13 @@
 [[redirects]]
   from = "/projects/regents-square--al-dawlia-boutique-developments"
   to = "/projects/regent-s-square--al-dawlia-developments"
+  status = 301
+  force = true
+
+# /projects and /en/projects with no slug are the project directory (Dec 2026).
+[[redirects]]
+  from = "/projects"
+  to = "/ar/"
   status = 301
   force = true
 
