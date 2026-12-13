@@ -409,6 +409,31 @@
   status = 301
   force = true
 
+# Old English project URLs still reported as 404 (13 Dec 2026); above the /en/projects/* catch-all.
+[[redirects]]
+  from = "/en/projects/mindset--lmd"
+  to = "/en/projects/mindset-residences--lmd"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/projects/one-ninety--lmd-2"
+  to = "/en/projects/one-ninety--lmd"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/projects/the-estates-residences--sodic"
+  to = "/en/projects/the-estates--sodic"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/projects/n-line-nest-residence--n-developments"
+  to = "/en/projects/nest--n-developments"
+  status = 301
+  force = true
+
 [[redirects]]
   from = "/en/projects/*"
   to = "/.netlify/functions/seo-page?lang=en&type=project&slug=:splat"
@@ -981,18 +1006,6 @@
 
 # Old project URLs that Search Console still reports as 404 (13 Dec 2026), sent to the live page.
 [[redirects]]
-  from = "/en/projects/mindset--lmd"
-  to = "/en/projects/mindset-residences--lmd"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/en/projects/one-ninety--lmd-2"
-  to = "/en/projects/one-ninety--lmd"
-  status = 301
-  force = true
-
-[[redirects]]
   from = "/projects/one-ninety--lmd-2"
   to = "/projects/one-ninety--lmd"
   status = 301
@@ -1001,18 +1014,6 @@
 [[redirects]]
   from = "/projects/the-estates-residences--sodic"
   to = "/projects/the-estates--sodic"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/en/projects/the-estates-residences--sodic"
-  to = "/en/projects/the-estates--sodic"
-  status = 301
-  force = true
-
-[[redirects]]
-  from = "/en/projects/n-line-nest-residence--n-developments"
-  to = "/en/projects/nest--n-developments"
   status = 301
   force = true
 
