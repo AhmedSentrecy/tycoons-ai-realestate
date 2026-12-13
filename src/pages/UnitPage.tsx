@@ -183,10 +183,12 @@ export default function UnitPage() {
         "@type": "BreadcrumbList",
         itemListElement: [
           { "@type": "ListItem", position: 1, name: "الرئيسية", item: SITE_URL },
-          { "@type": "ListItem", position: 2, name: area.ar, item: `${SITE_URL}/ar/areas/${area.slug}` },
-          { "@type": "ListItem", position: 3, name: unit.developer, item: `${SITE_URL}/ar/developers/${slugify(unit.developer)}` },
-          { "@type": "ListItem", position: 4, name: unit.project_name, item: projectUrl },
-          { "@type": "ListItem", position: 5, name: unitTypeAr, item: pageUrl },
+          ...[
+            ...(area.indexable ? [{ "@type": "ListItem", name: area.ar, item: `${SITE_URL}/ar/areas/${area.slug}` }] : []),
+            { "@type": "ListItem", name: unit.developer, item: `${SITE_URL}/ar/developers/${slugify(unit.developer)}` },
+            { "@type": "ListItem", name: unit.project_name, item: projectUrl },
+            { "@type": "ListItem", name: unitTypeAr, item: pageUrl },
+          ].map((item, index) => ({ ...item, position: index + 2 })),
         ],
       },
       {
@@ -205,14 +207,14 @@ export default function UnitPage() {
         <div className="mx-auto max-w-6xl">
           <nav aria-label="مسار التصفح" className="mb-4 flex flex-wrap items-center gap-2 text-sm text-white/65">
             <Link to="/" className="hover:text-white">الرئيسية</Link><span>/</span>
-            <a href={`/ar/areas/${area.slug}`} className="hover:text-white">{area.ar}</a><span>/</span>
+            {area.indexable && <><a href={`/ar/areas/${area.slug}`} className="hover:text-white">{area.ar}</a><span>/</span></>}
             <a href={`/ar/developers/${slugify(unit.developer)}`} className="hover:text-white">{unit.developer}</a><span>/</span>
             <Link to={unit.project_slug ? `/projects/${unit.project_slug}` : "/"} className="hover:text-white">{unit.project_name}</Link>
           </nav>
           <Link to={unit.project_slug ? `/projects/${unit.project_slug}` : "/"} className="inline-flex items-center gap-2 text-sm text-white/65 hover:text-white"><ArrowRight className="h-4 w-4" />{unit.project_name}</Link>
           <div className="mt-8 grid items-end gap-8 lg:grid-cols-[1fr_auto]">
             <div>
-              <div className="flex flex-wrap gap-4 text-sm text-[#f0bd4f]"><a href={`/ar/developers/${slugify(unit.developer)}`} className="inline-flex items-center gap-2 hover:text-white"><Building2 className="h-4 w-4" />{unit.developer}</a><a href={`/ar/areas/${area.slug}`} className="inline-flex items-center gap-2 hover:text-white"><MapPin className="h-4 w-4" />{unit.location}</a></div>
+              <div className="flex flex-wrap gap-4 text-sm text-[#f0bd4f]"><a href={`/ar/developers/${slugify(unit.developer)}`} className="inline-flex items-center gap-2 hover:text-white"><Building2 className="h-4 w-4" />{unit.developer}</a>{area.indexable ? <a href={`/ar/areas/${area.slug}`} className="inline-flex items-center gap-2 hover:text-white"><MapPin className="h-4 w-4" />{unit.location}</a> : <span className="inline-flex items-center gap-2"><MapPin className="h-4 w-4" />{unit.location}</span>}</div>
               <h1 className="mt-4 text-3xl font-extrabold leading-tight sm:text-4xl">{unitTypeAr} {unit.area_sqm} م² في {unit.project_name}</h1>
             </div>
             <a href={inquiry} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-full bg-[#1faa59] px-6 py-3.5 font-bold"><MessageCircle className="h-5 w-5" />تأكيد السعر والمتاح</a>

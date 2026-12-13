@@ -41,6 +41,8 @@ import { buildProjectSchemas } from "../../netlify/functions/_project-schema.cjs
 import { projectFacts, lastPriceUpdate } from "../../netlify/functions/_project-facts.cjs";
 import { unitTypeAr, bedroomsAr, arabicHeroLine, defaultHeroLine, hasLatinWords, tidyArabicName } from "../../netlify/functions/_unit-labels.cjs";
 import ProjectFacts from "@/components/ProjectFacts";
+import ProjectAnswer from "@/components/ProjectAnswer";
+import { projectAnswer } from "../../netlify/functions/_project-answer.cjs";
 import ProjectShowcase from "@/components/ProjectShowcase";
 import { useScrollTopOnNavigation } from "@/hooks/useScrollTopOnNavigation";
 import PageStructuredData from "@/components/PageStructuredData";
@@ -559,9 +561,12 @@ export default function ProjectPage() {
         "@type": "BreadcrumbList",
         itemListElement: [
           { "@type": "ListItem", position: 1, name: "الرئيسية", item: SITE_URL },
-          { "@type": "ListItem", position: 2, name: areaFor(project.location).ar, item: `${SITE_URL}/ar/areas/${areaFor(project.location).slug}` },
-          ...(developerHasPage ? [{ "@type": "ListItem", position: 3, name: developerBrand?.name_ar || project.developer, item: `${SITE_URL}/ar/developers/${slugify(project.developer)}` }] : []),
-          { "@type": "ListItem", position: developerHasPage ? 4 : 3, name: project.project_name, item: pageUrl },
+          // No crumb for an area without a page (free-text locations 404).
+          ...[
+            ...(areaFor(project.location).indexable ? [{ "@type": "ListItem", name: areaFor(project.location).ar, item: `${SITE_URL}/ar/areas/${areaFor(project.location).slug}` }] : []),
+            ...(developerHasPage ? [{ "@type": "ListItem", name: developerBrand?.name_ar || project.developer, item: `${SITE_URL}/ar/developers/${slugify(project.developer)}` }] : []),
+            { "@type": "ListItem", name: project.project_name, item: pageUrl },
+          ].map((item, index) => ({ ...item, position: index + 2 })),
         ],
       },
       ...(faq.length || numbers.items.length
@@ -608,10 +613,17 @@ export default function ProjectPage() {
                     {developerBrand?.name_ar || project.developer}
                   </span>
                 )}
-                <a href={`/ar/areas/${areaFor(project.location).slug}`} className="inline-flex items-center gap-1.5 hover:text-white">
-                  <MapPin className="h-4 w-4" />
-                  {areaFor(project.location).ar}
-                </a>
+                {areaFor(project.location).indexable ? (
+                  <a href={`/ar/areas/${areaFor(project.location).slug}`} className="inline-flex items-center gap-1.5 hover:text-white">
+                    <MapPin className="h-4 w-4" />
+                    {areaFor(project.location).ar}
+                  </a>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin className="h-4 w-4" />
+                    {areaFor(project.location).ar}
+                  </span>
+                )}
               </div>
               {content?.logo_url && (
                 <span className={`mt-5 inline-flex h-14 items-center rounded-xl px-3.5 py-2 ${content.logo_on_dark ? "border border-white/20" : "bg-white"}`}>
@@ -634,6 +646,7 @@ export default function ProjectPage() {
                   units: projectUnits,
                 })}
               />
+              <ProjectAnswer answer={projectAnswer({ slug, nameAr: arabicHeadingName, units: projectUnits, unitHref: (unit) => unitPath({ ...unit, project_slug: slug }) })} />
             </div>
             <a
               href={`https://wa.me/${WHATSAPP_NUMBER}?text=${message}`}
