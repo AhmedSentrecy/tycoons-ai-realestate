@@ -364,7 +364,7 @@ const TOOLS = [
   {
     name: "whatsapp_units_import_readings",
     description:
-      "Move units ChatGPT already read (wa_message_log status chatgpt_read, ai_units) into the WhatsApp units review queue, through the " +
+      "Move units ChatGPT already read (wa_message_log status chatgpt_read, ai_units with two matching verification transcripts) into the WhatsApp units review queue, through the " +
       "same intake the automatic reader uses (project matching, phases, 7-day rule, duplicates, 100 units per message). message_ids: the " +
       "wa_message_log ids (max 50); project (optional): only that project's units. Only units with availability_status \"available\" are sent; " +
       "sold / reserved / missing ones and units older than a queued or site source are listed back. It never approves or publishes; " +

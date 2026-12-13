@@ -15,6 +15,7 @@
 // Approve writes to public.units through admin_apply_ops and logs the change in
 // admin_change_requests, exactly like a manual edit in the units tab.
 // Table: public.wa_unit_inbox, public.wa_groups (see migration.sql). Deploy with verify_jwt = false.
+import { bestUnit, checkReading, identity, matchesSaved, planKey, snapshot } from "./source.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { canonicalDeveloper, cleanDeveloperName, developerKey, developersByProject, doubtsFor, findRaises, groupNameDeveloper, hotKind, HOT_UPDATE_TYPES, hasProjectName, isUnknownDeveloper, matchPhase, priceBand, priceDiff, projectKey, resolveDeveloper, type DeveloperRow, type Doubt, type PriceVerdict } from "./review.ts";
 import {
@@ -237,17 +238,15 @@ function matchProject(projects: ProjectRow[], name: string, developer: string): 
 }
 
 /** An existing unit of the same type and area in the project (the one approval would replace). */
-async function matchUnit(projectId: string, unitType: string, area: number | null): Promise<string | null> {
-  if (!area) return null;
-  const { data, error } = await db.from("units").select("id,unit_type,area_sqm,availability_status").eq("project_id", projectId).limit(1000);
+async function matchUnit(row: Json) {
+  if (!identity(row)) return null;
+  const { data, error } = await db.from("units").select("id,project_id,phase,unit_type,bedrooms_text,area_sqm")
+    .eq("project_id", text(row.project_id)).limit(1000);
   fail(error);
-  return bestUnit((data ?? []) as Json[], unitType, area);
+  return data && data.length < 1000 ? bestUnit(data as Json[], row) : null;
 }
 
-/**
- * Same type and area (less than 1 m² apart). The site often prefixes the project to the type
- * ("MV 1.1 - Millennial" vs "Millennial"), so one name ending with the other also counts.
- */
+// Loose type comparison is only for suggestions and price bands, never replacement.
 function sameType(a: unknown, b: unknown) {
   const x = norm(a);
   const y = norm(b);
@@ -255,19 +254,11 @@ function sameType(a: unknown, b: unknown) {
   return x === y || (Math.min(x.length, y.length) >= 4 && (x.endsWith(y) || y.endsWith(x)));
 }
 
-function bestUnit(units: Json[], unitType: string, area: number | null): string | null {
-  if (!area) return null;
-  const same = units.filter((unit) => sameType(unit.unit_type, unitType) && Math.abs(Number(unit.area_sqm) - area) < 1);
-  same.sort((a, b) => Number(b.availability_status === "available") - Number(a.availability_status === "available")
-    || Number(norm(b.unit_type) === norm(unitType)) - Number(norm(a.unit_type) === norm(unitType)));
-  return same.length ? text(same[0].id) : null;
-}
-
 // ---------- filling gaps ----------
 
 /** Unit details a WhatsApp message often leaves out. */
-const FILL_FIELDS = ["down_payment_text", "installments_text", "delivery_text", "finishing"] as const;
-const PROJECT_FILL_FIELDS = new Set(["down_payment_text", "installments_text", "delivery_text", "finishing"]);
+const FILL_FIELDS = ["delivery_text", "finishing"] as const;
+
 type FillSource = "unit" | "project" | "units" | "web";
 
 /** Most frequent non-empty value of one field (ties: the first seen). */
@@ -291,7 +282,7 @@ function validInventoryField(field: string, value: string) {
 
 /**
  * Fills the details the message left empty, never the ones it gave:
- * 1. the unit on the site this one updates, 2. the project's own down payment / installments /
+ * 1. the unit on the site this one updates, 2. the project's own
  * delivery, 3. the most common value among the project's units of the same type (or of all its
  * units when they all agree). Answer: field -> where the value came from.
  */
@@ -305,7 +296,7 @@ function fillGaps(row: Json, match: Json | null, project: Json | null, units: Js
     }
     let value = text(match?.[field]);
     let source: FillSource = "unit";
-    if (!value && project && PROJECT_FILL_FIELDS.has(field)) {
+    if (!value && project) {
       value = text(project[field]);
       source = "project";
     }
@@ -397,6 +388,7 @@ async function unitLocks(projectIds: string[]): Promise<Map<string, UnitLock>> {
     for (const unit of (data ?? []) as Json[]) sitePrice.set(text(unit.id), Number(unit.starting_price) || 0);
   }
   for (const row of rows) {
+    if (!identity(row)) continue;
     const key = lockKey(row.project_id, row.phase, row.unit_type, row.bedrooms_text, row.area_sqm);
     const until = new Date(Date.parse(text(row.decided_at)) + LOCK_DAYS * 86_400_000).toISOString();
     const price = sitePrice.get(text(row.result_unit_id)) || Number(row.starting_price) || 0;
@@ -411,7 +403,7 @@ async function unitLocks(projectIds: string[]): Promise<Map<string, UnitLock>> {
 
 /** The lock that stops this unit (same type updated in the last 7 days, and it is not cheaper), or null. */
 function heldBy(row: Json, locks: Map<string, UnitLock>): UnitLock | null {
-  if (!text(row.project_id)) return null;
+  if (!identity(row)) return null;
   const lock = locks.get(lockKey(row.project_id, row.phase, row.unit_type, row.bedrooms_text, row.area_sqm));
   if (!lock) return null;
   const price = Number(row.starting_price) || 0;
@@ -570,14 +562,15 @@ async function intake(body: Json, options: IntakeOptions = {}) {
 
   const projects = await allProjects();
   const aliased = (await allAliases()).get(aliasKey(values.project_name));
-  const project = (aliased ? projects.find((row) => row.id === aliased) : null) ?? matchProject(projects, text(values.project_name), text(values.developer));
+  const candidate = (aliased ? projects.find((row) => row.id === aliased) : null) ?? matchProject(projects, text(values.project_name), text(values.developer));
+  const project = candidate && values.developer && norm(candidate.developer) !== norm(values.developer) ? null : candidate;
   if (project) {
     values.project_id = project.id;
     values.project_name = project.name;
     values.developer = project.developer;
     values.location = values.location || project.location;
-    values.match_unit_id = await matchUnit(project.id, text(values.unit_type), values.area_sqm as number | null);
     values.phase = resolvePhase(values.phase, waName, (await phaseSpellings([project.id])).get(project.id)) || null;
+    values.match_unit_id = await matchUnit(values);
   } else if ((await ignoredNames()).has(aliasKey(values.project_name))) {
     // «تجاهل الاسم» in «بوابة المشاريع»: units with this name close by themselves (kept for the record).
     values.status = "rejected";
@@ -587,6 +580,7 @@ async function intake(body: Json, options: IntakeOptions = {}) {
     // A new project already being researched (or waiting for «انشر») under another spelling.
     values.draft_id = await draftForName(text(values.project_name), text(values.developer));
   }
+  if (options.stageForCheck) (values.original as Json).verified = snapshot(values);
   values.dedupe_key = values.message_id
     ? await sha256([values.message_id, norm(values.project_name), norm(values.unit_type), norm(values.bedrooms_text), values.area_sqm ?? "", values.starting_price ?? ""].join("|"))
     : null;
@@ -598,7 +592,8 @@ async function intake(body: Json, options: IntakeOptions = {}) {
     fail(oldError);
     if (old) {
       const oldPhase = norm(((old.original ?? {}) as Json).phase) || norm(old.phase);
-      if (!oldPhase || oldPhase === rawPhase) return { stored: false, reason: "duplicate", id: old.id, dedupe_key: values.dedupe_key };
+      if (!oldPhase) return { stored: false, reason: "ambiguous_legacy_phase" };
+      if (oldPhase === rawPhase) return { stored: false, reason: "duplicate", id: old.id, dedupe_key: values.dedupe_key, expected: snapshot(values) };
     }
     values.dedupe_key = await sha256([values.message_id, norm(values.project_name), norm(values.unit_type), norm(values.bedrooms_text), values.area_sqm ?? "", values.starting_price ?? "", `phase:${rawPhase}`].join("|"));
   }
@@ -617,7 +612,7 @@ async function intake(body: Json, options: IntakeOptions = {}) {
   const { data, error } = await db.from("wa_unit_inbox").upsert(values, { onConflict: "dedupe_key", ignoreDuplicates: true }).select("id");
   fail(error);
   // The reading import also gets the key, to check the row really exists (unchanged answer for other callers).
-  const extra = options.phaseInKey ? { dedupe_key: values.dedupe_key } : {};
+  const extra = options.phaseInKey ? { dedupe_key: values.dedupe_key, expected: snapshot(values) } : {};
   if (lock) return { stored: false, reason: "held_7_days", until: lock.until, id: data?.[0]?.id ?? null, ...extra };
   return { stored: Boolean(data?.length), id: data?.[0]?.id ?? null, project_matched: Boolean(project), replaces_unit: values.match_unit_id ?? null, ...extra };
 }
@@ -680,20 +675,11 @@ async function intakeBatch(body: Json, options: IntakeOptions = {}) {
 const READING_IMPORT_MAX_MESSAGES = 50;
 
 /** Same key the queue uses for duplicates (duplicateLists), from the reader's own project name. */
-const readingKey = (row: Json) =>
-  [aliasKey(row.project_name), norm(row.phase), norm(row.unit_type), norm(row.bedrooms_text), Math.round(Number(row.area_sqm) || 0)].join("|");
+const readingKey = (row: Json) => text(row.developer) && text(row.project_name)
+  ? identity(row, JSON.stringify([text(row.developer), text(row.project_name)])) : "";
+const cairoDay = (at: number) => new Date(at).toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" });
 
-/** Waiting units in the queue, key -> newest message date (of the message each one came from). */
-async function queuedSourceDates(): Promise<Map<string, number>> {
-  const rows: Json[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await db.from("wa_unit_inbox").select("message_id,original,phase,unit_type,bedrooms_text,area_sqm,project_name,status,note")
-      .in("status", ["pending", "held", "expired"]).order("id").range(from, from + 999);
-    fail(error);
-    // Staged rows (imported, source check not finished) count as a newer reading too.
-    rows.push(...((data ?? []) as Json[]).filter((row) => text(row.status) !== "expired" || text(row.note) === IMPORT_STAGING));
-    if ((data ?? []).length < 1000) break;
-  }
+async function sourceDates(rows: Json[]) {
   const messageIds = [...new Set(rows.map((row) => text(row.message_id)).filter(Boolean))];
   const dates = new Map<string, number>();
   for (let i = 0; i < messageIds.length; i += 200) {
@@ -701,13 +687,29 @@ async function queuedSourceDates(): Promise<Map<string, number>> {
     fail(error);
     for (const log of (data ?? []) as Json[]) dates.set(text(log.message_id), Date.parse(text(log.created_at)));
   }
+  for (const [id, date] of dates) if (!Number.isFinite(date)) dates.delete(id);
+  return dates;
+}
+
+/** Waiting units in the queue, key -> newest message date (of the message each one came from). */
+async function queuedSourceDates(): Promise<Map<string, number>> {
+  const rows: Json[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("wa_unit_inbox").select("message_id,original,developer,phase,unit_type,bedrooms_text,area_sqm,project_name,status,note")
+      .in("status", ["pending", "held", "expired"]).order("id").range(from, from + 999);
+    fail(error);
+    // Staged rows (imported, source check not finished) count as a newer reading too.
+    rows.push(...((data ?? []) as Json[]).filter((row) => text(row.status) !== "expired" || text(row.note) === IMPORT_STAGING));
+    if ((data ?? []).length < 1000) break;
+  }
+  const dates = await sourceDates(rows);
   const out = new Map<string, number>();
   for (const row of rows) {
     // The reader's own values (original), as the new reading carries them: phase "ESSE", not the site's "ESSE Residences".
     const original = (row.original ?? {}) as Json;
-    const key = readingKey({ ...row, ...Object.fromEntries(["project_name", "phase", "unit_type", "bedrooms_text", "area_sqm"].filter((field) => original[field] != null).map((field) => [field, original[field]])) });
+    const key = readingKey({ ...row, ...Object.fromEntries(["project_name", "developer", "phase", "unit_type", "bedrooms_text", "area_sqm"].filter((field) => original[field] != null).map((field) => [field, original[field]])) });
     const when = dates.get(text(row.message_id));
-    if (Number.isFinite(when) && (!out.has(key) || when! > out.get(key)!)) out.set(key, when!);
+    if (key && Number.isFinite(when) && (!out.has(key) || when! > out.get(key)!)) out.set(key, when!);
   }
   return out;
 }
@@ -719,7 +721,7 @@ async function importReadings(user: AdminUser, body: Json) {
   if (ids.length > READING_IMPORT_MAX_MESSAGES) throw new HttpError(400, `max_${READING_IMPORT_MAX_MESSAGES}_messages`);
   const projectFilter = aliasKey(body.project);
   const { data: logs, error } = await db.from("wa_message_log")
-    .select("id,status,message_id,group_id,group_name,sender,media_temp_url,ai_units,created_at").in("id", ids);
+    .select("id,status,message_id,group_id,group_name,sender,kind,file_name,media_url,media_temp_url,ai_units,created_at").in("id", ids);
   fail(error);
   const byId = new Map(((logs ?? []) as Json[]).map((log) => [Number(log.id), log]));
   // Oldest message first, so inside one call a newer message is always queued after an older one.
@@ -733,6 +735,8 @@ async function importReadings(user: AdminUser, body: Json) {
     if (!["chatgpt_read", "stored"].includes(text(log.status))) { messages.push({ id, result: "not_a_reading", status: log.status }); continue; }
     if (!text(log.message_id)) { messages.push({ id, result: "no_message_id" }); continue; }
     const raw = (log.ai_units ?? {}) as Json;
+    const issue = checkReading(log, raw);
+    if (issue) { messages.push({ id, result: issue, review_left: 1 }); continue; }
     const all = Array.isArray(raw) ? raw : Array.isArray(raw.units) ? (raw.units as unknown[]) : [];
     const sent: Json[] = [];
     const skipped: { index: number; reason: string; project_name?: string; availability_status?: string }[] = [];
@@ -741,9 +745,13 @@ async function importReadings(user: AdminUser, body: Json) {
       const row = unit as Json;
       if (projectFilter && aliasKey(row.project_name) !== projectFilter) return skipped.push({ index, reason: "other_project", project_name: text(row.project_name) });
       const availability = text(row.availability_status).toLowerCase();
-      if (availability !== "available") return skipped.push({ index, reason: availability ? "not_available" : "availability_missing", project_name: text(row.project_name), availability_status: availability || undefined });
+      if (availability !== "available") {
+        const reason = ["sold", "reserved", "withdrawn"].includes(availability) ? "not_available"
+          : availability ? "availability_uncertain" : "availability_missing";
+        return skipped.push({ index, reason, project_name: text(row.project_name), availability_status: availability || undefined });
+      }
       const queuedAt = newest.get(readingKey(row));
-      if (queuedAt && queuedAt > Date.parse(text(log.created_at))) return skipped.push({ index, reason: "newer_source_in_queue", project_name: text(row.project_name) });
+      if (queuedAt && queuedAt > Date.parse(text(log.created_at)) && cairoDay(queuedAt) !== cairoDay(Date.parse(text(log.created_at)))) return skipped.push({ index, reason: "newer_source_in_queue", project_name: text(row.project_name) });
       sent.push(row);
     });
     if (!sent.length) { messages.push({ id, result: "nothing_to_import", units_in_reading: all.length, skipped }); continue; }
@@ -752,6 +760,8 @@ async function importReadings(user: AdminUser, body: Json) {
         units_json: JSON.stringify({ units: sent }), source_group: log.group_name, source_group_id: log.group_id, sender: log.sender,
         message_id: log.message_id, image_url: text(log.media_temp_url).startsWith("https://") ? log.media_temp_url : "",
       }, { phaseInKey: true, stageForCheck: true });
+      const outcomes = result.results as Json[];
+      const expectedByKey = new Map(outcomes.filter(item => item.expected).map(item => [text(item.dedupe_key), item.expected as Json]));
       const capped = sent.length > 100 ? sent.length - 100 : 0;
       // 1) Source check for EVERY row of this message that waits or is staged - from this run or an earlier,
       //    interrupted one. A row whose matched site unit was updated after the message is set aside; a staged row
@@ -759,7 +769,7 @@ async function importReadings(user: AdminUser, body: Json) {
       const messageAt = Date.parse(text(log.created_at));
       // With a project filter, only that project's rows (by the reader's own name) are checked or changed.
       const inScope = (row: Json) => !projectFilter || aliasKey(((row.original ?? {}) as Json).project_name ?? row.project_name) === projectFilter;
-      const { data: open, error: openError } = await db.from("wa_unit_inbox").select("id,status,note,match_unit_id,dedupe_key,project_name,original")
+      const { data: open, error: openError } = await db.from("wa_unit_inbox").select(`${INBOX_COLUMNS},dedupe_key`)
         .eq("message_id", text(log.message_id)).in("status", ["pending", "expired"]);
       fail(openError);
       const toCheck = ((open ?? []) as Json[]).filter((row) => (text(row.status) === "pending" || text(row.note) === IMPORT_STAGING) && inScope(row));
@@ -767,17 +777,16 @@ async function importReadings(user: AdminUser, body: Json) {
       const older: number[] = [];
       const fresh: number[] = [];
       try {
-        const matchIds = [...new Set(toCheck.map((row) => text(row.match_unit_id)).filter(Boolean))];
-        const siteDates = new Map<string, number>();
-        if (matchIds.length) {
-          const { data: siteUnits, error: siteError } = await db.from("units").select("id,last_updated_at").in("id", matchIds);
-          fail(siteError);
-          for (const unit of (siteUnits ?? []) as Json[]) siteDates.set(text(unit.id), Date.parse(text(unit.last_updated_at)));
-        }
+        const site = await siteUnitsOf(toCheck.map(row => text(row.project_id)));
         if (!Number.isFinite(messageAt)) throw new Error("message_date_missing");
         for (const row of toCheck) {
-          const siteAt = siteDates.get(text(row.match_unit_id));
-          (Number.isFinite(siteAt) && siteAt! > messageAt ? older : fresh).push(Number(row.id));
+          const expected = expectedByKey.get(text(row.dedupe_key)) ?? (row.original as Json)?.verified as Json | undefined;
+          if (expected && !matchesSaved(expected, row)) throw new Error("source_readback_mismatch");
+          // Re-evaluate even on resume: old match_unit_id values may predate phase matching.
+          const match = bestUnit(site, row);
+          const siteAt = Date.parse(text(site.find(unit => unit.id === match)?.last_updated_at));
+          const stale = Number.isFinite(siteAt) && siteAt > messageAt && cairoDay(siteAt) !== cairoDay(messageAt);
+          (stale ? older : fresh).push(Number(row.id));
         }
       } catch (checkError) {
         checkFailed = text((checkError as Error)?.message || checkError).slice(0, 200);
@@ -801,11 +810,10 @@ async function importReadings(user: AdminUser, body: Json) {
         await write(fresh.filter((id) => toCheck.find((row) => Number(row.id) === id && text(row.status) !== "pending")), { status: "pending", note: null }, { status: "expired", note: IMPORT_STAGING });
       }
       // 2) Accounting from the rows as they are NOW (read again after the writes), found by each unit's dedupe_key.
-      const outcomes = (result.results as Json[]);
       const keys = [...new Set(outcomes.map((item) => text(item.dedupe_key)).filter(Boolean))];
       const rowsByKey = new Map<string, Json>();
       for (let i = 0; i < keys.length; i += 200) {
-        const { data: found, error: foundError } = await db.from("wa_unit_inbox").select("id,status,note,dedupe_key").in("dedupe_key", keys.slice(i, i + 200));
+        const { data: found, error: foundError } = await db.from("wa_unit_inbox").select(`${INBOX_COLUMNS},dedupe_key`).in("dedupe_key", keys.slice(i, i + 200));
         fail(foundError);
         for (const row of (found ?? []) as Json[]) rowsByKey.set(text(row.dedupe_key), row);
       }
@@ -813,6 +821,9 @@ async function importReadings(user: AdminUser, body: Json) {
       outcomes.forEach((item, index) => {
         const row = rowsByKey.get(text(item.dedupe_key));
         if (!row) return accounted.push({ index, outcome: "not_in_queue_review", reason: text(item.reason) || "row_not_found" });
+        if (item.expected && !matchesSaved(item.expected as Json, row)) {
+          return accounted.push({ index, outcome: "source_readback_mismatch", row_id: Number(row.id) });
+        }
         const status = text(row.status);
         const note = text(row.note);
         const outcome = status === "pending" ? "waiting_for_review"
@@ -914,9 +925,17 @@ async function list(body: Json) {
     // the older copies leave the list as "expired" (Dec 2026).
     if (!onlyIds.length) {
       const old: { id: number; keep: number }[] = [];
-      for (const list of duplicateLists(rows)) {
-        const sorted = [...list].sort((a, b) => text(b.created_at).localeCompare(text(a.created_at)) || Number(b.id) - Number(a.id));
-        for (const row of sorted.slice(1)) old.push({ id: Number(row.id), keep: Number(sorted[0].id) });
+      const duplicates = duplicateLists(rows);
+      const dates = await sourceDates(duplicates.flat());
+      for (const list of duplicates) {
+        // Inbox insertion order is not evidence of source order. Never auto-close competing plans.
+        if (new Set(list.map(planKey)).size !== 1) continue;
+        if (list.some(row => !dates.has(text(row.message_id)))) continue;
+        const at = (row: Json) => dates.get(text(row.message_id))!;
+        const sorted = [...list].sort((a, b) => at(b) - at(a));
+        for (const row of sorted.slice(1)) {
+          if (cairoDay(at(row)) !== cairoDay(at(sorted[0]))) old.push({ id: Number(row.id), keep: Number(sorted[0].id) });
+        }
       }
       const stamp = new Date().toISOString();
       for (const item of old) {
@@ -967,7 +986,7 @@ async function list(body: Json) {
     const projectIds = [...new Set(rows.map((row) => text(row.project_id)).filter(Boolean))];
     if (projectIds.length) {
       const [{ data: units, error: unitsError }, { data: projects, error: projectsError }] = await Promise.all([
-        db.from("units").select(`id,project_id,unit_type,area_sqm,availability_status,${FILL_FIELDS.join(",")}`).in("project_id", projectIds).limit(10000),
+        db.from("units").select(`id,project_id,phase,unit_type,bedrooms_text,area_sqm,availability_status,last_updated_at,${FILL_FIELDS.join(",")}`).in("project_id", projectIds).limit(10000),
         db.from("projects").select("id,down_payment_text,installments_text,delivery_text,finishing,area_group,image_url,gallery_urls").in("id", projectIds),
       ]);
       fail(unitsError);
@@ -978,7 +997,7 @@ async function list(body: Json) {
       for (const row of rows) {
         if (!text(row.project_id)) continue;
         const own = ((units ?? []) as Json[]).filter((unit) => unit.project_id === row.project_id);
-        if (!text(row.match_unit_id) && Number(row.area_sqm) > 0) row.match_unit_id = bestUnit(own, text(row.unit_type), Number(row.area_sqm));
+        row.match_unit_id = bestUnit(own, row);
         const match = own.find((unit) => unit.id === row.match_unit_id) ?? null;
         const filled = fillGaps(row, match, projectById.get(text(row.project_id)) ?? null, own);
         if (Object.keys(filled).length) autoFilled[String(row.id)] = filled;
@@ -1130,15 +1149,13 @@ function hasPhotos(row: Json) {
 
 /**
  * Same unit sent more than once (another group or another message) before anyone decided:
- * same project, type, bedrooms and area (less than 1 m² apart). Answer: inbox id -> the other ids.
+ * same linked project, phase, type, bedrooms and exact area. Answer: inbox id -> the other ids.
  */
 function duplicateLists(rows: Json[]): Json[][] {
   const groups = new Map<string, Json[]>();
   for (const row of rows) {
-    const area = Number(row.area_sqm);
-    const project = text(row.project_id) || norm(row.project_name);
-    if (!project || !norm(row.unit_type) || !(area > 0)) continue;
-    const key = [project, norm(row.phase), norm(row.unit_type), norm(row.bedrooms_text), Math.round(area)].join("|");
+    const key = identity(row);
+    if (!key || !text(row.message_id)) continue;
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
   return [...groups.values()].filter((list) => list.length >= 2 && new Set(list.map((row) => text(row.message_id) || String(row.id))).size >= 2);
@@ -1210,7 +1227,8 @@ async function priceChecks(rows: Json[]): Promise<{ checks: Record<string, Price
     const phase = text(row.phase);
     const same = own.filter((unit) => Number(unit.starting_price) > 0 && sameType(unit.unit_type, row.unit_type)
       && norm(unit.bedrooms_text) === norm(row.bedrooms_text) && (!(phased && phase) || norm(unit.phase) === norm(phase)));
-    const match = same.find((unit) => text(unit.id) === text(row.match_unit_id)) ?? null;
+    const matchId = bestUnit(own, row);
+    const match = same.find((unit) => text(unit.id) === matchId) ?? null;
     const ref = match ?? [...same].sort((a, b) => text(b.last_updated_at).localeCompare(text(a.last_updated_at)))[0] ?? null;
     if (!ref) {
       // A project with no phases on the site is one phase (3 Dec 2026): its first unit of a type goes up too.
@@ -1285,8 +1303,34 @@ async function save(body: Json, user: AdminUser | null = null) {
   return { item: data };
 }
 
+// Read the actual pending rows and message dates directly. list() has side effects.
+async function checkSourceOrder(saved: Json, site?: Json) {
+  const { data, error } = await db.from("wa_unit_inbox").select(INBOX_COLUMNS)
+    .eq("project_id", text(saved.project_id)).in("status", ["pending", "held"]).limit(1000);
+  fail(error);
+  if (!data || data.length >= 1000) throw new HttpError(409, "incomplete_queue");
+  const peers = (data as Json[]).filter(row => identity(row) === identity(saved));
+  const actual = peers.find(row => row.id === saved.id);
+  if (!actual || actual.status !== "pending" || !matchesSaved(saved, actual)) throw new HttpError(409, "source_readback_mismatch");
+  const dates = await sourceDates(peers);
+  const at = dates.get(text(saved.message_id));
+  if (!at) throw new HttpError(409, "message_date_missing");
+  for (const other of [...peers, ...(site ? [site] : [])]) {
+    const when = other === site ? Date.parse(text(other.last_updated_at)) : dates.get(text(other.message_id));
+    if (!when) throw new HttpError(409, "source_date_missing");
+    if (cairoDay(when) === cairoDay(at) && planKey(other) !== planKey(saved)) throw new HttpError(409, "same_day_conflict");
+    if (when > at) throw new HttpError(409, "newer_source");
+  }
+}
+
 async function approve(user: AdminUser, body: Json) {
+  const item = await loadInbox(body.id);
+  const expected = (item.original as Json)?.verified as Json | undefined;
+  if (expected && (!matchesSaved(expected, item) || !matchesSaved(expected, { ...item, ...cleanEdits((body.values as Json) ?? {}) }))) {
+    throw new HttpError(409, "source_readback_mismatch");
+  }
   const saved = (await save(body, user)).item as Json;
+  if (expected && !matchesSaved(expected, saved)) throw new HttpError(409, "source_readback_mismatch");
   const { data: project } = await db.from("projects").select("id,name,developer,location").eq("id", text(saved.project_id)).maybeSingle();
   if (!project) throw new HttpError(400, "project_required");
   if (!text(saved.unit_type)) throw new HttpError(400, "unit_type_required");
@@ -1297,12 +1341,18 @@ async function approve(user: AdminUser, body: Json) {
   const replaceId = text(body.replace_unit_id);
   // Same gap filling the admin saw in the list (quick approve sends no values).
   const { data: projectRows } = await db.from("projects").select("id,down_payment_text,installments_text,delivery_text,finishing").eq("id", project.id).maybeSingle();
-  const { data: siteUnits } = await db.from("units").select(`id,project_id,unit_type,area_sqm,availability_status,${FILL_FIELDS.join(",")}`).eq("project_id", project.id).limit(2000);
+  const { data: siteUnits, error: siteError } = await db.from("units").select(`id,project_id,phase,unit_type,bedrooms_text,area_sqm,availability_status,last_updated_at,${FILL_FIELDS.join(",")}`).eq("project_id", project.id).limit(2000);
+  fail(siteError);
   const own = (siteUnits ?? []) as Json[];
+  if (!identity(saved) || own.length >= 1000) throw new HttpError(409, "uncertain_identity");
+  const matches = own.filter(unit => identity(unit) === identity(saved));
+  if (matches.length > 1 || (bestUnit(own, saved) ?? "") !== replaceId) throw new HttpError(409, "unit_match_changed");
+  if (text(saved.developer) && norm(saved.developer) !== norm(project.developer)) throw new HttpError(409, "developer_mismatch");
+  if (saved.message_id || expected || replaceId) await checkSourceOrder(saved, matches[0]);
   fillGaps(saved, own.find((unit) => unit.id === replaceId) ?? null, (projectRows ?? null) as Json | null, own);
   // Build rule (docs/BUILD-RULES.md §4): a unit goes on the site only with a payment plan and a delivery
   // date (after filling the gaps from the project). The admin writes the missing one, then approves.
-  if (!text(saved.down_payment_text) && !text(saved.installments_text)) throw new HttpError(400, "payment_required");
+  if (!text(saved.down_payment_text) || !text(saved.installments_text)) throw new HttpError(400, "payment_required");
   if (!text(saved.delivery_text)) throw new HttpError(400, "delivery_required");
 
   const unitValues: Json = { area_sqm: Number(saved.area_sqm), starting_price: Number(saved.starting_price), availability_status: status };
@@ -1328,6 +1378,9 @@ async function approve(user: AdminUser, body: Json) {
   if (replaceId) {
     const { data: unit } = await db.from("units").select(UNIT_COLUMNS).eq("id", replaceId).eq("project_id", project.id).maybeSingle();
     if (!unit) throw new HttpError(404, "unit_not_found");
+    if (identity(unit as Json) !== identity(saved) || unit.last_updated_at !== matches[0]?.last_updated_at) {
+      throw new HttpError(409, "unit_match_changed");
+    }
     before = unit;
     action = "update";
     ops = [{ op: "update", id: replaceId, values: unitValues }];
@@ -2867,17 +2920,19 @@ async function importUpdates() {
   return { added, superseded: await supersedeOld() };
 }
 
-/** Older pending updates of the same project + type become "superseded" (the newest one stays). */
+/** Keep competing updates from the newest Cairo day for review, regardless of insertion order. */
 async function supersedeOld(): Promise<number> {
   const { data, error } = await db.from("wa_project_updates").select("id,project_id,project_name,update_type,message_date")
     .eq("status", "pending").order("message_date", { ascending: false }).order("id", { ascending: false }).limit(20000);
   fail(error);
-  const newest = new Set<string>();
+  const newest = new Map<string, string>();
   const old: number[] = [];
   for (const row of (data ?? []) as Json[]) {
     const key = updateKey(row);
-    if (newest.has(key)) old.push(Number(row.id));
-    else newest.add(key);
+    const when = Date.parse(text(row.message_date));
+    if (!Number.isFinite(when)) continue;
+    if (newest.has(key) && newest.get(key) !== cairoDay(when)) old.push(Number(row.id));
+    else newest.set(key, cairoDay(when));
   }
   for (let i = 0; i < old.length; i += 500) {
     fail((await db.from("wa_project_updates").update({ status: "superseded" }).in("id", old.slice(i, i + 500))).error);
@@ -3330,7 +3385,16 @@ async function updatesApply(user: AdminUser, body: Json) {
   if (!project) throw new HttpError(404, "project_not_found");
   const edits = (body.values && typeof body.values === "object" ? body.values : {}) as Json;
   const values: Json = {};
+  const temporary = text(row.valid_until) || text((body.offer as Json)?.valid_until) || row.update_type === "offer";
+  if (temporary && (!body.offer || typeof body.offer !== "object" || !OFFER_KINDS.includes(text(row.update_type)))) {
+    throw new HttpError(409, "offer_required");
+  }
+  const expiry = text((body.offer as Json)?.valid_until);
+  if ((expiry && !/^\d{4}-\d{2}-\d{2}$/.test(expiry)) || (text(row.valid_until) && text(row.valid_until) !== expiry)) {
+    throw new HttpError(409, "offer_expiry_mismatch");
+  }
   for (const field of UPDATE_FIELDS) {
+    if (temporary) continue;
     const value = (field in edits ? text(edits[field]) : text(row[field])).slice(0, 200);
     // Only what the update states changes; an empty field keeps the project's current value.
     if (value && value !== text(project[field])) values[field] = value;
