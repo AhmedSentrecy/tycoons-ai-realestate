@@ -1,0 +1,1 @@
+{ "imports": { "npm:@supabase/supabase-js@2": "./fake-supabase.ts", "npm:xlsx@0.18.5": "./fake-xlsx.ts" } }

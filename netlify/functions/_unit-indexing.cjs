@@ -46,7 +46,14 @@ function unitIndexKey(unit) {
     .join("|");
 }
 
-function hasIndexableContent(unit) {
+/** Ids of projects that have a payment plan of their own (projects.down_payment_text / installments_text). */
+function projectPlanIds(projects) {
+  return new Set((projects || []).filter((project) => text(project.down_payment_text) || text(project.installments_text)).map((project) => String(project.id)));
+}
+
+// `projectPlans` (Dec 2026): a unit no longer borrows its project's plan, so most sheet units have none of their
+// own. Their page shows the project's plan, labelled «خطة المشروع», and that counts here.
+function hasIndexableContent(unit, projectPlans = null) {
   return Boolean(
     text(unit.project_id) &&
       text(unit.project_name) &&
@@ -58,11 +65,13 @@ function hasIndexableContent(unit) {
       text(unit.description).length >= 40 &&
       // A home page without a payment plan or a delivery date answers none of the buyer's
       // questions; it waits in noindex until the data is complete (Dec 2026).
-      (isCommercialUnit(unit) || ((text(unit.down_payment_text) || text(unit.installments_text)) && text(unit.delivery_text))),
+      (isCommercialUnit(unit) ||
+        ((text(unit.down_payment_text) || text(unit.installments_text) || (Array.isArray(unit.payment_plans) && unit.payment_plans.length) ||
+          Boolean(projectPlans && projectPlans.has(String(unit.project_id)))) && text(unit.delivery_text))),
   );
 }
 
-function indexableUnitIds(units) {
+function indexableUnitIds(units, projectPlans = null) {
   const winners = new Map();
   const sorted = [...units].sort((left, right) => {
     const dateOrder = String(right.last_updated_at || "").localeCompare(
@@ -71,11 +80,11 @@ function indexableUnitIds(units) {
     return dateOrder || String(left.id || "").localeCompare(String(right.id || ""));
   });
   for (const unit of sorted) {
-    if (!hasIndexableContent(unit)) continue;
+    if (!hasIndexableContent(unit, projectPlans)) continue;
     const key = unitIndexKey(unit);
     if (!winners.has(key)) winners.set(key, String(unit.id));
   }
   return new Set(winners.values());
 }
 
-module.exports = { hasIndexableContent, indexableUnitIds, unitIndexKey };
+module.exports = { hasIndexableContent, indexableUnitIds, unitIndexKey, projectPlanIds };

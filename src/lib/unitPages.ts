@@ -31,6 +31,11 @@ export interface UnitPageData {
   brochure_url: string;
   video_url: string;
   last_updated_at: string;
+  /** Every payment plan the developer announced for the unit (Dec 2026); [] for a unit saved with the two old fields only. */
+  payment_plans: unknown;
+  /** The project's own plan, shown (labelled «خطة المشروع») only when the unit has none of its own. */
+  project_down_payment_text: string;
+  project_installments_text: string;
   project_image_url: string;
   project_gallery_urls: string;
 }
@@ -92,6 +97,21 @@ export async function loadUnitSiblings(projectId: string, excludeId: string): Pr
   }
 }
 
+/**
+ * Every payment plan of one unit (units.payment_plans). A request of its own that never fails the page: on any
+ * error (or a database without the column yet) the page shows its two old payment fields as before.
+ */
+async function loadUnitPlans(unitId: string): Promise<unknown[]> {
+  if (!unitId) return [];
+  try {
+    const rows = await getRows("units", new URLSearchParams({ select: "payment_plans", id: `eq.${unitId}`, limit: "1" }));
+    const plans = rows[0]?.payment_plans;
+    return Array.isArray(plans) ? plans : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function loadUnitPage(id: string): Promise<UnitPageData | null> {
   // The URL holds a readable slug ("<8 hex>-words") or a legacy UUID.
   const parsed = parseUnitParam(id);
@@ -113,11 +133,14 @@ export async function loadUnitPage(id: string): Promise<UnitPageData | null> {
 
   const projectId = text(unit.project_id);
   const projectParams = new URLSearchParams({
-    select: "name,slug,image_url,gallery_urls",
+    select: "name,slug,image_url,gallery_urls,down_payment_text,installments_text",
     id: `eq.${projectId}`,
     limit: "1",
   });
-  const [project] = projectId ? await getRows("projects", projectParams) : [];
+  const [[project], plans] = await Promise.all([
+    projectId ? getRows("projects", projectParams) : Promise.resolve([] as Record<string, unknown>[]),
+    loadUnitPlans(text(unit.id)),
+  ]);
 
   return {
     id: text(unit.id),
@@ -142,6 +165,9 @@ export async function loadUnitPage(id: string): Promise<UnitPageData | null> {
     brochure_url: text(unit.brochure_url),
     video_url: text(unit.video_url),
     last_updated_at: text(unit.last_updated_at),
+    payment_plans: plans,
+    project_down_payment_text: text(project?.down_payment_text),
+    project_installments_text: text(project?.installments_text),
     project_image_url: text(project?.image_url),
     project_gallery_urls: text(project?.gallery_urls),
   };

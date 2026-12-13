@@ -2,6 +2,7 @@
 const { fillPriceTokens } = require("./_price-tokens.cjs");
 const { unitPlan } = require("./_project-showcase.cjs");
 const { publicUnit, hasInstallmentPrice, mean, uniqueUnits, unitInquiry, canonicalProjectSlug } = require("./_inventory-facts.cjs");
+const { plansHtml, plansSentence, hasDiscountedPlan, projectPlanText } = require("./_payment-plans.cjs");
 const averageReport = require("../../content/new-cairo-prices-2026-11-23.json");
 const { PRICE_REPORTS } = require("./_price-reports.cjs");
 
@@ -833,6 +834,31 @@ async function fetchUnits() {
   }
 }
 
+// Every payment plan of ONE unit (units.payment_plans, Dec 2026), for its own page only: the inventory above is
+// loaded by every page and stays as light as it is. A page never fails because of this request: on a timeout,
+// an error or a database without the column yet, the unit page shows its two old payment fields as before.
+async function fetchUnitPlans(unitId) {
+  const id = String(unitId || "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return [];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2500);
+  try {
+    const params = new URLSearchParams({ select: "payment_plans", id: `eq.${id}`, limit: "1" });
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/units?${params}`, {
+      headers: { apikey: SUPABASE_KEY, Accept: "application/json" },
+      signal: controller.signal,
+    });
+    if (!response.ok) return [];
+    const rows = await response.json();
+    const plans = Array.isArray(rows) && rows[0] ? rows[0].payment_plans : null;
+    return Array.isArray(plans) ? plans : [];
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Canonical developer brands (Supabase `developers`): Arabic name, aliases, logo,
 // website and a short verified intro. Cached like projects; pages work without it.
 let developersCache = { rows: null, fetchedAt: 0 };
@@ -899,7 +925,7 @@ async function fetchProjectsMeta({ strict = false } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8500);
   try {
-    const params = new URLSearchParams({ select: "id,name,slug,developer,location,image_url,gallery_urls,targeting,logo_path,logo_on_dark", limit: "1000" });
+    const params = new URLSearchParams({ select: "id,name,slug,developer,location,image_url,gallery_urls,targeting,logo_path,logo_on_dark,down_payment_text,installments_text", limit: "1000" });
     const response = await fetch(`${SUPABASE_URL}/rest/v1/projects?${params}`, {
       headers: { apikey: SUPABASE_KEY, Accept: "application/json" },
       signal: controller.signal,
@@ -944,6 +970,8 @@ function groupProjects(units, projectsMeta = []) {
         targeting: meta.targeting && typeof meta.targeting === "object" && !Array.isArray(meta.targeting) ? meta.targeting : {},
         logo_path: clean(meta.logo_path, ""),
         logo_on_dark: meta.logo_on_dark === true,
+        down_payment_text: clean(meta.down_payment_text, ""),
+        installments_text: clean(meta.installments_text, ""),
         units: [],
       });
     }
@@ -1834,7 +1862,7 @@ const UNIT_FAQ_AREA_BANK = [
   (u) => `${u.buyerNote} ده جزء من تقييمنا العام لمنطقة ${u.areaAr}، مش توصية استثمارية مضمونة.`,
 ];
 
-function renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updatedText) {
+function renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updatedText, plansText = "") {
   const seed = unit.id || `${unit.project_name}-${unit.unit_type}-${unit.area_sqm}`;
   const faq = [
     [
@@ -1849,7 +1877,8 @@ function renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updated
     ],
     [
       "إيه خطة السداد المتاحة؟",
-      `${payText(unit.down_payment_text, "ar", "المقدم يُحدَّد حسب المشروع.")} ${payText(unit.installments_text, "ar", "الأقساط تُحدَّد حسب المشروع وموعد الاستلام.")}`,
+      // Every plan the developer announced for this unit, when the unit has its list; else the two old fields.
+      plansText || `${payText(unit.down_payment_text, "ar", "المقدم يُحدَّد حسب المشروع.")} ${payText(unit.installments_text, "ar", "الأقساط تُحدَّد حسب المشروع وموعد الاستلام.")}`,
     ],
     ["إيه التشطيب؟", payText(unit.finishing, "ar", "التشطيب قيد التأكيد مع المطور.")],
     ["امتى الاستلام؟", payText(unit.delivery_text, "ar", "موعد الاستلام يتأكد مع المطور وقت الطلب.")],
@@ -1888,7 +1917,8 @@ function gVillaExplainer(unit, project) {
   return { html, faq: ["يعني إيه جي فيلا (G-Villa)؟", definition] };
 }
 
-function renderUnit(projects, unitId, lang = "ar") {
+/** `plans`: the unit's payment_plans from fetchUnitPlans (the inventory rows do not carry them); omitted = none. */
+function renderUnit(projects, unitId, lang = "ar", plans = null) {
   // unitId is the URL parameter: a readable slug (8-hex prefix + words) or a legacy UUID.
   const unit = findUnitByParam(projects.flatMap((item) => item.units), unitId);
   const project = unit ? projects.find((item) => item.units.includes(unit)) : null;
@@ -1904,6 +1934,13 @@ function renderUnit(projects, unitId, lang = "ar") {
   const siblings = project.units.filter((row) => clean(row.id, "") !== unitId);
   const stats = unitStats(unit, siblings);
   const priceFmt = formatPrice(unit.starting_price, lang);
+  // The unit's price is the original price; every plan the developer announced is listed with its own discount.
+  const priced = { starting_price: unit.starting_price, payment_plans: Array.isArray(plans) ? plans : unit.payment_plans };
+  const plansBlock = plansHtml(priced, lang, (value) => payText(value, lang, ""));
+  const discounted = hasDiscountedPlan(priced);
+  // No plan in the unit's own message: the project's plan, labelled as the project's.
+  const ownPlan = plansBlock || clean(unit.down_payment_text, "") || clean(unit.installments_text, "");
+  const projectPlan = ownPlan ? "" : projectPlanText(project, lang, (value) => payText(value, lang, ""));
   const updated = clean(unit.last_updated_at, "");
   const updatedText = formatDate(updated, lang);
   const added = clean(unit.created_at, "");
@@ -1940,7 +1977,7 @@ function renderUnit(projects, unitId, lang = "ar") {
     .slice(0, 4);
 
   const gVilla = gVillaExplainer(unit, project);
-  const faq = [...(gVilla.faq ? [gVilla.faq] : []), ...renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updatedText)];
+  const faq = [...(gVilla.faq ? [gVilla.faq] : []), ...renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updatedText, plansSentence(priced, "ar") || projectPlan)];
 
   const inquiry = unitInquiry(unit, project.slug, lang);
 
@@ -1948,12 +1985,13 @@ function renderUnit(projects, unitId, lang = "ar") {
   const body = `<main><p class="crumbs">${crumbs.map((item) => `<a href="${item.path}">${escapeHtml(item.name)}</a>`).join(" / ")}</p>
   <section class="hero"><span class="eyebrow">${escapeHtml(project.developer)} · ${escapeHtml(area.ar)}</span><h1>${escapeHtml(`${unitTypeAr} ${clean(unit.area_sqm, "")} م² في ${project.name}`)}${isNew ? ` <span class="tag" style="position:static;background:#1faa59;vertical-align:middle">${ar ? "جديد" : "New"}</span>` : ""}</h1>
   <p class="lead">${escapeHtml(intro)}</p>
-  <div class="facts"><div class="fact"><small>${ar ? "السعر يبدأ من" : "Starting from"}</small><strong>${escapeHtml(priceFmt)}</strong></div>
+  <div class="facts"><div class="fact"><small>${discounted ? (ar ? "السعر قبل الخصم" : "Price before discount") : (ar ? "السعر يبدأ من" : "Starting from")}</small><strong>${escapeHtml(priceFmt)}</strong></div>
   <div class="fact"><small>${ar ? "المساحة" : "Area"}</small><strong>${escapeHtml(clean(unit.area_sqm, "—"))} م²</strong></div>
   ${isCommercialUnit(unit) ? "" : `<div class="fact"><small>${ar ? "الغرف" : "Bedrooms"}</small><strong>${escapeHtml(clean(unit.bedrooms_text, "غير محدد"))}</strong></div>`}
   ${addedText ? `<div class="fact"><small>${ar ? "اتضافت على الموقع" : "Listed on"}</small><strong>${escapeHtml(addedText)}</strong></div>` : ""}
   <div class="fact"><small>${ar ? "آخر تحديث" : "Last updated"}</small><strong>${escapeHtml(updatedText)}</strong></div></div>
   <a class="cta" href="${escapeHtml(inquiry)}">${ar ? "تأكيد السعر والمتاح" : "Confirm price and availability"}</a></section>
+  ${plansBlock}${projectPlan ? `<section id="payment-plans"><h2>${ar ? "خطة السداد" : "Payment plan"}</h2><p>${escapeHtml(projectPlan)}</p></section>` : ""}
   ${gVilla.html}
   <h2>عن المنطقة — ${escapeHtml(area.ar)}</h2><p>${escapeHtml(areaFacts.context)}</p><p class="note">${escapeHtml(areaFacts.buyerNote)}</p>
 
@@ -1971,7 +2009,7 @@ function renderUnit(projects, unitId, lang = "ar") {
     title,
     description,
     path,
-    robots: require("./_unit-indexing.cjs").indexableUnitIds(project.units).has(String(unit.id)) ? undefined : "noindex,follow",
+    robots: require("./_unit-indexing.cjs").indexableUnitIds(project.units, require("./_unit-indexing.cjs").projectPlanIds([{ ...project, id: unit.project_id }])).has(String(unit.id)) ? undefined : "noindex,follow",
     body: `${entityNavigation}${body}`,
     image: clean(unit.image_url, "") || clean(project.image_url, ""),
     schemas: [
@@ -3360,6 +3398,7 @@ module.exports = {
   arabicProjectName,
   renderProject,
   renderUnit,
+  fetchUnitPlans,
   renderCollection,
   renderGuide,
   renderEditorialArticle,

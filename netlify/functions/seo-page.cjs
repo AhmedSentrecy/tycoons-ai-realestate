@@ -9,6 +9,7 @@ const {
   renderDirectory,
   renderProject,
   renderUnit,
+  fetchUnitPlans,
   renderCollection,
   renderApartments,
   renderPriceReport,
@@ -235,7 +236,7 @@ exports.handler = async function handler(event) {
         if (canonical && `/units/${slug}` !== canonical) {
           return { statusCode: 301, headers: { ...CACHE_HEADERS, location: canonical }, body: "" };
         }
-        html = renderUnit(projects, slug, "ar");
+        html = renderUnit(projects, slug, "ar", unit ? await fetchUnitPlans(unit.id) : null);
         if (!unit && !html) {
           // Removed unit: 301 to its project when the old URL names a listed project; otherwise 410
           // so Google drops the URL instead of keeping it as a 404 (289 such URLs on 3 Dec 2026).

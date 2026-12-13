@@ -208,7 +208,7 @@ assertEquals(db.tables.wa_message_log.find((m) => m.id === 19)!.status, "chatgpt
 // 10) The source check fails right after the insert: the unit stays staged (not pending); the message is not marked.
 log(20, { message_id: "fx.wamid.20", status: "chatgpt_read", created_at: new Date(now).toISOString(), ai_units: { units: [unit({ project_name: "Sarai", phase: "ESSE", unit_type: "Apartment", bedrooms_text: "2", area_sqm: 120, starting_price: 9_100_000 })] } });
 // Fail exactly the post-insert check (the read of the matched site units' last_updated_at).
-db.failSelect = { table: "units", columns: "id,project_id,phase,unit_type,bedrooms_text,area_sqm,starting_price,last_updated_at" };
+db.failSelect = { table: "units", columns: "id,project_id,developer,phase,unit_type,bedrooms_text,area_sqm,starting_price,last_updated_at,availability_status,finishing" };
 const check = await call(TOKENS.editor, { action: "import_readings", message_ids: [20] });
 const row20 = inbox().find((r) => r.message_id === "fx.wamid.20")!;
 console.log("CALL check-failure:", JSON.stringify({ result: check.body.messages[0].result, check_failed: check.body.messages[0].check_failed, row_status: row20?.status, note: row20?.note }));
@@ -224,7 +224,7 @@ assertEquals(resume20.body.messages[0].marked_stored, true);
 //      Plus a row left PENDING for the same message by an earlier run (e.g. the previous version): only the genuine match may be set aside.
 log(21, { message_id: "fx.wamid.21", status: "chatgpt_read", created_at: daysAgo(5), ai_units: { units: [unit({ project_name: "Taj City", phase: "East", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 160, starting_price: 13_000_000, area_group: "New Cairo" })] } });
 inbox().push({ id: 3, status: "pending", message_id: "fx.wamid.21", project_id: "p-taj", unit_type: "Apartment", bedrooms_text: "2", area_sqm: 120, starting_price: 9_000_000, match_unit_id: "u-taj-3br", dedupe_key: "earlier-run-row", original: { project_name: "Taj City" } });
-db.failSelect = { table: "units", columns: "id,project_id,phase,unit_type,bedrooms_text,area_sqm,starting_price,last_updated_at" };
+db.failSelect = { table: "units", columns: "id,project_id,developer,phase,unit_type,bedrooms_text,area_sqm,starting_price,last_updated_at,availability_status,finishing" };
 const cut = await call(TOKENS.editor, { action: "import_readings", message_ids: [21] });
 const rows21 = () => inbox().filter((r) => r.message_id === "fx.wamid.21");
 console.log("DOT CASE after interruption:", JSON.stringify(rows21().map((r) => ({ id: r.id, status: r.status, note: r.note }))), "message:", db.tables.wa_message_log.find((m) => m.id === 21)!.status);
@@ -290,7 +290,18 @@ assertEquals((await approve(row24.id)).body.error, "same_day_conflict");
 row24.installments_text = "12 years";
 assertEquals((await approve(row24.id)).body.error, "source_readback_mismatch");
 assertEquals(row24.status, "pending");
-assertEquals((await approve(inbox().find(r => r.message_id === "fx.wamid.23")!.id)).body.error, "uncertain_identity");
+// 13 Dec 2026 (owner's rule): a unit with no phase is no longer refused outright. In a project with phases it waits in
+// review (doubt no_phase, never automatic), and the admin may approve it. Here the approval passes every check and
+// stops only at the write, which this fixture does not have.
+assertEquals((await approve(inbox().find(r => r.message_id === "fx.wamid.23")!.id)).body.error, "apply_failed:rpc not available in the fake");
+const noPhase = await call(TOKENS.editor, { action: "list", status: "pending" });
+const row23 = inbox().find(r => r.message_id === "fx.wamid.23")!;
+assert((noPhase.body.doubts[String(row23.id)] as string[]).includes("no_phase"), "a phased project's unit with no phase waits for a person");
+// A row with no type has no identity at all and is still refused.
+const typeless = { ...row23, id: 999_001, unit_type: null, original: {}, dedupe_key: "fixture-typeless", message_id: "fixture-typeless" };
+db.tables.wa_unit_inbox.push(typeless);
+assertEquals((await approve(typeless.id)).body.error, "unit_type_required");
+db.tables.wa_unit_inbox.pop();
 
 fixture(26);
 const wrong = db.tables.wa_message_log.find(r => r.id === 26)!;

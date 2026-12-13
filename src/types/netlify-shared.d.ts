@@ -66,6 +66,20 @@ declare module "*/_project-showcase.cjs" {
   export function showcaseConfig(slug: string): Record<string, unknown> | null;
 }
 
+declare module "*netlify/functions/_payment-plans.cjs" {
+  export interface ShownPlan { cash: boolean; down: number | null; years: number; discount: number; price: number; later: string }
+  export interface PlanRow { name: string; discount: string; price: string; later: string; hasDiscount: boolean }
+  type PricedUnit = { starting_price?: number | string | null; payment_plans?: unknown };
+  /** Every payment plan the developer announced for the unit (units.payment_plans), cleaned for display. */
+  export function unitPlans(unit: PricedUnit): ShownPlan[];
+  export function planName(plan: ShownPlan, lang?: "ar" | "en"): string;
+  export function planRows(unit: PricedUnit, lang?: "ar" | "en", display?: ((value: string) => string) | null): PlanRow[];
+  export function plansSentence(unit: PricedUnit, lang?: "ar" | "en"): string;
+  export function plansHtml(unit: PricedUnit, lang?: "ar" | "en", display?: ((value: string) => string) | null): string;
+  export function hasDiscountedPlan(unit: PricedUnit): boolean;
+  export function projectPlanText(project: { down_payment_text?: string | null; installments_text?: string | null }, lang?: "ar" | "en", display?: ((value: string) => string) | null): string;
+}
+
 declare module "*netlify/functions/_inventory-facts.cjs" {
   export function publicUnit(row: Record<string, unknown>): Record<string, unknown>;
   export function canonicalProjectSlug(slug: string): string;

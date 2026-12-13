@@ -44,10 +44,38 @@ Rules:
 - A deleted unit: 301 to its project when known, otherwise 410.
 
 ## 4. Data coming in (WhatsApp → Supabase)
-- Required before approval: project, type, bedrooms, size, price, down %, installment years,
-  delivery. Finishing when known; never block a unit for it.
+Rules of 13 Dec 2026 (owner's decisions). The code is `server/wa-inbox/rules.ts` (pure, tested by
+`scripts/test-wa-rules.ts`); `server/wa-direct/rules.ts` is an exact copy of it.
+- Required before approval: project, type, size, price, delivery. A message unit without size
+  or price is not stored at all. Finishing when known; never block a unit for it. A payment plan
+  is NOT required (see below).
+- **Price and payment.** `starting_price` is the ORIGINAL price, before any discount. Every plan
+  the message gives is kept in `payment_plans` (down %, years, its own discount, its own price)
+  and all of them are shown on the unit page; no plan is picked for the buyer. Nothing is
+  borrowed: a unit whose message gave no plan has no plan (never the project's). The two old
+  fields `down_payment_text` / `installments_text` hold the longest installment plan, for search,
+  summaries and the voice agent. A plan whose price is not original × (1 − discount), or is above
+  the original, sends the unit to review (`plan_error`).
+- **Types.** `unit_type` is one of the fixed types (`UNIT_TYPES`); the developer's wording is kept
+  in `unit_type_raw`. Townhouse (no corner/middle), Apartment (no "typical"). Mountain View keeps
+  its product names as the shown type (Millennial = Apartment), and so does Madinet Masr's S-Villa.
+  A name the list does not know goes to review once, with the type the unit is priced like in its
+  project as a suggestion; the admin's choice is remembered (`wa_unit_type_aliases`).
+- **Same unit** = same project, phase, type, bedrooms, and size within 6 m².
+- **Old prices.** When a newer price per m² is 20%+ higher for the same project, phase, type,
+  bedrooms and finishing, the site's units of that kind not updated for 30 days move to
+  «محتاجة تأكيد» (off the site, logged in `admin_change_requests`). Finished and unfinished units
+  are never compared.
+- **Price sanity.** A price per m² under half or over 2.5× the median of the project's units on
+  the site sends the unit to review (`price_per_meter`).
 - Commercial units of one mall are saved normally; the site groups them.
 - Any count shown anywhere is by project (or "نماذج"), never by unit.
+- **Reading cost** (`server/wa-direct`). The same text or the very same file within 7 days is
+  read once. Everything WhatsApp asks of Claude stops at `wa_reader_daily_cap` (US dollars a day,
+  15% kept for launches and offers); what does not fit waits and is read by the `wa-direct-drain`
+  job, launches first, and is given up after 3 days. `wa_reader_mode` = `two_step` (the small
+  model reads; the strong model re-reads only a reading that fails the checks), `strong` or
+  `light`. Web research runs only for a new project name unless `wa_research_scope` = `all`.
 
 ## 5. Answers for AI (GEO / AEO)
 - The first sentence answers the question with numbers.

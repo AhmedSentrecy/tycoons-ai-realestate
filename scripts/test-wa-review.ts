@@ -58,7 +58,14 @@ const ctx = (over: Partial<ReviewContext> = {}): ReviewContext => ({
 assert.deepEqual(doubtsFor(complete, ctx()), []);
 // Finishing never holds a unit back (docs/BUILD-RULES.md §4).
 assert.deepEqual(doubtsFor({ ...complete, finishing: "" }, ctx()), []);
-assert.deepEqual(doubtsFor({ ...complete, installments_text: "" }, ctx()), ["missing_payment"]);
+// 13 Dec 2026: no payment plan in the message is not a doubt (the unit shows its price; the project page shows the plan).
+assert.deepEqual(doubtsFor({ ...complete, installments_text: "", down_payment_text: "" }, ctx()), []);
+assert.deepEqual(doubtsFor(complete, { ...ctx(), planError: () => true }), ["plan_error"]);
+assert.deepEqual(doubtsFor(complete, { ...ctx(), unknownType: () => true }), ["unknown_type"]);
+assert.deepEqual(doubtsFor(complete, { ...ctx(), priceCheck: () => "ok", pricePerMeterOff: () => true }), ["price_per_meter"]);
+// A project with phases and a unit with none: review, never automatic (one reason, not two, for the first of its type).
+assert.deepEqual(doubtsFor(complete, { ...ctx(), priceCheck: () => "ok", phaseMissing: () => true }), ["no_phase"]);
+assert.deepEqual(doubtsFor(complete, { ...ctx(), priceCheck: () => "first_no_phase", phaseMissing: () => true }), ["first_no_phase"]);
 assert.deepEqual(doubtsFor(complete, ctx({ duplicates: { 1: [2] } })), ["duplicate"]);
 assert.deepEqual(doubtsFor(complete, ctx({ replacedPrice: new Map([["1", 800_000]]) })), ["price_jump"]);
 assert.deepEqual(doubtsFor(complete, ctx({ replacedPrice: new Map([["1", 7_500_000]]) })), []);
