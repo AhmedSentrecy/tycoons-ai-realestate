@@ -17,7 +17,7 @@
 // Table: public.wa_unit_inbox, public.wa_groups (see migration.sql). Deploy with verify_jwt = false.
 import { bestUnit, checkReading, identity, matchesSaved, planKey, snapshot } from "./source.ts";
 import {
-  UNIT_TYPES, bedrooms as cleanBedrooms, describe, mainPlan, priceAfterFinishing, planFromFields, plans as checkPlans, pricePerMeterOutlier, sameUnit, smallGenericVilla, staleUnits, typeByPrice,
+  UNIT_TYPES, bedrooms as cleanBedrooms, describe, mainPlan, priceAfterFinishing, sameArea, planFromFields, plans as checkPlans, pricePerMeterOutlier, sameUnit, smallGenericVilla, staleUnits, typeByPrice,
   unitKey, unitLabel, unitToReplace, unitType, withinDailyCap, type UnitType,
 } from "./rules.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -599,8 +599,12 @@ async function intake(body: Json, options: IntakeOptions = {}) {
 
   const projects = await allProjects();
   const aliased = (await allAliases()).get(aliasKey(values.project_name));
-  const candidate = (aliased ? projects.find((row) => row.id === aliased) : null) ?? matchProject(projects, text(values.project_name), text(values.developer));
+  const named = aliased ? null : matchProject(projects, text(values.project_name), text(values.developer));
+  // A project found by name in another area is not linked: the unit waits in the admin (an admin alias is kept).
+  const otherArea = named && !sameArea(named.area_group, values.area_group) ? named : null;
+  const candidate = (aliased ? projects.find((row) => row.id === aliased) : null) ?? (otherArea ? null : named);
   const project = candidate && values.developer && norm(candidate.developer) !== norm(values.developer) ? null : candidate;
+  if (otherArea && !values.note) values.note = `other_area: ${otherArea.name} is in ${otherArea.area_group}, the unit in ${values.area_group}`.slice(0, 300);
   if (project) {
     values.project_id = project.id;
     values.project_name = project.name;

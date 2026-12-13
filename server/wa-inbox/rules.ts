@@ -339,6 +339,24 @@ export function priceAfterFinishing(price: unknown, ...notes: unknown[]): number
   return Math.round(total);
 }
 
+/**
+ * A project found by name is only the unit's project when the areas agree (13 Dec 2026): Azha Ras El Hekma's units
+ * were linked to Azha (Ain Sokhna) because only the name was compared. Unknown or "Other" on either side agrees.
+ */
+export function sameArea(projectArea: unknown, unitArea: unknown): boolean {
+  const a = String(projectArea ?? "").trim(), b = String(unitArea ?? "").trim();
+  if (!a || !b || a === "Other" || b === "Other") return true;
+  // Compared by region, not by area: a reading often says New Cairo for a New Capital or Mostakbal project, which
+  // is the same side of Cairo. Different regions (Sokhna vs the North Coast, October vs Mostakbal) never match.
+  const REGION: Record<string, string> = {
+    "New Cairo": "east", "Mostakbal City": "east", "New Capital": "east",
+    "October": "west", "Sheikh Zayed": "west",
+    "North Coast": "coast", "New Alamein": "coast",
+    "Ain Sokhna": "sokhna",
+  };
+  return !REGION[a] || !REGION[b] || REGION[a] === REGION[b];
+}
+
 /** Finished, semi-finished and core & shell prices are not comparable: an unfinished unit is cheaper by nature. */
 export function finishing(raw: unknown): "finished" | "semi" | "core" | "" {
   const value = key(raw);
