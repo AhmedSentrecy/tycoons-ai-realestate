@@ -20,7 +20,7 @@ const { numbersFaq, numbersFaqHtml, numbersFaqUpdated } = require("../../netlify
 const { unitTypeAr, bedroomsAr, arabicHeroLine, defaultHeroLine, hasLatinWords, arabicKeywords } = require("../../netlify/functions/_unit-labels.cjs");
 const { renderSafeMarkdown, priceDateNoteHtml } = require("../../netlify/functions/_article-render.cjs");
 const { topicOf, dropCoveredSections, unlinkSelf, deliveryYear, durationMonths, durationAr, pageNumberConflicts, feddanOnly } = require("../../netlify/functions/_page-consistency.cjs");
-const { publicEditorialMarkdown, developerInfo, arabicProjectName, isApartmentUnit, APARTMENT_PAGE_ANCHORS, apartmentPageLive, areaFor } = require("../../netlify/functions/_seo-utils.cjs");
+const { publicEditorialMarkdown, developerInfo, arabicProjectName, isApartmentUnit, APARTMENT_PAGE_ANCHORS, apartmentPageLive, areaFor, planAnswerAr, finishingAnswerAr, deliveryAnswerAr } = require("../../netlify/functions/_seo-utils.cjs");
 // Arabic headings use the searched Arabic name ("كمبوند بلوم فيلدز المستقبل سيتي"), never the Latin name alone.
 const headingName = (project) => arabicProjectName(project.slug) || project.name;
 
@@ -690,9 +690,10 @@ function renderUnitStatic(shell, unit, project, siblings = [], { indexable = tru
   const faqItems = renderUnitFaq(introVars, unit.id);
   // No plan in the unit's own message: the project's plan, labelled as the project's (Dec 2026).
   const projectPlan = text(unit.installments_text) || text(unit.down_payment_text) ? "" : require("../../netlify/functions/_payment-plans.cjs").projectPlanText(project, "ar", (value) => arabicField(value));
-  if (!text(unit.installments_text)) faqItems[1] = { q: "إيه خطة السداد المتاحة؟", a: projectPlan || "مدة التقسيط قيد التأكيد مع المطور." };
-  faqItems.push({ q: "امتى الاستلام؟", a: arabicField(unit.delivery_text, "قيد التأكيد مع المطور.") },
-    { q: "إيه التشطيب؟", a: arabicField(unit.finishing, "قيد التأكيد مع المطور.") });
+  const faqName = `${unitType} في ${text(unit.project_name)}`;
+  if (!text(unit.installments_text)) faqItems[1] = { q: "إيه خطة السداد المتاحة؟", a: planAnswerAr(faqName, projectPlan || "مدة التقسيط لسه بتتأكد مع المطور") };
+  faqItems.push({ q: "امتى الاستلام؟", a: deliveryAnswerAr(faqName, text(unit.delivery_text) ? arabicField(unit.delivery_text, "") : "") },
+    { q: "إيه التشطيب؟", a: finishingAnswerAr(faqName, text(unit.finishing) ? arabicField(unit.finishing, "") : "") });
   const alternates = siblings
     .slice()
     .sort((a, b) => Math.abs(numberValue(a.starting_price) - numberValue(unit.starting_price)) - Math.abs(numberValue(b.starting_price) - numberValue(unit.starting_price)))

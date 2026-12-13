@@ -31,6 +31,25 @@ import ServerHtmlOr from "@/components/ServerHtmlOr";
 import PageStructuredData from "@/components/PageStructuredData";
 import { bookingLabel } from "@/lib/booking";
 
+// Unit FAQ answers as full sentences (same wording as planAnswerAr/finishingAnswerAr/deliveryAnswerAr
+// in netlify/functions/_seo-utils.cjs, Dec 2026).
+function planAnswerAr(name: string, plan: string) {
+  const value = String(plan || "").trim();
+  return value.length < 40 ? `نظام السداد في ${name}: ${value.replace(/[.،]\s*$/, "")}. اطلب جدول السداد كامل مكتوب قبل الحجز.` : value;
+}
+function finishingAnswerAr(name: string, finishing: string) {
+  const value = String(finishing || "").trim().replace(/[.،]\s*$/, "");
+  return value
+    ? `${name}: التشطيب ${value}. التشطيب بيفرق في السعر النهائي وميعاد السكن، فقارنه بالوحدات التانية قبل ما تحجز.`
+    : `${name}: التشطيب لسه بيتأكد مع المطور. اسأل عليه قبل الحجز، لأنه بيفرق في السعر النهائي وميعاد السكن.`;
+}
+function deliveryAnswerAr(name: string, delivery: string) {
+  const value = String(delivery || "").trim().replace(/[.،]\s*$/, "");
+  return value
+    ? `${name}: الاستلام ${value}. اطلب ميعاد الاستلام مكتوب في العقد، ومعاه غرامة التأخير لو موجودة.`
+    : `${name}: ميعاد الاستلام لسه بيتأكد مع المطور. اطلبه مكتوب في العقد قبل أي دفع.`;
+}
+
 const UNIT_INTRO_BANK: Array<(vars: Record<string, string>) => string> = [
   (v) => `${v.unitType} بمساحة ${v.area} م² جوه ${v.projectName} من ${v.developer}، في ${v.areaAr}. ${v.rank}. السعر يبدأ من ${v.price}، والاستلام ${v.delivery}.`,
   (v) => `لو بتدوّر على ${v.unitType} في ${v.projectName} (${v.developer}) بمنطقة ${v.areaAr}، الوحدة دي مساحتها ${v.area} م² وسعرها يبدأ من ${v.price}. ${v.rank}.`,
@@ -156,15 +175,16 @@ export default function UnitPage() {
     .sort((a, b) => Math.abs(a.starting_price - unit.starting_price) - Math.abs(b.starting_price - unit.starting_price))
     .slice(0, 4);
   const gVilla = isGVilla(unit.unit_type) ? gVillaDefinition(unit.project_slug, unit.project_name) : "";
+  const faqName = `${unitTypeAr} في ${unit.project_name}`;
   const faq: Array<[string, string]> = [
     ...(gVilla ? [["يعني إيه جي فيلا (G-Villa)؟", gVilla] as [string, string]] : []),
     [
       `كام سعر ${unitTypeAr} في ${unit.project_name}؟`,
       `السعر يبدأ من ${formatPrice(unit.starting_price)} جنيه لمساحة ${unit.area_sqm} م²، حسب آخر تحديث. السعر والتوفر يحتاجان تأكيد وقت الطلب.`,
     ],
-    ["إيه خطة السداد المتاحة؟", plansText || projectPlan || `${arabicField(unit.down_payment_text, "المقدم يُحدَّد حسب المشروع.")} ${arabicField(unit.installments_text, "الأقساط تُحدَّد حسب المشروع وموعد الاستلام.")}`],
-    ["إيه التشطيب؟", arabicField(unit.finishing, "قيد التأكيد مع المطور.")],
-    ["امتى الاستلام؟", arabicField(unit.delivery_text, "موعد الاستلام يتأكد مع المطور وقت الطلب.")],
+    ["إيه خطة السداد المتاحة؟", planAnswerAr(faqName, plansText || projectPlan || `${arabicField(unit.down_payment_text, "المقدم يُحدَّد حسب المشروع.")} ${arabicField(unit.installments_text, "الأقساط تُحدَّد حسب المشروع وموعد الاستلام.")}`)],
+    ["إيه التشطيب؟", finishingAnswerAr(faqName, unit.finishing ? arabicField(unit.finishing, "") : "")],
+    ["امتى الاستلام؟", deliveryAnswerAr(faqName, unit.delivery_text ? arabicField(unit.delivery_text, "") : "")],
     [`هل ${area.ar} مكان مناسب للسكن أو الاستثمار؟`, facts.buyerNote],
   ];
   if (siblings.length > 0) {
