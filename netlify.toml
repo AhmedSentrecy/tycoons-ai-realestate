@@ -497,6 +497,19 @@
 
 # Index pages (Dec 2026): /ar/areas and /ar/developers list every area and developer.
 # Before this they served the homepage with its canonical on /ar/.
+# Apartment price index of every area (Dec 2026).
+[[redirects]]
+  from = "/ar/price-index"
+  to = "/.netlify/functions/seo-page?lang=ar&type=price-index"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/en/price-index"
+  to = "/.netlify/functions/seo-page?lang=en&type=price-index"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/ar/areas"
   to = "/.netlify/functions/seo-page?lang=ar&type=areas-index"

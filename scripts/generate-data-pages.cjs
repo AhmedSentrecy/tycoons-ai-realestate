@@ -87,7 +87,9 @@ async function main() {
   // Only rows with a stored slug become pages: legacy duplicate rows without a
   // slug would otherwise collide with the canonical row via the generated slug
   // and overwrite its rich page.
-  const { groupProjects } = require("../netlify/functions/_seo-utils.cjs");
+  const { groupProjects, setLiveApartmentAreas } = require("../netlify/functions/_seo-utils.cjs");
+  // Project and unit pages link an area's apartments page only when that page is live (5+ apartments).
+  setLiveApartmentAreas(groupProjects(units, projects));
   const existing = new Set(projects.map((project) => project.slug).filter(Boolean));
   for (const group of groupProjects(units, projects)) {
     if (existing.has(group.slug) || !group.units.length) continue;

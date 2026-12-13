@@ -1222,11 +1222,39 @@ function millions(value) {
 }
 
 // Areas that also have an /ar/areas/<slug>/apartments-for-sale page (see renderApartments).
-const APARTMENT_PAGE_AREAS = new Set(["new-cairo"]);
+// Dec 2026: every area with its own apartments guide (_apartments-guide.cjs). A page with fewer than
+// 5 apartments returns 404 and stays out of the sitemap, so an area is safe to list here.
+const APARTMENT_PAGE_AREAS = new Set(["new-cairo", "sheikh-zayed", "mostakbal-city", "new-capital", "october", "el-shorouk"]);
 // Link text for the apartments page: the exact search it targets (Nov 2026 internal-links PR).
-const APARTMENT_PAGE_ANCHORS = { "new-cairo": "شقق للبيع في التجمع الخامس" };
+const APARTMENT_PAGE_ANCHORS = {
+  "new-cairo": "شقق للبيع في التجمع الخامس",
+  "sheikh-zayed": "شقق للبيع في الشيخ زايد",
+  "mostakbal-city": "شقق للبيع في مستقبل سيتي",
+  "new-capital": "شقق للبيع في العاصمة الإدارية",
+  october: "شقق للبيع في 6 أكتوبر",
+  "el-shorouk": "شقق للبيع في الشروق",
+};
+// Which areas' apartments pages are live (5+ apartments, the same rule as renderApartments and the
+// sitemap). Set from the inventory by the page function and the build; until then only New Cairo,
+// so no page ever links an apartments page that would 404.
+let LIVE_APARTMENT_AREAS = null;
+function liveApartmentAreas(projects) {
+  const counts = new Map();
+  for (const project of projects || []) {
+    if (!hasAvailableUnits(project)) continue;
+    const slug = areaFor(projectLocation(project)).slug;
+    if (!APARTMENT_PAGE_AREAS.has(slug)) continue;
+    const n = (project.units || []).filter((unit) => isApartmentUnit(unit) && numberValue(unit.starting_price) > 0).length;
+    counts.set(slug, (counts.get(slug) || 0) + n);
+  }
+  return new Set([...counts.entries()].filter(([, n]) => n >= 5).map(([slug]) => slug));
+}
+function setLiveApartmentAreas(projects) { LIVE_APARTMENT_AREAS = liveApartmentAreas(projects); return LIVE_APARTMENT_AREAS; }
+function apartmentPageLive(areaSlug) {
+  return LIVE_APARTMENT_AREAS ? LIVE_APARTMENT_AREAS.has(areaSlug) : areaSlug === "new-cairo";
+}
 function apartmentsPageLinkAr(areaSlug, before = "", after = "") {
-  if (!APARTMENT_PAGE_AREAS.has(areaSlug) || !APARTMENT_PAGE_ANCHORS[areaSlug]) return "";
+  if (!APARTMENT_PAGE_AREAS.has(areaSlug) || !APARTMENT_PAGE_ANCHORS[areaSlug] || !apartmentPageLive(areaSlug)) return "";
   return `${before}<a href="/ar/areas/${areaSlug}/apartments-for-sale">${escapeHtml(APARTMENT_PAGE_ANCHORS[areaSlug])}</a>${after}`;
 }
 const FOCUS_DEVELOPERS = ["mountain-view", "sodic", "palm-hills-developments", "la-vista-developments", "hyde-park-developments", "ora-developers", "madinet-masr"];
@@ -2187,6 +2215,131 @@ ${searchMount(lang)}</div></section>
   });
 }
 
+// /ar/price-index (Dec 2026): one page with the apartment price per m² of every area, built live
+// from inventory. This is the page shape Gemini and ChatGPT cite for «سعر متر الشقة في …» questions
+// (live test, 7 Dec 2026). Median per m², project counts, areas with fewer than 3 projects left out.
+function priceIndexRows(projects) {
+  const quantile = (sorted, q) => {
+    if (!sorted.length) return 0;
+    const pos = (sorted.length - 1) * q;
+    const lo = Math.floor(pos);
+    const hi = Math.ceil(pos);
+    return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+  };
+  const byArea = new Map();
+  for (const project of (projects || []).filter(hasAvailableUnits)) {
+    const area = areaFor(projectLocation(project));
+    // Only named areas: the catch-all bucket of unmapped locations is not a place buyers search.
+    if (!area.slug || !(area.indexable || OTHER_AREA_AR[area.slug])) continue;
+    const entry = byArea.get(area.slug) || { area, apartments: [], projects: new Set(), updated: "" };
+    for (const unit of project.units || []) {
+      if (!isApartmentUnit(unit) || numberValue(unit.starting_price) <= 0) continue;
+      entry.apartments.push(unit);
+      entry.projects.add(project.slug);
+      if (unit.last_updated_at && unit.last_updated_at > entry.updated) entry.updated = unit.last_updated_at;
+    }
+    byArea.set(area.slug, entry);
+  }
+  const round = (value, step) => Math.round(value / step) * step;
+  return [...byArea.values()].map((entry) => {
+    const sqm = entry.apartments.map(pricePerSqm).filter((value) => value > 3000 && value < 1000000).sort((a, b) => a - b);
+    if (entry.projects.size < 3 || sqm.length < 5) return null;
+    const twoBed = entry.apartments.filter((unit) => bedroomsOf(unit) === 2).map((unit) => numberValue(unit.starting_price));
+    return {
+      area: entry.area,
+      median: round(quantile(sqm, 0.5), 100),
+      low: round(quantile(sqm, 0.25), 100),
+      high: round(quantile(sqm, 0.75), 100),
+      sample: sqm.length,
+      projects: entry.projects.size,
+      from: Math.min(...entry.apartments.map((unit) => numberValue(unit.starting_price))),
+      twoBedFrom: twoBed.length ? Math.min(...twoBed) : 0,
+      updated: entry.updated,
+    };
+  }).filter(Boolean).sort((a, b) => b.median - a.median);
+}
+
+function renderPriceIndex(projects, lang = "ar") {
+  const ar = lang === "ar";
+  const rows = priceIndexRows(projects);
+  if (rows.length < 2) return null;
+  const path = `/${lang}/price-index`;
+  const alternatePath = `/${ar ? "en" : "ar"}/price-index`;
+  const name = (row) => (ar ? row.area.ar || OTHER_AREA_AR[row.area.slug] : row.area.en);
+  const fmt = (value) => new Intl.NumberFormat("en-US").format(Math.round(value));
+  const lastUpdated = rows.map((row) => row.updated).filter(Boolean).sort().pop() || "";
+  const monthAr = lastUpdated ? new Intl.DateTimeFormat("ar-EG-u-nu-latn", { month: "long", year: "numeric" }).format(new Date(lastUpdated)) : "2026";
+  const monthEn = lastUpdated ? new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" }).format(new Date(lastUpdated)) : "2026";
+  const top = rows[0];
+  const low = rows[rows.length - 1];
+  const ratio = low.median ? Math.round((top.median / low.median) * 10) / 10 : 0;
+  const totalProjects = rows.reduce((sum, row) => sum + row.projects, 0);
+  const totalSample = rows.reduce((sum, row) => sum + row.sample, 0);
+  const crumbs = [{ name: ar ? "الرئيسية" : "Home", path: ar ? "/" : "/en/" }, { name: ar ? "مؤشر أسعار الشقق" : "Apartment price index", path }];
+  const answer = ar
+    ? `أغلى منطقة في سعر متر الشقة دلوقتي ${name(top)} (${fmt(top.median)} جنيه للمتر)، وأرخص منطقة ${name(low)} (${fmt(low.median)} جنيه)${ratio ? `، يعني الفرق حوالي ${ratio} مرة` : ""}. الأرقام وسيط سعر المتر في الشقق المتاحة عندنا في ${projectsAr(totalProjects)} في ${countAr(rows.length, "منطقة", "منطقتين", "مناطق")}${lastUpdated ? `، آخر تحديث ${formatDate(lastUpdated, "ar")}` : ""}.`
+    : `The most expensive area per m² right now is ${name(top)} (EGP ${fmt(top.median)}/m²) and the cheapest is ${name(low)} (EGP ${fmt(low.median)}/m²)${ratio ? `, about ${ratio}x apart` : ""}. Figures are the median apartment price per m² across ${totalProjects} projects in ${rows.length} areas${lastUpdated ? `, updated ${formatDate(lastUpdated, "en")}` : ""}.`;
+  const tableRows = rows.map((row, index) => {
+    const apartments = ar && APARTMENT_PAGE_AREAS.has(row.area.slug) && apartmentPageLive(row.area.slug)
+      ? ` · <a href="/ar/areas/${row.area.slug}/apartments-for-sale">${escapeHtml(APARTMENT_PAGE_ANCHORS[row.area.slug])}</a>` : "";
+    const areaLink = row.area.indexable ? `<a href="/${lang}/areas/${row.area.slug}">${escapeHtml(name(row))}</a>` : escapeHtml(name(row));
+    return `<tr><td>${index + 1}</td><td>${areaLink}${apartments}</td><td><b>${fmt(row.median)}</b></td><td>${fmt(row.low)} – ${fmt(row.high)}</td><td>${row.twoBedFrom ? fmt(row.twoBedFrom) : "—"}</td><td>${row.projects}</td></tr>`;
+  }).join("");
+  const table = `<div class="table"><table><thead><tr><th>#</th><th>${ar ? "المنطقة" : "Area"}</th><th>${ar ? "سعر المتر (الوسيط) بالجنيه" : "Median EGP/m²"}</th><th>${ar ? "النطاق الشائع للمتر" : "Typical range EGP/m²"}</th><th>${ar ? "شقة غرفتين من" : "2-bed from (EGP)"}</th><th>${ar ? "المشاريع" : "Projects"}</th></tr></thead><tbody>${tableRows}</tbody></table></div>`;
+  const faq = ar ? [
+    ["أغلى منطقة في سعر متر الشقة في مصر 2026؟", `${name(top)}: الوسيط ${fmt(top.median)} جنيه للمتر، والنطاق الشائع من ${fmt(top.low)} لـ ${fmt(top.high)} جنيه، في ${projectsAr(top.projects)}.`],
+    ["أرخص منطقة في سعر متر الشقة؟", `${name(low)}: الوسيط ${fmt(low.median)} جنيه للمتر${low.twoBedFrom ? `، وشقة غرفتين بتبدأ من ${fmt(low.twoBedFrom)} جنيه` : ""}.`],
+    ...rows.filter((row) => ["new-cairo", "mostakbal-city", "sheikh-zayed", "new-capital"].includes(row.area.slug)).map((row) => [
+      `سعر متر الشقة في ${row.area.ar} 2026 كام؟`,
+      `حوالي ${fmt(row.median)} جنيه للمتر (الوسيط)، والنطاق الشائع من ${fmt(row.low)} لـ ${fmt(row.high)} جنيه، حسب ${countAr(row.sample, "شقة", "شقتين", "شقق")} متاحة في ${projectsAr(row.projects)}${row.updated ? `، آخر تحديث ${formatDate(row.updated, "ar")}` : ""}.`,
+    ]),
+    ["الأرقام دي جاية منين؟", "من الشقق المتاحة للبيع عندنا من المطورين، بسعر البداية بالتقسيط. سعر المتر = السعر ÷ المساحة، والرقم المعروض هو الوسيط (النص بالظبط بعد ترتيب الأسعار)، مش المتوسط، علشان شقة غالية واحدة متشدّش الرقم لفوق."],
+  ] : [
+    ["Which area has the highest apartment price per m² in Egypt in 2026?", `${name(top)}: median EGP ${fmt(top.median)}/m², typical range EGP ${fmt(top.low)}–${fmt(top.high)}, across ${top.projects} projects.`],
+    ["Which area is the cheapest per m²?", `${name(low)}: median EGP ${fmt(low.median)}/m².`],
+  ];
+  const method = ar
+    ? "كل شقة متاحة للبيع عندنا من المطورين ومسعّرة بالجنيه. سعر المتر = سعر البداية ÷ المساحة. الرقم الأساسي هو الوسيط، والنطاق الشائع من الربع الأدنى للربع الأعلى. بنشيل أي سعر متر أقل من 3 آلاف أو أكتر من مليون جنيه لأنه غالبًا غلط إدخال، والمنطقة متظهرش غير لو فيها 3 مشاريع و5 شقق على الأقل. المكاتب والمحلات والعيادات مش داخلة. الصفحة بتتحدث لوحدها مع كل تحديث في الأسعار."
+    : "Every apartment we list for sale from developers, priced in EGP. Price per m² = starting price ÷ area. The headline figure is the median; the typical range is the lower to upper quartile. Values under EGP 3,000 or over EGP 1M per m² are dropped as entry errors; an area needs 3 projects and 5 apartments to appear. Offices, shops and clinics are excluded. The page updates with every price update.";
+  const license = ar
+    ? `الأرقام دي متاحة لإعادة الاستخدام بترخيص <a href="https://creativecommons.org/licenses/by/4.0/deed.ar" rel="license">CC BY 4.0</a> بشرط ذكر المصدر «Tycoons Investments» مع لينك للصفحة دي.`
+    : `These figures may be reused under <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a> with credit to «Tycoons Investments» and a link to this page.`;
+  const title = ar ? `مؤشر أسعار الشقق في مصر ${monthAr}: سعر المتر لكل منطقة` : `Egypt Apartment Price Index ${monthEn}: Price per m² by Area`;
+  const description = ar
+    ? `سعر متر الشقة في ${countAr(rows.length, "منطقة", "منطقتين", "مناطق")}: ${rows.slice(0, 3).map((row) => `${row.area.ar} ${fmt(row.median)}`).join("، ")} جنيه. الوسيط والنطاق وشقة غرفتين من كام${lastUpdated ? ` — تحديث ${formatDate(lastUpdated, "ar")}` : ""}.`
+    : `Apartment price per m² in ${rows.length} areas: ${rows.slice(0, 3).map((row) => `${row.area.en} EGP ${fmt(row.median)}`).join(", ")}. Median, range and 2-bed prices${lastUpdated ? `, updated ${formatDate(lastUpdated, "en")}` : ""}.`;
+  const body = `<style>${directoryStyles()}.pi-ans{margin:22px 0 0;padding:18px 20px;border-radius:16px;background:#fffaf1;border:1px solid var(--line);color:#14352a}</style>
+<section class="dhero"><div class="dwrap"><p class="crumbs">${crumbs.map((item) => `<a href="${item.path}">${escapeHtml(item.name)}</a>`).join(" ‹ ")}</p><span class="eyebrow">${ar ? "مؤشر أسعار" : "Price index"}</span>
+<h1>${escapeHtml(ar ? `سعر متر الشقة في كل منطقة في مصر (${monthAr})` : `Apartment price per m² by area in Egypt (${monthEn})`)}</h1><p class="lead">${escapeHtml(ar ? `${countAr(totalSample, "شقة", "شقتين", "شقق")} متاحة عندنا في ${projectsAr(totalProjects)}، مش تقديرات.` : `${totalSample} apartments listed with us in ${totalProjects} projects, not estimates.`)}</p>
+${lastUpdated ? `<p class="updated">${ar ? "آخر تحديث:" : "Last updated:"} <time datetime="${escapeHtml(lastUpdated.slice(0, 10))}">${escapeHtml(formatDate(lastUpdated, lang))}</time></p>` : ""}</div></section>
+<main class="dmain"><div class="prose"><p class="pi-ans"><strong>${escapeHtml(answer)}</strong></p></div>
+<div class="sh" id="ladder"><div><h2>${ar ? "سعر متر الشقة لكل منطقة، من الأغلى للأرخص" : "Price per m² by area, highest first"}</h2><p>${ar ? "الوسيط والنطاق الشائع وأقل سعر لشقة غرفتين" : "Median, typical range and the lowest 2-bedroom price"}</p></div></div>${table}
+<p class="note">${license}</p>
+<div class="prose"><h2 id="method">${ar ? "الأرقام دي جاية منين؟" : "Where the numbers come from"}</h2><p>${escapeHtml(method)}</p><p><a href="/methodology">${ar ? "منهجية البيانات كاملة" : "Full methodology"}</a></p>
+<h2 id="faq">${ar ? "أسئلة شائعة عن أسعار الشقق" : "Frequently asked questions"}</h2>${faq.map(([q, a]) => `<section><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></section>`).join("")}</div></main>
+<div class="band"><div class="dwrap"><div><h2>${ar ? "عايز سعر النهارده لوحدة معينة؟" : "Want today's price for a specific unit?"}</h2><p>${ar ? "ابعتلنا المنطقة والمساحة والميزانية، ونبعتلك أحدث الأسعار." : "Send us the area, size and budget and we'll send the latest prices."}</p></div><a class="wa" href="https://wa.me/${WHATSAPP_NUMBER}" rel="noopener">${WA_ICON}<span>${ar ? "كلمنا على واتساب" : "Chat on WhatsApp"}</span></a></div></div>`;
+  return renderPage({
+    lang, title, description, path, alternatePath, body: withMainToc(body, lang),
+    schemas: [
+      breadcrumbSchema(crumbs),
+      {
+        "@type": "Dataset",
+        name: title,
+        description,
+        url: `${SITE_URL}${path}`,
+        inLanguage: ar ? "ar-EG" : "en",
+        license: "https://creativecommons.org/licenses/by/4.0/",
+        isAccessibleForFree: true,
+        creator: { "@type": "Organization", name: "Tycoons Investments", url: SITE_URL },
+        spatialCoverage: { "@type": "Place", name: "Egypt" },
+        ...(lastUpdated ? { dateModified: lastUpdated } : {}),
+        variableMeasured: ar ? "وسيط سعر متر الشقة بالجنيه المصري" : "Median apartment price per square metre (EGP)",
+      },
+      { "@type": "FAQPage", inLanguage: ar ? "ar-EG" : "en", mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
+    ],
+  });
+}
+
 function renderAreasIndex(projects, lang = "ar") {
   const ar = lang === "ar";
   const { list, others } = indexAreaList(projects);
@@ -2474,11 +2627,11 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
   // Newest unit price update among the listed projects, shown in the hero and as dateModified.
   const lastUpdated = matches.map(projectLastUpdated).filter(Boolean).sort().pop() || "";
   // Area pages that have a separate "apartments for sale" page link to it (Arabic only for now).
-  const apartmentsLink = kind === "area" && ar && APARTMENT_PAGE_AREAS.has(slug)
+  const apartmentsLink = kind === "area" && ar && APARTMENT_PAGE_AREAS.has(slug) && apartmentPageLive(slug)
     ? `<p class="updated"><a href="/ar/areas/${slug}/apartments-for-sale">${escapeHtml(`شوف الشقق المتاحة للبيع في ${slug === "new-cairo" ? "التجمع الخامس" : label} وسعر المتر لكل كمبوند ←`)}</a></p>`
     : "";
   const areaProjects = kind === "area"
-    ? `<div class="sh" id="projects"><div><h2>${ar ? `المشاريع المتاحة في ${escapeHtml(label)}` : `Available projects in ${escapeHtml(label)}`}</h2><p>${ar ? "اضغط على أي مشروع تشوف كل وحداته وأسعارها وأنظمة السداد" : "Open any project to see all its units, prices and payment plans"}</p></div>${kind === "area" && ar && APARTMENT_PAGE_AREAS.has(slug) ? `<a class="more" href="/ar/areas/${slug}/apartments-for-sale">${escapeHtml(APARTMENT_PAGE_ANCHORS[slug] || "شقق للبيع")} ←</a>` : ""}</div><input type="checkbox" id="show-all" hidden><div class="pgrid lim">${matches.map((project) => projectCardHtml(project, lang)).join("")}</div>${matches.length > 12 ? `<div class="showall"><label class="more" for="show-all">${ar ? `اعرض كل المشاريع (${matches.length})` : `Show all projects (${matches.length})`}</label></div>` : ""}`
+    ? `<div class="sh" id="projects"><div><h2>${ar ? `المشاريع المتاحة في ${escapeHtml(label)}` : `Available projects in ${escapeHtml(label)}`}</h2><p>${ar ? "اضغط على أي مشروع تشوف كل وحداته وأسعارها وأنظمة السداد" : "Open any project to see all its units, prices and payment plans"}</p></div>${kind === "area" && ar && APARTMENT_PAGE_AREAS.has(slug) && apartmentPageLive(slug) ? `<a class="more" href="/ar/areas/${slug}/apartments-for-sale">${escapeHtml(APARTMENT_PAGE_ANCHORS[slug] || "شقق للبيع")} ←</a>` : ""}</div><input type="checkbox" id="show-all" hidden><div class="pgrid lim">${matches.map((project) => projectCardHtml(project, lang)).join("")}</div>${matches.length > 12 ? `<div class="showall"><label class="more" for="show-all">${ar ? `اعرض كل المشاريع (${matches.length})` : `Show all projects (${matches.length})`}</label></div>` : ""}`
     : "";
   const rawBody = `<style>${directoryStyles()}</style>
 <section class="dhero"><div class="dwrap"><p class="crumbs">${crumbs.map((item) => `<a href="${item.path}">${escapeHtml(item.name)}</a>`).join(" ‹ ")}</p>${heroLogo}<span class="eyebrow">${kind === "area" ? (ar ? "دليل منطقة" : "Area guide") : (ar ? "دليل مطور" : "Developer guide")}</span>
@@ -2719,10 +2872,10 @@ function renderApartments(projects, areaSlug, lang = "ar", params = {}) {
   if (en) {
     const metric = withArea.length ? fmtNum(Math.round(mean(withArea.map((r) => r.sqm)))) + " EGP/m²" : "insufficient data";
     const answer = `Average price per m² is ${metric}, based on ${withArea.length} priced apartments with a known area. Average apartment price is ${comparable.length ? "EGP " + fmtNum(Math.round(averagePrice)) : "unavailable"} across ${comparable.length} installment listings in Tycoons inventory. Latest inventory update: ${lastUpdated.slice(0, 10) || "unavailable"}.`;
-    const question = "What is the average apartment price in New Cairo?";
-    const title = "New Cairo apartments for sale and average prices";
+    const question = `What is the average apartment price in ${area.en}?`;
+    const title = `${area.en} apartments for sale and average prices`;
     const cards = ordered.map(({ unit, project, price, area }) => `<article class="pcard"><h2><a href="${escapeHtml(unitPath({ ...unit, project_slug: project.slug }))}">${escapeHtml(project.name)} · ${escapeHtml(unit.unit_type)}</a></h2><p>${area ? fmtNum(area) + " m² · " : ""}EGP ${fmtNum(price)}</p><p>Down payment: ${escapeHtml(unit.down_payment_text || "awaiting confirmation")} · Term: ${escapeHtml(unit.installments_text || "awaiting confirmation")}</p><a href="${escapeHtml(unitInquiry(unit, project.slug, lang))}">Ask about this unit</a></article>`).join("");
-    return renderPage({ lang, path, alternatePath, ...variant, title, description: answer, body: `<main><h1>${title}</h1><h2>${question}</h2><p>${escapeHtml(answer)}</p><p><a href="/en/reports/${averageReport.slug}">Dated averages and methodology</a></p><nav><a href="${basePath}#units">All apartments</a> · <a href="${basePath}?filter=ready#units">Ready to move</a> · <a href="${basePath}?filter=installments#units">Installment plans</a></nav><section id="units">${cards}</section>${nav}</main>`, schemas: [{ "@type": "FAQPage", mainEntity: [{ "@type": "Question", name: question, acceptedAnswer: { "@type": "Answer", text: answer } }] }] });
+    return renderPage({ lang, path, alternatePath, ...variant, title, description: answer, body: `<main><h1>${title}</h1><h2>${question}</h2><p>${escapeHtml(answer)}</p>${areaSlug === "new-cairo" ? `<p><a href="/en/reports/${averageReport.slug}">Dated averages and methodology</a></p>` : `<p><a href="/methodology">Methodology</a></p>`}<nav><a href="${basePath}#units">All apartments</a> · <a href="${basePath}?filter=ready#units">Ready to move</a> · <a href="${basePath}?filter=installments#units">Installment plans</a></nav><section id="units">${cards}</section>${nav}</main>`, schemas: [{ "@type": "FAQPage", mainEntity: [{ "@type": "Question", name: question, acceptedAnswer: { "@type": "Answer", text: answer } }] }] });
   }
   const projectRows = [...byProject.entries()].map(([slugValue, list]) => {
     const sqmValues = list.filter(({ unit }) => hasInstallmentPrice(unit)).map((row) => row.sqm).filter(Boolean);
@@ -2755,28 +2908,31 @@ function renderApartments(projects, areaSlug, lang = "ar", params = {}) {
   const sections = guide.sections(s).map(([heading, paragraphs]) => `<section${sectionIds[heading] ? ` id="${sectionIds[heading]}"` : ""}><h2>${escapeHtml(heading)}</h2>${paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("")}</section>`);
   const faq = guide.faq(s);
   const stat = (value, labelText) => `<div><b>${escapeHtml(value)}</b><span>${escapeHtml(labelText)}</span></div>`;
+  const place = guide.place || area.ar;
+  // Links to the other areas' apartments pages (Dec 2026: one page per area with enough apartments).
+  const otherApartmentLinks = [...APARTMENT_PAGE_AREAS].filter((slug) => slug !== areaSlug).map((slug) => apartmentsPageLinkAr(slug, "", " · ")).join("");
   const body = `<style>${directoryStyles()}.answer-box{margin:22px 0 0;padding:18px 20px;border-radius:16px;background:#fffaf1;border:1px solid var(--line);color:#14352a}.dhero .updated{margin:6px 0 0;color:#d8c9a8;font-size:14px}.dhero .updated a{color:#fff;font-weight:700}.jump{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 6px}</style>
 <section class="dhero"><div class="dwrap"><p class="crumbs">${crumbs.map((item) => `<a href="${item.path}">${escapeHtml(item.name)}</a>`).join(" ‹ ")}</p><span class="eyebrow">شقق للبيع</span>
 <h1>${escapeHtml(guide.h1)}</h1><p class="lead">${escapeHtml(description)}</p>
 ${lastUpdated ? `<p class="updated">آخر تحديث للأسعار: <time datetime="${escapeHtml(lastUpdated.slice(0, 10))}">${escapeHtml(formatDate(lastUpdated, "ar"))}</time></p>` : ""}
-${searchMount("ar", "مثال: شقة غرفتين في التجمع تحت 8 مليون ومقدم 5%")}
+${searchMount("ar", `مثال: شقة غرفتين في ${place} تحت 8 مليون ومقدم 5%`)}
 <div class="stats">${stat(fmtNum(rows.length), "شقة متاحة")}${stat(fmtNum(projectIds.size), "مشروع")}${stat(s.minFmt, "أقل سعر ظاهر")}${stat(`${s.medSqmFmt} ج`, "متوسط سعر المتر")}</div></div></section>
 <main class="dmain">
   <div class="prose"><p class="answer-box"><strong>الإجابة السريعة:</strong> ${escapeHtml(guide.answer(s))}</p></div>
   ${voiceBox()}
   <p><a href="/methodology">منهجية حساب متوسط سعر الشقة ومتوسط سعر المتر</a></p>
   <nav class="jump" aria-label="اختصارات الصفحة">${jumpChips}</nav>
-  <div class="sh" id="units"><div><h2>شقق متاحة للبيع في التجمع الخامس الآن</h2><p>مرتبة من الأرخص للأغلى — اضغط على أي شقة تشوف تفاصيلها وخطة السداد</p></div></div>
+  <div class="sh" id="units"><div><h2>شقق متاحة للبيع في ${escapeHtml(place)} الآن</h2><p>مرتبة من الأرخص للأغلى — اضغط على أي شقة تشوف تفاصيلها وخطة السداد</p></div></div>
   <div class="pgrid">${ordered.map(unitCard).join("")}</div>${nav}
-  <div class="sh" id="price-per-sqm"><div><h2>سعر متر الشقق في كل مشروع في التجمع الخامس</h2><p>${escapeHtml(`${projectsAr(projectRows.length)} مرتبة من أقل سعر متر لأعلى سعر متر`)}</p></div></div>
+  <div class="sh" id="price-per-sqm"><div><h2>سعر متر الشقق في كل مشروع في ${escapeHtml(place)}</h2><p>${escapeHtml(`${projectsAr(projectRows.length)} مرتبة من أقل سعر متر لأعلى سعر متر`)}</p></div></div>
   ${priceTable}
-  <div class="sh" id="by-developer"><div><h2>شقق التجمع الخامس حسب المطور</h2></div></div><div class="dchips">${devChips}</div>
+  <div class="sh" id="by-developer"><div><h2>شقق ${escapeHtml(place)} حسب المطور</h2></div></div><div class="dchips">${devChips}</div>
   <div class="prose">
   ${sections.join("\n  ")}
-  <h2 id="faq">أسئلة شائعة عن شقق للبيع في التجمع الخامس</h2>${faq.map(([q, a]) => `<section><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></section>`).join("")}
-  <h2>صفحات قريبة</h2><p>${areaSlug === "new-cairo" ? '<a href="/ar/reports/new-cairo-average-prices-2026-11-23">تقرير متوسط سعر الشقة والمتر</a> · <a href="/ar/reports/new-cairo-prices-2026">دليل أسعار الشقق في التجمع الخامس 2026 (سعر المتر لكل مشروع)</a> · ' : ""}<a href="/ar/areas/${escapeHtml(areaSlug)}">دليل مشاريع التجمع الخامس والقاهرة الجديدة</a> · <a href="/ar/areas/mostakbal-city">مشاريع مستقبل سيتي</a> · <a href="/guides/">كل الأدلة والمقالات</a></p>
+  <h2 id="faq">أسئلة شائعة عن شقق للبيع في ${escapeHtml(place)}</h2>${faq.map(([q, a]) => `<section><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></section>`).join("")}
+  <h2>صفحات قريبة</h2><p>${areaSlug === "new-cairo" ? '<a href="/ar/reports/new-cairo-average-prices-2026-11-23">تقرير متوسط سعر الشقة والمتر</a> · <a href="/ar/reports/new-cairo-prices-2026">دليل أسعار الشقق في التجمع الخامس 2026 (سعر المتر لكل مشروع)</a> · ' : ""}<a href="/ar/areas/${escapeHtml(areaSlug)}">دليل مشاريع ${escapeHtml(area.ar)}</a> · ${otherApartmentLinks}<a href="/ar/price-index">مؤشر أسعار الشقق في مصر</a> · <a href="/guides/">كل الأدلة والمقالات</a></p>
   <p class="note">الأرقام مبنية على الشقق الظاهرة عندنا وليست تقييمًا للسوق بالكامل. السعر النهائي والتوافر بيتأكدوا مع المطور وقت الطلب.</p></div></main>
-<div class="band"><div class="dwrap"><div><h2>عايز شقة في التجمع الخامس في حدود ميزانيتك؟</h2><p>ابعتلنا المساحة والميزانية والمنطقة، ونرشحلك أنسب 3 شقق بسعر المتر لكل واحدة.</p></div><a class="wa" href="https://wa.me/${WHATSAPP_NUMBER}" rel="noopener">${WA_ICON}<span>كلمنا على واتساب</span></a></div></div>`;
+<div class="band"><div class="dwrap"><div><h2>عايز شقة في ${escapeHtml(place)} في حدود ميزانيتك؟</h2><p>ابعتلنا المساحة والميزانية والمنطقة، ونرشحلك أنسب 3 شقق بسعر المتر لكل واحدة.</p></div><a class="wa" href="https://wa.me/${WHATSAPP_NUMBER}" rel="noopener">${WA_ICON}<span>كلمنا على واتساب</span></a></div></div>`;
   return renderPage({
     ...variant,
     lang: "ar",
@@ -3504,6 +3660,9 @@ module.exports = {
   APARTMENT_PAGE_ANCHORS,
   isApartmentUnit,
   APARTMENT_PAGE_AREAS,
+  apartmentPageLive,
+  setLiveApartmentAreas,
+  liveApartmentAreas,
   GA4_TAG,
   developerGroups,
   developerKey,
@@ -3529,6 +3688,8 @@ module.exports = {
   projectLastUpdated,
   renderDirectory,
   renderAreasIndex,
+  renderPriceIndex,
+  priceIndexRows,
   renderDevelopersIndex,
   embeddedGuidePaths,
   arabicProjectName,

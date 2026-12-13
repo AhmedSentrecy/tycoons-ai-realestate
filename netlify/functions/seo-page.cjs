@@ -7,7 +7,9 @@ const {
   fetchDevelopers,
   groupProjects,
   renderDirectory,
+  setLiveApartmentAreas,
   renderAreasIndex,
+  renderPriceIndex,
   renderDevelopersIndex,
   renderProject,
   renderUnit,
@@ -120,7 +122,7 @@ exports.handler = async function handler(event) {
   const staticRoute = originalPath.match(/^\/(about|faq|methodology|corrections|contact|privacy)\/?$/);
   const directoryRoute = originalPath.match(/^\/(ar|en)(?:\/directory)?\/?$/);
   // /ar/areas and /ar/developers (no slug): index pages (Dec 2026).
-  const indexRoute = originalPath.match(/^\/(ar|en)\/(areas|developers)\/?$/);
+  const indexRoute = originalPath.match(/^\/(ar|en)\/(areas|developers|price-index)\/?$/);
   const launchesRoute = /^\/offers-and-launches\/?$/.test(originalPath);
 
   const lang = indexRoute?.[1] === "en" || reportRoute?.[1] === "en" || route?.[1] === "en" || directoryRoute?.[1] === "en" || guideRoute?.[1] === "en" || guidesIndexRoute?.[1] === "en" || params.lang === "en" ? "en" : "ar";
@@ -128,7 +130,7 @@ exports.handler = async function handler(event) {
   let rawSlug = String(params.slug || "");
 
   if (indexRoute) {
-    type = indexRoute[2] === "areas" ? "areas-index" : "developers-index";
+    type = { areas: "areas-index", developers: "developers-index", "price-index": "price-index" }[indexRoute[2]];
   } else if (route) {
     type = { projects: "project", areas: "area", developers: "developer" }[route[2]];
     rawSlug = route[3];
@@ -209,12 +211,14 @@ exports.handler = async function handler(event) {
         fetchDevelopers(),
       ]);
       const projects = groupProjects(units, projectsMeta);
+      setLiveApartmentAreas(projects);
       if (type === "home") {
         const articles = await fetchRest("published_editorial_articles", { select: "title,slug,language,published_at,project_id", language: `eq.${lang}`, order: "published_at.desc", limit: "6" });
         html = renderDirectory(projects, lang, articles);
       }
       if (type === "areas-index") html = renderAreasIndex(projects, lang);
       if (type === "developers-index") html = renderDevelopersIndex(projects, lang);
+      if (type === "price-index") html = renderPriceIndex(projects, lang);
       if (type === "launches") {
         const offers = await fetchRest("project_offers", { select: "project_id,kind,title_ar,body_ar,valid_until,created_at,updated_at,active,details", active: "eq.true", order: "created_at.desc", limit: "200" });
         html = renderLaunches(projects, offers);

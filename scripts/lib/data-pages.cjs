@@ -20,7 +20,7 @@ const { numbersFaq, numbersFaqHtml, numbersFaqUpdated } = require("../../netlify
 const { unitTypeAr, bedroomsAr, arabicHeroLine, defaultHeroLine, hasLatinWords, arabicKeywords } = require("../../netlify/functions/_unit-labels.cjs");
 const { renderSafeMarkdown, priceDateNoteHtml } = require("../../netlify/functions/_article-render.cjs");
 const { topicOf, dropCoveredSections, unlinkSelf, deliveryYear, durationMonths, durationAr, pageNumberConflicts, feddanOnly } = require("../../netlify/functions/_page-consistency.cjs");
-const { publicEditorialMarkdown, developerInfo, arabicProjectName, isApartmentUnit, APARTMENT_PAGE_ANCHORS, areaFor } = require("../../netlify/functions/_seo-utils.cjs");
+const { publicEditorialMarkdown, developerInfo, arabicProjectName, isApartmentUnit, APARTMENT_PAGE_ANCHORS, apartmentPageLive, areaFor } = require("../../netlify/functions/_seo-utils.cjs");
 // Arabic headings use the searched Arabic name ("كمبوند بلوم فيلدز المستقبل سيتي"), never the Latin name alone.
 const headingName = (project) => arabicProjectName(project.slug) || project.name;
 
@@ -479,7 +479,7 @@ function renderProjectStatic(shell, project, projectUnits, guides = [], faqConte
   // page, and linking it sent Google to 62 404s (Search Console, 13 Dec 2026).
   const areaLinkPath = areaFor(project.location).indexable ? `/ar/areas/${areaFor(project.location).slug}` : "";
   // Projects with apartments in an area that has an /apartments-for-sale page link to it under the units heading.
-  const apartmentsAnchor = APARTMENT_PAGE_ANCHORS[areaSlug(project.location)];
+  const apartmentsAnchor = apartmentPageLive(areaSlug(project.location)) ? APARTMENT_PAGE_ANCHORS[areaSlug(project.location)] : "";
   const projectApartmentsLink = apartmentsAnchor && projectUnits.some((unit) => isApartmentUnit(unit))
     ? `<p class="mt-2"><a class="font-bold text-[#060f1c] underline" href="${areaPath}/apartments-for-sale">قارن بكل ${escapeHtml(apartmentsAnchor)} وسعر المتر لكل مشروع ←</a></p>`
     : "";
@@ -648,7 +648,7 @@ function renderUnitStatic(shell, unit, project, siblings = [], { indexable = tru
   const areaLinked = areaFor(unit.location || project.location).indexable;
   const developerPath = `/ar/developers/${slugify(project.developer)}`;
   // Apartment units in an area with an /apartments-for-sale page get that page as an extra crumb.
-  const apartmentsCrumb = isApartmentUnit(unit) && APARTMENT_PAGE_ANCHORS[area.slug]
+  const apartmentsCrumb = isApartmentUnit(unit) && APARTMENT_PAGE_ANCHORS[area.slug] && apartmentPageLive(area.slug)
     ? { name: APARTMENT_PAGE_ANCHORS[area.slug], path: `${areaPath}/apartments-for-sale` } : null;
   const entityNavigation = `<nav aria-label="Breadcrumb" class="mx-auto flex max-w-7xl flex-wrap gap-3 px-5 py-3"><a href="/">الرئيسية</a>${areaLinked ? `<a href="${areaPath}">${escapeHtml(area.ar)}</a>` : ""}${apartmentsCrumb ? `<a href="${apartmentsCrumb.path}">${escapeHtml(apartmentsCrumb.name)}</a>` : ""}<a href="${developerPath}">${escapeHtml(project.developer)}</a><a href="/projects/${escapeHtml(project.slug)}">${escapeHtml(unit.project_name)}</a></nav>`;
   const stats = unitStats(unit, siblings);
