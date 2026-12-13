@@ -1,0 +1,714 @@
+pd|15|Ready to move
+pd|10|3 years
+pd|9|2 years
+pd|9|4 years
+pd|7|Varies by phase
+pd|6|2.5 years
+pd|5|3.5 years
+pd|5|2029
+pd|4|Immediate delivery
+pd|4|2030-01-31
+pd|4|Delivery in 4 years
+pd|3|Delivery in 3 years
+pd|3|1 year
+pd|3|1.5 years
+pd|3|2029-12-31
+pd|3|2026-12-31
+pd|3|2030-06-30
+pd|3|2030-12-31
+pd|2|December 2027
+pd|2|6 months
+pd|2|2027-06-30
+pd|2|4.5 years
+pd|2|2028-12-31
+pd|2|1–3 years
+pd|2|2029-06-30
+pd|2|March 2030
+pd|2|2028-06-30
+pd|2|Delivery: September 2029
+pd|2|2030-07-31
+pd|2|Immediate
+pd|2|2028-07-31
+pd|2|2027
+pd|2|2027-12-31
+pd|2|2 or 3 years
+pd|2|June 2028
+pd|2|Ready to Move
+pd|1|Delivery Q2 2029
+pd|1|2028
+pd|1|Delivery in 2027
+pd|1|Delivery: September 2030
+pd|1|12 months
+pd|1|2026-05-21
+pd|1|Delivered
+pd|1|2029-06-13
+pd|1|Delivery: January 2030
+pd|1|2030-03-30
+pd|1|3.5 years from contract
+pd|1|2029-10-30
+pd|1|2030-05-20
+pd|1|2028-03-30
+pd|1|2028-12-30
+pd|1|2026-07-14
+pd|1|Delivery: January 2029
+pd|1|Delivery: September 2029 - September 2030
+pd|1|30 June 2027
+pd|1|October 2030
+pd|1|2027-12-30
+pd|1|31 December 2027
+pd|1|2029-01-31
+pd|1|3.5 years from contract date
+pd|1|Within 2 years
+pd|1|Delivery: January 2028
+pd|1|1, 2, 3 or 4 years
+pd|1|2029-12-30
+pd|1|3 years from contract
+pd|1|Immediate or within 1 year
+pd|1|2026-06-30
+pd|1|December 2029
+pd|1|2025-04-24
+pd|1|Delivery in 5 years
+pd|1|2030-01-01
+pd|1|Delivery: December 2028
+pd|1|2028-01-31
+pd|1|Within 3 years
+pd|1|Delivery: April 2027
+pd|1|2026-05-25
+pd|1|2030-05-30
+pd|1|2.5 or 4 years
+pd|1|2029-07-31
+pd|1|2027-03-30
+pd|1|2026-07-01
+pd|1|Elan: 1.5 years; Club Views: 3 years
+pd|1|Pre-launch / delivery not stated
+pd|1|2026-12-30
+pd|1|2028-03-03
+pd|1|Delivery within 12 months
+pd|1|Ask sales for delivery details
+pd|1|Phase 1 handover
+pd|1|Delivery: June 2028
+pd|1|Delivery: July 2029
+pd|1|2030-02-28
+pd|1|4 years from contract
+pd|1|Ready / phased
+pd|1|1 year on 7-year plan; 4 years on 8/10-year plans
+pd|1|استلام فوري
+pd|1|1 year and 3 months
+pd|1|2 years finished; 4 years unfinished
+pd|1|December 2028
+pd|1|2030
+pd|1|2025
+pd|1|2024-07-31
+pd|1|delivery 2 years
+pd|1|2027-02-28
+pd|1|Delivery in 2 years
+pd|1|2026
+pd|1|Within 2 years on 8-year plan; within 6 months on 7-year plan
+pf|29|Fully Finished
+pf|27|Core & Shell
+pf|11|Semi Finished
+pf|4|Fully finished
+pf|2|Fully Finished with ACs
+pf|2|Finished
+pf|1|Fully finished with VRF ACs
+pf|1|Flexi Finished
+pf|1|Specialized medical finishing
+pf|1|Fully finished, ultra super luxe
+pf|1|Fully Finished with central AC
+pf|1|A and D fully finished; B core and shell
+pf|1|Finished with air conditioning
+pf|1|Space only
+pf|1|Semi-Finished; Fully Finished; Fully Finished with kitchen cabinets and AC
+pf|1|Greens: Core & Shell; Parkway: Fully Finished
+pf|1|Four optional finishing packages
+pf|1|Fully Finished and Fully Furnished
+pf|1|Phase 1 fully finished; phase 2 red brick
+pf|1|80% finished
+pf|1|Core and Shell
+pf|1|Core and shell
+pi|48|10 years
+pi|35|8 years
+pi|17|Up to 10 years
+pi|16|7 years
+pi|15|9 years
+pi|11|12 years
+pi|9|6 years
+pi|7|14 years
+pi|7|5 years
+pi|7|4 years
+pi|3|Installments over 8 years
+pi|3|11 years
+pi|2|Rest over 8 years equal installments
+pi|2|15 years
+pi|2|Rest over 8 years
+pi|2|13 years
+pi|2|Up to 12 years
+pi|2|Cash
+pi|1|7, 8 or 10 years
+pi|1|12Y / 10Y / 8Y payment options shown in source PDF
+pi|1|Rest over 3 years equal installments
+pi|1|الأقساط قد تصل إلى 12 سنة، حسب المشروع وموعد الاستلام.
+pi|1|P/X Value By Years schedule shown in source PDF; 9Y / 8Y / 6Y / 5Y options depending on file; first payment 5% in Feb-2026 for apartments where shown.
+pi|1|تقسيط حتى 8 سنوات
+pi|1|5â€“8 years
+pi|1|Payment schedule shown in source PDF through Apr-2029; maintenance fees not finalized in row.
+pi|1|Up to 14 years
+pi|1|Quarterly over 9 years
+pi|1|Installments 2.37% quarterly from Sep-2025 in source PDF
+pi|1|10-year promotion; detailed quarterly schedule shown in source PDF.
+pi|1|8.5Y / 7.5Y / 6.5Y / 5.5Y payment columns visible in source PDF
+pi|1|over 10 years
+pi|1|7 years equal installments
+pi|1|10% down + 5% on delivery over 5 years, or 10% down over 8 years; 10% discount after down payment
+pi|1|8Y payment schedule shown in source PDF; 5% reservation + 5% contract; maintenance fees 9% when shown.
+pi|1|Multi-year payment plan; visible schedule includes 9Y/8Y/7Y/6Y/5Y client payment columns in source PDF
+pi|1|Rest over 4 years
+pi|1|Rest over 6 years
+pi|1|Detailed monthly/periodic schedule shown in source PDF; total amount and maintenance fees shown in source.
+pi|1|Detailed payment schedule available in source PDF
+pi|1|Rest over 4 years equal installments
+pi|1|8 years, extendable to 10 with price adjustment
+pi|1|7 Years
+pi|1|Payment schedule shown in source PDF; monthly/annual instalments extend to 2035 in fetched source; maintenance fees 8% when shown.
+pi|1|Installments available up to 12 years; plans start from 5% down payment
+pi|1|Up to 10 years installments
+pi|1|3 years
+pi|1|2 years
+pi|1|100 months
+pi|1|Rest over 7 years equal installments
+pi|1|8 years equal installments
+pi|1|16 years
+pi|1|5 or 6 years
+pi|1|7.5 years
+pw|84|10%
+pw|66|5%
+pw|8|20%
+pw|7|15%
+pw|6|2.5%
+pw|4|5% down payment
+pw|4|2%
+pw|4|25%
+pw|3|0%
+pw|2|30%
+pw|2|1.5%
+pw|2|5% + 2.5% after 3 months with 1st installment + 2.5% after 6 months with 2nd installment
+pw|2|5% + 5% after 3 months
+pw|1|590500
+pw|1|5.2%
+pw|1|10% + 10% after 1 year
+pw|1|325000
+pw|1|10% + 5% after 6 months
+pw|1|1.5% Mar-2026 + 1.5% Apr-2026
+pw|1|10% + 5% on delivery
+pw|1|5% Feb-2026
+pw|1|2.5% Jul-2025
+pw|1|المقدمات تبدأ من 3% في بعض المشاريع، حسب المشروع وموعد الاستلام.
+pw|1|15% or 20%
+pw|1|5% + 5% after 1 month
+pw|1|EGP 185,000
+pw|1|Cash payment — 30% discount (lowest price)
+pw|1|First payment shown in source schedule; exact down payment varies by PDF
+pw|1|5% down payment  5% delivery
+pw|1|7% OR 10%
+pw|1|Cash
+pw|1|800K-2M
+pw|1|5% Mar-2025 + 5% Jun-2025
+pw|1|5% down payment + 5% after 3 months
+pw|1|2% + 2% + 2%
+pw|1|5% + 5% after 45 days
+pw|1|10% + 5% with 1st installment + 5% with 2nd installment
+pw|1|10% + 10% on delivery
+pw|1|2.83% Feb-2026
+pw|1|5% reservation payment + 5% contract payment
+pw|1|5% + 2.5% with 1st installment + 2.5% with 2nd installment
+pw|1|35%
+pw|1|2.5% first payment + detailed long-term schedule in source PDF
+pw|1|1.5% Feb-2026 + 1.5% Mar-2026
+pw|1|3%
+pw|1|5% + 5% contract payment where shown
+pw|1|10% + 5% contract payment
+pw|1|2847500
+pw|1|5% DP + 5% after 3 months
+ud|212|Delivery in 4 years
+ud|196|4 years
+ud|148|2 years
+ud|140|3 years
+ud|111|2.5 years
+ud|105|2029-06-30
+ud|99|2030-06-30
+ud|91|4 Years
+ud|86|2029
+ud|82|Ready to move
+ud|71|2 Years
+ud|68|2030
+ud|62|1 year
+ud|61|2028
+ud|60|4.5 years
+ud|58|3.5 years
+ud|52|2029-12-31
+ud|47|2030-12-31
+ud|40|1 Year
+ud|40|Delivery in 2 years
+ud|37|2027
+ud|37|5 years
+ud|34|3 Years
+ud|33|Ready to Move
+ud|30|Varies by phase
+ud|27|Delivery in 5 years
+ud|26|OFF PLAN - 2.5
+ud|26|Within 4 years
+ud|25|Immediate
+ud|23|2–3 years
+ud|21|December 2027
+ud|20|RTD & 1 year delivery across all Tatweer projects
+ud|19|1.5 years
+ud|18|in 2 years
+ud|18|2028-06-30
+ud|18|OFF PLAN - 4
+ud|17|2028-12-31
+ud|16|Delivery in 3 years
+ud|14|Delivery in 1 year
+ud|14|in 3 years
+ud|14|Immediate delivery
+ud|13|Within 3.5 years
+ud|13|2030-01-31
+ud|13|2026-05-25
+ud|12|Off plan
+ud|12|6 months
+ud|12|OFF PLAN - 3
+ud|11|3.5 Years
+ud|11|Delivery: September 2030
+ud|11|December 2028
+ud|11|2030-07-31
+ud|11|2031-12-30
+ud|11|3–4 years
+ud|10|Delivery: September 2029
+ud|10|Q4 2028
+ud|10|18 months
+ud|9|In 2 years
+ud|9|12/31/2030
+ud|9|Delivery in 4.5 years
+ud|9|2030-12-30
+ud|9|Q2 2028
+ud|9|Within 4 years of contract signing
+ud|9|in 3.5 years
+ud|8|2029-07-31
+ud|8|12/2028 (Phase 3)
+ud|8|in 4 years
+ud|8|Delivery: December 2029
+ud|8|2030-05-30
+ud|8|30/09/2030
+ud|8|2027-09-30
+ud|8|Q1 2029
+ud|8|READY TO MOVE - 3
+ud|7|3.5 years from contract
+ud|7|Q2 2027
+ud|7|Within 3 years
+ud|7|2030-05-20
+ud|7|2028-12-30
+ud|7|2028-09-30
+ud|7|Ready to deliver
+ud|7|9 Months
+ud|7|2031-06-30
+ud|7|Delivery: June 2028
+ud|7|Ready to move / immediate delivery
+ud|6|in 1.5 years
+ud|6|Sep 2029
+ud|6|June 2028
+ud|5|9/30/2030
+ud|5|2.5 Years
+ud|5|2027-06-30
+ud|5|1/1/2030
+ud|5|Ready To Move
+ud|5|3–12 Months
+ud|5|Q3 2027
+ud|5|Delivery in 3 Years
+ud|5|1/1/2028
+ud|5|24 or 36 months
+ud|5|Immediate to 9 months, depending on unit
+ud|5|2028-07-31
+ud|5|2027-12-31
+ud|5|Delivery: January 2028
+ud|5|1 year delivery (or ready to deliver option)
+ud|5|3/30/2028
+ud|4|2027-03-30
+ud|4|Delivery in 2028
+ud|4|2029-09-30
+ud|4|Delivery: January 2030
+ud|4|Within 2 years
+ud|4|Immediate Delivery
+ud|4|delivery 2 years
+ud|4|2028-03-31
+ud|4|1 Jan 2028
+ud|4|6/2029 (Phase 4)
+ud|4|Delivery: July 2029
+ud|4|2026-12-31
+ud|4|1/12/2029
+ud|4|December 2029
+ud|4|Delivery within 2.5 years
+ud|4|READY TO MOVE - 9
+ud|4|30/09/2029
+ud|4|Next year
+ud|4|2026-05-21
+ud|3|June 2030
+ud|3|Within 2.5 years
+ud|3|2030-01-18
+ud|3|June 2027
+ud|3|31 December 2027
+ud|3|2027-12-30
+ud|3|Within 6 months or within 2 years, depending on the plan
+ud|3|Q4 2029
+ud|3|2026
+ud|3|30/03/2028
+ud|3|2-3 years
+ud|3|2028-06-29
+ud|3|Delivery: September 2029 - September 2030
+ud|3|Delivery: August 2027
+ud|3|2 or 3 years
+ud|3|2026-12-30
+ud|3|30/11/2026
+ud|3|OFF PLAN - 2
+ud|3|Delivery: January 2029
+ud|3|100% constructed
+ud|3|in 1 year
+ud|3|2 years (Delivery 2028)
+ud|3|Delivery: September 2026
+ud|3|2029-01-30
+ud|3|Handed-Over
+ud|2|in 2.5 years
+ud|2|Delivered
+ud|2|Elan: 1.5 years; Club Views: 3 years
+ud|2|3.5 years from contract date
+ud|2|2029-12-30
+ud|2|Delivery: March 2028
+ud|2|EARLY DELIVERY - 12
+ud|2|30/06/2028
+ud|2|in 3 years plus 1-year grace period
+ud|2|Delivery: April 2027
+ud|2|Delivery: Q2 2029
+ud|2|READY TO MOVE - 6
+ud|2|6 Months
+ud|2|Ready to move, immediate delivery
+ud|2|Q4 2030
+ud|2|30/12/2026
+ud|2|4 months to July 2027
+ud|2|Delivery: March 2029
+ud|2|2028-03-03
+ud|2|Within 6 months
+ud|2|In 4 years
+ud|2|4 years from contract
+ud|2|Delivery within 6 months
+ud|2|2026-07-14
+ud|2|End of 2027
+ud|2|Expected summer 2028
+ud|2|ready to move
+ud|2|2.5 years (Phase 4)
+ud|2|Within 1 year
+ud|2|Delivery in 2027
+ud|2|3 years from contract
+ud|2|30/01/2030
+ud|2|August 2027
+ud|2|Summer 2028
+ud|2|31/12/2027
+ud|2|Delivery: December 2026
+ud|2|READY TO DELIVER
+ud|2|Delivered June 2025
+ud|2|In 3 years
+ud|2|1/7/2029
+ud|2|Jan/2026
+ud|2|Within 9 months
+ud|2|2030-03-01
+ud|2|Delivery within 2 years
+ud|2|Starting 2026
+ud|1|3 year delivery
+ud|1|January 2030
+ud|1|31 December 2026
+ud|1|Within 1 year (2027)
+ud|1|3 years contract delivery
+ud|1|30-6-2027
+ud|1|2028-07-01
+ud|1|1 January 2027
+ud|1|2028-02-29
+ud|1|2024-07-31
+ud|1|EARLY DELIVERY - 18
+ud|1|Within 4 years of November 2026 launch
+ud|1|ready-to-deliver
+ud|1|1 year (Phase 1B)
+ud|1|January 2029
+ud|1|19/05/2031
+ud|1|RTM
+ud|1|2027-08-31
+ud|1|09/2030
+ud|1|27-Sep
+ud|1|After 2 years
+ud|1|2029-01-31
+ud|1|2.5 or 3.5 years
+ud|1|1 year (1-Nov-27)
+ud|1|Q4 2027
+ud|1|31/1/2027
+ud|1|March 2027
+ud|1|0.5 years
+ud|1|3 Months
+ud|1|within 1 year
+ud|1|2027-02-28
+ud|1|PARTIAL DELIVERY
+ud|1|Nov 2027
+ud|1|January 2027
+ud|1|4 months
+ud|1|Delivery: September 2027
+ud|1|Within 3.5 years from contract date
+ud|1|Delivery within 12 months
+ud|1|2 Years Delivery
+ud|1|2030-01-01
+ud|1|Ready to move, delivery within 6 months
+ud|1|2.5 years (payment at delivery after 2.5 years)
+ud|1|2 & 3 years
+ud|1|1.5 Years
+ud|1|in 6 months
+ud|1|2029-06-13
+ud|1|2026-12-12
+ud|1|2029-10-30
+ud|1|1-Nov-2028 (2 years, Phase 4)
+ud|1|2028-03-30
+ud|1|Within 3 years (first phase)
+ud|1|01/01/2030
+ud|1|OFF PLAN - 3.5
+ud|1|2028-11-29
+ud|1|in 18 months
+ud|1|2030-06-25
+ud|1|1 year (Phase 1A)
+ud|1|Immediate delivery, January 2027
+ud|1|Without delivery percentage
+ud|1|Final handover 12/2027
+ud|1|2026-10-06
+ud|1|Delivery in 2029
+ud|1|within 2 years
+ud|1|2027-09-07
+ud|1|3 months (Phase 1)
+ud|1|Delivery in 2.5 years
+ud|1|1/9/2028
+ud|1|12 Months
+ud|1|Partial Delivery
+ud|1|2030-03-30
+ud|1|Ready to Deliver
+ud|1|2029-07-30
+ud|1|9 months
+ud|1|Delivery: September 2028
+ud|1|within 4 years
+ud|1|Esse: 2.5 years; Shaya: 2 years
+ud|1|2030-02-28
+ud|1|Maximum 1 Year
+ud|1|Within 2 years (2028)
+ud|1|2030-08-30
+ud|1|12-2028
+ud|1|RTM (ready to move)
+ud|1|2 years (early delivery)
+uf|941|Core & Shell
+uf|577|Fully Finished
+uf|198|Finished
+uf|135|Semi Finished
+uf|134|Fully finished
+uf|55|Core and Shell
+uf|46|Not Finished
+uf|39|Fully Finished with ACs
+uf|39|Flexi Finishing
+uf|38|Core & shell
+uf|31|AP-FFI
+uf|30|CH-FFI
+uf|28|fully finished
+uf|25|Semi finished
+uf|22|Semi-finished
+uf|18|FFAI-BD-D2A7
+uf|17|FFAI-BD-D6AV
+uf|14|FFAI
+uf|12|Fully finished with ACs
+uf|11|Core and shell
+uf|11|Administrative Offices and Clinics: Fully finished
+uf|11|ACSI-A-AX
+uf|11|VL-FFI
+uf|11|Furnished
+uf|10|Fully Finished Ultra Super Lux
+uf|10|FFAI-BD-D2A8
+uf|10|Fully Finished With ACs
+uf|10|Red Brick
+uf|10|Semi-Finished
+uf|9|PNC-FFA-I
+uf|9|Finished with air conditioning
+uf|9|Fully Finished without ACs & kitchen
+uf|9|80% Flexi Finish
+uf|9|Fully finished with air conditioners
+uf|8|VDLC-ACS-I
+uf|6|CH-FF-I
+uf|6|Greens: Core & Shell; Parkway: Fully Finished
+uf|6|Fully Furnished
+uf|6|FFAI-BD-D6A3
+uf|6|VCSII-AWD-BD
+uf|6|CS-OF
+uf|6|Flexi Finished
+uf|6|PH One-VCS-I
+uf|5|FFAI-BD-D6DC
+uf|5|Fully Finished + ACs
+uf|5|Fully Finished with AC’s and Kitchen Cabinets
+uf|5|VCS-I
+uf|4|FFA-I
+uf|4|Fully Finished with Kitchen Cabinets and ACs
+uf|4|CH-FF-II
+uf|4|Finished with ACs
+uf|4|Fully Finished & Furnished
+uf|4|VCSI-A-AX
+uf|4|Fully finished without ACs & kitchen
+uf|3|Fully Finished and Semi-furnished
+uf|3|Unfinished
+uf|3|VCSIIII
+uf|3|VFFI
+uf|3|Fully Finished and Fully Furnished
+uf|3|Fully Finished with ACs and natural gas
+uf|3|Finishing package available
+uf|3|ASC1
+uf|3|Semi-finished (a resale listing says semi-finished; one portal says unfinished to semi-finished)
+uf|3|Fully Finished with ACs and Kitchen Cabinets
+uf|3|Finishing price included
+uf|3|VDLC-VCS-I
+uf|3|Fully Finished with ACs and Kitchen Units
+uf|3|THCSII-A-BD
+uf|3|FINISHED
+uf|3|Fully Finished with ACs and kitchen
+uf|3|VDLC-THCS-I
+uf|2|CB-FF
+uf|2|Red brick
+uf|2|Fully finished with air conditioning
+uf|2|VL-FFII
+uf|2|Fully Finished with Appliances
+uf|2|FFAI-BD-D6A7
+uf|2|Finished Plus
+uf|2|Fully finished, furnished and ACs
+uf|2|Fully Furnished with AC's
+uf|2|Fully Finished with Lamborghini kitchen
+uf|2|Semi-finished + meters + apartment door
+uf|2|Finishing not specified
+uf|2|Fully Finished & Semi-furnished
+uf|2|VL-FF-I
+uf|2|Fully Finished with ACs and kitchen cabinets
+uf|2|THFF-I
+uf|2|Fully finished with air conditioners and natural gas
+uf|2|VL-FF-II
+uf|2|Fully Finished with Air Conditioning
+uf|2|ACSI-A-BD
+uf|2|Fully Finished and Furnished With ACs and Kitchen Appliances
+uf|2|CB-FFI
+uf|2|Local Plus
+uf|2|Fully Finished with concealed AC and kitchen
+uf|2|Flexy finishing
+uf|2|PH One-TINCS-I
+uf|2|80% Basic Finished
+uf|2|Fully Finished and Furnished
+uf|1|Fully Finished and Serviced
+uf|1|تفاصيل التشطيب تختلف حسب المشروع ونوع الوحدة.
+uf|1|Core and Shell (red brick stage)
+uf|1|TINFF-I
+uf|1|Fully Finished with central AC
+uf|1|Optional finishing: 10,000 EGP/m2 payable over 10 years
+uf|1|Fully Finished Without ACs
+uf|1|Smart Home Fully Finished + ACs
+uf|1|80% Flexi Finished
+uf|1|CH-FFII
+uf|1|Fully Finished with ACs, Kitchens and Dressing
+uf|1|Fully Finished with Furniture and ACs
+uf|1|TIN-FFII
+uf|1|Fully Finished with Kitchen and ACs
+uf|1|Fully Finished Ultra Super Luxe
+uf|1|Fully finished with kitchen and air conditioners, half furnished
+uf|1|Core and Shell with fire system
+uf|1|Ultra luxury finished (interior & exterior finishing per contract appendix)
+uf|1|80% finishing
+uf|1|TIN-FF-I
+uf|1|Fully finished by Mona Hussien (MHDH)
+uf|1|Fully Finished with Central AC
+uf|1|Palmet-OFII
+uf|1|PH One-THCS-I
+uf|1|Fully serviced and branded by Montage hotels
+uf|1|Fully Finished, including ACs and kitchen units
+uf|1|Basic finished
+uf|1|Fully Finished with ACs, kitchen and bathrooms
+uf|1|Fully finished + Lamborghini kitchen
+uf|1|Fully Furnished with ACs
+uf|1|Fully finished with AC's
+uf|1|Fully Finished and Furnished with ACs and Appliances
+uf|1|Flexi Finished, HDF Flooring
+uf|1|FFA I
+uf|1|Fully finished, furnished with air conditioners, hotel management
+uf|1|Fully Finished with Elevators
+uf|1|Semi-furnished, fully finished
+uf|1|Serviced, semi furnished with ACs, kitchen cabinets and dressings
+uf|1|Fully finished and furnished
+uf|1|Flexi finishing
+uf|1|Fully Finished with ACs and Natural Gas
+uf|1|Fully finished with ACs, dressing room, kitchen
+uf|1|Core & Shell + fire systems
+ui|1042|10 years
+ui|853|8 years
+ui|290|15 years
+ui|241|12 years
+ui|184|9 years
+ui|169|7 years
+ui|101|6 years
+ui|67|4 years
+ui|64|14 years
+ui|54|5 years
+ui|35|7.5 years
+ui|34|16 years
+ui|25|13 years
+ui|24|3 years
+ui|9|2 years
+ui|8|11 years
+ui|5|20 years
+ui|5|1 year
+ui|4|10 Years
+ui|3|3.5 years
+ui|1|1.5 years
+ui|1|5 Years
+ui|1|1 years
+ui|1|5â€“8 years
+ui|1|12 year
+ui|1|9 Years
+ui|1|8 Years
+uw|1299|5%
+uw|1126|10%
+uw|126|3%
+uw|123|1.5%
+uw|120|20%
+uw|86|2.5%
+uw|72|15%
+uw|71|2%
+uw|48|30%
+uw|35|25%
+uw|28|5.2%
+uw|26|0%
+uw|9|2.80%
+uw|7|90%
+uw|6|2.83%
+uw|5|4%
+uw|5|1.50%
+uw|5|12%
+uw|4|40%
+uw|4|5.20%
+uw|4|50%
+uw|4|11%
+uw|4|1%
+uw|3|1.2%
+uw|2|11.3%
+uw|1|2.31%
+uw|1|17.71%
+uw|1|15.01%
+uw|1|12.05%
+uw|1|9.8%
+uw|1|60%
+uw|1|35%
+uw|1|2.50%
+uw|1|11.32%
+uw|1|8.54%
+uw|1|26.85%
+uw|1|80%
+uw|1|9.23%
+uw|1|10.3%
+uw|1|8%

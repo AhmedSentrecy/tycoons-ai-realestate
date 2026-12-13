@@ -66,6 +66,13 @@ declare module "*/_project-showcase.cjs" {
   export function showcaseConfig(slug: string): Record<string, unknown> | null;
 }
 
+declare module "*netlify/functions/_field-text.cjs" {
+  /** Arabic of a delivery, finishing, bedrooms or payment text ("" = nothing to show); null when the value is none of these. */
+  export function fieldAr(value: unknown, now?: Date): string | null;
+  /** A data-entry note about the source file: the plan lengths it names, "" for nothing, null when not such a note. */
+  export function sourceNoteAr(value: unknown): string | null;
+}
+
 declare module "*netlify/functions/_page-consistency.cjs" {
   /** The delivery year of a delivery text; a year that only starts a duration counts from it ("" when none). */
   export function deliveryYear(value: unknown): string;
@@ -137,4 +144,9 @@ declare module "*/_unit-financing.cjs" {
   export function monthlyUnitEstimate(
     priceValue: unknown, plan: UnitFinancingPlan | null,
   ): { down: number; monthly: number; months: number } | null;
+}
+
+declare module "*netlify/functions/_display-text.cjs" {
+  /** The Arabic of a stored payment, delivery, finishing or bedrooms value, as the server pages show it. */
+  export function arabicDisplay(value: unknown): string;
 }

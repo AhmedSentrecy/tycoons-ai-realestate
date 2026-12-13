@@ -1,3 +1,6 @@
+import { fieldAr } from "../../netlify/functions/_field-text.cjs";
+import { arabicDisplay } from "../../netlify/functions/_display-text.cjs";
+
 const exactTranslations: Record<string, string> = {
   apartment: "شقة",
   studio: "ستوديو",
@@ -44,6 +47,8 @@ function monthsAr(n: string) {
 export function arabicField(value: unknown, fallback = "") {
   const source = String(value == null ? "" : value).replace(/\s+/g, " ").trim();
   if (!source) return fallback;
+  // Delivery, finishing, bedrooms and payment lines: the same wording as every other page (_display-text.cjs).
+  if (fieldAr(source) !== null) return arabicDisplay(source) || fallback;
   const exact = exactTranslations[source.toLowerCase()];
   if (exact) return exact;
 

@@ -1988,7 +1988,7 @@ function renderUnit(projects, unitId, lang = "ar", plans = null) {
   <p class="lead">${escapeHtml(intro)}</p>
   <div class="facts"><div class="fact"><small>${discounted ? (ar ? "السعر قبل الخصم" : "Price before discount") : (ar ? "السعر يبدأ من" : "Starting from")}</small><strong>${escapeHtml(priceFmt)}</strong></div>
   <div class="fact"><small>${ar ? "المساحة" : "Area"}</small><strong>${escapeHtml(clean(unit.area_sqm, "—"))} م²</strong></div>
-  ${isCommercialUnit(unit) ? "" : `<div class="fact"><small>${ar ? "الغرف" : "Bedrooms"}</small><strong>${escapeHtml(clean(unit.bedrooms_text, "غير محدد"))}</strong></div>`}
+  ${isCommercialUnit(unit) ? "" : `<div class="fact"><small>${ar ? "الغرف" : "Bedrooms"}</small><strong>${escapeHtml(payText(unit.bedrooms_text, lang, ar ? "غير محدد" : "Not specified"))}</strong></div>`}
   ${addedText ? `<div class="fact"><small>${ar ? "اتضافت على الموقع" : "Listed on"}</small><strong>${escapeHtml(addedText)}</strong></div>` : ""}
   <div class="fact"><small>${ar ? "آخر تحديث" : "Last updated"}</small><strong>${escapeHtml(updatedText)}</strong></div></div>
   <a class="cta" href="${escapeHtml(inquiry)}">${ar ? "تأكيد السعر والمتاح" : "Confirm price and availability"}</a></section>
@@ -1997,7 +1997,7 @@ function renderUnit(projects, unitId, lang = "ar", plans = null) {
   <h2>عن المنطقة — ${escapeHtml(area.ar)}</h2><p>${escapeHtml(areaFacts.context)}</p><p class="note">${escapeHtml(areaFacts.buyerNote)}</p>
 
   ${alternates.length ? `<h2>بدائل قريبة داخل ${escapeHtml(project.name)}</h2><div class="table"><table><thead><tr><th>النوع</th><th>الغرف / المساحة</th><th>السعر</th></tr></thead><tbody>
-  ${alternates.map((row) => `<tr><td>${escapeHtml(clean(row.unit_type))}</td><td>${escapeHtml(clean(row.bedrooms_text))}${row.area_sqm ? ` · ${escapeHtml(row.area_sqm)} م²` : ""}</td><td>${escapeHtml(formatPrice(row.starting_price, lang))}</td></tr>`).join("")}
+  ${alternates.map((row) => `<tr><td>${escapeHtml(clean(row.unit_type))}</td><td>${escapeHtml(payText(row.bedrooms_text, lang, ""))}${row.area_sqm ? ` · ${escapeHtml(row.area_sqm)} م²` : ""}</td><td>${escapeHtml(formatPrice(row.starting_price, lang))}</td></tr>`).join("")}
   </tbody></table></div><p class="note"><a href="/projects/${escapeHtml(project.slug)}">شوف كل وحدات ${escapeHtml(project.name)}</a></p>` : `<p class="note"><a href="/projects/${escapeHtml(project.slug)}">شوف كل وحدات ${escapeHtml(project.name)}</a></p>`}
 
   <h2>أسئلة شائعة</h2>${faq.map(([q, a]) => `<section><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></section>`).join("")}

@@ -100,6 +100,8 @@ function replaceTokens(value, minPrice, minArea, maxArea, dated = false, units =
 
 function arabicField(value, fallback = "") {
   // Internal data-entry notes ("shown in source PDF" …) never reach the page.
+  // Delivery, finishing, bedrooms and payment lines: the same wording as every other page (_display-text.cjs).
+  if (require("../../netlify/functions/_field-text.cjs").fieldAr(value) !== null) return require("../../netlify/functions/_display-text.cjs").arabicDisplay(value) || fallback;
   const source = stripInternalNotes(text(value).replace(/\s+/g, " "));
   if (!source) return fallback;
   const exact = {
