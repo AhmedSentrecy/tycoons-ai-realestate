@@ -206,10 +206,15 @@ export default function AutomationTab({ state, onState }: { state: WaAutoApprove
             onChange={(event) => void save({ reader_mode: event.target.value as "two_step" | "strong" | "light" }, "طريقة القراية اتغيّرت")}
             className="mt-1 block rounded-xl border border-[#dde4ee] p-2"
           >
-            <option value="two_step">على خطوتين: الموديل الصغير، والكبير يراجع اللي فيه مشكلة (الأوفر)</option>
-            <option value="strong">الموديل الكبير بس (أدق وأغلى)</option>
-            <option value="light">الموديل الصغير بس (أرخص، من غير مراجعة)</option>
+            <option value="two_step">على خطوتين: Haiku يقرا، وSonnet يراجع اللي فيه مشكلة (الأوفر)</option>
+            <option value="strong">Sonnet للصور والـ PDF والشيتات: أدق وأغلى</option>
+            <option value="light">Haiku بس: أرخص ومن غير مراجعة</option>
           </select>
+          <span className="mt-2 block space-y-1 text-[11px] font-normal leading-relaxed text-[#556070]">
+            <span className="block"><b>Claude Haiku 5.5 (الصغير):</b> سريع ورخيص، تقريبًا أرخص 20 مرة من Sonnet. بيقرا الرسايل العادية: نص فيه وحدة أو اتنين، أو صورة بسيطة.</span>
+            <span className="block"><b>Claude Sonnet 5.5 (الكبير):</b> أدق في الجداول الكبيرة والصور الزحمة وخطط السداد المتلخبطة. على خطوتين بيشتغل بس لما قراية Haiku تفشل في الفحص: خطة حسابها مش راكب، سعر متر مش منطقي، جدول فيه 6 وحدات أو أكتر، أو ماطلعش وحدات خالص.</span>
+            <span className="block"><b>الرسايل النص</b> بيقراها Haiku في كل الحالات، حتى في اختيار Sonnet، لأنها بسيطة وقصيرة.</span>
+          </span>
         </label>
       </section>
     </div>
