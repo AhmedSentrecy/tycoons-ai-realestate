@@ -45,9 +45,12 @@ function years(value) { const m = text(value).match(/(\d+(?:\.\d+)?)\s*(?:years?
 function finishingAr(value) {
   const v = text(value).toLowerCase();
   if (!v) return "";
-  if (/core|shell|بدون|طوب/.test(v)) return "من غير تشطيب";
-  if (/semi|نص|نصف/.test(v)) return "نص تشطيب";
-  if (/fully|full|كامل|متشطب/.test(v)) return "متشطبة بالكامل";
+  // Same wording as the unit cards (_field-text.cjs), codes included.
+  const shared = require("./_field-text.cjs").finishingAr(text(value));
+  if (shared !== null) return shared;
+  if (/core|shell|بدون|طوب/.test(v)) return "بدون تشطيب";
+  if (/semi|نص|نصف/.test(v)) return "نصف تشطيب";
+  if (/fully|full|كامل|متشطب/.test(v)) return "تشطيب كامل";
   return /[؀-ۿ]/.test(v) ? text(value) : "";
 }
 const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };

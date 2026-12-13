@@ -141,7 +141,7 @@ assert.match(unitHtml, /href="\/ar\/areas\/new-cairo"/);
 assert.match(unitHtml, /href="\/ar\/developers\/developer-one"/);
 assert.doesNotMatch(unitHtml, /قارن المشاريع والوحدات العقارية/);
 assert.match(unitHtml, /شقة/);
-assert.match(unitHtml, /نصف تشطيب/);
+assert.match(unitHtml, /بدون تشطيب/); // Core & Shell (13 Dec 2026)
 assert.match(unitHtml, /"@type":"FAQPage"/);
 assert.match(unitHtml, /"@type":"RealEstateListing"/);
 assert.match(unitHtml, /"@type":"BreadcrumbList"/);

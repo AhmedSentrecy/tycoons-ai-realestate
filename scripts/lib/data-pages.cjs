@@ -110,7 +110,7 @@ function arabicField(value, fallback = "") {
     twinhouse: "توين هاوس", "twin villa": "توين فيلا",
     townhouse: "تاون هاوس", "town house": "تاون هاوس", office: "مكتب إداري",
     clinic: "عيادة", "commercial unit": "وحدة تجارية", retail: "محل تجاري",
-    "core & shell": "نصف تشطيب", "core and shell": "نصف تشطيب",
+    "core & shell": "بدون تشطيب", "core and shell": "بدون تشطيب",
     "fully finished": "تشطيب كامل", finished: "متشطب", "semi finished": "نصف تشطيب",
     "immediate delivery": "استلام فوري", "ready to move": "جاهز للاستلام",
   }[source.toLowerCase()];
@@ -125,7 +125,7 @@ function arabicField(value, fallback = "") {
     .replace(/\bduplex\b/gi, "دوبلكس")
     .replace(/\bchalet\b/gi, "شاليه")
     .replace(/\bvilla\b/gi, "فيلا")
-    .replace(/\bcore\s*(?:&|and)\s*shell\b/gi, "نصف تشطيب")
+    .replace(/\bcore\s*(?:&|and)\s*shell\b/gi, "بدون تشطيب")
     .replace(/\bfully finished\b/gi, "تشطيب كامل"));
 }
 

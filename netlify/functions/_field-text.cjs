@@ -124,7 +124,8 @@ function deliveryAr(value, now = new Date()) {
     const last = dates[dates.length - 1];
     const passed = last.month === null ? last.year < now.getUTCFullYear() : Date.UTC(last.year, last.month + 1, 1) <= now.getTime();
     const shown = labels.length > 1 ? `من ${labels[0]} لـ ${labels[labels.length - 1]}` : labels[0];
-    return `${shown}${phaseNote}${passed ? " (الميعاد ده عدّى، اسأل عن الاستلام الفعلي)" : ""}`;
+    // A date that has passed is not shown as the delivery: the developer has to confirm it (review 13 Dec 2026).
+    return passed ? PASSED_DATE : `${shown}${phaseNote}`;
   }
   const immediate = IMMEDIATE.test(text);
   if (!immediate && !DELIVERY_WORDS.test(text)) return null;
@@ -146,19 +147,23 @@ function deliveryAr(value, now = new Date()) {
 const FINISH_CODE = /^(?:PH One[ -])?(?:[A-Z]{1,5}[ -])?[A-Z]{0,4}?(FFA?|CS)I{0,4}(?:[ -][A-Z0-9]{1,5}){0,3}$/;
 const FINISH_WORDS = /finish|furnish|core\s*(?:&|and)\s*shell|red brick|flex[iy]|space only|local plus|^fully serviced/;
 // Sheet codes nobody could read: nothing is shown.
-const FINISH_UNKNOWN = new Set(["asc1", "palmet-ofii", "local plus", "finishing not specified"]);
-const FULL = "تشطيب كامل", SEMI = "نصف تشطيب", NONE = "من غير تشطيب";
+// Codes nobody has explained yet (ASC1, Palmet-OFII): nothing is shown. Local Plus is SODIC's fully finished spec.
+const FINISH_UNKNOWN = new Set(["asc1", "palmet-ofii", "finishing not specified"]);
+// Core & Shell is "بدون تشطيب": SODIC lists Core and Shell, Semi-Finished and Finished as three kinds in one
+// sheet, and IL Cazar writes "Core & Shell (بدون تشطيب)" (ChatGPT review of the developers' files, 13 Dec 2026).
+const FULL = "تشطيب كامل", SEMI = "نصف تشطيب", NONE = "بدون تشطيب";
+const PASSED_DATE = "محتاج تأكيد من المطور (الميعاد المعلن عدّى)";
 
 function finishLevel(part) {
   if (/not finished|unfinished|space only/.test(part)) return NONE;
   if (/red brick/.test(part)) return "طوب أحمر";
-  if (/core\s*(?:&|and)\s*shell/.test(part)) return SEMI;
+  if (/core\s*(?:&|and)\s*shell/.test(part)) return NONE;
   if (/semi[ -]?finish/.test(part)) return SEMI;
   if (/80%/.test(part)) return "تشطيب 80%";
   if (/flex[iy]/.test(part)) return "تشطيب فليكسي (3/4 تشطيب)";
   if (/basic finish/.test(part)) return "تشطيب أساسي";
   if (/medical finishing/.test(part)) return "تشطيب طبي متخصص";
-  if (/finish|lux/.test(part)) return FULL;
+  if (/finish|lux|local plus/.test(part)) return FULL;
   if (/furnish|serviced/.test(part)) return FULL;
   return "";
 }
@@ -170,7 +175,7 @@ function finishingAr(value) {
   if (!text || raw.length > 110 || /[؀-ۿ]/.test(text)) return null;
   if (FINISH_UNKNOWN.has(text)) return "";
   const code = raw.match(FINISH_CODE);
-  if (code) return code[1] === "CS" ? SEMI : FULL;
+  if (code) return code[1] === "CS" ? NONE : FULL;
   // "Fully Finished Apartment" is a unit type, not a finishing line.
   if (!FINISH_WORDS.test(text) || (HOME_TYPE.test(text) && !/apartment door/.test(text))) return null;
   if (/^fully serviced/.test(text)) return `${FULL} وخدمة فندقية`;
