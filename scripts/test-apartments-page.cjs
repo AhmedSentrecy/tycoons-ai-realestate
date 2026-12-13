@@ -93,7 +93,9 @@ for (const [params, expected] of [[{},36],[{page:"2"},36],[{page:"3"},2],[{filte
 }
 assert.equal(u.renderApartments(listed, "new-cairo", "ar", {page:"4"}), null);
 const crossed = publicUnit({delivery_text:"up to 10 Years with 15% Down Payment", installments_text:"8 years", finishing:"AP-FFI"});
-assert.equal(crossed.delivery_text + crossed.installments_text + crossed.finishing, "");
+assert.equal(crossed.delivery_text + crossed.installments_text, "");
+// Palm Hills finishing codes are kept since 13 Dec 2026 (FF = fully finished, read from the developer sheet).
+assert.equal(crossed.finishing, "AP-FFI");
 assert.deepEqual(publicUnit(crossed), crossed);
 const selected = { ...fixture[0], project_name:"Mazarine", area_sqm:127, starting_price:7598000 };
 for (const lang of ["ar","en"]) {

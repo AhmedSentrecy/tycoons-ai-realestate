@@ -15,8 +15,8 @@ const exactTranslations: Record<string, string> = {
   clinic: "عيادة",
   "commercial unit": "وحدة تجارية",
   retail: "محل تجاري",
-  "core & shell": "نصف تشطيب",
-  "core and shell": "نصف تشطيب",
+  "core & shell": "بدون تشطيب",
+  "core and shell": "بدون تشطيب",
   "fully finished": "تشطيب كامل",
   finished: "متشطب",
   "immediate delivery": "استلام فوري",
@@ -104,7 +104,7 @@ export function arabicField(value: unknown, fallback = "") {
     .replace(/\bpenthouse\b/gi, "بنتهاوس")
     .replace(/\bduplex\b/gi, "دوبلكس")
     .replace(/\bchalet\b/gi, "شاليه")
-    .replace(/\bcore\s*(?:&|and)\s*shell\b/gi, "نصف تشطيب")
+    .replace(/\bcore\s*(?:&|and)\s*shell\b/gi, "بدون تشطيب")
     .replace(/\bfully finished\b/gi, "تشطيب كامل");
 }
 

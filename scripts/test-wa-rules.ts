@@ -2,7 +2,7 @@
 // Cases are real messages and site units from December 2026.
 import assert from "node:assert/strict";
 import {
-  bedrooms, contentKey, describe, firstModel, isHotMessage, mainPlan, mayReadNow, needsSecondRead, planFromFields, plans, pricePerMeterOutlier,
+  bedrooms, contentKey, describe, firstModel, isHotMessage, mainPlan, mayReadNow, priceAfterFinishing, needsSecondRead, planFromFields, plans, pricePerMeterOutlier,
   sameUnit, staleUnits, typeByPrice, unitKey, unitLabel, unitToReplace, unitType, withinDailyCap, smallGenericVilla, type UnitType,
 } from "../server/wa-inbox/rules.ts";
 
@@ -289,5 +289,16 @@ assert.equal(knownProjectsText(siteProjects, ""), 'KNOWN PROJECTS (all developer
 assert.ok(knownProjectsText(siteProjects, "Brand New Developer").startsWith("KNOWN PROJECTS (none on the site for Brand New Developer;"));
 assert.ok(SYSTEM_PROMPT.length < 10_000, "the site's project list must not creep back into the fixed prompt");
 assert.ok(!SYSTEM_PROMPT.includes("LONGEST duration") && SYSTEM_PROMPT.includes("payment_plans = EVERY payment plan"));
+
+// ---- the price is the price after finishing (Ahmed, 13 Dec 2026) ----
+// ChatGPT's reading of the Palm Hills sheet of 3 Dec (message 8467) kept the price before finishing.
+assert.equal(priceAfterFinishing(7448000, "D6DC-01-0312-M, Badya-Park Views H2-2 Bed-Typical. Total with finishing EGP 9932900."), 9932900);
+assert.equal(priceAfterFinishing("11162000", "Unit Total with Finishing Price: 14,353,214"), 14353214);
+assert.equal(priceAfterFinishing(9173000, "Core & shell, over 10 years"), 9173000, "no total: the price stays");
+assert.equal(priceAfterFinishing(23320000, "Total with finishing EGP 23320000"), 23320000, "no finishing cost: same total");
+assert.equal(priceAfterFinishing(5000000, "Total with finishing EGP 500000"), 5000000, "a total below the price is not this unit's");
+assert.equal(priceAfterFinishing(null, "Total with finishing EGP 9932900"), 9932900);
+assert.equal(priceAfterFinishing(8000000, "السعر شامل التشطيب 9,500,000"), 9500000);
+assert.ok(SYSTEM_PROMPT.includes("The price is the price AFTER finishing"));
 
 console.log("wa rules: all checks passed");

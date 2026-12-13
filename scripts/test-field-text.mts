@@ -50,10 +50,10 @@ assert.equal(shown("RTD & 1 year delivery across all Tatweer projects"), "است
 assert.equal(shown("Delivery: June 2028"), "الاستلام: يونيو 2028", "older wording kept");
 assert.equal(shown("Off plan"), "", "not a date: nothing is shown");
 // A delivery date that has passed carries a warning, whatever the format. This month has not passed.
-const PASSED = " (الميعاد ده عدّى، اسأل عن الاستلام الفعلي)";
-assert.equal(deliveryAr("2026-05-25", NOW), "مايو 2026" + PASSED);
-assert.equal(deliveryAr("Delivery: September 2026", NOW), "سبتمبر 2026" + PASSED);
-assert.equal(deliveryAr("30/11/2026", NOW), "نوفمبر 2026" + PASSED);
+const PASSED = "محتاج تأكيد من المطور (الميعاد المعلن عدّى)";
+assert.equal(deliveryAr("2026-05-25", NOW), PASSED);
+assert.equal(deliveryAr("Delivery: September 2026", NOW), PASSED);
+assert.equal(deliveryAr("30/11/2026", NOW), PASSED);
 assert.equal(deliveryAr("2026-12-31", NOW), "ديسمبر 2026");
 assert.equal(deliveryAr("2029-06-30", NOW), "يونيو 2029");
 // A plain duration reads the same for delivery and for installments: left to the pages' own wording.
@@ -62,18 +62,26 @@ for (const plain of ["4 years", "10 Years", "18 months", "5%"]) assert.equal(fie
 for (const other of ["Apartment", "Villa", "Ready Villa", "Fully Finished Apartment", "OFFICE", "Serviced Apartment", "Twin House", "47 m2", "3"]) assert.equal(fieldAr(other, NOW), null, other);
 
 assert.equal(shown("Fully Finished"), "تشطيب كامل");                      // English on the server pages for 2,800 units
-assert.equal(shown("Core & Shell"), "نصف تشطيب");
+assert.equal(shown("Core & Shell"), "بدون تشطيب"); // SODIC: Core and Shell, Semi-Finished, Finished
+assert.equal(shown("Core and shell"), "بدون تشطيب");
+assert.equal(shown("Local Plus"), "تشطيب كامل"); // SODIC sheet, 1 Oct 2026
 assert.equal(shown("Semi Finished"), "نصف تشطيب");                        // was English on the React pages
-assert.equal(shown("Not Finished"), "من غير تشطيب");
+assert.equal(shown("Not Finished"), "بدون تشطيب");
 assert.equal(shown("Red Brick"), "طوب أحمر");
 assert.equal(shown("Flexi Finishing"), "تشطيب فليكسي (3/4 تشطيب)");
 assert.equal(shown("Fully Finished with ACs and Kitchen Cabinets"), "تشطيب كامل بالتكييفات والمطبخ");
 assert.equal(shown("Fully Finished without ACs & kitchen"), "تشطيب كامل من غير التكييفات والمطبخ");
-assert.equal(shown("Greens: Core & Shell; Parkway: Fully Finished"), "حسب الوحدة: نصف تشطيب أو تشطيب كامل");
+assert.equal(shown("Greens: Core & Shell; Parkway: Fully Finished"), "حسب الوحدة: بدون تشطيب أو تشطيب كامل");
 // Sheet codes: FF = fully finished, CS = core and shell. A code nobody can read shows nothing.
 for (const code of ["AP-FFI", "FFAI-BD-D2A7", "PNC-FFA-I", "TINFF-I", "FFA I"]) assert.equal(finishingAr(code), "تشطيب كامل", code);
-for (const code of ["ACSI-A-AX", "VDLC-ACS-I", "PH One-TINCS-I", "VCSIIII", "CS-OF"]) assert.equal(finishingAr(code), "نصف تشطيب", code);
+for (const code of ["ACSI-A-AX", "VDLC-ACS-I", "PH One-TINCS-I", "VCSIIII", "CS-OF"]) assert.equal(finishingAr(code), "بدون تشطيب", code);
 assert.equal(finishingAr("ASC1"), "");
+assert.equal(finishingAr("Palmet-OFII"), "", "not explained by the developer yet");
+// Short Palm Hills codes are no longer blanked before display.
+const { publicUnit } = require("../netlify/functions/_inventory-facts.cjs");
+assert.equal(publicUnit({ finishing: "AP-FFI" }).finishing, "AP-FFI");
+assert.equal(shown(publicUnit({ finishing: "CS-OF" }).finishing), "بدون تشطيب");
+assert.equal(publicUnit({ finishing: "4 years" }).finishing, "", "a duration in the finishing column is still dropped");
 assert.equal(finishingAr("OFFICE"), null, "OFFICE holds the letters FF but is not a finishing code");
 
 assert.equal(bedroomsAr("3 Bedrooms"), "3 غرف نوم");

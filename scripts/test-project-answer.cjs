@@ -22,7 +22,7 @@ assert.equal(answer.question, "بكام شقة غرفتين في كمبوند د
 assert.match(answer.lines[0], /127 م² وسعرها 17,142,000 جنيه/);
 assert.match(answer.lines[1], /5% يعني 857,100 جنيه/);
 assert.match(answer.lines[1], /على 8 سنين/);
-assert.match(answer.lines[2], /نص تشطيب/);
+assert.match(answer.lines[2], /نصف تشطيب/);
 // A written delivery date that has passed is never shown as ready.
 assert.match(answer.lines[2], /يوليو 2026، والتاريخ ده عدّى/);
 assert.match(answer.lines[3], /غير متاح/);
@@ -38,7 +38,7 @@ assert.equal(projectAnswer({ slug: d5, nameAr: "x", now, units: [unit({ unit_typ
 const hp = projectAnswer({ slug: "hydepark-new-cairo--hydepark-developments", nameAr: "هايد بارك التجمع", now, units: [unit({ unit_type: "Apartment", bedrooms_text: "2", area_sqm: 112, starting_price: 9190000, down_payment_text: "5%", installments_text: "10 years", finishing: "Core & Shell", delivery_text: "2 years" })] });
 const html = projectAnswerHtml(hp);
 assert.match(html, /href="\/projects\/one-hyde-park--hyde-park"/);
-assert.match(html, /من غير تشطيب/);
+assert.match(html, /التشطيب: بدون تشطيب/); // Core & Shell, same wording as the unit cards
 assert.match(hp.question, /هايد بارك التجمع/);
 assert.doesNotMatch(html, /application\/ld\+json|itemprop|Core/);
 assert.doesNotMatch(html, /20\d\d-\d\d-\d\d/);

@@ -17,7 +17,7 @@
 // Table: public.wa_unit_inbox, public.wa_groups (see migration.sql). Deploy with verify_jwt = false.
 import { bestUnit, checkReading, identity, matchesSaved, planKey, snapshot } from "./source.ts";
 import {
-  UNIT_TYPES, bedrooms as cleanBedrooms, describe, mainPlan, planFromFields, plans as checkPlans, pricePerMeterOutlier, sameUnit, smallGenericVilla, staleUnits, typeByPrice,
+  UNIT_TYPES, bedrooms as cleanBedrooms, describe, mainPlan, priceAfterFinishing, planFromFields, plans as checkPlans, pricePerMeterOutlier, sameUnit, smallGenericVilla, staleUnits, typeByPrice,
   unitKey, unitLabel, unitToReplace, unitType, withinDailyCap, type UnitType,
 } from "./rules.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -573,7 +573,8 @@ async function intake(body: Json, options: IntakeOptions = {}) {
   const waName = text(values.project_name);
   values.area_sqm = positiveNumber(body.area_sqm);
   values.area_group = AREA_GROUPS.includes(text(body.area_group)) ? text(body.area_group) : null;
-  values.starting_price = positiveNumber(body.starting_price);
+  // The price after finishing (a reading may keep the price before finishing and note the total).
+  values.starting_price = priceAfterFinishing(positiveNumber(body.starting_price), body.internal_notes, body.description);
   const image = text(body.image_url || body.media_url);
   values.image_url = /^https?:\/\/[^\s]+$/i.test(image) ? image.slice(0, 2000) : null;
   values.source_group = text(body.source_group).slice(0, 300) || null;

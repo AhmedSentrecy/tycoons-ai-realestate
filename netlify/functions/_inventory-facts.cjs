@@ -20,7 +20,9 @@ function publicUnit(row) {
       unit.down_payment_text = "";
     }
   }
-  if (/^(?:within\s+)?\d+(?:\.\d+)?\s*(?:years?|months?|سنوات|سنين|شهور)$|^[A-Z]{2,4}-[A-Z]{2,4}$/i.test(String(unit.finishing || "").trim())) unit.finishing = "";
+  if (/^(?:within\s+)?\d+(?:\.\d+)?\s*(?:years?|months?|سنوات|سنين|شهور)$/i.test(String(unit.finishing || "").trim())) unit.finishing = "";
+  // Palm Hills finishing codes (AP-FFI, CS-OF) are no longer blanked: FF = fully finished, CS = core and shell,
+  // read from the developer's sheet (13 Dec 2026). _field-text.cjs words them; an unknown code shows nothing.
   const term = String(unit.installments_text || "").trim().match(/^(\d{1,2})\s*y$/i);
   if (term) unit.installments_text = term[1] + " years";
   return unit;

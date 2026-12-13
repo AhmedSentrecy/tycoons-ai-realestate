@@ -321,6 +321,24 @@ export function pricePerMeterOutlier(price: unknown, area: unknown, projectPpm: 
   return ppm < median * PPM_LOW || ppm > median * PPM_HIGH;
 }
 
+/**
+ * The unit price shown on the site is the price AFTER finishing (Ahmed, 13 Dec 2026). Developer sheets such as
+ * Palm Hills' list a price before finishing, a finishing cost and the total with finishing; a reading that kept the
+ * first price and noted the total ("Total with finishing EGP 9932900") is corrected to the total. A unit with no
+ * finishing has the same total, or an empty finishing column, so its price stays as it is.
+ */
+export function priceAfterFinishing(price: unknown, ...notes: unknown[]): number | null {
+  const base = Number(price) > 0 ? Number(price) : null;
+  const text = notes.map((note) => String(note ?? "")).join(" ");
+  const match = text.match(/total\s+(?:price\s+)?(?:with|incl(?:uding|\.)?)\s+finishing(?:\s+price)?\s*(?:[:=]\s*)?(?:egp\s*)?([\d,.]+)/i)
+    || text.match(/(?:شامل|بعد)\s+التشطيب\s*[:=]?\s*([\d,.]+)/);
+  const total = match ? Number(match[1].replace(/,/g, "")) : NaN;
+  if (!(total > 0)) return base;
+  // A total below the stated price, or more than double it, is not this unit's finishing total: keep the price.
+  if (base && (total < base || total > base * 2)) return base;
+  return Math.round(total);
+}
+
 /** Finished, semi-finished and core & shell prices are not comparable: an unfinished unit is cheaper by nature. */
 export function finishing(raw: unknown): "finished" | "semi" | "core" | "" {
   const value = key(raw);
