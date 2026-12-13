@@ -351,6 +351,20 @@ function nearbyProjects(project, projectLinks, startPrice) {
   return (similar.length >= 3 ? similar : sameArea).slice(0, 6);
 }
 
+// «اكتشف أكتر» (Dec 2026): the area, its apartments page, the developer and the price index, so the
+// project page passes visitors on like the competitor pages ChatGPT cites.
+function exploreMoreHtml({ areaName, areaPath, apartmentsPath, apartmentsLabel, developerName, developerPath }) {
+  const links = [
+    areaPath ? [areaPath, `كل مشاريع ${areaName} وأسعارها`] : null,
+    apartmentsPath ? [apartmentsPath, apartmentsLabel] : null,
+    developerPath ? [developerPath, `كل مشاريع ${developerName}`] : null,
+    ["/ar/price-index", "سعر متر الشقة في كل منطقة"],
+    ["/ar/areas", "كل المناطق"],
+    ["/ar/developers", "كل المطورين"],
+  ].filter(Boolean);
+  return `<section class="mt-12"><h2 class="text-2xl font-extrabold">اكتشف أكتر</h2><ul class="mt-4 flex flex-wrap gap-3">${links.map(([href, label]) => `<li><a class="inline-block rounded-full border border-[#e3e9f2] bg-white px-4 py-2 text-sm font-bold" href="${escapeHtml(href)}">${escapeHtml(label)}</a></li>`).join("")}</ul></section>`;
+}
+
 function nearbyProjectsHtml(project, items) {
   if (!items.length) return "";
   const areaName = areaInfo(project.location).ar;
@@ -518,6 +532,7 @@ function renderProjectStatic(shell, project, projectUnits, guides = [], faqConte
   ${visibleFaq.length ? `<section><h2 class="text-2xl font-extrabold">أسئلة شائعة عن ${escapeHtml(headingName(project))}</h2>${visibleFaq.map((item) => `<details class="mt-4 rounded-2xl border border-[#e3e9f2] bg-white/70 p-5"><summary class="font-bold">${escapeHtml(replaceTokens(item.question, minPrice, minArea, maxArea, false, units))}</summary><p class="mt-3 text-[#556070]">${linkProjectNames(escapeHtml(replaceTokens(item.answer, minPrice, minArea, maxArea, true, units)), faqContext.projectLinks, project.slug)}</p></details>`).join("")}</section>` : ""}
   ${galleryHtml(project, imageList)}
   ${nearbyProjectsHtml(project, nearbyProjects(project, faqContext.projectLinks, minPrice))}
+  ${exploreMoreHtml({ areaName: areaInfo(project.location).ar, areaPath: areaLinkPath, apartmentsPath: apartmentsAnchor && projectUnits.some((unit) => isApartmentUnit(unit)) ? `${areaPath}/apartments-for-sale` : "", apartmentsLabel: apartmentsAnchor, developerName: developerAr, developerPath: developerHasPage ? developerPath : "" })}
   ${embedded}
   ${developerHasPage ? (ownGuide || coveredTopics.has("developer") ? developerLinkHtml(project) : developerAboutHtml(project)) : ""}
   ${buyerQuestionsHtml({ ...project, name: schemaProjectName }, ownGuide ? guides : guides.slice(1))}

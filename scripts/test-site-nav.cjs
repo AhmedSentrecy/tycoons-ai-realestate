@@ -93,4 +93,11 @@ check(nav.withToc("<h2>a</h2><h2>b</h2>", "ar").toc === "", "fewer than 4 sectio
 const t = nav.withToc('<h2 id="x">a</h2><h2>b</h2><h2>c</h2><h2>d</h2>', "ar");
 check((t.body.match(/id="x"/g) || []).length === 1 && t.toc.includes('href="#x"') && t.toc.includes('href="#sec-1"'), "existing ids kept, new ones added");
 
+// 7. Related pages (Dec 2026): other areas / developers, price index, explore-more on projects.
+check(/id="related"[\s\S]*?مناطق تانية تقارنها/.test(area) && area.includes('href="/ar/areas/sheikh-zayed"') && area.includes('href="/ar/price-index"'), "area page links other areas and the price index");
+const devPage = u.renderCollection(grouped, "developer", "mountain-view", "ar", []);
+check(/مطورين تانيين تقارنهم/.test(devPage) && devPage.includes('href="/ar/developers/sodic"') && devPage.includes('href="/ar/developers"'), "developer page links other developers");
+check(projectHtml.includes(">اكتشف أكتر</h2>") && projectHtml.includes('href="/ar/price-index"') && projectHtml.includes('href="/ar/areas/new-cairo">كل مشاريع'), "project page explore-more block");
+check(u.areaFor("Al Shorouk").slug === "el-shorouk" && u.areaFor("El Shorouk").slug === "el-shorouk", "one Shorouk area");
+
 console.log(`Site nav and index pages: all checks passed (${checks}).`);
