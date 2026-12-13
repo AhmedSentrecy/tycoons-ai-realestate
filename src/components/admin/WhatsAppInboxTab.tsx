@@ -362,22 +362,6 @@ export default function WhatsAppInboxTab({
     }
   };
 
-  /** «قراية الصور» / «قراية الشيتات» / «البحث على النت»: each costly kind of reading on its own switch (13 Dec 2026). */
-  const toggleReading = async (name: "read_images" | "read_sheets" | "research", label: string) => {
-    if (!autoApprove) return;
-    const next = !(autoApprove[name] ?? true);
-    if (!window.confirm(next ? `تشغّل ${label}؟` : `توقف ${label}؟ الرسايل بتتحفظ بس مش هتتقري.`)) return;
-    setAutoBusy(true);
-    try {
-      setAutoApprove(await adminApi.waAutoApproveSave(token, { [name]: next }));
-      notify(next ? `${label} اشتغلت` : `${label} وقفت`);
-    } catch (error) {
-      handleError(error);
-    } finally {
-      setAutoBusy(false);
-    }
-  };
-
   /** «تشييك الصور» on/off: off = Claude checks no photos and nothing goes on the site by itself. */
   const togglePhotoCheck = async () => {
     if (!autoApprove) return;
@@ -551,42 +535,6 @@ export default function WhatsAppInboxTab({
             >
               {autoApprove.paused ? "شغّل الأتمتة" : "وقّف كل الأتمتة"}
             </button>
-          </div>
-        )}
-        {status === "pending" && autoApprove && (
-          <div className="mt-2 rounded-2xl border border-[#e3e9f2] p-2.5 text-sm">
-            <p className="font-black">
-              صرف Claude النهارده على الواتساب:{" "}
-              {autoApprove.usage_today
-                ? `$${Object.values(autoApprove.usage_today).reduce((sum, slot) => sum + slot.usd, 0).toFixed(2)} من $${(autoApprove.daily_cap ?? 3.5).toFixed(2)}`
-                : "—"}
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {([
-                ["read_images", "قراية الصور", "image"],
-                ["read_sheets", "قراية الشيتات", "sheet"],
-                ["research", "البحث على النت", "research"],
-              ] as const).map(([name, label, kind]) => {
-                const on = autoApprove[name] ?? true;
-                const used = autoApprove.usage_today?.[kind];
-                return (
-                  <button
-                    key={name}
-                    onClick={() => void toggleReading(name, label)}
-                    disabled={autoBusy}
-                    className={`rounded-full border px-3 py-1.5 text-xs font-black disabled:opacity-40 ${on ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "border-red-300 bg-red-50 text-red-700"}`}
-                  >
-                    {label}: {on ? "شغالة" : "واقفة"}
-                    {used ? ` · $${used.usd.toFixed(2)} (${used.calls})` : ""}
-                  </button>
-                );
-              })}
-              {autoApprove.usage_today && (
-                <span className="self-center text-[11px] text-[#556070]">
-                  نصوص ${autoApprove.usage_today.text.usd.toFixed(2)} · PDF ${autoApprove.usage_today.pdf.usd.toFixed(2)}
-                </span>
-              )}
-            </div>
           </div>
         )}
         {status === "pending" && (

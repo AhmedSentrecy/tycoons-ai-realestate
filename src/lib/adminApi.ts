@@ -537,7 +537,9 @@ export const adminApi = {
     call<WaResearchSettings>("research_settings_save", { mode, daily_cap: dailyCap, intensive_until: intensiveUntil }, token, WA_INBOX_API),
   /** Turns the automatic approval of ready WhatsApp units on or off. */
   /** The two switches: «النزول التلقائي» (on) and «تشييك الصور» (photo_check). */
-  waAutoApproveSave: (token: string, values: { on?: boolean; photo_check?: boolean; paused?: boolean; read_images?: boolean; read_sheets?: boolean; research?: boolean }) => call<WaAutoApprove>("auto_approve_save", values, token, WA_INBOX_API),
+  /** What runs and what is stopped, and today's Claude spend (status bar on every admin page). */
+  waAutomationState: (token: string) => call<WaAutoApprove>("automation_state", {}, token, WA_INBOX_API),
+  waAutoApproveSave: (token: string, values: { on?: boolean; photo_check?: boolean; paused?: boolean; read_images?: boolean; read_sheets?: boolean; research?: boolean; daily_cap?: number; reader_mode?: "two_step" | "strong" | "light" }) => call<WaAutoApprove>("auto_approve_save", values, token, WA_INBOX_API),
   /** «دوّر على صور»: searches the developer's official website now for the project's photos. */
   waPhotoSuggest: (token: string, projectId: string) => call<{ suggestion: WaPhotoSuggestion }>("photo_suggest", { project_id: projectId }, token, WA_INBOX_API),
   /** «ضيف الصور»: the picked suggested photos become the project's photos. */
@@ -853,6 +855,8 @@ export interface WaAutoApprove {
   research?: boolean;
   /** The day's limit for everything WhatsApp asks of Claude, US dollars. */
   daily_cap?: number;
+  /** two_step: the small model reads, the strong one re-reads what fails the checks. */
+  reader_mode?: "two_step" | "strong" | "light";
   /** Spent since Cairo midnight, by kind. */
   usage_today?: Record<"image" | "sheet" | "pdf" | "text" | "research" | "other", { calls: number; usd: number }> | null;
 }

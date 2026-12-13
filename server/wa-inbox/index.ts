@@ -2432,7 +2432,7 @@ async function researchSettingsSave(body: Json) {
 /** Most units approved in one run (the rest go in the next run). */
 const AUTO_APPROVE_PER_RUN = 100;
 const AUTO_KEYS = ["wa_auto_approve", "wa_auto_approve_last_run", "wa_auto_approve_last_count", "wa_photo_check", "wa_automation_paused",
-  "wa_read_images", "wa_read_sheets", "wa_research_mode", "wa_reader_daily_cap"];
+  "wa_read_images", "wa_read_sheets", "wa_research_mode", "wa_reader_daily_cap", "wa_reader_mode"];
 /**
  * «وقّف كل الأتمتة»: one switch for everything that runs by itself and costs Claude / Firecrawl —
  * reading WhatsApp messages (wa-direct), the 15-minute cron (7-day rule, drafts, auto-approve,
@@ -2469,6 +2469,7 @@ async function autoApproveState() {
     read_sheets: get("wa_read_sheets") !== "off",
     research: get("wa_research_mode") !== "off",
     daily_cap: Number(get("wa_reader_daily_cap")) || 3.5,
+    reader_mode: (["strong", "light"].includes(get("wa_reader_mode")) ? get("wa_reader_mode") : "two_step") as "two_step" | "strong" | "light",
     usage_today: await waUsageToday(),
   };
 }
@@ -2518,7 +2519,17 @@ async function photoUsage() {
 /** The admin's switches: «النزول التلقائي» (on), «تشييك الصور» (photo_check) and «وقّف كل الأتمتة» (paused). */
 async function autoApproveSave(body: Json) {
   const switches = ["on", "photo_check", "paused", "read_images", "read_sheets", "research"];
-  if (!switches.some((name) => typeof body[name] === "boolean")) throw new HttpError(400, "on_required");
+  const cap = body.daily_cap === undefined ? null : Number(body.daily_cap);
+  const mode = text(body.reader_mode);
+  if (!switches.some((name) => typeof body[name] === "boolean") && cap === null && !mode) throw new HttpError(400, "on_required");
+  if (cap !== null) {
+    if (!(cap >= 0.5 && cap <= 50)) throw new HttpError(400, "daily_cap_between_0.5_and_50");
+    await setSetting("wa_reader_daily_cap", String(Math.round(cap * 100) / 100));
+  }
+  if (mode) {
+    if (!["two_step", "strong", "light"].includes(mode)) throw new HttpError(400, "reader_mode_invalid");
+    await setSetting("wa_reader_mode", mode);
+  }
   if (typeof body.read_images === "boolean") await setSetting("wa_read_images", body.read_images ? "on" : "off");
   if (typeof body.read_sheets === "boolean") await setSetting("wa_read_sheets", body.read_sheets ? "on" : "off");
   // «البحث على النت»: the same setting as the research mode card (off / normal).
@@ -4088,6 +4099,8 @@ Deno.serve(async (req: Request) => {
       case "research_settings": return reply(await researchSettings());
       case "research_settings_save": return reply(await researchSettingsSave(body));
       case "auto_approve_save": return reply(await autoApproveSave(body));
+      // The admin's status bar (every page) and the «الـ API والأتمتة» tab.
+      case "automation_state": return reply(await autoApproveState());
       case "photo_confirm": return reply(await photoConfirm(user, body));
       case "photo_recheck": return reply(await photoRecheck(body));
       case "photo_suggest": return reply(await photoSuggest(body));
