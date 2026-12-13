@@ -497,6 +497,19 @@
 
 # Index pages (Dec 2026): /ar/areas and /ar/developers list every area and developer.
 # Before this they served the homepage with its canonical on /ar/.
+# «Al Shorouk» merged into «El Shorouk» (same city, two area pages until Dec 2026).
+[[redirects]]
+  from = "/ar/areas/al-shorouk"
+  to = "/ar/areas/el-shorouk"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/en/areas/al-shorouk"
+  to = "/en/areas/el-shorouk"
+  status = 301
+  force = true
+
 # Apartment price index of every area (Dec 2026).
 [[redirects]]
   from = "/ar/price-index"

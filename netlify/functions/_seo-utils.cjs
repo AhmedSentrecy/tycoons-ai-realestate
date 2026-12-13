@@ -78,8 +78,8 @@ const CACHE_HEADERS = {
 };
 
 const AREAS = [
-  { slug: "al-shorouk", ar: "الشروق", en: "Al Shorouk", match: /^al shorouk$/i },
-  { slug: "el-shorouk", ar: "الشروق", en: "El Shorouk", match: /^el shorouk$/i },
+  // «Al Shorouk» and «El Shorouk» are the same city: one page (Dec 2026); /ar/areas/al-shorouk 301s here.
+  { slug: "el-shorouk", ar: "الشروق", en: "El Shorouk", match: /^(?:el|al) shorouk$/i },
   { slug: "alexandria", ar: "الإسكندرية", en: "Alexandria", match: /^alexandria$/i },
   { slug: "downtown-cairo", ar: "وسط القاهرة", en: "Downtown Cairo", match: /^downtown cairo$/i },
   { slug: "el-gouna", ar: "الجونة", en: "El Gouna", match: /^el gouna$/i },
@@ -2633,6 +2633,27 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
   const areaProjects = kind === "area"
     ? `<div class="sh" id="projects"><div><h2>${ar ? `المشاريع المتاحة في ${escapeHtml(label)}` : `Available projects in ${escapeHtml(label)}`}</h2><p>${ar ? "اضغط على أي مشروع تشوف كل وحداته وأسعارها وأنظمة السداد" : "Open any project to see all its units, prices and payment plans"}</p></div>${kind === "area" && ar && APARTMENT_PAGE_AREAS.has(slug) && apartmentPageLive(slug) ? `<a class="more" href="/ar/areas/${slug}/apartments-for-sale">${escapeHtml(APARTMENT_PAGE_ANCHORS[slug] || "شقق للبيع")} ←</a>` : ""}</div><input type="checkbox" id="show-all" hidden><div class="pgrid lim">${matches.map((project) => projectCardHtml(project, lang)).join("")}</div>${matches.length > 12 ? `<div class="showall"><label class="more" for="show-all">${ar ? `اعرض كل المشاريع (${matches.length})` : `Show all projects (${matches.length})`}</label></div>` : ""}`
     : "";
+  // Related pages under the projects (Dec 2026): other areas or other developers, the price index
+  // and the apartments page, so every page passes visitors (and crawlers) on to its neighbours.
+  const relatedHtml = (() => {
+    const listed = projects.filter(hasAvailableUnits);
+    const chips = [];
+    if (kind === "area") {
+      const others = indexAreaList(projects).list.filter((entry) => entry.area.slug !== slug).slice(0, 8);
+      chips.push(...others.map((entry) => [`/${lang}/areas/${entry.area.slug}`, ar ? entry.area.ar : entry.area.en, ar ? projectsAr(entry.projects.length) : `${entry.projects.length} projects`]));
+      chips.push([`/${lang}/areas`, ar ? "كل المناطق" : "All areas", ""]);
+    } else {
+      const self = developerKey(matches[0].developer);
+      const others = developerGroups(listed).filter((group) => group.key !== self).slice(0, 12);
+      chips.push(...others.map((group) => [`/${lang}/developers/${group.slug}`, devDisplayName(group.name, lang), ar ? projectsAr(group.count) : `${group.count} projects`]));
+      chips.push([`/${lang}/developers`, ar ? "كل المطورين" : "All developers", ""]);
+    }
+    const extra = [[`/${lang}/price-index`, ar ? "مؤشر أسعار الشقق في مصر" : "Egypt apartment price index"]];
+    if (ar) for (const areaSlug of APARTMENT_PAGE_AREAS) if (apartmentPageLive(areaSlug) && (kind !== "area" || areaSlug !== slug)) extra.push([`/ar/areas/${areaSlug}/apartments-for-sale`, APARTMENT_PAGE_ANCHORS[areaSlug]]);
+    if (!chips.length) return "";
+    const heading = kind === "area" ? (ar ? `مناطق تانية تقارنها بـ${label}` : `Other areas to compare with ${label}`) : (ar ? `مطورين تانيين تقارنهم بـ${label}` : `Other developers to compare with ${label}`);
+    return `<div class="sh" id="related"><div><h2>${escapeHtml(heading)}</h2></div></div><div class="chips">${chips.map(([href, name, note]) => `<a class="chip" href="${escapeHtml(href)}">${escapeHtml(name)}${note ? ` <small>${escapeHtml(note)}</small>` : ""}</a>`).join("")}</div><div class="chips">${extra.map(([href, name]) => `<a class="chip" href="${escapeHtml(href)}">${escapeHtml(name)}</a>`).join("")}</div>`;
+  })();
   const rawBody = `<style>${directoryStyles()}</style>
 <section class="dhero"><div class="dwrap"><p class="crumbs">${crumbs.map((item) => `<a href="${item.path}">${escapeHtml(item.name)}</a>`).join(" ‹ ")}</p>${heroLogo}<span class="eyebrow">${kind === "area" ? (ar ? "دليل منطقة" : "Area guide") : (ar ? "دليل مطور" : "Developer guide")}</span>
 <h1>${escapeHtml(editorial?.h1 || searchContent?.h1 || label)}</h1><p class="lead">${escapeHtml(description)}</p>${lastUpdated ? `<p class="updated">${ar ? "آخر تحديث للأسعار:" : "Prices last updated:"} <time datetime="${escapeHtml(lastUpdated.slice(0, 10))}">${escapeHtml(formatDate(lastUpdated, lang))}</time></p>` : ""}${apartmentsLink}
@@ -2645,6 +2666,7 @@ ${searchMount(lang, placeholder)}
   ${areaProjects}
   ${branchHtml}
   ${areaGuidesHtml}
+  ${relatedHtml}
   <div class="prose">
   ${kind === "area" ? "" : contextSection}
   ${editorialSection}
