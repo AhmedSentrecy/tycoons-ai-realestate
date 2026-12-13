@@ -2646,7 +2646,9 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
     const rows = priceIndexRows(projects);
     const mine = rows.find((row) => row.area.slug === slug);
     const other = rows.find((row) => row.area.slug === AREA_PAIRS[slug]);
-    if (mine && other) {
+    // A written «التجمع الخامس ولا مستقبل سيتي؟» already covers it: one question per intent.
+    const asked = faq.some(([question]) => /ولا/.test(question) && question.includes(other?.area.ar || "\u0000"));
+    if (mine && other && !asked) {
       const cheaper = mine.median <= other.median ? mine : other;
       const pricier = cheaper === mine ? other : mine;
       const gap = Math.round(((pricier.median - cheaper.median) / pricier.median) * 100);
