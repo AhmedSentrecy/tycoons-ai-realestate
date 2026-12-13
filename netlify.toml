@@ -510,6 +510,19 @@
   status = 301
   force = true
 
+# Buyer calculators (Dec 2026).
+[[redirects]]
+  from = "/ar/tools"
+  to = "/.netlify/functions/seo-page?lang=ar&type=tools"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/ar/tools/*"
+  to = "/.netlify/functions/seo-page?lang=ar&type=tools&slug=:splat"
+  status = 200
+  force = true
+
 # Apartment price index of every area (Dec 2026).
 [[redirects]]
   from = "/ar/price-index"
