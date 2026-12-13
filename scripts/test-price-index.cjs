@@ -24,6 +24,8 @@ const units = [
   U("c1", "Apartment", 2, 120, 8400000), U("c1", "Apartment", 3, 150, 10500000), U("c2", "Apartment", 2, 110, 7150000), U("c2", "Apartment", 1, 75, 5000000), U("c2", "Townhouse", 3, 220, 20000000),
 ];
 const grouped = u.groupProjects(units, projects);
+const strays = [P("x1", "x-one", "Dev X", "Somewhere Unknown"), P("x2", "x-two", "Dev Y", "Somewhere Unknown"), P("x3", "x-three", "Dev Z", "Somewhere Unknown")];
+const strayUnits = strays.flatMap((p, i) => [0, 1].map((k) => ({ ...units[0], id: `10000000-0000-4000-8000-00000000000${i}${k}`, project_id: p.id, project_name: p.name, location: p.location })));
 
 // 1. Rows: median price per m², areas sorted highest first, only areas with 3+ projects.
 const rows = u.priceIndexRows(grouped);
@@ -32,6 +34,7 @@ check(rows[0].area.slug === "sheikh-zayed" && rows[1].area.slug === "new-cairo",
 check(rows[0].median === 120000 && rows[1].median === 100000, `median per m² (got ${rows[0].median}, ${rows[1].median})`);
 check(rows.every((row) => row.low <= row.median && row.median <= row.high), "typical range brackets the median");
 check(!rows.some((row) => row.area.slug === "mostakbal-city"), "an area with 2 projects is left out");
+check(!u.priceIndexRows(u.groupProjects([...units, ...strayUnits], [...projects, ...strays])).some((row) => !row.area.indexable), "unmapped locations never show as an «Other» row");
 
 // 2. Page.
 const html = u.renderPriceIndex(grouped, "ar");

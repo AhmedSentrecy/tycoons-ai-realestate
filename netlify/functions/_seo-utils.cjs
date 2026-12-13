@@ -2229,7 +2229,8 @@ function priceIndexRows(projects) {
   const byArea = new Map();
   for (const project of (projects || []).filter(hasAvailableUnits)) {
     const area = areaFor(projectLocation(project));
-    if (!area.slug) continue;
+    // Only named areas: the catch-all bucket of unmapped locations is not a place buyers search.
+    if (!area.slug || !(area.indexable || OTHER_AREA_AR[area.slug])) continue;
     const entry = byArea.get(area.slug) || { area, apartments: [], projects: new Set(), updated: "" };
     for (const unit of project.units || []) {
       if (!isApartmentUnit(unit) || numberValue(unit.starting_price) <= 0) continue;
@@ -2264,7 +2265,7 @@ function renderPriceIndex(projects, lang = "ar") {
   if (rows.length < 2) return null;
   const path = `/${lang}/price-index`;
   const alternatePath = `/${ar ? "en" : "ar"}/price-index`;
-  const name = (row) => (ar ? row.area.ar : row.area.en);
+  const name = (row) => (ar ? row.area.ar || OTHER_AREA_AR[row.area.slug] : row.area.en);
   const fmt = (value) => new Intl.NumberFormat("en-US").format(Math.round(value));
   const lastUpdated = rows.map((row) => row.updated).filter(Boolean).sort().pop() || "";
   const monthAr = lastUpdated ? new Intl.DateTimeFormat("ar-EG-u-nu-latn", { month: "long", year: "numeric" }).format(new Date(lastUpdated)) : "2026";
