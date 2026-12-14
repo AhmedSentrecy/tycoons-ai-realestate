@@ -108,4 +108,12 @@ const ncFaq = [...area.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1]);
 check(!ncFaq.some((q) => /كام سعر شقة أو وحدة/.test(q)), "area page: no second «starting price» question");
 check(ncFaq.some((q) => q === "القاهرة الجديدة والتجمع ولا مستقبل سيتي: أنهي أرخص؟") || !u.priceIndexRows(grouped).some((r) => r.area.slug === "mostakbal-city"), "area page: comparison question when both areas have an index");
 
+// 9. New Heliopolis area and the author page (Dec 2026).
+check(u.areaFor("SODIC East / New Heliopolis area").slug === "new-heliopolis" && u.areaFor("SODIC East / New Heliopolis area").indexable, "New Heliopolis is its own area");
+const nh = u.renderCollection(u.groupProjects([{ ...units[0], id: "99999999-0000-4000-8000-000000000001", project_id: "nh1", project_name: "SODIC East", location: "SODIC East / New Heliopolis area" }], [{ id: "nh1", name: "SODIC East", slug: "sodic-east--sodic", developer: "SODIC", location: "SODIC East / New Heliopolis area" }]), "area", "new-heliopolis", "ar", []);
+check(nh && nh.includes("بجانب الشروق"), "New Heliopolis page says it is next to El Shorouk");
+const author = u.renderAuthorPage(grouped);
+check(/<link rel="canonical" href="https:\/\/tycoons-inv\.com\/ar\/authors\/ahmed-mahmoud">/.test(author) && author.includes("<h1>أحمد محمود</h1>") && author.includes('"@type":"ProfilePage"'), "author page");
+check(!/sentrecy/i.test(author), "the author page names only أحمد محمود");
+
 console.log(`Site nav and index pages: all checks passed (${checks}).`);

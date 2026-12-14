@@ -510,6 +510,13 @@
   status = 301
   force = true
 
+# Author page of the guides (Dec 2026); the old /about anchor keeps working.
+[[redirects]]
+  from = "/ar/authors/ahmed-mahmoud"
+  to = "/.netlify/functions/seo-page?lang=ar&type=author"
+  status = 200
+  force = true
+
 # Buyer calculators (Dec 2026).
 [[redirects]]
   from = "/ar/tools"
