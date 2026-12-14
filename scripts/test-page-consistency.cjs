@@ -99,7 +99,7 @@ ok(html.includes("الاستلام من 3 شهور لـ 4.5 سنين حسب ال
 ok(!html.includes("الاستلام خلال سنة"), "project's single delivery line is not shown when units differ");
 ok(!html.includes("آخر تحديث للسعر"), "unit cards carry no price-update date (Ahmed, Nov 2026)");
 ok(html.includes("كمبوند بلوم فيلدز المستقبل سيتي من تطوير مصر"), "H1 carries the searched keyword");
-ok(html.includes("Tatweer Misr · المستقبل سيتي"), "hero area in Arabic");
+ok(html.includes("تطوير مصر · المستقبل سيتي"), "hero developer and area in Arabic");
 eq(reported.length, 1, "number conflict reported for the page");
 ok(reported[0].problems.some((problem) => problem.kind === "acre_unit"), "stored acre wording reported");
 ok(!/أكر/.test(html) && html.includes("420 فدان"), "page shows feddan only");

@@ -38,6 +38,7 @@ const DEVELOPER_AR = {
   marakez: "مراكز",
   "tatweer misr": "تطوير مصر",
   "al borouj misr": "البروج مصر",
+  "imkan misr": "إمكان مصر",
   menassat: "منصات",
   "saudi egyptian": "السعودية المصرية للتعمير",
   pre: "بري جروب",

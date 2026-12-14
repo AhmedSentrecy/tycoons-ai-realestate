@@ -144,6 +144,9 @@ const AREA_FACTS = {
     buyerNoteEn: "Compare where each project sits between the two roads and how far it is from El Shorouk's working services, because the daily drive matters more than the price per m².",
     context: "هليوبوليس الجديدة مدينة في شرق القاهرة بجانب الشروق، بين طريق السويس وطريق الإسماعيلية، وكمبونداتها قريبة من مدينتي والشروق.",
     buyerNote: "قارن مكان كل مشروع بين الطريقين وبُعده عن خدمات الشروق الشغالة، لأن المشوار اليومي بيفرق أكتر من سعر المتر.",
+    // Direct answer to "هل … مناسبة للسكن أو الاستثمار؟" (Dec 2026): a verdict first, then the check.
+    suitability: "مناسبة للسكن لو شغلك أو أهلك في شرق القاهرة وعايز كمبوند جديد جنب خدمات الشروق ومدينتي. ومناسبة للاستثمار على المدى الطويل أكتر من القصير، لأن المنطقة لسه بتتبني ومعظم الوحدات تسليمها على سنين. مش الاختيار الأنسب لو محتاج تسكن أو تأجّر على طول، فقارن تاريخ التسليم في كل مشروع قبل ما تقرر.",
+    suitabilityEn: "It suits living if your work or family is in East Cairo and you want a new compound near the services of El Shorouk and Madinaty. As an investment it suits the long term more than the short term, because the area is still being built and most units deliver over several years. It is not the best choice if you need to move in or rent out right away, so compare each project's delivery date before you decide.",
   },
   "mostakbal-city": {
     contextEn: "Mostakbal City is a new city in East Cairo on the Cairo–Suez Road, covering about 5,200 feddans, with MIDAR as its master developer. It hosts more than 30 developers and 52 projects: some are delivered and lived in, others are still under construction with long payment plans.",
@@ -2491,7 +2494,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
   const area = kind === "area" ? areaFor(projectLocation(matches[0])) : null;
   const rawAreaFacts = kind === "area" ? AREA_FACTS[area.slug] || GENERIC_AREA_FACTS : null;
   const areaFacts = rawAreaFacts && !ar
-    ? { context: rawAreaFacts.contextEn || rawAreaFacts.context, buyerNote: rawAreaFacts.buyerNoteEn || rawAreaFacts.buyerNote }
+    ? { context: rawAreaFacts.contextEn || rawAreaFacts.context, buyerNote: rawAreaFacts.buyerNoteEn || rawAreaFacts.buyerNote, suitabilityEn: rawAreaFacts.suitabilityEn }
     : rawAreaFacts;
   const devInfo = kind === "developer" ? developerInfo(slug) || developerInfo(matches[0].developer) : null;
   const label = kind === "area" ? (ar ? area.ar : area.en) : (ar ? devInfo?.name_ar || devInfo?.name : devInfo?.name) || matches[0].developer;
@@ -2629,7 +2632,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
           ],
           [
             ar ? `هل ${label} منطقة مناسبة للسكن أو الاستثمار؟` : `Is ${label} a good area to live in or invest?`,
-            areaFacts.buyerNote,
+            (ar ? areaFacts.suitability : areaFacts.suitabilityEn) || areaFacts.buyerNote,
           ],
           [
             ar ? `كام مشروع متاح حاليًا في ${label}؟` : `How many projects are currently available in ${label}?`,
