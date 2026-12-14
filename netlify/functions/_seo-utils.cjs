@@ -29,8 +29,10 @@ const WHATSAPP_NUMBER = "201110100025";
 
 // The person behind the guides (E-E-A-T): shown as a byline on every guide and on /about,
 // and named as the Article author in structured data. Details as Ahmed gave them (29 Oct 2026).
+// Dec 2026: the author has his own page (/ar/authors/ahmed-mahmoud); bylines link there.
+const AUTHOR_PATH = "/ar/authors/ahmed-mahmoud";
 const GUIDE_AUTHOR = {
-  id: `${SITE_URL}/about#ahmed-mahmoud`,
+  id: `${SITE_URL}${AUTHOR_PATH}#person`,
   ar: { name: "أحمد محمود", role: "مؤسس Tycoons Investments", years: "خبرة 11 سنة في السوق العقاري المصري" },
   en: { name: "Ahmed Mahmoud", role: "Founder of Tycoons Investments", years: "11 years in the Egyptian property market" },
 };
@@ -42,7 +44,7 @@ function guideAuthorSchema() {
     name: GUIDE_AUTHOR.en.name,
     alternateName: GUIDE_AUTHOR.ar.name,
     jobTitle: "Founder",
-    url: `${SITE_URL}/about`,
+    url: `${SITE_URL}${AUTHOR_PATH}`,
     worksFor: { "@id": `${SITE_URL}/#organization` },
     knowsAbout: ["New Cairo real estate", "North Coast real estate", "Sheikh Zayed real estate", "Off-plan property payment plans"],
   };
@@ -50,7 +52,7 @@ function guideAuthorSchema() {
 
 function guideBylineHtml(ar) {
   const a = ar ? GUIDE_AUTHOR.ar : GUIDE_AUTHOR.en;
-  return `<p class="updated byline">${ar ? "كتبه وراجعه" : "Written and reviewed by"}: <a href="/about#ahmed-mahmoud" rel="author">${a.name}</a> — ${a.role}${ar ? "، " : ", "}${a.years}</p>`;
+  return `<p class="updated byline">${ar ? "كتبه وراجعه" : "Written and reviewed by"}: <a href="${AUTHOR_PATH}" rel="author">${a.name}</a> — ${a.role}${ar ? "، " : ", "}${a.years}</p>`;
 }
 const SUPABASE_URL =
   process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
@@ -78,6 +80,9 @@ const CACHE_HEADERS = {
 };
 
 const AREAS = [
+  // New Heliopolis (هليوبوليس الجديدة) is its own area next to El Shorouk (owner's decision, 14 Dec 2026).
+  // Listed first so «SODIC East / New Heliopolis area» and similar locations land here.
+  { slug: "new-heliopolis", ar: "هليوبوليس الجديدة", en: "New Heliopolis", match: /new heliopolis|هليوبوليس الجديد[ةه]/i },
   // «Al Shorouk» and «El Shorouk» are the same city: one page (Dec 2026); /ar/areas/al-shorouk 301s here.
   { slug: "el-shorouk", ar: "الشروق", en: "El Shorouk", match: /^(?:el|al) shorouk$/i },
   { slug: "alexandria", ar: "الإسكندرية", en: "Alexandria", match: /^alexandria$/i },
@@ -134,6 +139,12 @@ const AREAS = [
 ];
 
 const AREA_FACTS = {
+  "new-heliopolis": {
+    contextEn: "New Heliopolis is a city in East Cairo next to El Shorouk, between the Cairo–Suez Road and the Cairo–Ismailia Road. Its compounds sit close to Madinaty and El Shorouk.",
+    buyerNoteEn: "Compare where each project sits between the two roads and how far it is from El Shorouk's working services, because the daily drive matters more than the price per m².",
+    context: "هليوبوليس الجديدة مدينة في شرق القاهرة بجانب الشروق، بين طريق السويس وطريق الإسماعيلية، وكمبونداتها قريبة من مدينتي والشروق.",
+    buyerNote: "قارن مكان كل مشروع بين الطريقين وبُعده عن خدمات الشروق الشغالة، لأن المشوار اليومي بيفرق أكتر من سعر المتر.",
+  },
   "mostakbal-city": {
     contextEn: "Mostakbal City is a new city in East Cairo on the Cairo–Suez Road, covering about 5,200 feddans, with MIDAR as its master developer. It hosts more than 30 developers and 52 projects: some are delivered and lived in, others are still under construction with long payment plans.",
     buyerNoteEn: "The city is large and its phases are very different: some areas already have residents and working services, others are still construction sites. Where a project sits inside the city and the developer's delivery record matter more than the starting price.",
@@ -1224,7 +1235,7 @@ function millions(value) {
 // Areas that also have an /ar/areas/<slug>/apartments-for-sale page (see renderApartments).
 // Dec 2026: every area with its own apartments guide (_apartments-guide.cjs). A page with fewer than
 // 5 apartments returns 404 and stays out of the sitemap, so an area is safe to list here.
-const APARTMENT_PAGE_AREAS = new Set(["new-cairo", "sheikh-zayed", "mostakbal-city", "new-capital", "october", "el-shorouk"]);
+const APARTMENT_PAGE_AREAS = new Set(["new-cairo", "sheikh-zayed", "mostakbal-city", "new-capital", "october", "el-shorouk", "new-heliopolis"]);
 // Link text for the apartments page: the exact search it targets (Nov 2026 internal-links PR).
 const APARTMENT_PAGE_ANCHORS = {
   "new-cairo": "شقق للبيع في التجمع الخامس",
@@ -1233,6 +1244,7 @@ const APARTMENT_PAGE_ANCHORS = {
   "new-capital": "شقق للبيع في العاصمة الإدارية",
   october: "شقق للبيع في 6 أكتوبر",
   "el-shorouk": "شقق للبيع في الشروق",
+  "new-heliopolis": "شقق للبيع في هليوبوليس الجديدة",
 };
 // Which areas' apartments pages are live (5+ apartments, the same rule as renderApartments and the
 // sitemap). Set from the inventory by the page function and the build; until then only New Cairo,
@@ -1259,7 +1271,7 @@ function apartmentsPageLinkAr(areaSlug, before = "", after = "") {
 }
 const FOCUS_DEVELOPERS = ["mountain-view", "sodic", "palm-hills-developments", "la-vista-developments", "hyde-park-developments", "ora-developers", "madinet-masr"];
 // Area pairs buyers compare (one «X ولا Y؟» question on each area page).
-const AREA_PAIRS = { "new-cairo": "mostakbal-city", "mostakbal-city": "new-cairo", "sheikh-zayed": "october", october: "sheikh-zayed", "new-capital": "mostakbal-city", "el-shorouk": "new-cairo", "north-coast": "ain-sokhna", "ain-sokhna": "north-coast" };
+const AREA_PAIRS = { "new-heliopolis": "el-shorouk", "new-cairo": "mostakbal-city", "mostakbal-city": "new-cairo", "sheikh-zayed": "october", october: "sheikh-zayed", "new-capital": "mostakbal-city", "el-shorouk": "new-heliopolis", "north-coast": "ain-sokhna", "ain-sokhna": "north-coast" };
 const OTHER_AREA_AR = { "el-shorouk": "الشروق", "al-shorouk": "الشروق", alexandria: "الإسكندرية", "el-gouna": "الجونة", "downtown-cairo": "وسط القاهرة", "central-cairo": "وسط القاهرة", "suez-road": "طريق السويس" };
 
 function unitCategories(project) {
@@ -1662,7 +1674,7 @@ function renderDirectory(allProjects, lang, articles = []) {
 <section class="dhero"><div class="dwrap"><p class="crumbs"><a href="${ar ? "/" : "/en/"}">${ar ? "الرئيسية" : "Home"}</a> ‹ ${ar ? "دليل المشاريع" : "Project directory"}</p>
 <h1>${ar ? "دليل الكمبوندات والمشاريع العقارية في مصر 2026" : "Egypt property project directory 2026"}</h1>
 <p class="lead">${ar ? escapeHtml(homeAnswer(listedProjects.length, unitCount, devList.length, facts)) : `Compare ${listedProjects.length} projects from Egypt's leading developers by updated price, size, payment plan and delivery — straight from developer inventory.`}</p>
-${ar ? `<p class="byline">كتبه وراجعه: <a href="/about#ahmed-mahmoud" rel="author">أحمد محمود</a> — خبرة 11 سنة في السوق العقاري المصري${lastUpdated ? ` · آخر تحديث: ${escapeHtml(formatDate(lastUpdated, "ar"))}` : ""}</p>` : ""}
+${ar ? `<p class="byline">كتبه وراجعه: <a href="${AUTHOR_PATH}" rel="author">أحمد محمود</a> — خبرة 11 سنة في السوق العقاري المصري${lastUpdated ? ` · آخر تحديث: ${escapeHtml(formatDate(lastUpdated, "ar"))}` : ""}</p>` : ""}
 ${ar ? voiceBox() : ""}${searchMount(lang)}
 <div class="stats"><div><b>${listedProjects.length}</b><span>${ar ? "مشروع متاح" : "projects"}</span></div><div><b>${new Intl.NumberFormat("en-EG").format(unitCount)}</b><span>${ar ? "وحدة محدّثة" : "units"}</span></div><div><b>${devList.length}</b><span>${ar ? "مطور عقاري" : "developers"}</span></div>${lastUpdated ? `<div><b>${escapeHtml(formatDate(lastUpdated, lang))}</b><span>${ar ? "آخر تحديث للأسعار" : "last price update"}</span></div>` : ""}</div>
 </div></section>
@@ -2358,6 +2370,28 @@ ${lastUpdated ? `<p class="updated">${ar ? "آخر تحديث:" : "Last updated:
       },
       { "@type": "FAQPage", inLanguage: ar ? "ar-EG" : "en", mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
     ],
+  });
+}
+
+// Author page (Dec 2026, comparison item 9): who writes and reviews the guides, from the owner's own
+// details (name «أحمد محمود», founder, 11 years). No other name is linked to him anywhere on the site.
+function renderAuthorPage(projects) {
+  const a = GUIDE_AUTHOR.ar;
+  const listed = (projects || []).filter(hasAvailableUnits);
+  const areas = indexAreaList(listed).list.slice(0, 8);
+  const crumbs = [{ name: "الرئيسية", path: "/" }, { name: "من نحن", path: "/about" }, { name: a.name, path: AUTHOR_PATH }];
+  const title = `${a.name}: كاتب ومراجع أدلة العقارات في Tycoons`;
+  const description = `${a.name}، ${a.role}، ${a.years}. بيكتب ويراجع أدلة المناطق والمشاريع ومؤشر أسعار الشقق على الموقع.`;
+  const body = `<main><p class="crumbs">${crumbs.map((item) => `<a href="${item.path}">${escapeHtml(item.name)}</a>`).join(" ‹ ")}</p>
+<h1>${escapeHtml(a.name)}</h1><p class="lead">${escapeHtml(`${a.role} · ${a.years}`)}</p>
+<div class="answer">${escapeHtml(`${a.name} بيكتب ويراجع الأدلة والمقارنات ومؤشر الأسعار على Tycoons Investments. كل دليل بيتراجع على بيانات الوحدات المسجلة عندنا قبل النشر، وأي سعر أو خطة سداد بتتأكد مع المطور وقت الطلب.`)}</div>
+<h2>بيكتب عن إيه؟</h2><ul><li>أسعار الشقق وسعر المتر في كل منطقة، من الوحدات المتاحة فعلًا.</li><li>أنظمة سداد المطورين: المقدم والتقسيط والدفعات اللي بعد المقدم.</li><li>مقارنة المشاريع بنفس الشروط: النوع والمساحة والتشطيب والاستلام.</li></ul>
+<h2>المناطق اللي بيغطيها</h2><p>${areas.map((entry) => `<a href="/ar/areas/${entry.area.slug}">${escapeHtml(entry.area.ar)}</a>`).join(" · ")}</p>
+<h2>طريقة الكتابة</h2><p>بالعامية المصرية علشان تبقى سهلة، وبالأرقام علشان تقدر تقارن بنفسك. مفيش عائد مضمون أو وعود، لأن العقار استثمار فيه مخاطرة.</p>
+<h2>اقرا له</h2><p><a href="/guides/">كل الأدلة</a> · <a href="/ar/price-index">مؤشر أسعار الشقق في مصر</a> · <a href="/ar/areas">دليل المناطق</a> · <a href="/ar/developers">دليل المطورين</a> · <a href="/methodology">منهجية البيانات</a></p></main>`;
+  return renderPage({
+    lang: "ar", title, description, path: AUTHOR_PATH, body,
+    schemas: [breadcrumbSchema(crumbs), { "@type": "ProfilePage", url: `${SITE_URL}${AUTHOR_PATH}`, inLanguage: "ar-EG", mainEntity: guideAuthorSchema() }],
   });
 }
 
@@ -3758,6 +3792,8 @@ module.exports = {
   finishingAnswerAr,
   deliveryAnswerAr,
   renderAreasIndex,
+  renderAuthorPage,
+  AUTHOR_PATH,
   renderPriceIndex,
   priceIndexRows,
   renderDevelopersIndex,

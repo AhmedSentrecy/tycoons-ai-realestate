@@ -184,4 +184,5 @@ module.exports = { APARTMENT_GUIDES: {
   "new-capital": areaApartmentsGuide("العاصمة الإدارية", "العاصمة الإدارية الجديدة"),
   october: areaApartmentsGuide("6 أكتوبر"),
   "el-shorouk": areaApartmentsGuide("الشروق"),
+  "new-heliopolis": areaApartmentsGuide("هليوبوليس الجديدة"),
 } };

@@ -141,6 +141,7 @@ function slugify(value) {
 
 function areaSlug(location) {
   const value = text(location).toLowerCase();
+  if (/new heliopolis|هليوبوليس الجديد/.test(value)) return "new-heliopolis";
   if (/mostakbal/.test(value)) return "mostakbal-city";
   if (/new cairo|fifth settlement/.test(value)) return "new-cairo";
   if (/north coast|sahel|ras el/.test(value)) return "north-coast";
@@ -153,6 +154,7 @@ function areaSlug(location) {
 }
 
 const AREA_NAMES = {
+  "new-heliopolis": "هليوبوليس الجديدة",
   "mostakbal-city": "المستقبل سيتي",
   "new-alamein": "العلمين الجديدة",
   "new-cairo": "القاهرة الجديدة والتجمع",
@@ -164,6 +166,10 @@ const AREA_NAMES = {
 };
 
 const AREA_FACTS = {
+  "new-heliopolis": {
+    context: "هليوبوليس الجديدة مدينة في شرق القاهرة بجانب الشروق، بين طريق السويس وطريق الإسماعيلية، وكمبونداتها قريبة من مدينتي والشروق.",
+    buyerNote: "قارن مكان كل مشروع بين الطريقين وبُعده عن خدمات الشروق الشغالة، لأن المشوار اليومي بيفرق أكتر من سعر المتر.",
+  },
   "mostakbal-city": {
     context: "مستقبل سيتي منطقة سكنية ناشئة على امتداد طريق السويس، قريبة من مدينتي والقاهرة الجديدة، وبقت من أكتر المناطق اللي المطورين بيطلقوا فيها مشاريع جديدة في السنين الأخيرة.",
     buyerNote: "غالبية المشاريع هنا لسه تحت الإنشاء بخطط سداد طويلة، فمراجعة سجل تسليم المطور مهمة قبل الحجز.",
