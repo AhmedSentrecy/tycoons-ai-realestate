@@ -60,4 +60,37 @@ const guideHtml = renderEditorialArticle(guide);
 assert.match(guideHtml, /<table>/);
 assert.match(guideHtml, /Developer brochure/);
 assert.doesNotMatch(guideHtml, /https:\/\/source\.example/);
+
+
+// Sample the published Arabic copy and the short title/excerpt projection used by cards.
+{
+  const { correctIcityGuide } = require("../src/lib/icityGuide.mjs");
+  const slug = "mountain-view-icity-october-sheikh-zayed-units";
+  const name = "Mountain View iCity October";
+  const owner = { ...project, name, developer: "Mountain View", slug: "mountain-view-icity-october--mountain-view", location: "6th of October" };
+  const card = { language: "ar", slug, title: name + " الشيخ زايد — أي نوع وحدة يناسب عائلة صغيرة أو زوجين؟",
+    excerpt: "أي نوع وحدة في Mountain View iCity October بالشيخ زايد يناسب عيلة صغيرة أو زوجين؟" };
+  const original = { ...card, status: "published", published_at: unit.last_updated_at, reviewed_at: unit.last_updated_at,
+    meta_title: name + " الشيخ زايد - أنواع ومساحات", meta_description: card.excerpt, area_name: "الشيخ زايد",
+    focus_keyword: card.title, key_takeaways: ["موقع المشروع داخل الشيخ زايد."],
+    body_markdown: name + " الشيخ زايد موجود في الشيخ زايد.\n\n## " + name + " الشيخ زايد\n\n[الشيخ زايد](/ar/areas/sheikh-zayed)",
+    faq: [{ question: "أين يقع المشروع؟", answer: "المشروع يقع داخل الشيخ زايد، ويمكن مراجعة صفحة المنطقة." }] };
+  const guide = correctIcityGuide(original);
+  const page = renderEditorialArticle(guide, null, { project: owner });
+  assert.ok(page.includes(`rel="canonical" href="https://tycoons-inv.com/guides/${slug}/"`));
+  assert.match(page, /<title>[^<]*السادس من أكتوبر/);
+  assert.match(page, /name="description" content="[^"]*السادس من أكتوبر/);
+  assert.match(page, /<h1>[^<]*السادس من أكتوبر/);
+  assert.match(page, /<article>.*موجود في مدينة السادس من أكتوبر/s);
+  assert.match(page, /href="\/ar\/areas\/october">السادس من أكتوبر<\/a>/);
+  assert.match(page, /"headline":"[^"]*السادس من أكتوبر/);
+  assert.match(page, /"acceptedAnswer":\{[^}]*المشروع يقع في مدينة السادس من أكتوبر/);
+  assert.doesNotMatch(page.split("<main")[1].split("</main>")[0], /الشيخ زايد|\/areas\/sheikh-zayed/);
+  const projectPage = renderProjectStatic(shell, owner, [{ ...unit, project_name: name, location: owner.location }],
+    [{ ...card, slug: "newer", title: "دليل آخر", excerpt: "" }, correctIcityGuide(card)]);
+  assert.ok(projectPage.includes(`href="/guides/${slug}/">${guide.title}</a>`));
+  assert.ok(projectPage.includes(guide.excerpt));
+  assert.match(original.title, /الشيخ زايد/);
+  for (const other of [{ ...original, language: "en" }, { ...original, slug: "unrelated" }]) assert.equal(correctIcityGuide(other), other);
+}
 console.log('Render contracts passed: locale, real translation links, shared inventory schema, real Article preservation, source labels and shared table rendering.');

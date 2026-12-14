@@ -1,4 +1,5 @@
 "use strict";
+const { correctIcityGuide } = require("../src/lib/icityGuide.mjs");
 
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -124,7 +125,7 @@ async function main() {
   let guides = [];
   try {
     // Articles merged into a project page 301 there: no static page, no embed, no link.
-    guides = withoutMergedArticles(await fetchRows("published_editorial_articles", "*"));
+    guides = withoutMergedArticles(await fetchRows("published_editorial_articles", "*")).map(correctIcityGuide);
   } catch (error) {
     console.warn(`Guides skipped: ${error.message}`);
   }

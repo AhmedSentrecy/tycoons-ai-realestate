@@ -1,4 +1,5 @@
 "use strict";
+const { correctIcityGuide } = require("../../src/lib/icityGuide.mjs");
 
 const {
   CACHE_HEADERS,
@@ -58,7 +59,7 @@ async function fetchEditorialArticle(slug, lang) {
   // Before the SEO-fields migration is applied the new columns do not exist (400):
   // fall back to the original column list so published guides keep rendering.
   if (result.missing) result = await fetchPublishedEditorial(filters, EDITORIAL_BASE_COLUMNS);
-  return result.row;
+  return correctIcityGuide(result.row);
 }
 
 async function fetchEditorialTranslation(article) {
@@ -83,7 +84,7 @@ async function fetchRest(path, params) {
     const rows = await response.json();
     // Articles merged into a project page are never listed or embedded again.
     if (!Array.isArray(rows)) return [];
-    return path === "published_editorial_articles" ? withoutMergedArticles(rows) : rows;
+    return path === "published_editorial_articles" ? withoutMergedArticles(rows).map(correctIcityGuide) : rows;
   } catch {
     return []; // links are optional; never fail the page for them
   }
