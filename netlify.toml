@@ -1485,3 +1485,7 @@
 # Weekly Search Console numbers for each guide keyword (free vs DataForSEO comparison).
 [functions."gsc-sync"]
   schedule = "17 3 * * 0"
+
+# Legacy ZISI does not trace dynamic imports inside a .cjs entry.
+[functions."seo-page"]
+  included_files = ["netlify/functions/_tools.mjs", "public/calculators.mjs", "src/lib/icityGuide.mjs"]

@@ -1,14 +1,13 @@
-"use strict";
-
 // /ar/tools: buyer calculators (Dec 2026, competitor comparison item 10). Each page is server-rendered
 // with a worked example so crawlers and AI answers see real numbers; /calculators.js recalculates in
 // the browser. Only plain arithmetic on what the visitor types: no fee is assumed that the site has not
 // already stated (maintenance deposit 8–10% is on the homepage FAQ). Fees the owner has not confirmed
 // (registration, commission) start blank and the visitor fills them in.
 
-const { renderPage, breadcrumbSchema, escapeHtml, WHATSAPP_NUMBER } = require("./_seo-utils.cjs");
+import seo from "./_seo-utils.cjs";
+import { calculate, installment, purchaseCosts, rentalYield, inputAttributes, fmt } from "../../public/calculators.mjs";
 
-const { calculate, installment, purchaseCosts, rentalYield, inputAttributes, fmt } = require("../../public/calculators.mjs");
+const { renderPage, breadcrumbSchema, escapeHtml, WHATSAPP_NUMBER } = seo;
 
 const TOOLS = {
   "installment-calculator": {
@@ -91,4 +90,4 @@ function renderToolsIndex() {
   });
 }
 
-module.exports = { TOOLS, renderTool, renderToolsIndex, installment, purchaseCosts, rentalYield };
+export { TOOLS, renderTool, renderToolsIndex, installment, purchaseCosts, rentalYield };

@@ -1,5 +1,4 @@
 "use strict";
-const { correctIcityGuide } = require("../../src/lib/icityGuide.mjs");
 
 const {
   CACHE_HEADERS,
@@ -32,7 +31,6 @@ const {
 const { attachPublishedGuides, isProjectGuideArticle } = require("./_localized-project-content.cjs");
 const { projectForRemovedUnit, parseUnitParam } = require("./_unit-url.cjs");
 const { mergedArticleTarget, withoutMergedArticles } = require("./_merged-articles.cjs");
-const { renderTool, renderToolsIndex } = require("./_tools.cjs");
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const SUPABASE_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || "sb_publishable_6VFTijqKQB6RD7nIsSj_JQ_eEdoibGg";
@@ -59,6 +57,7 @@ async function fetchEditorialArticle(slug, lang) {
   // Before the SEO-fields migration is applied the new columns do not exist (400):
   // fall back to the original column list so published guides keep rendering.
   if (result.missing) result = await fetchPublishedEditorial(filters, EDITORIAL_BASE_COLUMNS);
+  const { correctIcityGuide } = await import("../../src/lib/icityGuide.mjs");
   return correctIcityGuide(result.row);
 }
 
@@ -84,7 +83,8 @@ async function fetchRest(path, params) {
     const rows = await response.json();
     // Articles merged into a project page are never listed or embedded again.
     if (!Array.isArray(rows)) return [];
-    return path === "published_editorial_articles" ? withoutMergedArticles(rows).map(correctIcityGuide) : rows;
+    return path === "published_editorial_articles" ? withoutMergedArticles(rows)
+      .map((await import("../../src/lib/icityGuide.mjs")).correctIcityGuide) : rows;
   } catch {
     return []; // links are optional; never fail the page for them
   }
@@ -128,6 +128,7 @@ exports.handler = async function handler(event) {
   // Calculators (Dec 2026): static, no inventory needed.
   const toolsRoute = originalPath.match(/^\/ar\/tools(?:\/([a-z-]+))?\/?$/);
   if (toolsRoute) {
+    const { renderTool, renderToolsIndex } = await import("./_tools.mjs");
     const html = toolsRoute[1] ? renderTool(toolsRoute[1]) : renderToolsIndex();
     if (html) return { statusCode: 200, headers: { ...CACHE_HEADERS, "content-type": "text/html; charset=utf-8" }, body: html };
   }

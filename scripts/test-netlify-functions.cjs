@@ -35,10 +35,15 @@ async function main() {
     : fs.mkdtempSync(path.join(os.tmpdir(), "tycoons-netlify-bundle-"));
   fs.mkdirSync(outputDir, { recursive: true });
   const manifest = path.join(outputDir, "manifest.json");
+  // zipFunctions does not read netlify.toml itself.
+  const toml = fs.readFileSync(path.join(root, "netlify.toml"), "utf8");
+  const filesMatch = toml.match(/\[functions\."seo-page"\]\s+included_files\s*=\s*(\[[^\]]+\])/);
+  assert.ok(filesMatch, "Missing seo-page included_files");
+  const seoConfig = { nodeVersion: "22", includedFiles: JSON.parse(filesMatch[1]) };
   const archives = await zipFunctions(functionsDir, outputDir, {
     basePath: root,
     archiveFormat: "zip",
-    config: { "*": { nodeVersion: "20" } },
+    config: { "*": { nodeVersion: "20" }, "seo-page": seoConfig },
     manifest,
   });
   assert.ok(archives.length > 0, "Netlify must discover and bundle the actual functions.");
@@ -58,20 +63,19 @@ async function main() {
   const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "seo-page-runtime-"));
   const seo = await zipFunction(path.join(functionsDir, "seo-page.cjs"), runtimeDir, {
     basePath: root,
-    config: { "*": { nodeVersion: "22" } },
+    config: { "*": seoConfig },
     featureFlags: { traceWithNft: true },
   });
   assert.equal(seo.bundler, "nft");
-  require("node:child_process").execFileSync("unzip", ["-q", seo.path, "-d", runtimeDir]);
-  const entry = await import(pathToFileURL(path.join(runtimeDir, "seo-page.js")).href);
-  const handler = entry.handler || entry.default?.handler;
-  assert.equal(typeof handler, "function");
-  for (const slug of ["purchase-costs", "installment", "rental-yield"]) {
-    const response = await handler({ path: `/ar/tools/${slug}-calculator` });
-    assert.equal(response.statusCode, 200);
-    assert.ok(response.body.includes(`data-calc="${slug}-calculator"`));
+  const { execFileSync } = require("node:child_process");
+  for (const archive of [archives.find(a => a.name === "seo-page"), seo]) {
+    const dir = fs.mkdtempSync(path.join(runtimeDir, "entry-"));
+    execFileSync("unzip", ["-q", archive.path, "-d", dir]);
+    execFileSync(process.execPath, [
+      "--no-experimental-require-module", path.join(__dirname, "test-seo-zip.mjs"), path.join(dir, "seo-page.js"),
+    ], { stdio: "inherit" });
+    console.log(`SEO ZIP passed with ${archive.bundler} and synchronous require(ESM) disabled.`);
   }
-  console.log("Packaged SEO entry loaded and served all three calculators with NFT tracing.");
 
   fs.writeFileSync(path.join(outputDir, "summary.json"), JSON.stringify({
     functionCount: archives.length,
