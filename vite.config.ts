@@ -14,6 +14,7 @@ export default defineConfig({
       // A second entry: the AI search + voice widget for server-rendered pages, at a
       // stable URL (/widget/search-widget.js, outside the long-cached /assets/ folder) that the Netlify functions can reference.
       input: {
+        crm: path.resolve(__dirname, "tycoons-crm/index.html"),
         main: path.resolve(__dirname, "index.html"),
         "search-widget": path.resolve(__dirname, "src/widget/searchWidget.tsx"),
       },
