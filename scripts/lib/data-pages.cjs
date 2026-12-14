@@ -11,6 +11,7 @@ const { stripInternalNotes, arabicDisplay, arabicProse, unitsAr, countAr, priceS
 const { pageShell } = require("./page-shell.cjs");
 const { shellHeaderHtml, shellFooterHtml, breadcrumbHtml, withToc, SHELL_CSS } = require("../../netlify/functions/_site-nav.cjs");
 const { imgSrcAttrs, heroSrcAttrs } = require("../../netlify/functions/_images.cjs");
+const { developerArabic } = require("../../netlify/functions/_developer-names.cjs");
 const { buildProjectSchemas } = require("../../netlify/functions/_project-schema.cjs");
 const { projectFacts, projectFactsHtml, lastPriceUpdate } = require("../../netlify/functions/_project-facts.cjs");
 const { projectAnswer, projectAnswerHtml } = require("../../netlify/functions/_project-answer.cjs");
@@ -389,7 +390,7 @@ function exploreMoreHtml({ areaName, areaPath, apartmentsPath, apartmentsLabel, 
 function nearbyProjectsHtml(project, items) {
   if (!items.length) return "";
   const areaName = areaInfo(project.location).ar;
-  return `<section class="mt-12"><h2 class="text-2xl font-extrabold">مشاريع قريبة من ${escapeHtml(shortHeadingName(project, areaName).replace(/\s+(?:ال)?مستقبل سيتي$/, ""))} في ${escapeHtml(areaName)}</h2><p class="mt-3 text-[#556070]">مشاريع تانية في نفس المنطقة وقريبة في السعر، عشان تقارن قبل ما تقرر.</p><div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">${items.map((item) => `<a href="/projects/${escapeHtml(item.slug)}" class="block overflow-hidden rounded-2xl border border-[#e3e9f2] bg-white hover:border-[#9a640f]">${item.image ? `<img ${imgSrcAttrs(item.image, 480)} alt="${escapeHtml(`${arabicProjectName(item.slug) || item.name} في ${areaName}`)}" width="640" height="360" loading="lazy" decoding="async" class="aspect-[16/9] w-full object-cover">` : ""}<span class="block p-5"><span class="block text-lg font-extrabold">${escapeHtml(arabicProjectName(item.slug) || item.name)}</span><span class="mt-1 block text-sm text-[#556070]">${escapeHtml(developerInfo(item.developer)?.name_ar || item.developer)}</span>${item.minPrice ? `<span class="mt-3 block font-bold text-[#9a640f]">يبدأ من ${formatPrice(item.minPrice)} جنيه</span>` : ""}</span></a>`).join("")}</div></section>`;
+  return `<section class="mt-12"><h2 class="text-2xl font-extrabold">مشاريع قريبة من ${escapeHtml(shortHeadingName(project, areaName).replace(/\s+(?:ال)?مستقبل سيتي$/, ""))} في ${escapeHtml(areaName)}</h2><p class="mt-3 text-[#556070]">مشاريع تانية في نفس المنطقة وقريبة في السعر، عشان تقارن قبل ما تقرر.</p><div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">${items.map((item) => `<a href="/projects/${escapeHtml(item.slug)}" class="block overflow-hidden rounded-2xl border border-[#e3e9f2] bg-white hover:border-[#9a640f]">${item.image ? `<img ${imgSrcAttrs(item.image, 480)} alt="${escapeHtml(`${arabicProjectName(item.slug) || item.name} في ${areaName}`)}" width="640" height="360" loading="lazy" decoding="async" class="aspect-[16/9] w-full object-cover">` : ""}<span class="block p-5"><span class="block text-lg font-extrabold">${escapeHtml(arabicProjectName(item.slug) || item.name)}</span><span class="mt-1 block text-sm text-[#556070]">${escapeHtml(developerInfo(item.developer)?.name_ar || developerArabic(item.developer) || item.developer)}</span>${item.minPrice ? `<span class="mt-3 block font-bold text-[#9a640f]">يبدأ من ${formatPrice(item.minPrice)} جنيه</span>` : ""}</span></a>`).join("")}</div></section>`;
 }
 
 // Photo gallery: the project's own photos (the first one is already the hero image).
@@ -509,7 +510,7 @@ function renderProjectStatic(shell, project, projectUnits, guides = [], faqConte
   // through its written guide alone must not link a developer page that 404s (audit SEO-05:
   // Park Sight -> IL Cazar). Show the name as plain text instead.
   const developerHasPage = units.length > 0 || (faqContext.projectLinks || []).some((item) => slugify(item.developer) === slugify(project.developer));
-  const developerAr = developerInfo(project.developer)?.name_ar || project.developer;
+  const developerAr = developerInfo(project.developer)?.name_ar || developerArabic(project.developer) || project.developer;
   // Hero line in Arabic (same rule as the browser page): English names swapped, else the plain sentence.
   const heroSwapped = arabicHeroLine(arabicProse(text(project.hero_text) || description), { name: project.name, nameAr: headingName(project), location: text(project.location), areaAr: areaInfo(project.location).ar, developer: project.developer, developerAr });
   const heroLine = heroSwapped && !hasLatinWords(heroSwapped) ? heroSwapped : defaultHeroLine(headingName(project), areaInfo(project.location).ar);
