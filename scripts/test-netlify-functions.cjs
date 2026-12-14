@@ -29,7 +29,7 @@ async function main() {
   const moduleUrl = process.env.NETLIFY_ZISI_MODULE
     ? pathToFileURL(path.resolve(process.env.NETLIFY_ZISI_MODULE)).href
     : "@netlify/zip-it-and-ship-it";
-  const { zipFunctions } = await import(moduleUrl);
+  const { zipFunction, zipFunctions } = await import(moduleUrl);
   const outputDir = process.env.NETLIFY_BUNDLE_OUTPUT
     ? path.resolve(process.env.NETLIFY_BUNDLE_OUTPUT)
     : fs.mkdtempSync(path.join(os.tmpdir(), "tycoons-netlify-bundle-"));
@@ -53,6 +53,26 @@ async function main() {
   for (const required of ["seo-page", "sitemap", "mcp", "openai-realtime-connect"]) {
     assert.ok(names.has(required), `Production endpoint missing from bundle: ${required}`);
   }
+  // The default local bundler can miss the production NFT trace. Import the
+  // actual generated wrapper in its own package scope, as the runtime does.
+  const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "seo-page-runtime-"));
+  const seo = await zipFunction(path.join(functionsDir, "seo-page.cjs"), runtimeDir, {
+    basePath: root,
+    config: { "*": { nodeVersion: "22" } },
+    featureFlags: { traceWithNft: true },
+  });
+  assert.equal(seo.bundler, "nft");
+  require("node:child_process").execFileSync("unzip", ["-q", seo.path, "-d", runtimeDir]);
+  const entry = await import(pathToFileURL(path.join(runtimeDir, "seo-page.js")).href);
+  const handler = entry.handler || entry.default?.handler;
+  assert.equal(typeof handler, "function");
+  for (const slug of ["purchase-costs", "installment", "rental-yield"]) {
+    const response = await handler({ path: `/ar/tools/${slug}-calculator` });
+    assert.equal(response.statusCode, 200);
+    assert.ok(response.body.includes(`data-calc="${slug}-calculator"`));
+  }
+  console.log("Packaged SEO entry loaded and served all three calculators with NFT tracing.");
+
   fs.writeFileSync(path.join(outputDir, "summary.json"), JSON.stringify({
     functionCount: archives.length,
     names: [...names].sort(),
