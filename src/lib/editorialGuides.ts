@@ -1,3 +1,4 @@
+import { correctIcityGuide } from "./icityGuide.mjs";
 // Published buyer-question guides (editorial articles) for the public site.
 // Reads only the public view `published_editorial_articles` and public project rows.
 const viteEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {};
@@ -42,7 +43,8 @@ async function rest<T>(path: string, params: Record<string, string>): Promise<T[
   });
   if (!response.ok) throw new Error(`${path} ${response.status}`);
   const rows = await response.json();
-  return Array.isArray(rows) ? rows as T[] : [];
+  if (!Array.isArray(rows)) return [];
+  return path === "published_editorial_articles" ? rows.map(correctIcityGuide) : rows;
 }
 
 export function guidePath(guide: Pick<GuideLink, "slug" | "language">) {
