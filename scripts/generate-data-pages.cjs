@@ -239,6 +239,7 @@ async function main() {
 
   const aliases = projectAliases([...normalizedProjects, ...mergedProjects], unitsByProject);
   const redirects = [
+    "/tycoons-crm /tycoons-crm/index.html 200!",
     "/sales-war-room/* /index.html 200!",
     "/admin /index.html 200!",
     "/admin/* /index.html 200!",
