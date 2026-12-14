@@ -22,7 +22,7 @@ const db = {
     { id: MOSTAFA, slug: "mostafa-amr", name_en: "Mostafa Amr", name_ar: "مصطفى عمرو", active: true },
   ],
   sales_pipeline: [
-    { id: L1, agent_id: AHMED, client_name: "دكتورة نورة", phone: "+20 100 123 4567", stage: "Warm", next_action: "call", next_action_date: "2020-01-01", next_action_time: null, next_action_trigger: "", notes: "", budget: "", updated_at: "2026-11-23T10:00:00Z" },
+    { id: L1, agent_id: AHMED, client_name: "دكتورة نورة", phone: "+20 100 123 4567", crm_phones: ["+201001234567", "+201224567891"], stage: "Warm", next_action: "call", next_action_date: "2020-01-01", next_action_time: null, next_action_trigger: "", notes: "", budget: "", updated_at: "2026-11-23T10:00:00Z" },
     { id: L2, agent_id: MOSTAFA, client_name: "Hany Daoud", phone: "+966 55 111 2222", stage: "Contacted", next_action: "", next_action_date: today, next_action_time: "17:00:00", next_action_trigger: "", notes: "", budget: "", updated_at: "2026-11-22T10:00:00Z" },
     { id: L3, agent_id: MOSTAFA, client_name: "Old buyer", phone: "+20 111 000 9999", stage: "Lost / Dead", next_action: "", next_action_date: null, next_action_time: null, next_action_trigger: "", notes: "", budget: "", updated_at: "2026-11-01T10:00:00Z" },
   ],
@@ -171,6 +171,12 @@ found = ok(await tool(OWNER_KEY, "search_leads", { query: "دكتوره نوره
 assert.equal(found.results[0].lead_id, L1);
 found = ok(await tool(OWNER_KEY, "search_leads", { query: "01001234567" }));
 assert.equal(found.results[0].lead_id, L1, "phone search ignores spaces and +20");
+for (const query of ["+20 100 123 4567","٠١٢٢٤٥٦٧٨٩١","0020 (122) 456-7891","4567891"]) {
+  const match=ok(await tool(OWNER_KEY, "search_leads", {query}));
+  assert.equal(match.results[0].lead_id,L1);
+  assert.equal(match.results[0].phones.length,2);
+  assert.equal(ok(await tool(AGENT_KEY,"search_leads",{query})).total_matches,0);
+}
 found = ok(await tool(OWNER_KEY, "search_leads", { query: "mountain view" }));
 assert.equal(found.results[0].lead_id, L2);
 // agent link cannot see another agent's leads

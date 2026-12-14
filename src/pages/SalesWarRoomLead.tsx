@@ -1,3 +1,5 @@
+import {dialDigits} from "../lib/warRoomPhones"
+import ContactNumbers from "../components/ContactNumbers"
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { salesWarRoomApi } from '../lib/salesWarRoomApi'
@@ -5,8 +7,8 @@ import VoiceInquiryList from '../components/VoiceInquiryList'
 
 const stages = ['New Lead','Contacted','Cold','Warm','Hot / Very Potential','Hold','Meeting Scheduled','Meeting Held','Negotiation / Closing','Won','Lost / Dead']
 
-function phoneForCall(phone:string){return String(phone||'').replace(/[^\d+]/g,'')}
-function phoneForWhatsApp(phone:string){let digits=String(phone||'').replace(/\D/g,'');if(digits.startsWith('00'))digits=digits.slice(2);if(/^01\d{9}$/.test(digits))digits=`20${digits.slice(1)}`;return digits}
+function phoneForCall(phone:string){const d=dialDigits(phone);return d.length>=10&&!d.startsWith("0")?"+"+d:d}
+function phoneForWhatsApp(phone:string){return dialDigits(phone)}
 function formatEgp(value:any){const n=Number(value||0);if(n>=1_000_000_000){const v=n/1_000_000_000;return `EGP ${Number.isInteger(v)?v:v.toFixed(1)}B`}if(n>=1_000_000){const v=n/1_000_000;return `EGP ${Number.isInteger(v)?v:v.toFixed(1)}M`}if(n>=1_000){const v=n/1_000;return `EGP ${Number.isInteger(v)?v:v.toFixed(1)}K`}return `EGP ${n.toLocaleString()}`}
 
 export default function SalesWarRoomLead(){
@@ -146,6 +148,7 @@ export default function SalesWarRoomLead(){
         </div>
       </section>
 
+      <ContactNumbers lead={lead} extra ar={lang==="ar"}/>
       {phone&&<section className="mt-4 grid grid-cols-2 gap-3">
         <a href={`tel:${call}`} className="flex items-center justify-center rounded-2xl bg-slate-950 p-4 text-center font-black text-white">📞 {t('Call','اتصال')}</a>
         <div className="grid gap-3">
