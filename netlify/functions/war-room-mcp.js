@@ -1,3 +1,4 @@
+import {contactPhones, matchesPhone, phoneDigits, phoneQuery} from "../../src/lib/warRoomPhones.ts";
 // Private MCP server for the Sales War Room + website inventory.
 //
 // URL:  https://tycoons-inv.com/mcp/war-room/<secret-key>
@@ -405,6 +406,7 @@ function cardView(row, agentsById) {
     lead_id: row.id,
     client_name: row.client_name,
     phone: row.phone,
+    phones: contactPhones(row),
     agent: agent ? agent.slug : row.agent_id,
     agent_name: agent ? agent.name_ar || agent.name_en : null,
     stage: row.stage,
@@ -420,7 +422,7 @@ function cardView(row, agentsById) {
 }
 
 const PIPELINE_FIELDS =
-  "id,agent_id,client_name,phone,budget,stage,next_action,next_action_date,next_action_time,next_action_trigger,notes,campaign,crm_lead_id,crm_last_feedback_at_cairo,lost_reason,meeting_date,meeting_time,meeting_location,created_at,updated_at";
+  "id,agent_id,client_name,phone,crm_phones,budget,stage,next_action,next_action_date,next_action_time,next_action_trigger,notes,campaign,crm_lead_id,crm_last_feedback_at_cairo,lost_reason,meeting_date,meeting_time,meeting_location,created_at,updated_at";
 
 async function loadPipeline(scope) {
   const filter = `agent_id=${inList(scope.map((a) => a.id))}`;
@@ -505,8 +507,7 @@ async function searchLeads(args, access) {
   ]);
 
   const q = normalizeText(query);
-  const qPhone = phoneCore(query);
-  const isPhoneQuery = qPhone.length >= 5 && qPhone.length >= q.replace(/\s/g, "").length - 2;
+  const isPhoneQuery = phoneQuery(query);
   const hits = new Map(); // lead id -> { fields, feedback: [] }
 
   const keep = (row) => (!stage || row.stage === stage) && (includeClosed || !CLOSED_STAGES.has(row.stage));
@@ -516,7 +517,7 @@ async function searchLeads(args, access) {
     if (!keep(row)) continue;
     const fields = [];
     if (normalizeText(row.client_name).includes(q)) fields.push("client_name");
-    if (isPhoneQuery && phoneCore(row.phone).includes(qPhone)) fields.push("phone");
+    if (isPhoneQuery && matchesPhone(row, query)) fields.push("phone");
     if (normalizeText(row.notes).includes(q)) fields.push("notes");
     if (normalizeText(row.next_action).includes(q)) fields.push("next_action");
     if (normalizeText(row.budget).includes(q)) fields.push("budget");
@@ -551,9 +552,9 @@ async function findLeadInScope(args, access) {
     if (!/^[0-9a-f-]{36}$/i.test(leadId)) throw new ToolInputError("lead_id must be a lead UUID from search_leads");
     row = (await rest(`sales_pipeline?select=${PIPELINE_FIELDS}&id=eq.${leadId}`))?.[0] || null;
   } else if (cleanText(args.phone, 40)) {
-    const core = phoneCore(args.phone);
+    const core = phoneDigits(args.phone);
     if (core.length < 7) throw new ToolInputError("phone is too short");
-    const rows = (await loadPipeline(scope)).filter((r) => phoneCore(r.phone) === core || phoneCore(r.phone).endsWith(core));
+    const rows = (await loadPipeline(scope)).filter((r) => matchesPhone(r, args.phone, true));
     if (rows.length > 1) {
       return { many: rows.map((r) => cardView(r, agentsById)) };
     }
@@ -955,7 +956,7 @@ async function addCard(args, access) {
 
   if (phone) {
     const core = phoneCore(phone);
-    const existing = (await loadPipeline([agent])).find((r) => core.length >= 7 && phoneCore(r.phone) === core);
+    const existing = (await loadPipeline([agent])).find((r) => core.length >= 7 && contactPhones(r).some(p => phoneCore(p) === core));
     if (existing) {
       return { duplicate: true, message: "This client already has a card under this agent. Use update_feedback on it.", lead: cardView(existing, agentsById) };
     }

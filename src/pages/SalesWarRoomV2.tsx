@@ -1,3 +1,6 @@
+import {dialDigits} from "../lib/warRoomPhones"
+import ContactNumbers from "../components/ContactNumbers"
+import {matchesPhone,phoneQuery} from "../lib/warRoomPhones"
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useParams } from "react-router";
@@ -53,8 +56,8 @@ function pad(n:number){return String(n).padStart(2,"0")}
 function toYmd(d:Date){return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`}
 function todayLocal(){return toYmd(new Date())}
 function addDays(n:number){const d=new Date();d.setDate(d.getDate()+n);return toYmd(d)}
-function phoneForCall(phone:string){return String(phone||"").replace(/[^\d+]/g,"")}
-function phoneForWhatsApp(phone:string){let digits=String(phone||"").replace(/\D/g,"");if(digits.startsWith("00"))digits=digits.slice(2);if(/^01\d{9}$/.test(digits))digits=`20${digits.slice(1)}`;return digits}
+function phoneForCall(phone:string){const d=dialDigits(phone);return d.length>=10&&!d.startsWith("0")?"+"+d:d}
+function phoneForWhatsApp(phone:string){return dialDigits(phone)}
 function isTouchDevice(){try{return window.matchMedia("(pointer: coarse)").matches}catch{return false}}
 function whatsappLink(phone:string){const n=phoneForWhatsApp(phone);if(!n)return "";return isTouchDevice()?`whatsapp://send?phone=${n}`:`https://web.whatsapp.com/send?phone=${n}`}
 function timeShort(v:any){return String(v||"").slice(0,5)}
@@ -202,10 +205,11 @@ export default function SalesWarRoomV2(){
         if(qf==="cold"&&!isCold(x,summary[String(x.id)]))return false;
         if(qf==="expected"&&!normalizeSalesValue(x.expected_value))return false;
       }
-      if(q){const hay=`${x.client_name||""} ${x.phone||""} ${x.budget||""} ${x.next_action||""} ${x.notes||""} ${x.campaign||""} ${arr(x.closing_keys).join(" ")}`.toLowerCase();if(!hay.includes(q))return false}
+      if(q){const hay=`${x.client_name||""} ${x.phone||""} ${x.budget||""} ${x.next_action||""} ${x.notes||""} ${x.campaign||""} ${arr(x.closing_keys).join(" ")}`.toLowerCase();if(!hay.includes(q)&&!matchesPhone(x,q))return false}
       return true;
     });
   },[pipeline,query,filters,summary,today]);
+  const phoneResults=useMemo(()=>phoneQuery(query)?pipeline.filter((x:any)=>matchesPhone(x,query)):null,[pipeline,query]);
   const filtered=useMemo(()=>baseFiltered.filter((x:any)=>{
     if(filters.stage!=="all"&&x.stage!==filters.stage)return false;
     if(filters.stage==="all"&&!filters.showClosed&&view!=="stages"&&view!=="funnel"&&closedStages.includes(x.stage))return false;
@@ -280,7 +284,7 @@ export default function SalesWarRoomV2(){
     <header className="sticky top-0 z-30 bg-[#17191E] text-white">
       <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-3 px-3 py-2.5 md:px-6">
         <div className="min-w-0"><div className="text-[10px] font-bold tracking-[.18em] text-slate-400">TYCOONS · SALES WAR ROOM</div><div className="truncate text-base font-bold">{name}</div></div>
-        <label className="order-3 flex h-10 w-full items-center gap-2 rounded-xl bg-[#2A2D34] px-3 text-slate-300 md:order-none md:ms-4 md:w-80"><IconSearch/><input ref={searchRef} value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("Search my clients…  ( / )","دور في عملائي…  ( / )")} className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-400"/></label>
+        <label className="order-3 flex h-10 w-full items-center gap-2 rounded-xl bg-[#2A2D34] px-3 text-slate-300 md:order-none md:ms-4 md:w-80"><IconSearch/><input ref={searchRef} value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("Name or phone…  ( / )","اسم أو رقم…  ( / )")} className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-400"/></label>
         <div data-war-room-actions className="ms-auto flex items-center gap-2 text-xs">
           <button onClick={goClassic} className="h-9 whitespace-nowrap rounded-xl border border-slate-600 px-3 font-bold text-white hover:bg-white/10"><span className="md:hidden">V1</span><span className="hidden md:inline">{t("Classic version","النسخة القديمة")}</span></button>
           <button onClick={()=>setLang(lang==="ar"?"en":"ar")} className="h-9 rounded-xl border border-slate-600 px-3 font-bold text-white hover:bg-white/10">{lang==="ar"?"EN":"عربي"}</button>
@@ -344,12 +348,14 @@ export default function SalesWarRoomV2(){
       {/* ---------- body ---------- */}
       <div className="mt-4 flex gap-4 pb-10">
         <section className="min-w-0 flex-1">
+          {phoneResults?.length ? <Group title={t("Phone matches · All my stages","نتائج الرقم · كل مراحل عملائي")} hint="" tone="bg-emerald-50 text-emerald-900" rows={phoneResults} {...rowProps}/> : <>
           {view==="followups"&&<FollowUpsView rows={filtered} sortKey={filters.sort} {...rowProps}/>}
           {view==="table"&&<TableView rows={filtered} sortKey={filters.sort} {...rowProps} onPatch={async(id:string,body:any)=>{try{await patchLead(id,body);flash(t("Saved","اتحفظ"))}catch(e:any){flashError(e)}}}/>}
           {view==="stages"&&<StagesView rows={filtered} stageTab={stageTab} setStageTab={setStageTab} onReorder={reorder} {...rowProps}/>}
           {view==="board"&&<BoardView rows={filtered} onReorder={reorder} {...rowProps}/>}
           {view==="calendar"&&<CalendarView rows={filtered} {...rowProps}/>}
           {view==="funnel"&&<FunnelView rows={filtered} lang={lang} t={t} onPick={(s:string)=>{setF({stage:s});setView("followups")}}/>}
+          </>}
         </section>
         {selected&&<LeadPanel key={String(selected.id)} lead={selected} token={token} lang={lang} t={t} summary={summary[String(selected.id)]}
           onClose={()=>setSelectedId("")} onStage={(s:string)=>requestStage(selected,s)}
@@ -399,10 +405,7 @@ function StagePicker({lead,lang,onStage}:any){
   return <select aria-label="Stage" value={lead.stage} onClick={e=>e.stopPropagation()} onChange={e=>{e.stopPropagation();onStage(lead,e.target.value)}} className={`h-7 max-w-full cursor-pointer rounded-full border px-2 text-[11px] font-bold ${stageTone[lead.stage]||stageTone["New Lead"]}`}>{stages.map(s=><option key={s} value={s}>{stageLabel(s,lang)}</option>)}</select>;
 }
 function QuickActions({lead,t,onOpen}:any){
-  const call=phoneForCall(lead.phone),wa=whatsappLink(lead.phone);
   return <div className="flex shrink-0 gap-1.5" onClick={e=>e.stopPropagation()}>
-    {call?<a href={`tel:${call}`} aria-label={t("Call","اتصال")} className="grid h-9 w-9 place-items-center rounded-lg border border-[#E4E0D8] bg-white hover:bg-slate-50"><IconPhone/></a>:null}
-    {wa?<a href={wa} target="_blank" rel="noreferrer" aria-label="WhatsApp" className="grid h-9 w-9 place-items-center rounded-lg bg-[#25D366] text-white hover:bg-[#1EBE5A]"><IconChat/></a>:null}
     <button onClick={()=>onOpen(String(lead.id))} className="h-9 whitespace-nowrap rounded-lg bg-[#17191E] px-3 text-xs font-bold text-white hover:bg-black">+ {t("Feedback","فيدباك")}</button>
   </div>;
 }
@@ -441,6 +444,7 @@ function LeadRow({lead,lang,t,summary,token,selectedId,onOpen,onStage,handle}:an
     <div className="min-w-0">
       <div className="truncate text-sm font-bold">{handle&&<span aria-hidden="true" className="me-1 cursor-grab font-normal text-slate-400">⋮⋮</span>}{lead.client_name}</div>
       <div className="truncate text-xs text-slate-500">{[budgetText(lead),lead.expected_value?formatSalesEgp(lead.expected_value):"",arr(lead.areas).map(a=>listLabel(a,lang,arArea)).join("/"),lead.campaign].filter(Boolean).join(" · ")||"—"}</div>
+      <ContactNumbers lead={lead} ar={lang==="ar"}/>
       <InterestChips lead={lead} lang={lang}/><ClosingKey lead={lead}/>
     </div>
     <div className="hidden md:block"><StagePicker lead={lead} lang={lang} onStage={onStage}/></div>
@@ -537,6 +541,7 @@ function BoardView({rows,onReorder,...rest}:any){
       <div className="mb-2 flex items-center gap-2 px-1 text-sm font-bold">{stageLabel(s,lang)}<span className="font-mono text-xs text-slate-500">{list.length}</span><span className="ms-auto font-mono text-xs text-slate-600">{sum?formatSalesEgp(sum).replace("EGP ",""):""}</span></div>
       <div className="min-h-16 space-y-2">{list.map((x:any)=>{const due=dueInfo(x,lang);return <div key={x.id} {...drag.props(list,x)} onClick={()=>onOpen(String(x.id))} className={`cursor-pointer space-y-2 rounded-xl border bg-white p-3 shadow-sm ${selectedId===String(x.id)?"border-2 border-[#17191E]":"border-[#E4E0D8]"} ${drag.dragId===String(x.id)?"opacity-50":""}`}>
         <div className="flex items-start gap-2"><span aria-hidden="true" className="cursor-grab text-slate-400">⋮⋮</span><div className="min-w-0 flex-1"><div className="truncate text-sm font-bold">{x.client_name}</div><div className="truncate text-xs text-slate-500">{budgetText(x)||"—"}</div><InterestChips lead={x} lang={lang}/><ClosingKey lead={x}/></div>{x.expected_value?<span className="font-mono text-xs font-semibold text-emerald-700">{formatSalesEgp(x.expected_value).replace("EGP ","")}</span>:null}</div>
+        <ContactNumbers lead={x} ar={lang==="ar"}/>
         <div className="flex items-center gap-1.5"><span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold ${due.tone}`}>{due.label}</span><span className="truncate text-xs font-semibold">{x.next_action||"—"}</span></div>
         <div className="flex items-center justify-between"><TouchBadge lead={x} summary={summary} lang={lang}/><QuickActions lead={x} t={t} onOpen={onOpen}/></div>
       </div>})}</div>
@@ -558,7 +563,7 @@ function TableView({rows,onPatch,sortKey,...rest}:any){
       <thead className="bg-[#F6F4EF] text-[11px] tracking-wide text-slate-500"><tr>{[t("CLIENT","العميل"),t("PHONE","الموبايل"),t("STAGE","المرحلة"),t("INTEREST","الاهتمام"),t("AREA","المنطقة"),t("BUDGET","الميزانية"),t("EXPECTED","متوقع"),t("TOUCH","آخر تواصل"),t("FOLLOW-UP","المتابعة"),t("NEXT STEP","الخطوة الجاية"),t("CLOSING KEY","مفتاح القفل"),""].map((h,i)=><th key={i} className="whitespace-nowrap p-2.5 text-start">{h}</th>)}</tr></thead>
       <tbody>{sorted.map((x:any)=>{const due=dueInfo(x,lang);return <tr key={x.id} className={`border-t border-[#EEEBE5] align-top ${selectedId===String(x.id)?"bg-[#F6F4EF]":"hover:bg-[#FBFAF7]"}`}>
         <td className="p-2.5"><button onClick={()=>onOpen(String(x.id))} className="text-start font-bold hover:underline">{x.client_name}</button></td>
-        <td className="whitespace-nowrap p-2.5 font-mono text-xs" dir="ltr">{x.phone||"—"}</td>
+        <td className="whitespace-nowrap p-2.5 font-mono text-xs" dir="ltr"><ContactNumbers lead={x} ar={lang==="ar"}/></td>
         <td className="p-2.5"><StagePicker lead={x} lang={lang} onStage={onStage}/></td>
         <td className="p-2.5"><InterestChips lead={x} lang={lang}/></td>
         <td className="p-2.5 text-xs">{arr(x.areas).map(a=>listLabel(a,lang,arArea)).join(" / ")||"—"}</td>
@@ -692,6 +697,7 @@ function LeadPanel({lead,token,lang,t,summary,onClose,onStage,onSaved,onError,wa
             {wa&&<a href={wa} target="_blank" rel="noreferrer" aria-label="WhatsApp" className="grid h-10 w-10 place-items-center rounded-xl bg-[#25D366] text-white"><IconChat/></a>}
             <button onClick={onClose} aria-label={t("Close","قفل")} className="grid h-10 w-10 place-items-center rounded-xl border border-[#E4E0D8]"><IconX/></button>
           </div>
+          <ContactNumbers lead={lead} extra ar={lang==="ar"}/>
           <div className="mt-3 flex flex-wrap gap-1.5">{stages.map(s=><button key={s} disabled={saving} onClick={()=>{if(s!==lead.stage&&s==="Warm"&&warmProblem({stage:s,next_action:nextAction,next_action_date:nextDate,next_action_trigger:lead.next_action_trigger}))return onError("warm_requires_next_action");onStage(s)}} className={`h-8 rounded-full border px-2.5 text-xs ${lead.stage===s?`font-bold ${stageTone[s]}`:"border-[#D8D3C9] bg-white font-semibold text-slate-700 hover:border-slate-500"}`}>{stageLabel(s,lang)}</button>)}</div>
           {lead.stage==="Meeting Scheduled"&&lead.meeting_date&&<div className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-xs font-bold text-blue-900">{t("Meeting","الميعاد")}: {lead.meeting_date} {timeShort(lead.meeting_time)} · {listLabel(lead.meeting_location||"",lang,arMeeting)}</div>}
           {lead.stage==="Lost / Dead"&&lead.lost_reason&&<div className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-800">{t("Lost because","خسرناه بسبب")}: {listLabel(lead.lost_reason,lang,arLost)}</div>}
