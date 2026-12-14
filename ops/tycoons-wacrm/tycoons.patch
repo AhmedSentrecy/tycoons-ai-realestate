@@ -1,0 +1,1221 @@
+diff --git a/.env.example b/.env.example
+index a5d3237..7f2142b 100644
+--- a/.env.example
++++ b/.env.example
+@@ -148,3 +148,8 @@ NEXT_PUBLIC_APP_LOCALE=en
+ # operator intentionally runs an Ollama, vLLM, or similar service on a
+ # private network reachable by this app. This must never be user-controlled.
+ # AI_PROVIDER_ALLOWED_PRIVATE_HOSTS=127.0.0.1,ollama.internal
++
++# Server-only. A pre-provisioned, verified owner in the dedicated project.
++TYCOONS_OWNER_UUID=
++# Exact WABA_ID:PHONE_NUMBER_ID pairs, separated by commas. Empty blocks setup.
++TYCOONS_ALLOWED_LINES=
+diff --git a/messages/en.json b/messages/en.json
+index b409c0d..82056aa 100644
+--- a/messages/en.json
++++ b/messages/en.json
+@@ -1,23 +1,23 @@
+ {
+   "LoginPage": {
+     "titleAccept": "Sign in to accept",
+-    "titleWelcome": "Welcome back",
++    "titleWelcome": "Tycoons CRM",
+     "descAccept": "Sign in and we'll take you to the invitation.",
+-    "descWelcome": "Sign in to your account",
++    "descWelcome": "WhatsApp · Sales Workspace",
+     "emailLabel": "Email",
+     "emailPlaceholder": "you@example.com",
+     "passwordLabel": "Password",
+     "forgotPassword": "Forgot password?",
+     "passwordPlaceholder": "Enter your password",
+     "signingIn": "Signing in...",
+-    "signIn": "Sign in",
++    "signIn": "تسجيل الدخول",
+     "noAccount": "Don't have an account?",
+     "createAccount": "Create account",
+     "linkExpired": "That link has expired. For a password reset, use “Forgot password?” to request a new one; if you were confirming your email, sign up again.",
+     "linkInvalid": "That link couldn’t be used to sign you in. If you were confirming your email, it may already be verified — just sign in below. For a password reset, request a new link and open it in the same browser you requested it from."
+   },
+   "Sidebar": {
+-    "title": "CRM Template for WhatsApp",
++    "title": "Tycoons CRM",
+     "primaryNav": "Primary",
+     "dashboard": "Dashboard",
+     "inbox": "Inbox",
+@@ -2314,7 +2314,7 @@
+     "titleJoin": "Create account & join",
+     "title": "Create account",
+     "descJoin": "Verify your email, then accept the invitation to join your team.",
+-    "desc": "Get started with CRM Template for WhatsApp",
++    "desc": "Get started with Tycoons CRM",
+     "fullNameLabel": "Full name",
+     "fullNamePlaceholder": "John Doe",
+     "emailLabel": "Email",
+@@ -2326,7 +2326,7 @@
+     "creating": "Creating account...",
+     "submit": "Create account",
+     "haveAccount": "Already have an account?",
+-    "signIn": "Sign in"
++    "signIn": "تسجيل الدخول"
+   },
+   "ForgotPasswordPage": {
+     "checkEmailTitle": "Check your email",
+@@ -2380,7 +2380,7 @@
+     "verifying": "Verifying invitation…",
+     "tryAgain": "Try again",
+     "createNewAccount": "Create a new account instead",
+-    "signIn": "Sign in",
++    "signIn": "تسجيل الدخول",
+     "invitedTo": "You're invited to <account>{name}</account>",
+     "joinAs": "You'll join as <badge>{role}</badge>. Link valid until {date}.",
+     "accepting": "Accepting…",
+diff --git a/next.config.ts b/next.config.ts
+index 4390dd4..b3bb27f 100644
+--- a/next.config.ts
++++ b/next.config.ts
+@@ -20,6 +20,7 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
+  *     can't silently opt back in.
+  */
+ const SECURITY_HEADERS = [
++  {key:"X-Robots-Tag", value:"noindex, nofollow, noarchive, nosnippet"},
+   {
+     key: "Strict-Transport-Security",
+     value: "max-age=63072000; includeSubDomains; preload",
+diff --git a/src/app/(auth)/login/page.tsx b/src/app/(auth)/login/page.tsx
+index 73359d5..98417b8 100644
+--- a/src/app/(auth)/login/page.tsx
++++ b/src/app/(auth)/login/page.tsx
+@@ -1,21 +1,21 @@
+-"use client";
++'use client';
+ 
+-import { Suspense, useState } from "react";
+-import { useSearchParams } from "next/navigation";
+-import Link from "next/link";
+-import { useTranslations } from "next-intl";
+-import { createClient } from "@/lib/supabase/client";
+-import { Button } from "@/components/ui/button";
+-import { Input } from "@/components/ui/input";
+-import { Label } from "@/components/ui/label";
++import { Suspense, useState } from 'react';
++import { useSearchParams } from 'next/navigation';
++import Link from 'next/link';
++import { useTranslations } from 'next-intl';
++import { createClient } from '@/lib/supabase/client';
++import { Button } from '@/components/ui/button';
++import { Input } from '@/components/ui/input';
++import { Label } from '@/components/ui/label';
+ import {
+   Card,
+   CardContent,
+   CardDescription,
+   CardHeader,
+   CardTitle,
+-} from "@/components/ui/card";
+-import { MessageSquare, UsersRound } from "lucide-react";
++} from '@/components/ui/card';
++import { MessageSquare, UsersRound } from 'lucide-react';
+ 
+ // `useSearchParams` opts the component out of static prerendering
+ // unless it sits under a Suspense boundary. We split the form into
+@@ -35,20 +35,21 @@ function LoginPageInner() {
+   // Forwarded from `/join/<token>` when the visitor already has an
+   // account. After a successful sign-in we send them to the join
+   // page to accept rather than to /dashboard.
+-  const inviteToken = searchParams.get("invite");
+-  const t = useTranslations("LoginPage");
++  const inviteToken = searchParams.get('invite');
++  const t = useTranslations('LoginPage');
+   // Set by /auth/callback when an emailed link (confirmation, password
+   // reset) could not be turned into a session — see src/lib/auth/callback.ts.
+-  const linkError = searchParams.get("error");
++  const linkError = searchParams.get('error');
+   const linkErrorMessage =
+-    linkError === "link_expired"
+-      ? t("linkExpired")
+-      : linkError === "link_invalid"
+-        ? t("linkInvalid")
++    linkError === 'link_expired'
++      ? t('linkExpired')
++      : linkError === 'link_invalid'
++        ? t('linkInvalid')
+         : null;
+ 
+-  const [email, setEmail] = useState("");
+-  const [password, setPassword] = useState("");
++  const [owner, toggle] = useState(!inviteToken);
++  const [email, setEmail] = useState('');
++  const [password, setPassword] = useState('');
+   const [error, setError] = useState<string | null>(null);
+   const [loading, setLoading] = useState(false);
+   const supabase = createClient();
+@@ -58,6 +59,42 @@ function LoginPageInner() {
+     setError(null);
+     setLoading(true);
+ 
++    sessionStorage.removeItem('tycoons-owner');
++    if (owner) {
++      try {
++        const auth = await fetch(
++          'https://coqnjymekrkoausiiytm.supabase.co/functions/v1/sales-war-room/login',
++          {
++            method: 'POST',
++            headers: { 'Content-Type': 'application/json' },
++            body: JSON.stringify({ password }),
++            redirect: 'error',
++          }
++        );
++        if (!auth.ok) throw Error();
++        const { token } = await auth.json();
++        const res = await fetch('/api/tycoons', {
++          method: 'POST',
++          headers: { 'Content-Type': 'application/json' },
++          body: JSON.stringify({ token }),
++        });
++        if (!res.ok) {
++          setError(
++            res.status === 503
++              ? 'حساب المالك لسه محتاج ربط'
++              : 'تعذر التحقق من صلاحية المالك'
++          );
++          setLoading(false);
++          return;
++        }
++        sessionStorage.setItem('tycoons-owner', 'yes');
++        window.location.href = '/inbox';
++      } catch {
++        setError('تعذّر تسجيل الدخول');
++        setLoading(false);
++      }
++      return;
++    }
+     const { error } = await supabase.auth.signInWithPassword({
+       email,
+       password,
+@@ -79,28 +116,26 @@ function LoginPageInner() {
+     // reload the invite-accept flow already uses in join/[token].
+     const destination = inviteToken
+       ? `/join/${encodeURIComponent(inviteToken)}`
+-      : "/dashboard";
++      : '/inbox';
+     window.location.href = destination;
+   };
+ 
+   return (
+-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+-      <Card className="w-full max-w-md border-border bg-card">
++    <div className="bg-background flex min-h-screen items-center justify-center px-4">
++      <Card className="border-border bg-card w-full max-w-md">
+         <CardHeader className="items-center text-center">
+-          <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
++          <div className="bg-primary/10 mb-2 flex h-12 w-12 items-center justify-center rounded-xl">
+             {inviteToken ? (
+-              <UsersRound className="h-6 w-6 text-primary" />
++              <UsersRound className="text-primary h-6 w-6" />
+             ) : (
+-              <MessageSquare className="h-6 w-6 text-primary" />
++              <MessageSquare className="text-primary h-6 w-6" />
+             )}
+           </div>
+-          <CardTitle className="text-xl text-foreground">
++          <CardTitle className="text-foreground text-xl">
+             {inviteToken ? t('titleAccept') : t('titleWelcome')}
+           </CardTitle>
+           <CardDescription className="text-muted-foreground">
+-            {inviteToken
+-              ? t('descAccept')
+-              : t('descWelcome')}
++            {inviteToken ? t('descAccept') : t('descWelcome')}
+           </CardDescription>
+         </CardHeader>
+         <CardContent>
+@@ -116,20 +151,46 @@ function LoginPageInner() {
+               </div>
+             )}
+ 
+-            <div className="flex flex-col gap-2">
+-              <Label htmlFor="email" className="text-muted-foreground">
+-                {t('emailLabel')}
+-              </Label>
+-              <Input
+-                id="email"
+-                type="email"
+-                placeholder={t('emailPlaceholder')}
+-                value={email}
+-                onChange={(e) => setEmail(e.target.value)}
+-                required
+-                className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+-              />
+-            </div>
++            {!inviteToken && (
++              <div className="flex gap-2">
++                {[true, false].map((value) => (
++                  <Button
++                    key={String(value)}
++                    variant={value === owner ? 'default' : 'outline'}
++                    type="button"
++                    className="flex-1"
++                    disabled={loading}
++                    onClick={() => {
++                      toggle(value);
++                      setPassword('');
++                      setError(null);
++                    }}
++                  >
++                    {value ? 'Super Admin' : 'فريق المبيعات'}
++                  </Button>
++                ))}
++              </div>
++            )}
++            {owner ? (
++              <p dir="rtl" className="text-muted-foreground text-sm">
++                استخدم باسورد الـ Owner بتاع Sales War Room
++              </p>
++            ) : (
++              <div className="flex flex-col gap-2">
++                <Label htmlFor="email" className="text-muted-foreground">
++                  {t('emailLabel')}
++                </Label>
++                <Input
++                  id="email"
++                  type="email"
++                  placeholder={t('emailPlaceholder')}
++                  value={email}
++                  onChange={(e) => setEmail(e.target.value)}
++                  required
++                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
++                />
++              </div>
++            )}
+ 
+             <div className="flex flex-col gap-2">
+               <Label htmlFor="password" className="text-muted-foreground">
+@@ -145,36 +206,24 @@ function LoginPageInner() {
+                 className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+               />
+               {/* Below the input so Tab goes email -> password -> link. */}
+-              <Link
+-                href="/forgot-password"
+-                className="self-end text-sm text-primary hover:text-primary/80"
+-              >
+-                {t('forgotPassword')}
+-              </Link>
++              {!owner && (
++                <Link
++                  href="/forgot-password"
++                  className="text-primary hover:text-primary/80 self-end text-sm"
++                >
++                  {t('forgotPassword')}
++                </Link>
++              )}
+             </div>
+ 
+             <Button
+               type="submit"
+               disabled={loading}
+-              className="mt-2 h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
++              className="bg-primary text-primary-foreground hover:bg-primary/90 mt-2 h-10 w-full disabled:opacity-50"
+             >
+               {loading ? t('signingIn') : t('signIn')}
+             </Button>
+           </form>
+-
+-          <p className="mt-6 text-center text-sm text-muted-foreground">
+-            {t('noAccount')}{" "}
+-            <Link
+-              href={
+-                inviteToken
+-                  ? `/signup?invite=${encodeURIComponent(inviteToken)}`
+-                  : "/signup"
+-              }
+-              className="text-primary hover:text-primary/80"
+-            >
+-              {t('createAccount')}
+-            </Link>
+-          </p>
+         </CardContent>
+       </Card>
+     </div>
+diff --git a/src/app/(auth)/signup/page.tsx b/src/app/(auth)/signup/page.tsx
+index 498550e..1cc2a78 100644
+--- a/src/app/(auth)/signup/page.tsx
++++ b/src/app/(auth)/signup/page.tsx
+@@ -1,254 +1,2 @@
+-"use client";
+-
+-import { Suspense, useState } from "react";
+-import Link from "next/link";
+-import { useSearchParams } from "next/navigation";
+-import { useTranslations } from "next-intl";
+-import { createClient } from "@/lib/supabase/client";
+-import { Button } from "@/components/ui/button";
+-import { Input } from "@/components/ui/input";
+-import { Label } from "@/components/ui/label";
+-import {
+-  Card,
+-  CardContent,
+-  CardDescription,
+-  CardHeader,
+-  CardTitle,
+-} from "@/components/ui/card";
+-import { MessageSquare, CheckCircle, UsersRound } from "lucide-react";
+-
+-// `useSearchParams` opts the component out of static prerendering
+-// unless wrapped in Suspense — same pattern as /login.
+-export default function SignupPage() {
+-  return (
+-    <Suspense fallback={null}>
+-      <SignupPageInner />
+-    </Suspense>
+-  );
+-}
+-
+-function SignupPageInner() {
+-  const searchParams = useSearchParams();
+-  // When the user lands here from `/join/<token>` we carry the
+-  // invite token in the query so it survives the signup → email
+-  // verification → redirect round-trip. `emailRedirectTo` below
+-  // sends the verified user to /join/<token> so they land on the
+-  // redeem step instead of being dropped on /dashboard.
+-  const inviteToken = searchParams.get("invite");
+-  const t = useTranslations("SignupPage");
+-
+-  const [fullName, setFullName] = useState("");
+-  const [email, setEmail] = useState("");
+-  const [password, setPassword] = useState("");
+-  const [confirmPassword, setConfirmPassword] = useState("");
+-  const [error, setError] = useState<string | null>(null);
+-  const [loading, setLoading] = useState(false);
+-  const [success, setSuccess] = useState(false);
+-  const supabase = createClient();
+-
+-  const handleSignup = async (e: React.FormEvent) => {
+-    e.preventDefault();
+-    setError(null);
+-
+-    if (password !== confirmPassword) {
+-      setError(t("passwordsMismatch"));
+-      return;
+-    }
+-
+-    if (password.length < 6) {
+-      setError(t("passwordTooShort"));
+-      return;
+-    }
+-
+-    setLoading(true);
+-
+-    // Always name our own origin as the place the confirmation link
+-    // returns to. Previously this was left unset unless an invite was
+-    // involved, so Supabase fell back to its Site URL — which on a
+-    // freshly-created or self-hosted project is `http://localhost:3000`
+-    // (issue #595) — and even when the Site URL was right the link
+-    // landed on `/` with an unexchanged `?code=`, so the user had to
+-    // sign in again after verifying. /auth/callback exchanges the link
+-    // for a session and forwards to `next` (issue #592). Supabase still
+-    // has to allow this origin under Authentication → URL Configuration
+-    // → Redirect URLs; see docs/auth-emails.md.
+-    const next = inviteToken
+-      ? `/join/${encodeURIComponent(inviteToken)}`
+-      : "/dashboard";
+-    const emailRedirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
+-
+-    const { error } = await supabase.auth.signUp({
+-      email,
+-      password,
+-      options: {
+-        data: {
+-          full_name: fullName,
+-        },
+-        emailRedirectTo,
+-      },
+-    });
+-
+-    if (error) {
+-      setError(error.message);
+-      setLoading(false);
+-      return;
+-    }
+-
+-    setSuccess(true);
+-    setLoading(false);
+-  };
+-
+-  if (success) {
+-    return (
+-      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+-        <Card className="w-full max-w-md border-border bg-card">
+-          <CardHeader className="items-center text-center">
+-            <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
+-              <CheckCircle className="h-6 w-6 text-primary" />
+-            </div>
+-            <CardTitle className="text-xl text-foreground">
+-              {t("checkEmailTitle")}
+-            </CardTitle>
+-            <CardDescription className="text-muted-foreground">
+-              {t.rich("checkEmailDesc", {
+-                email,
+-                strong: (chunks) => (
+-                  <span className="text-foreground">{chunks}</span>
+-                ),
+-              })}
+-            </CardDescription>
+-          </CardHeader>
+-          <CardContent>
+-            <Link
+-              href={
+-                inviteToken
+-                  ? `/login?invite=${encodeURIComponent(inviteToken)}`
+-                  : "/login"
+-              }
+-            >
+-              <Button
+-                variant="outline"
+-                className="w-full border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+-              >
+-                {t("backToSignIn")}
+-              </Button>
+-            </Link>
+-          </CardContent>
+-        </Card>
+-      </div>
+-    );
+-  }
+-
+-  return (
+-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+-      <Card className="w-full max-w-md border-border bg-card">
+-        <CardHeader className="items-center text-center">
+-          <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
+-            {inviteToken ? (
+-              <UsersRound className="h-6 w-6 text-primary" />
+-            ) : (
+-              <MessageSquare className="h-6 w-6 text-primary" />
+-            )}
+-          </div>
+-          <CardTitle className="text-xl text-foreground">
+-            {inviteToken ? t("titleJoin") : t("title")}
+-          </CardTitle>
+-          <CardDescription className="text-muted-foreground">
+-            {inviteToken ? t("descJoin") : t("desc")}
+-          </CardDescription>
+-        </CardHeader>
+-        <CardContent>
+-          <form onSubmit={handleSignup} className="flex flex-col gap-4">
+-            {error && (
+-              <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+-                {error}
+-              </div>
+-            )}
+-
+-            <div className="flex flex-col gap-2">
+-              <Label htmlFor="fullName" className="text-muted-foreground">
+-                {t("fullNameLabel")}
+-              </Label>
+-              <Input
+-                id="fullName"
+-                type="text"
+-                placeholder={t("fullNamePlaceholder")}
+-                value={fullName}
+-                onChange={(e) => setFullName(e.target.value)}
+-                required
+-                className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+-              />
+-            </div>
+-
+-            <div className="flex flex-col gap-2">
+-              <Label htmlFor="email" className="text-muted-foreground">
+-                {t("emailLabel")}
+-              </Label>
+-              <Input
+-                id="email"
+-                type="email"
+-                placeholder={t("emailPlaceholder")}
+-                value={email}
+-                onChange={(e) => setEmail(e.target.value)}
+-                required
+-                className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+-              />
+-            </div>
+-
+-            <div className="flex flex-col gap-2">
+-              <Label htmlFor="password" className="text-muted-foreground">
+-                {t("passwordLabel")}
+-              </Label>
+-              <Input
+-                id="password"
+-                type="password"
+-                placeholder={t("passwordPlaceholder")}
+-                value={password}
+-                onChange={(e) => setPassword(e.target.value)}
+-                required
+-                className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+-              />
+-            </div>
+-
+-            <div className="flex flex-col gap-2">
+-              <Label htmlFor="confirmPassword" className="text-muted-foreground">
+-                {t("confirmPasswordLabel")}
+-              </Label>
+-              <Input
+-                id="confirmPassword"
+-                type="password"
+-                placeholder={t("confirmPasswordPlaceholder")}
+-                value={confirmPassword}
+-                onChange={(e) => setConfirmPassword(e.target.value)}
+-                required
+-                className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+-              />
+-            </div>
+-
+-            <Button
+-              type="submit"
+-              disabled={loading}
+-              className="mt-2 h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+-            >
+-              {loading ? t("creating") : t("submit")}
+-            </Button>
+-          </form>
+-
+-          <p className="mt-6 text-center text-sm text-muted-foreground">
+-            {t("haveAccount")}{" "}
+-            <Link
+-              href={
+-                inviteToken
+-                  ? `/login?invite=${encodeURIComponent(inviteToken)}`
+-                  : "/login"
+-              }
+-              className="text-primary hover:text-primary/80"
+-            >
+-              {t("signIn")}
+-            </Link>
+-          </p>
+-        </CardContent>
+-      </Card>
+-    </div>
+-  );
+-}
++import {redirect} from "next/navigation"
++export default function Signup(){redirect("/login")}
+diff --git a/src/app/api/tycoons/route.test.ts b/src/app/api/tycoons/route.test.ts
+new file mode 100644
+index 0000000..b2c428e
+--- /dev/null
++++ b/src/app/api/tycoons/route.test.ts
+@@ -0,0 +1,112 @@
++import { test, expect, vi, beforeEach } from 'vitest';
++import { GET, POST } from './route';
++import { contactPhones, dialDigits, matchesPhone } from '@/lib/warRoomPhones';
++const state = vi.hoisted(() => ({
++  cookie: '',
++  id: 'owner',
++  sid: 'one',
++  verified: false,
++}));
++vi.mock('next/headers', () => ({
++  cookies: async () => ({ get: () => ({ value: state.cookie }) }),
++}));
++vi.mock('@/lib/supabase/server', () => ({
++  createClient: async () => ({
++    auth: {
++      getUser: async () => ({ data: { user: { id: state.id } } }),
++      getClaims: async () => ({ data: { claims: { session_id: state.sid } } }),
++      verifyOtp: async () => {
++        state.verified = true;
++        return { data: { user: { id: state.id } } };
++      },
++    },
++  }),
++}));
++vi.mock('@supabase/supabase-js', () => ({
++  createClient: () => ({
++    auth: {
++      admin: {
++        getUserById: async () => ({
++          data: {
++            user: {
++              id: 'owner',
++              email: 'owner@example.com',
++              email_confirmed_at: 'yes',
++            },
++          },
++        }),
++        generateLink: async () => ({
++          data: { user: { id: 'owner' }, properties: { hashed_token: 'mock' } },
++        }),
++      },
++    },
++  }),
++}));
++function login(origin = 'https://crm.test') {
++  return POST(
++    new Request('https://crm.test/api/tycoons', {
++      method: 'POST',
++      headers: { origin, 'content-type': 'application/json' },
++      body: JSON.stringify({ token: 'fake-token' }),
++    })
++  );
++}
++beforeEach(() => {
++  Object.assign(state, {
++    cookie: '',
++    id: 'owner',
++    sid: 'one',
++    verified: false,
++  });
++  vi.stubEnv('TYCOONS_OWNER_UUID', 'owner');
++  vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://crm.test');
++  vi.stubGlobal(
++    'fetch',
++    vi.fn(async () =>
++      Response.json({
++        agents: [{ id: '1', slug: 'one' }],
++        pipeline: [
++          { phone: '01012345678', notes: 'restricted', agent_id: '1' },
++        ],
++      })
++    )
++  );
++});
++test('foreign origin cannot start owner session', async () => {
++  expect((await login('https://foreign.test')).status).toBe(403);
++  expect(fetch).not.toHaveBeenCalled();
++});
++test('no owner access with sales-only token', async () => {
++  vi.stubGlobal(
++    'fetch',
++    vi.fn(async () => new Response(null, { status: 403 }))
++  );
++  expect((await login()).status).toBe(403);
++  expect(state.verified).toBe(false);
++});
++test('owner directory bound to verified user and session, omits notes', async () => {
++  const r = await login();
++  expect(r.status).toBe(200);
++  state.cookie = decodeURIComponent(
++    r.headers.get('set-cookie')!.split(';')[0].split('=')[1]
++  );
++  expect(state.cookie).not.toContain('fake-token');
++  expect((await (await GET()).json()).rows).toEqual([
++    { agent_id: '1', phone: '01012345678' },
++  ]);
++  state.id = 'agent';
++  expect((await GET()).status).toBe(403);
++  state.id = 'owner';
++  state.sid = 'other';
++  expect((await GET()).status).toBe(403);
++});
++test('alternate phone, Arabic digits, international prefix, no false suffix match', () => {
++  const row = {
++    phone: '01012345678',
++    crm_phones: ['٠١١ ٢٣٤٥ ٦٧٨٩', '00201123456789'],
++  };
++  expect(contactPhones(row)).toHaveLength(2);
++  expect(matchesPhone(row, '+20 11 2345-6789')).toBe(true);
++  expect(dialDigits(row.crm_phones[0])).toBe('201123456789');
++  expect(dialDigits('+9711123456789')).not.toBe(dialDigits(row.crm_phones[0]));
++});
+diff --git a/src/app/api/tycoons/route.ts b/src/app/api/tycoons/route.ts
+new file mode 100644
+index 0000000..cce1d05
+--- /dev/null
++++ b/src/app/api/tycoons/route.ts
+@@ -0,0 +1,122 @@
++import { NextResponse } from 'next/server';
++import { cookies } from 'next/headers';
++import { createClient as service } from '@supabase/supabase-js';
++import { createClient } from '@/lib/supabase/server';
++import { encrypt, decrypt } from '@/lib/whatsapp/encryption';
++import { checkRateLimit } from '@/lib/rate-limit';
++
++const api =
++  'https://coqnjymekrkoausiiytm.supabase.co/functions/v1/sales-war-room';
++const key = 'tycoons-directory';
++const deny = () =>
++  NextResponse.json({ error: 'Access denied' }, { status: 403 });
++async function read(path: string, token: string) {
++  const r = await fetch(api + path, {
++    headers: { 'x-admin-token': token },
++    cache: 'no-store',
++    redirect: 'error',
++    signal: AbortSignal.timeout(15000),
++  });
++  if (!r.ok) throw Error('Unauthorized');
++  return r.json();
++}
++export async function POST(req: Request) {
++  if (
++    !process.env.NEXT_PUBLIC_SITE_URL ||
++    req.headers.get('origin') !== process.env.NEXT_PUBLIC_SITE_URL ||
++    req.headers.get('content-type') !== 'application/json'
++  )
++    return deny();
++  const id = process.env.TYCOONS_OWNER_UUID;
++  if (!id)
++    return NextResponse.json({ error: 'Not configured' }, { status: 503 });
++  if (!checkRateLimit('tycoons-owner', { limit: 12, windowMs: 60000 }).success)
++    return new Response(null, { status: 429 });
++  try {
++    const { token } = await req.json();
++    if (typeof token !== 'string' || !token || token.length > 1500)
++      return deny();
++    if (!Array.isArray((await read('-owner-lead', token)).pipeline))
++      return deny();
++    const admin = service(
++      process.env.NEXT_PUBLIC_SUPABASE_URL!,
++      process.env.SUPABASE_SERVICE_ROLE_KEY!,
++      { auth: { persistSession: false, autoRefreshToken: false } }
++    ).auth.admin;
++    const {
++      data: { user },
++    } = await admin.getUserById(id);
++    if (!user?.email_confirmed_at || !user.email || user.id !== id)
++      return deny();
++    const link = await admin.generateLink({
++      type: 'magiclink',
++      email: user.email,
++    });
++    if (link.data.user?.id !== id || !link.data.properties?.hashed_token)
++      return deny();
++    const client = await createClient();
++    const result = await client.auth.verifyOtp({
++      type: 'email',
++      token_hash: link.data.properties.hashed_token,
++    });
++    if (result.data.user?.id !== id) return deny();
++    const sid = (await client.auth.getClaims()).data?.claims.session_id;
++    if (!sid) return deny();
++    const out = NextResponse.json({ ok: true });
++    out.cookies.set(key, encrypt(JSON.stringify({ sid, token })), {
++      httpOnly: true,
++      sameSite: 'strict',
++      secure: true,
++      path: '/api/tycoons',
++      maxAge: 28800,
++    });
++    return out;
++  } catch {
++    return deny();
++  }
++}
++export async function GET() {
++  try {
++    const raw = (await cookies()).get(key)?.value;
++    if (!raw) return deny();
++    const client = await createClient();
++    const {
++      data: { user },
++    } = await client.auth.getUser();
++    if (!user || user.id !== process.env.TYCOONS_OWNER_UUID) return deny();
++    const { sid, token } = JSON.parse(decrypt(raw));
++    if (!sid || sid !== (await client.auth.getClaims()).data?.claims.session_id)
++      return deny();
++    const [{ pipeline }, { agents }] = await Promise.all([
++      read('-owner-lead', token),
++      read('/admin-agents', token),
++    ]);
++    return NextResponse.json({
++      agents: agents.map((a: Record<string, string>) => ({
++        id: a.id,
++        name: a.name_ar || a.name_en || a.slug,
++      })),
++      rows: pipeline.map(
++        ({
++          agent_id,
++          client_name,
++          phone,
++          crm_phones,
++          stage,
++          next_action_date,
++          meeting_date,
++        }: Record<string, unknown>) => ({
++          agent_id,
++          client_name,
++          phone,
++          crm_phones,
++          stage,
++          next_action_date,
++          meeting_date,
++        })
++      ),
++    });
++  } catch {
++    return deny();
++  }
++}
+diff --git a/src/app/api/whatsapp/config/route.test.ts b/src/app/api/whatsapp/config/route.test.ts
+index d7b4c1d..b6a0f2d 100644
+--- a/src/app/api/whatsapp/config/route.test.ts
++++ b/src/app/api/whatsapp/config/route.test.ts
+@@ -124,6 +124,18 @@ vi.mock('@/lib/whatsapp/meta-api', () => meta)
+ import { DELETE, GET, POST } from './route'
+ import { __resetRateLimitForTests } from '@/lib/rate-limit'
+ 
++beforeEach(()=>vi.stubEnv('TYCOONS_ALLOWED_LINES','444555666:111222333,444555666:999888777'))
++
++it('blocks other provider lines before contacting Meta',async()=>{
++  const res=await saveConfig({phone_number_id:'777777'})
++  expect(res.status).toBe(403)
++  expect(metaCallCount()).toBe(0)
++})
++it('blocks registration by default',async()=>{
++  vi.stubEnv('TYCOONS_ALLOWED_LINES','')
++  expect((await saveConfig()).status).toBe(403)
++  expect(metaCallCount()).toBe(0)
++})
+ function saveConfig(overrides: Record<string, unknown> = {}) {
+   return POST(
+     new Request('http://localhost/api/whatsapp/config', {
+diff --git a/src/app/api/whatsapp/config/route.ts b/src/app/api/whatsapp/config/route.ts
+index a103405..bae4f3e 100644
+--- a/src/app/api/whatsapp/config/route.ts
++++ b/src/app/api/whatsapp/config/route.ts
+@@ -232,6 +232,14 @@ export async function POST(request: Request) {
+ 
+     const body = await request.json()
+     const { phone_number_id, waba_id, access_token, verify_token, pin } = body
++    // The provider's existing WABA must never be registered by mistake.
++    const allowed = (process.env.TYCOONS_ALLOWED_LINES ?? '').split(',')
++    if (typeof phone_number_id !== 'string' || typeof waba_id !== 'string' ||
++        !/^\d+$/.test(waba_id) || !/^\d+$/.test(phone_number_id) ||
++        !allowed.includes(waba_id + ':' + phone_number_id)) {
++      return NextResponse.json({error:'This WhatsApp line is not enabled for Tycoons CRM.'},{status:403})
++    }
++
+ 
+     if (!access_token || !phone_number_id) {
+       return NextResponse.json(
+diff --git a/src/app/globals.css b/src/app/globals.css
+index 62ab58b..a5380af 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -7,7 +7,7 @@
+ @theme inline {
+   --color-background: var(--background);
+   --color-foreground: var(--foreground);
+-  --font-sans: var(--font-sans);
++  --font-sans: system-ui, Arial, sans-serif;
+   --font-mono: var(--font-geist-mono);
+   --font-heading: var(--font-sans);
+   --color-sidebar-ring: var(--sidebar-ring);
+diff --git a/src/app/layout.tsx b/src/app/layout.tsx
+index a2b9796..e046289 100644
+--- a/src/app/layout.tsx
++++ b/src/app/layout.tsx
+@@ -1,7 +1,7 @@
+ import type { Metadata, Viewport } from "next";
+ import { NextIntlClientProvider } from 'next-intl';
+ import { getLocale, getMessages, getTranslations } from 'next-intl/server';
+-import { Inter } from "next/font/google";
++
+ import Script from "next/script";
+ import "./globals.css";
+ import { ThemeProvider } from "@/hooks/use-theme";
+@@ -15,11 +15,6 @@ import {
+   THEME_IDS,
+ } from "@/lib/themes";
+ 
+-const inter = Inter({
+-  variable: "--font-sans",
+-  subsets: ["latin"],
+-});
+-
+ export async function generateMetadata(): Promise<Metadata> {
+   const t = await getTranslations("Metadata");
+   return {
+@@ -30,12 +25,12 @@ export async function generateMetadata(): Promise<Metadata> {
+ 
+ const metadata: Metadata = {
+   title: {
+-    default: "wacrm",
+-    template: "%s — wacrm",
++    default: "Tycoons CRM",
++    template: "%s — Tycoons CRM",
+   },
+   robots: {
+     index: false,
+-    follow: false,
++    follow: false, noarchive: true,
+   },
+   icons: {
+     icon: [{ url: "/icon" }],
+@@ -97,7 +92,7 @@ export default async function RootLayout({
+       lang={locale}
+       data-theme={DEFAULT_THEME}
+       data-mode={DEFAULT_MODE}
+-      className={`${inter.variable} h-full antialiased`}
++      className={`h-full antialiased`}
+       // The `theme-boot` script below rewrites `data-theme` and
+       // `data-mode` on <html> from localStorage before React hydrates,
+       // so for any non-default choice the client DOM intentionally
+diff --git a/src/app/page.tsx b/src/app/page.tsx
+index 7073c07..cdece2c 100644
+--- a/src/app/page.tsx
++++ b/src/app/page.tsx
+@@ -1,5 +1,5 @@
+ import { redirect } from 'next/navigation'
+ 
+ export default function RootPage() {
+-  redirect('/dashboard')
++  redirect('/inbox')
+ }
+diff --git a/src/components/inbox/contact-sidebar.tsx b/src/components/inbox/contact-sidebar.tsx
+index 779c519..5b377c9 100644
+--- a/src/components/inbox/contact-sidebar.tsx
++++ b/src/components/inbox/contact-sidebar.tsx
+@@ -1,4 +1,5 @@
+ "use client";
++import {SalesDirectory} from "@/components/tycoons";
+ 
+ import { useState, useEffect, useCallback } from "react";
+ import { createClient } from "@/lib/supabase/client";
+@@ -197,7 +198,7 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
+             )}
+           </div>
+ 
+-          {/* Phone */}
++          <SalesDirectory key={contact.id} phone={contact.phone || ""} />
+           <div className="mt-4 space-y-2">
+             <button
+               onClick={handleCopyPhone}
+diff --git a/src/components/layout/header.tsx b/src/components/layout/header.tsx
+index 18ac0b1..9e635a8 100644
+--- a/src/components/layout/header.tsx
++++ b/src/components/layout/header.tsx
+@@ -1,4 +1,5 @@
+ "use client";
++import {SalesDirectory} from "@/components/tycoons";
+ 
+ import Link from "next/link";
+ import { usePathname } from "next/navigation";
+@@ -74,6 +75,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
+       </div>
+ 
+       <div className="flex items-center gap-1 sm:gap-2">
++        <SalesDirectory />
+         <ModeToggle />
+ 
+         <DropdownMenu>
+diff --git a/src/components/tycoons.tsx b/src/components/tycoons.tsx
+new file mode 100644
+index 0000000..8b90c62
+--- /dev/null
++++ b/src/components/tycoons.tsx
+@@ -0,0 +1,112 @@
++'use client';
++import { useEffect, useState, useRef } from 'react';
++import { contactPhones, dialDigits, matchesPhone } from '@/lib/warRoomPhones';
++type Row = {
++  agent_id: string;
++  client_name: string;
++  phone: string;
++  crm_phones?: string[];
++  stage: string;
++  next_action_date?: string;
++  meeting_date?: string;
++};
++type Directory = { rows: Row[]; agents: { id: string; name: string }[] };
++export function SalesDirectory({ phone }: { phone?: string }) {
++  const box = useRef<HTMLDialogElement>(null);
++  const [data, set] = useState<Directory>();
++  const [q, search] = useState('');
++  const [agent, select] = useState('');
++  const [error, fail] = useState(false);
++  const [enabled, show] = useState(false);
++  useEffect(() => show(sessionStorage.getItem('tycoons-owner') === 'yes'), []);
++  if (!enabled) return null;
++  async function open() {
++    set(undefined);
++    search('');
++    select('');
++    fail(false);
++    box.current?.showModal();
++    try {
++      const res = await fetch('/api/tycoons', { cache: 'no-store' });
++      if (!res.ok) throw Error();
++      set(await res.json());
++    } catch {
++      fail(true);
++    }
++  }
++  const rows = data?.rows.filter(
++    (r) =>
++      (!agent || agent === r.agent_id) &&
++      (phone === undefined ||
++        (!!dialDigits(phone) &&
++          contactPhones(r).some((p) => dialDigits(p) === dialDigits(phone)))) &&
++      (!q ||
++        r.client_name?.toLowerCase().includes(q.toLowerCase()) ||
++        matchesPhone(r, q))
++  );
++  return (
++    <>
++      <button
++        onClick={open}
++        className="bg-primary/10 text-primary rounded-lg px-3 py-2 text-xs font-semibold"
++      >
++        {phone === undefined ? 'عملاء السيلز' : 'ملف العميل في المبيعات'}
++      </button>
++      <dialog
++        ref={box}
++        dir="rtl"
++        className="bg-card text-foreground m-auto max-h-[82dvh] w-[min(94vw,740px)] rounded-2xl border p-5 shadow-xl backdrop:bg-black/50"
++        onClose={() => set(undefined)}
++      >
++        <div className="flex items-center justify-between">
++          <strong>عملاء Tycoons · {rows?.length ?? '…'}</strong>
++          <button onClick={() => box.current?.close()}>إغلاق ×</button>
++        </div>
++        {error ? (
++          <p>تعذر تحميل العملاء. سجّل الدخول بحساب المالك مرة تانية.</p>
++        ) : !data ? (
++          <p>جارٍ التحميل…</p>
++        ) : (
++          <>
++            <div className="my-4 flex flex-wrap gap-2">
++              <input
++                className="min-w-0 flex-1 rounded-lg border p-2"
++                aria-label="بحث"
++                placeholder="اسم العميل أو أي رقم"
++                value={q}
++                onChange={(e) => search(e.target.value)}
++              />
++              <select
++                className="bg-card rounded-lg border p-2"
++                aria-label="السيلز"
++                onChange={(e) => select(e.target.value)}
++                value={agent}
++              >
++                <option value="">كل السيلز</option>
++                {data.agents.map((a) => (
++                  <option key={a.id} value={a.id}>
++                    {a.name}
++                  </option>
++                ))}
++              </select>
++            </div>
++            {!rows?.length && <p>مفيش عميل مطابق.</p>}
++            {rows?.map((r, i) => (
++              <article key={i} className="border-t py-3 text-sm">
++                <b>{r.client_name}</b> ·{' '}
++                {data.agents.find((a) => a.id === r.agent_id)?.name} · {r.stage}
++                <div dir="ltr" className="text-muted-foreground text-right">
++                  {contactPhones(r).join(' · ')}
++                </div>
++                {r.next_action_date && (
++                  <span>المتابعة {r.next_action_date} </span>
++                )}
++                {r.meeting_date && <span>المقابلة {r.meeting_date}</span>}
++              </article>
++            ))}
++          </>
++        )}
++      </dialog>
++    </>
++  );
++}
+diff --git a/src/hooks/use-auth.tsx b/src/hooks/use-auth.tsx
+index 31fb0d6..ce0f513 100644
+--- a/src/hooks/use-auth.tsx
++++ b/src/hooks/use-auth.tsx
+@@ -382,6 +382,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
+ 
+   const signOut = useCallback(async () => {
+     const supabase = createClient();
++    sessionStorage.removeItem("tycoons-owner");
+     await supabase.auth.signOut();
+     setUser(null);
+     setProfile(null);
+diff --git a/src/lib/warRoomPhones.ts b/src/lib/warRoomPhones.ts
+new file mode 100644
+index 0000000..e4eb592
+--- /dev/null
++++ b/src/lib/warRoomPhones.ts
+@@ -0,0 +1,86 @@
++export type Contact = { phone?: string | null; crm_phones?: string[] | null };
++
++const callingCodes: Record<string, string> = {
++  EG: '20',
++  SA: '966',
++  AE: '971',
++  KW: '965',
++  QA: '974',
++  BH: '973',
++  OM: '968',
++  US: '1',
++  CA: '1',
++  GB: '44',
++  UK: '44',
++};
++
++function clean(value: unknown) {
++  const raw = String(value ?? '')
++    .normalize('NFKC')
++    .replace(/[٠-٩۰-۹]/g, (d) => String(d.charCodeAt(0) & 15))
++    .replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
++    .replace(/^\s*(?:tel:|https?:\/\/wa\.me\/)/i, '')
++    .trim();
++  const prefix = raw.match(/^([a-z]{2})[\s:-]+(.+)$/i);
++  const code = prefix && callingCodes[prefix[1].toUpperCase()];
++  if (!prefix || !code) return raw;
++  const number = prefix[2].replace(/^00/, '+');
++  if (number.startsWith('+')) return number;
++  const digits = number.replace(/\D/g, '');
++  return (
++    '+' +
++    (digits.startsWith(code) && digits.length > 10
++      ? digits
++      : code + digits.replace(/^0/, ''))
++  );
++}
++
++export function phoneDigits(value: unknown) {
++  return clean(value).replace(/\D/g, '');
++}
++
++export function phoneQuery(value: unknown) {
++  const text = clean(value);
++  return /^[\d\s+()./‐-―-]+$/.test(text) && phoneDigits(text).length >= 5;
++}
++
++// Keep explicit international numbers intact, including non-Egyptian contacts.
++export function dialDigits(value: unknown) {
++  const s = clean(value);
++  const d = phoneDigits(s).replace(/^00(?=\d{8})/, '');
++  if (/^(20|966|971|44)0\d{9,10}$/.test(d))
++    return d.replace(/^(20|966|971|44)0/, '$1');
++  if (/^01[0125]\d{8}$/.test(d)) return '2' + d;
++  if (/^1[0125]\d{8}$/.test(d) && !/^(?:\+|00)/.test(s)) return '20' + d;
++  return d;
++}
++
++export function contactPhones(row: Contact) {
++  const seen = new Set<string>();
++  return [
++    row.phone || '',
++    ...(Array.isArray(row.crm_phones) ? row.crm_phones : []),
++  ].filter((p) => {
++    const key = dialDigits(p);
++    if (!key || seen.has(key)) return false;
++    seen.add(key);
++    return true;
++  });
++}
++
++export function matchesPhone(row: Contact, query: unknown, suffixOnly = false) {
++  if (!phoneQuery(query)) return false;
++  const raw = phoneDigits(query);
++  const q = dialDigits(query);
++  const local = raw.replace(/^0/, '');
++  return contactPhones(row).some((p) => {
++    const d = dialDigits(p);
++    if (d === q || phoneDigits(p) === raw) return true;
++    if (raw.length <= 8) return suffixOnly ? d.endsWith(raw) : d.includes(raw);
++    if (/^(?:\+|00)/.test(clean(query))) return false;
++    return (
++      d.endsWith(raw) ||
++      (local.length >= 8 && d.endsWith(local) && d.length - local.length <= 3)
++    );
++  });
++}
