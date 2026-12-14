@@ -359,6 +359,7 @@ function exploreMoreHtml({ areaName, areaPath, apartmentsPath, apartmentsLabel, 
     apartmentsPath ? [apartmentsPath, apartmentsLabel] : null,
     developerPath ? [developerPath, `كل مشاريع ${developerName}`] : null,
     ["/ar/price-index", "سعر متر الشقة في كل منطقة"],
+    ["/ar/tools/installment-calculator", "احسب المقدم والقسط"],
     ["/ar/areas", "كل المناطق"],
     ["/ar/developers", "كل المطورين"],
   ].filter(Boolean);

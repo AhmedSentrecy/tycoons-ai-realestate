@@ -30,6 +30,7 @@ const {
 const { attachPublishedGuides, isProjectGuideArticle } = require("./_localized-project-content.cjs");
 const { projectForRemovedUnit, parseUnitParam } = require("./_unit-url.cjs");
 const { mergedArticleTarget, withoutMergedArticles } = require("./_merged-articles.cjs");
+const { renderTool, renderToolsIndex } = require("./_tools.cjs");
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const SUPABASE_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || "sb_publishable_6VFTijqKQB6RD7nIsSj_JQ_eEdoibGg";
@@ -122,6 +123,12 @@ exports.handler = async function handler(event) {
   const staticRoute = originalPath.match(/^\/(about|faq|methodology|corrections|contact|privacy)\/?$/);
   const directoryRoute = originalPath.match(/^\/(ar|en)(?:\/directory)?\/?$/);
   // /ar/areas and /ar/developers (no slug): index pages (Dec 2026).
+  // Calculators (Dec 2026): static, no inventory needed.
+  const toolsRoute = originalPath.match(/^\/ar\/tools(?:\/([a-z-]+))?\/?$/);
+  if (toolsRoute) {
+    const html = toolsRoute[1] ? renderTool(toolsRoute[1]) : renderToolsIndex();
+    if (html) return { statusCode: 200, headers: { ...CACHE_HEADERS, "content-type": "text/html; charset=utf-8" }, body: html };
+  }
   const indexRoute = originalPath.match(/^\/(ar|en)\/(areas|developers|price-index)\/?$/);
   const launchesRoute = /^\/offers-and-launches\/?$/.test(originalPath);
 
