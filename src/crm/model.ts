@@ -1,5 +1,5 @@
 export type Lead={
-  id:string;client_name:string;phone:string;crm_phones?:string[];stage:string;
+  agent_id?:string;id:string;client_name:string;phone:string;crm_phones?:string[];stage:string;
   campaign?:string;notes?:string;budget?:string;updated_at:string;next_action?:string;
   next_action_date?:string;next_action_time?:string;next_action_trigger?:string;
   meeting_date?:string;meeting_time?:string;meeting_location?:string;lost_reason?:string;

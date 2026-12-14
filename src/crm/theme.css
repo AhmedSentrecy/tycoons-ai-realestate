@@ -99,3 +99,14 @@ article b{color:#6c6539;font-size:12px}article svg{width:14px}article time{justi
  .agenda button{gap:10px}.toast{width:max-content;max-width:95%}.compose{padding:8px}.tabs button{font-size:11px;padding:6px}.tag{font-size:10px}.timeline{padding:14px 10px}
  .editor{gap:5px}.editor textarea,input,select,.search input{font-size:16px}.editor .primary{padding:9px 7px}.profile section{padding:12px 18px}
 }
+.roles{display:grid;grid-template-columns:1fr 1fr;padding:4px;gap:4px;border-radius:12px;background:#edf3f1;margin-bottom:20px}
+.gate .roles button{margin:0;padding:10px 4px;font-size:13px}
+.roles [aria-pressed=true]{color:white;background:var(--ink)}
+.ownerBar,.ownerBar label{display:flex;align-items:center;gap:12px}
+.ownerBar{background:white;justify-content:space-between;border-bottom:1px solid var(--border);padding:9px 20px}
+.ownerBar select{width:auto;font-size:13px;margin:0;padding:7px 12px;background:#f3f8f6;color:var(--green);font-weight:600}
+.agentName{display:block;color:var(--green);font-size:11px;font-weight:500}
+@media(max-width:760px){
+ .ownerBar{padding:7px 12px;gap:4px}.ownerBar label{gap:5px;font-size:11px}.ownerBar select{max-width:53vw;padding:6px}
+ .ownerBar small{font-size:10px}.ownerBar svg{display:none}
+}
