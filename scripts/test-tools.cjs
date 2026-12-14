@@ -1,7 +1,7 @@
 "use strict";
 // /ar/tools calculators (Dec 2026): formulas, pages, and the browser script matching the server.
 const assert = require("node:assert/strict");
-const { bindCalculator } = require("../public/calculators.js");
+const { bindCalculator } = require("../public/calculators.mjs");
 const t = require("../netlify/functions/_tools.cjs");
 let checks = 0;
 const check = (ok, m) => { assert.ok(ok, m); checks += 1; };
