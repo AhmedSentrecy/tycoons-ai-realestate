@@ -65,4 +65,23 @@ const nc = u.renderApartments(grouped, "new-cairo", "ar");
 check(nc.includes("شقق متاحة للبيع في التجمع الخامس الآن") && nc.includes('href="/ar/areas/sheikh-zayed/apartments-for-sale"'), "New Cairo keeps its wording and links the other apartments pages");
 u.setLiveApartmentAreas([]);
 
+// 4. Small samples (Dec 2026): an area with fewer than 5 projects is marked and kept out of the
+// "highest / cheapest area" answers, so 3 projects in a new area can't headline the index.
+const big = (prefix, location, count, sqmPrice) => {
+  const ps = Array.from({ length: count }, (_, i) => P(`${prefix}${i}`, `${prefix}-${i}`, `Dev ${prefix}${i}`, location));
+  const us = ps.flatMap((p, i) => [0, 1].map((k) => ({ ...units[0], id: `20000000-0000-4000-8000-${prefix.charCodeAt(0)}${String(i).padStart(4, "0")}${k}`.slice(0, 36), project_id: p.id, project_name: p.name, developer: p.developer, location, area_sqm: 100, starting_price: sqmPrice * 100 + k * 1000 })));
+  return { ps, us };
+};
+const nc5 = big("n", "New Cairo", 5, 80000);
+const sz5 = big("z", "Sheikh Zayed", 5, 95000);
+const nh3 = big("h", "New Heliopolis", 3, 150000);
+const mixed = u.groupProjects([...nc5.us, ...sz5.us, ...nh3.us], [...nc5.ps, ...sz5.ps, ...nh3.ps]);
+const mixedRows = u.priceIndexRows(mixed);
+check(mixedRows[0].area.slug === "new-heliopolis" && mixedRows[0].small && !mixedRows[1].small, "the small area stays in the table, flagged");
+const mixedHtml = u.renderPriceIndex(mixed, "ar");
+check(/أغلى منطقة في سعر متر الشقة دلوقتي الشيخ زايد/.test(mixedHtml), "the headline uses areas with 5+ projects");
+check(/هليوبوليس الجديدة<\/a> <small[^>]*>\(عينة صغيرة\)<\/small>/.test(mixedHtml), "the small area carries the «عينة صغيرة» mark");
+check(/عينة صغيرة» ومش بتدخل في أغلى وأرخص منطقة/.test(mixedHtml), "the method explains the mark");
+check(/أغلى منطقة في سعر متر الشقة دلوقتي الشيخ زايد \(120,000 جنيه للمتر\)/.test(html), "when every area is small, the table order still answers");
+
 console.log(`Price index and area apartments pages: all checks passed (${checks}).`);
