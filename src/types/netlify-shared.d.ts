@@ -150,3 +150,8 @@ declare module "*netlify/functions/_display-text.cjs" {
   /** The Arabic of a stored payment, delivery, finishing or bedrooms value, as the server pages show it. */
   export function arabicDisplay(value: unknown): string;
 }
+
+declare module "*netlify/functions/_article-text.cjs" {
+  /** A stored project-article paragraph in the page's Arabic, without internal lines. */
+  export function articleParagraphAr(paragraph: unknown): string;
+}

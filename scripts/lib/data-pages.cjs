@@ -465,7 +465,11 @@ function renderProjectStatic(shell, project, projectUnits, guides = [], faqConte
   // «أسئلة بالأرقام»: rent, yield, resale, plans, live offers and the developer's record, one sentence each.
   const numbersItems = numbersFaq({ projectName: project.name, developer: text(project.developer), card: project.expert, facts: project.salesFacts });
   const numbersUpdated = numbersFaqUpdated({ card: project.expert, facts: project.salesFacts || [] });
-  const storedArticle = arrayValue(project.article_sections);
+  // Stored paragraphs read like the rest of the page (_article-text.cjs, 14 Dec 2026).
+  const { articleParagraphAr } = require("../../netlify/functions/_article-text.cjs");
+  const storedArticle = arrayValue(project.article_sections).map((section) => section && typeof section === "object" && Array.isArray(section.paragraphs)
+    ? { ...section, paragraphs: section.paragraphs.map((paragraph) => typeof paragraph === "string" ? articleParagraphAr(paragraph) : paragraph) }
+    : section);
   let article = isIcityOctober && !hasWrittenArticle
     ? [...storedArticle, {
         heading: `موقع ${project.name} والـmaster plan`,

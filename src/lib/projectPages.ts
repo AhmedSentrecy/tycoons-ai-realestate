@@ -1,3 +1,4 @@
+import { articleParagraphAr } from "../../netlify/functions/_article-text.cjs";
 const viteEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {};
 
 const SUPABASE_URL =
@@ -73,7 +74,8 @@ function articleSections(value: unknown): ProjectArticleSection[] {
     if (!item || typeof item !== "object") return [];
     const record = item as Record<string, unknown>;
     const heading = text(record.heading);
-    const paragraphs = stringArray(record.paragraphs);
+    // Stored paragraphs read like the rest of the page (_article-text.cjs, 14 Dec 2026).
+    const paragraphs = stringArray(record.paragraphs).map((paragraph) => articleParagraphAr(paragraph)).filter(Boolean);
     return heading && paragraphs.length ? [{ heading, paragraphs }] : [];
   });
 }
