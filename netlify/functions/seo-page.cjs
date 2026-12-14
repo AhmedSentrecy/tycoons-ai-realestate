@@ -1,5 +1,5 @@
 "use strict";
-const { correctIcityGuide } = require("../../src/lib/icityGuide.mjs");
+const { correctIcityGuide } = require("./_icity-guide.cjs");
 
 const {
   CACHE_HEADERS,

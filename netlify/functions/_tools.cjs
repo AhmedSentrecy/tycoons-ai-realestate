@@ -8,7 +8,7 @@
 
 const { renderPage, breadcrumbSchema, escapeHtml, WHATSAPP_NUMBER } = require("./_seo-utils.cjs");
 
-const { calculate, installment, purchaseCosts, rentalYield, inputAttributes, fmt } = require("../../public/calculators.mjs");
+const { calculate, installment, purchaseCosts, rentalYield, inputAttributes, fmt } = require("./_calculators.cjs");
 
 const TOOLS = {
   "installment-calculator": {
