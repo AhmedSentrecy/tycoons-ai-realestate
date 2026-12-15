@@ -49,6 +49,22 @@ const DRAFT_COLUMNS =
 const UNIT_COLUMNS =
   "id,project_id,project_name,developer,location,unit_type,bedrooms_text,area_sqm,starting_price,down_payment_text,installments_text,delivery_text,finishing,availability_status,description,last_updated_at,phase,payment_plans,unit_type_raw";
 
+/** Runs work over a list a few at a time (answers in the list's order): the units list makes many small reads. */
+async function inParallel<T, R>(items: T[], work: (item: T) => Promise<R>, limit = 6): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  let failed = false;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (!failed && next < items.length) {
+      const at = next++;
+      try { out[at] = await work(items[at]); } catch (error) { failed = true; throw error; }
+    }
+  }));
+  return out;
+}
+const chunksOf = <T>(items: T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, n) => items.slice(n * size, (n + 1) * size));
+
 class HttpError extends Error {
   status: number;
   code: string;
@@ -495,21 +511,21 @@ async function expireOldHolds() {
 async function launchMessages(messageIds: unknown[]): Promise<Set<string>> {
   const ids = [...new Set(messageIds.map(text).filter(Boolean))];
   const out = new Set<string>();
-  for (let start = 0; start < ids.length; start += 100) {
-    const { data, error } = await db.from("wa_message_log").select("message_id,body,ai_updates").in("message_id", ids.slice(start, start + 100));
+  await inParallel(chunksOf(ids, 100), async (chunk) => {
+    const { data, error } = await db.from("wa_message_log").select("message_id,body,ai_updates").in("message_id", chunk);
     fail(error);
     for (const row of (data ?? []) as Json[]) {
       const updates = Array.isArray((row.ai_updates as Json | null)?.updates) ? ((row.ai_updates as Json).updates as Json[]) : [];
       if (updates.some((item) => text(item?.update_type) === "launch") || hotKind(row.body) === "launch") out.add(text(row.message_id));
     }
-  }
+  });
   return out;
 }
 
 // ---------- phases (Dec 2026) ----------
 
 /** Each project's phases: spelling -> the site's name (project_phases names and aliases, and the phases its units carry). */
-async function phaseSpellings(projectIds: string[]): Promise<Map<string, Map<string, string>>> {
+async function phaseSpellings(projectIds: string[], siteUnits?: Promise<Json[]>): Promise<Map<string, Map<string, string>>> {
   const out = new Map<string, Map<string, string>>();
   const ids = [...new Set(projectIds.filter(Boolean))];
   if (!ids.length) return out;
@@ -523,7 +539,10 @@ async function phaseSpellings(projectIds: string[]): Promise<Map<string, Map<str
     const chunk = ids.slice(start, start + 200);
     const [{ data: phases, error: phaseError }, { data: units, error: unitError }] = await Promise.all([
       db.from("project_phases").select("project_id,name,aliases").in("project_id", chunk),
-      db.from("units").select("project_id,phase").in("project_id", chunk).not("phase", "is", null).limit(10000),
+      // The caller's own full read of these projects' units, when it has one.
+      siteUnits
+        ? siteUnits.then((all) => ({ data: all.filter((unit) => unit.phase != null && chunk.includes(text(unit.project_id))), error: null }))
+        : db.from("units").select("project_id,phase").in("project_id", chunk).not("phase", "is", null).limit(10000),
     ]);
     fail(phaseError);
     fail(unitError);
@@ -755,11 +774,11 @@ const MESSAGE_ID_CHUNK = 50;
 async function sourceDates(rows: Json[]) {
   const messageIds = [...new Set(rows.map((row) => text(row.message_id)).filter(Boolean))];
   const dates = new Map<string, number>();
-  for (let i = 0; i < messageIds.length; i += MESSAGE_ID_CHUNK) {
-    const { data, error } = await db.from("wa_message_log").select("message_id,created_at").in("message_id", messageIds.slice(i, i + MESSAGE_ID_CHUNK));
+  await inParallel(chunksOf(messageIds, MESSAGE_ID_CHUNK), async (chunk) => {
+    const { data, error } = await db.from("wa_message_log").select("message_id,created_at").in("message_id", chunk);
     fail(error);
     for (const log of (data ?? []) as Json[]) dates.set(text(log.message_id), Date.parse(text(log.created_at)));
-  }
+  });
   for (const [id, date] of dates) if (!Number.isFinite(date)) dates.delete(id);
   return dates;
 }
@@ -965,7 +984,11 @@ async function list(body: Json) {
   const rows: Json[] = [];
   const PAGE = 1000;
   // Holds whose 7 days are over leave «held» for good (they used to stay forever).
-  if (status === "pending" && !onlyIds.length) await expireOldHolds();
+  const ignoredRead = status === "pending" ? ignoredNames() : Promise.resolve(new Set<string>());
+  const holdsDone = status === "pending" && !onlyIds.length ? expireOldHolds() : Promise.resolve(0);
+  // Both are awaited below; a failure is reported there, never as an unhandled rejection.
+  ignoredRead.catch(() => undefined);
+  holdsDone.catch(() => undefined);
   if (onlyIds.length) {
     // In chunks of 200 ids so the request URL stays short.
     for (let start = 0; start < onlyIds.length; start += 200) {
@@ -974,32 +997,43 @@ async function list(body: Json) {
       rows.push(...((data ?? []) as Json[]));
     }
   } else {
-    for (let from = 0; ; from += PAGE) {
+    // Two pages at a time.
+    const readPage = async (from: number) => {
       const { data, error } = await db.from("wa_unit_inbox").select(INBOX_COLUMNS).eq("status", status)
         .order(status === "pending" ? "created_at" : "decided_at", { ascending: false })
         .order("id", { ascending: false })
         .range(from, from + PAGE - 1);
       fail(error);
-      const page = (data ?? []) as Json[];
-      rows.push(...page);
-      if (page.length < PAGE) break;
+      return (data ?? []) as Json[];
+    };
+    const seen = new Set<number>();
+    for (let from = 0; ; from += 2 * PAGE) {
+      const pages = await Promise.all([readPage(from), readPage(from + PAGE)]);
+      // A unit that arrives between two reads can push a row onto the next page: keep it once.
+      for (const row of pages.flat()) if (!seen.has(Number(row.id))) { seen.add(Number(row.id)); rows.push(row); }
+      if (pages.some((page) => page.length < PAGE)) break;
     }
   }
+  // When each waiting unit's message was posted (the replacement rule needs it: same-day listings are siblings),
+  // and which messages announce a launch. Read once, side by side.
+  let rowDates = new Map<string, number>();
+  let launches = new Set<string>();
   if (status === "pending") {
     // Names ignored in «بوابة المشاريع» (rows ChatGPT wrote directly too) close and leave the list.
-    const ignored = await ignoredNames();
+    const [ignored] = await Promise.all([ignoredRead, holdsDone]);
     const drop = rows.filter((row) => !text(row.project_id) && ignored.has(aliasKey(row.project_name)));
     if (drop.length) {
       await closeIgnored(ignored, drop, []);
       const gone = new Set(drop.map((row) => Number(row.id)));
       for (let i = rows.length - 1; i >= 0; i--) if (gone.has(Number(rows[i].id))) rows.splice(i, 1);
     }
+    [rowDates, launches] = await Promise.all([sourceDates(rows), launchMessages(rows.map((row) => row.message_id))]);
     // The same unit sent more than once (same project, type, bedrooms and area): the newest message stays,
     // the older copies leave the list as "expired" (Dec 2026).
     if (!onlyIds.length) {
       const old: { id: number; keep: number }[] = [];
       const duplicates = duplicateLists(rows);
-      const dates = await sourceDates(duplicates.flat());
+      const dates = rowDates;
       for (const list of duplicates) {
         // Inbox insertion order is not evidence of source order. Never auto-close competing plans.
         if (new Set(list.map(planKey)).size !== 1) continue;
@@ -1018,8 +1052,6 @@ async function list(body: Json) {
       for (let i = rows.length - 1; i >= 0; i--) if (gone.has(Number(rows[i].id))) rows.splice(i, 1);
     }
   }
-  // When each waiting unit's message was posted (the replacement rule needs it: same-day listings are siblings).
-  const rowDates = status === "pending" ? await sourceDates(rows) : new Map<string, number>();
   const autoFilled: Record<string, Record<string, FillSource>> = {};
   const previouslyRejected: Record<string, string> = {};
   const suggestions: Record<string, Suggestion> = {};
@@ -1027,13 +1059,15 @@ async function list(body: Json) {
   const projectAreas = new Set<string>();
   /** Site projects that have at least one photo (a unit without its own photos shows the project's). */
   const projectPhotos = new Set<string>();
+  /** Every site unit of the waiting units' projects, read once (matching, price rules and phases use the same read). */
+  let siteUnits: Promise<Json[]> | undefined;
   if (status === "pending") {
     // Unmatched units: a name the admin already confirmed links by itself (saved), otherwise the
     // most likely project is suggested for one-click confirmation.
     const unmatched = rows.filter((row) => !text(row.project_id));
     if (unmatched.length) {
-      const [projects, aliases, developers] = await Promise.all([allProjects(), allAliases(), allDevelopers()]);
-      const groupDev = await groupDevelopers(developers);
+      const developersRead = allDevelopers();
+      const [projects, aliases, developers, groupDev] = await Promise.all([allProjects(), allAliases(), developersRead, developersRead.then(groupDevelopers)]);
       for (const row of unmatched) {
         // Units saved before the group's developer was known: fill it now (only when the message named none).
         const resolved = resolveDeveloper(row.developer, groupDev.get(text(row.source_group_id)) ?? "", developers);
@@ -1059,19 +1093,29 @@ async function list(body: Json) {
     // Units saved before a match existed (or before the better type match) get one now, and the
     // details the message left out are filled from the site (shown to the admin as auto-filled).
     const projectIds = [...new Set(rows.map((row) => text(row.project_id)).filter(Boolean))];
+    // Earlier rejections, read side by side with the projects and their units.
+    const rejectedRead = async () => await db.from("wa_unit_inbox")
+      .select("project_id,project_name,unit_type,bedrooms_text,area_sqm,starting_price,decided_at").eq("status", "rejected")
+      .order("decided_at", { ascending: false }).limit(5000);
+    const projectsRead = async () => projectIds.length
+      ? await db.from("projects").select("id,down_payment_text,installments_text,delivery_text,finishing,area_group,image_url,gallery_urls").in("id", projectIds)
+      : { data: [], error: null };
+    siteUnits = siteUnitsOf(projectIds);
+    const [units, { data: projects, error: projectsError }, { data: rejected, error: rejectedError }] = await Promise.all([siteUnits, projectsRead(), rejectedRead()]);
+    fail(projectsError);
+    fail(rejectedError);
     if (projectIds.length) {
-      const [{ data: units, error: unitsError }, { data: projects, error: projectsError }] = await Promise.all([
-        db.from("units").select(`id,project_id,developer,phase,unit_type,bedrooms_text,area_sqm,availability_status,last_updated_at,${FILL_FIELDS.join(",")}`).in("project_id", projectIds).limit(10000),
-        db.from("projects").select("id,down_payment_text,installments_text,delivery_text,finishing,area_group,image_url,gallery_urls").in("id", projectIds),
-      ]);
-      fail(unitsError);
-      fail(projectsError);
+      const unitsByProject = new Map<string, Json[]>();
+      for (const unit of units) {
+        const own = unitsByProject.get(text(unit.project_id));
+        if (own) own.push(unit); else unitsByProject.set(text(unit.project_id), [unit]);
+      }
       const projectById = new Map(((projects ?? []) as Json[]).map((project) => [text(project.id), project]));
       for (const project of projectById.values()) if (text(project.area_group)) projectAreas.add(text(project.id));
       for (const project of projectById.values()) if (hasPhotos(project)) projectPhotos.add(text(project.id));
       for (const row of rows) {
         if (!text(row.project_id)) continue;
-        const own = ((units ?? []) as Json[]).filter((unit) => unit.project_id === row.project_id);
+        const own = unitsByProject.get(text(row.project_id)) ?? [];
         row.match_unit_id = replaceTarget(own, row, rowDates.get(text(row.message_id)));
         const match = own.find((unit) => unit.id === row.match_unit_id) ?? null;
         const filled = fillGaps(row, match, projectById.get(text(row.project_id)) ?? null, own);
@@ -1081,14 +1125,10 @@ async function list(body: Json) {
       // suggested as the project's default (the admin confirms it in the project header).
       for (const id of projectIds) {
         if (text(projectById.get(id)?.finishing)) continue;
-        const values = ((units ?? []) as Json[]).filter((unit) => unit.project_id === id).map((unit) => text(unit.finishing)).filter(Boolean);
+        const values = (unitsByProject.get(id) ?? []).map((unit) => text(unit.finishing)).filter(Boolean);
         if (values.length >= 2 && new Set(values.map((value) => value.toLowerCase())).size === 1) finishingSuggestions[id] = values[0];
       }
     }
-    const { data: rejected, error: rejectedError } = await db.from("wa_unit_inbox")
-      .select("project_id,project_name,unit_type,bedrooms_text,area_sqm,starting_price,decided_at").eq("status", "rejected")
-      .order("decided_at", { ascending: false }).limit(5000);
-    fail(rejectedError);
     const rejectedAt = new Map<string, string>();
     for (const row of (rejected ?? []) as Json[]) if (!rejectedAt.has(rejectKey(row))) rejectedAt.set(rejectKey(row), text(row.decided_at));
     for (const row of rows) {
@@ -1097,21 +1137,24 @@ async function list(body: Json) {
     }
   }
   const ids = [...new Set(rows.map((row) => text(row.match_unit_id)).filter(Boolean))];
-  let matches: Json[] = [];
-  if (ids.length) {
-    // In chunks: thousands of ids in one request make the URL too long.
-    for (let start = 0; start < ids.length; start += 200) {
-      const result = await db.from("units").select(UNIT_COLUMNS).in("id", ids.slice(start, start + 200));
-      fail(result.error);
-      matches.push(...((result.data ?? []) as Json[]));
-    }
-  }
+  // In chunks: thousands of ids in one request make the URL too long.
+  const matchesRead = inParallel(chunksOf(ids, 200), async (chunk) => {
+    const result = await db.from("units").select(`${UNIT_COLUMNS},image_url,gallery_urls`).in("id", chunk);
+    fail(result.error);
+    return (result.data ?? []) as Json[];
+  });
   // New projects (drafts): their facts fill the units' gaps, and their status decides the units' readiness.
   const drafts: Record<string, Json> = {};
   const draftIds = [...new Set(rows.map((row) => text(row.draft_id)).filter(Boolean))];
+  const draftsRead = async () => draftIds.length ? await db.from("wa_project_drafts").select(DRAFT_COLUMNS).in("id", draftIds) : { data: [], error: null };
+  const [matchRows, { data: draftRows, error: draftError }] = await Promise.all([matchesRead, draftsRead()]);
+  fail(draftError);
+  const unitsWithPhotos = new Set<string>();
+  const matches: Json[] = matchRows.flat().map(({ image_url, gallery_urls, ...unit }) => {
+    if (hasPhotos({ image_url, gallery_urls })) unitsWithPhotos.add(text(unit.id));
+    return unit;
+  });
   if (draftIds.length) {
-    const { data: draftRows, error: draftError } = await db.from("wa_project_drafts").select(DRAFT_COLUMNS).in("id", draftIds);
-    fail(draftError);
     for (const draft of (draftRows ?? []) as Json[]) drafts[text(draft.id)] = draft;
     if (status === "pending") {
       for (const row of rows) {
@@ -1136,12 +1179,12 @@ async function list(body: Json) {
     }
   }
   const duplicates = findDuplicates(rows);
-  const prices = status === "pending" ? await priceChecks(rows, rowDates) : { checks: {} as Record<string, PriceCheck>, raises: [] as PriceRaiseCard[] };
-  const aliases = status === "pending" ? await typeAliases() : new Map<string, UnitType>();
+  const [prices, aliases] = status === "pending"
+    ? await Promise.all([priceChecks(rows, rowDates, siteUnits), typeAliases()])
+    : [{ checks: {} as Record<string, PriceCheck>, raises: [] as PriceRaiseCard[] }, new Map<string, UnitType>()] as const;
   // Launch units (top priority): no price rule, shown with a red «لانش» mark.
   const launchUnits: Record<string, true> = {};
   if (status === "pending") {
-    const launches = await launchMessages(rows.map((row) => row.message_id));
     for (const row of rows) if (launches.has(text(row.message_id))) launchUnits[String(row.id)] = true;
   }
   // Ready = every detail present and nothing doubtful (one click, or all at once); the rest wait in "مراجعة" with the reasons.
@@ -1173,13 +1216,6 @@ async function list(body: Json) {
   const noPhotos: Record<string, true> = {};
   const photoGaps: { project_id: string; name: string; developer: string; waiting: number }[] = [];
   if (status === "pending") {
-    const unitsWithPhotos = new Set<string>();
-    const matchIds = [...new Set(rows.map((row) => text(row.match_unit_id)).filter(Boolean))];
-    for (let start = 0; start < matchIds.length; start += 200) {
-      const { data: photoRows, error: photoError } = await db.from("units").select("id,image_url,gallery_urls").in("id", matchIds.slice(start, start + 200));
-      fail(photoError);
-      for (const unit of (photoRows ?? []) as Json[]) if (hasPhotos(unit)) unitsWithPhotos.add(text(unit.id));
-    }
     const gaps = new Map<string, number>();
     for (const row of rows) {
       const projectId = text(row.project_id);
@@ -1187,9 +1223,12 @@ async function list(body: Json) {
       noPhotos[String(row.id)] = true;
       if (!(doubts[String(row.id)] ?? []).length) gaps.set(projectId, (gaps.get(projectId) ?? 0) + 1);
     }
+    const gapsRead = async () => gaps.size ? await db.from("projects").select("id,name,developer").in("id", [...gaps.keys()]) : { data: [], error: null };
+    const suggestedRead = async () => await db.from("wa_photo_suggestions").select("project_id").eq("status", "pending").limit(500);
+    const [{ data: gapProjects, error: gapError }, { data: suggested, error: suggestedError }] = await Promise.all([gapsRead(), suggestedRead()]);
+    fail(gapError);
+    fail(suggestedError);
     if (gaps.size) {
-      const { data: gapProjects, error: gapError } = await db.from("projects").select("id,name,developer").in("id", [...gaps.keys()]);
-      fail(gapError);
       for (const project of (gapProjects ?? []) as Json[]) {
         photoGaps.push({ project_id: text(project.id), name: text(project.name), developer: text(project.developer), waiting: gaps.get(text(project.id)) ?? 0 });
       }
@@ -1197,8 +1236,6 @@ async function list(body: Json) {
     }
     // Projects whose suggested photos wait for the admin stay listed even with no waiting units
     // (a new project published from WhatsApp: its units went on the site with it).
-    const { data: suggested, error: suggestedError } = await db.from("wa_photo_suggestions").select("project_id").eq("status", "pending").limit(500);
-    fail(suggestedError);
     const extra = [...new Set(((suggested ?? []) as Json[]).map((row) => text(row.project_id)))].filter((id) => id && !photoGaps.some((gap) => gap.project_id === id));
     if (extra.length) {
       const { data: extraProjects, error: extraError } = await db.from("projects").select("id,name,developer,image_url,gallery_urls").in("id", extra);
@@ -1209,18 +1246,26 @@ async function list(body: Json) {
     }
   }
   const counts: Record<string, number> = {};
-  for (const key of ["pending", "approved", "rejected"]) {
+  const countsRead = Promise.all(["pending", "approved", "rejected"].map(async (key) => {
     const { count } = await db.from("wa_unit_inbox").select("id", { count: "exact", head: true }).eq("status", key);
-    counts[key] = count ?? 0;
-  }
+    return [key, count ?? 0] as const;
+  }));
+  const pending = status === "pending";
+  const [countRows, photoChecks, photoSuggestions, hotUpdates, autoApprove, held] = await Promise.all([
+    countsRead,
+    pending ? currentPhotoChecks(rows) : {},
+    pending ? latestSuggestions(photoGaps.map((gap) => gap.project_id)).then((found) => Object.fromEntries(found)) : {},
+    pending ? hotUpdatesCount() : undefined,
+    pending ? autoApproveState() : undefined,
+    pending ? heldCounts() : undefined,
+  ]);
+  for (const [key, count] of countRows) counts[key] = count;
   return { items: rows, matches, counts, duplicates, auto_filled: autoFilled, previously_rejected: previouslyRejected,
     suggestions, finishing_suggestions: finishingSuggestions, doubts, drafts,
-    no_photos: noPhotos, photo_gaps: photoGaps, photo_checks: status === "pending" ? await currentPhotoChecks(rows) : {},
-    photo_suggestions: status === "pending" ? Object.fromEntries(await latestSuggestions(photoGaps.map((gap) => gap.project_id))) : {},
+    no_photos: noPhotos, photo_gaps: photoGaps, photo_checks: photoChecks,
+    photo_suggestions: photoSuggestions,
     price_checks: prices.checks, price_raises: prices.raises, launch_units: launchUnits,
-    hot_updates: status === "pending" ? await hotUpdatesCount() : undefined,
-    auto_approve: status === "pending" ? await autoApproveState() : undefined,
-    held: status === "pending" ? await heldCounts() : undefined };
+    hot_updates: hotUpdates, auto_approve: autoApprove, held };
 }
 
 /** A project or unit has a photo when its cover or its gallery holds at least one URL. */
@@ -1265,18 +1310,19 @@ interface PriceRaiseCard { group: string; project_id: string; project_name: stri
 
 /** Every site unit of these projects (pages of 1000: the API returns at most 1000 rows per request). */
 async function siteUnitsOf(projectIds: string[]): Promise<Json[]> {
-  const out: Json[] = [];
   const ids = [...new Set(projectIds.filter(Boolean))];
-  for (let start = 0; start < ids.length; start += 100) {
+  const parts = await inParallel(chunksOf(ids, 50), async (chunk) => {
+    const out: Json[] = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await db.from("units").select("id,project_id,developer,phase,unit_type,bedrooms_text,area_sqm,starting_price,last_updated_at,availability_status,finishing")
-        .in("project_id", ids.slice(start, start + 100)).order("id").range(from, from + 999);
+      const { data, error } = await db.from("units").select("id,project_id,developer,phase,unit_type,bedrooms_text,area_sqm,starting_price,last_updated_at,availability_status,delivery_text,finishing")
+        .in("project_id", chunk).order("id").range(from, from + 999);
       fail(error);
       out.push(...((data ?? []) as Json[]));
       if ((data ?? []).length < 1000) break;
     }
-  }
-  return out;
+    return out;
+  });
+  return parts.flat();
 }
 
 /**
@@ -1288,12 +1334,12 @@ async function siteUnitsOf(projectIds: string[]): Promise<Json[]> {
  * - 3+ types of one phase up by about the same % (or a price change announced by the developer): one raise card.
  * Phases are filled the site's way first (also from the WhatsApp project name, e.g. "Sarai - ESSE Residences").
  */
-async function priceChecks(rows: Json[], dates: Map<string, number> = new Map()): Promise<{ checks: Record<string, PriceCheck>; raises: PriceRaiseCard[] }> {
+async function priceChecks(rows: Json[], dates: Map<string, number> = new Map(), siteUnits?: Promise<Json[]>): Promise<{ checks: Record<string, PriceCheck>; raises: PriceRaiseCard[] }> {
   const linked = rows.filter((row) => text(row.project_id));
   const projectIds = [...new Set(linked.map((row) => text(row.project_id)))];
   const checks: Record<string, PriceCheck> = {};
   if (!projectIds.length) return { checks, raises: [] };
-  const [units, spellings] = await Promise.all([siteUnitsOf(projectIds), phaseSpellings(projectIds)]);
+  const [units, spellings] = await Promise.all([siteUnits ?? siteUnitsOf(projectIds), phaseSpellings(projectIds, siteUnits)]);
   const byProject = new Map<string, Json[]>();
   for (const unit of units) byProject.set(text(unit.project_id), [...(byProject.get(text(unit.project_id)) ?? []), unit]);
   // Phases the site's way (saved, so later rules and ChatGPT see them too).
@@ -1342,13 +1388,15 @@ async function priceChecks(rows: Json[], dates: Map<string, number> = new Map())
   }
   // A price change the developer announced in the last 14 days (project updates): one raised type is enough.
   const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
-  const { data: notices, error: noticeError } = await db.from("wa_project_updates").select("project_id").eq("update_type", "price_change")
-    .in("status", ["pending", "applied"]).gte("message_date", since).in("project_id", projectIds.slice(0, 300));
+  const [{ data: notices, error: noticeError }, { data: projectRows }] = await Promise.all([
+    db.from("wa_project_updates").select("project_id").eq("update_type", "price_change")
+      .in("status", ["pending", "applied"]).gte("message_date", since).in("project_id", projectIds.slice(0, 300)),
+    db.from("projects").select("id,name").in("id", projectIds.slice(0, 300)),
+  ]);
   fail(noticeError);
   const noticed = new Set(((notices ?? []) as Json[]).map((row) => text(row.project_id)));
   const groupsWithNotice = new Set(raiseInputs.map((item) => item.group).filter((group) => noticed.has(group.split("|")[0])));
   const names = new Map<string, string>();
-  const { data: projectRows } = await db.from("projects").select("id,name").in("id", projectIds.slice(0, 300));
   for (const project of (projectRows ?? []) as Json[]) names.set(text(project.id), text(project.name));
   const raises: PriceRaiseCard[] = findRaises(raiseInputs, groupsWithNotice).map((raise) => {
     for (const id of raise.ids) checks[id] = { ...checks[id], verdict: "raise" };
@@ -2461,7 +2509,9 @@ function pausedSince(rows: unknown) {
 }
 
 async function autoApproveState() {
-  const { data, error } = await db.from("media_admin_settings").select("key,value").in("key", [...AUTO_KEYS, "wa_automation_paused_at"]);
+  const [{ data, error }, photoCost, waToday] = await Promise.all([
+    db.from("media_admin_settings").select("key,value").in("key", [...AUTO_KEYS, "wa_automation_paused_at"]), photoUsage(), waUsageToday(),
+  ]);
   fail(error);
   const get = (key: string) => text(((data ?? []) as Json[]).find((row) => row.key === key)?.value);
   return {
@@ -2471,14 +2521,14 @@ async function autoApproveState() {
     photo_check: get("wa_photo_check") !== "off",
     paused: get(PAUSE_KEY) === "on",
     paused_since: get(PAUSE_KEY) === "on" ? (pausedSince(data) || null) : null,
-    photo_usage: await photoUsage(),
+    photo_usage: photoCost,
     // 13 Dec 2026: one switch per costly kind of reading, and what each cost today.
     read_images: get("wa_read_images") !== "off",
     read_sheets: get("wa_read_sheets") !== "off",
     research: get("wa_research_mode") !== "off",
     daily_cap: Number(get("wa_reader_daily_cap")) || 3.5,
     reader_mode: (["strong", "light"].includes(get("wa_reader_mode")) ? get("wa_reader_mode") : "two_step") as "two_step" | "strong" | "light",
-    usage_today: await waUsageToday(),
+    usage_today: waToday,
   };
 }
 

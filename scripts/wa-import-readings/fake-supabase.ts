@@ -21,6 +21,8 @@ export interface FakeDb {
 }
 /** Safety line for one .in() list, well under the length at which live requests failed. */
 const MAX_IN_LENGTH = 12_000;
+/** Like the live API: one request never answers with more rows than this, whatever .limit() asks. */
+const MAX_ROWS = 1000;
 const g = globalThis as unknown as { __fakeDb: FakeDb };
 export const fakeDb = (): FakeDb => g.__fakeDb;
 
@@ -95,6 +97,7 @@ class Builder implements PromiseLike<{ data: unknown; error: { message: string }
         const count = rows.length;
         if (this.to_ !== null) rows = rows.slice(this.from_, this.to_ + 1);
         if (this.limit_ !== null) rows = rows.slice(0, this.limit_);
+        rows = rows.slice(0, MAX_ROWS);
         if (this.head) return { data: null, error: null, count };
         return this.finish(rows.map((r) => ({ ...r })), count);
       }
