@@ -749,11 +749,14 @@ const readingKey = (row: Json) => text(row.developer) && text(row.project_name)
   ? identity(row, JSON.stringify([text(row.developer), text(row.project_name)])) : "";
 const cairoDay = (at: number) => new Date(at).toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" });
 
+/** WhatsApp message ids are long (about 75 characters): 200 in one request made the URL too long and the whole list failed (15 Dec 2026). */
+const MESSAGE_ID_CHUNK = 50;
+
 async function sourceDates(rows: Json[]) {
   const messageIds = [...new Set(rows.map((row) => text(row.message_id)).filter(Boolean))];
   const dates = new Map<string, number>();
-  for (let i = 0; i < messageIds.length; i += 200) {
-    const { data, error } = await db.from("wa_message_log").select("message_id,created_at").in("message_id", messageIds.slice(i, i + 200));
+  for (let i = 0; i < messageIds.length; i += MESSAGE_ID_CHUNK) {
+    const { data, error } = await db.from("wa_message_log").select("message_id,created_at").in("message_id", messageIds.slice(i, i + MESSAGE_ID_CHUNK));
     fail(error);
     for (const log of (data ?? []) as Json[]) dates.set(text(log.message_id), Date.parse(text(log.created_at)));
   }

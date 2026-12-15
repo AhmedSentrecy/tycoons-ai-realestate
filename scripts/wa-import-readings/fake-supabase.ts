@@ -19,6 +19,8 @@ export interface FakeDb {
   rpc?: (name: string, args: Row) => { data: unknown; error: { message: string } | null };
   nextId: number;
 }
+/** Safety line for one .in() list, well under the length at which live requests failed. */
+const MAX_IN_LENGTH = 12_000;
 const g = globalThis as unknown as { __fakeDb: FakeDb };
 export const fakeDb = (): FakeDb => g.__fakeDb;
 
@@ -51,7 +53,11 @@ class Builder implements PromiseLike<{ data: unknown; error: { message: string }
   delete() { this.mode = "delete"; return this; }
   eq(col: string, v: unknown) { this.filters.push((r) => r[col] === v || (r[col] != null && v != null && String(r[col]) === String(v))); return this; }
   neq(col: string, v: unknown) { this.filters.push((r) => r[col] !== v); return this; }
-  in(col: string, vs: unknown[]) { const set = new Set(vs.map(String)); this.filters.push((r) => r[col] != null && set.has(String(r[col]))); return this; }
+  in(col: string, vs: unknown[]) {
+    // Like the real client: the values travel in the request URL, and a URL over the limit never reaches Supabase.
+    const size = encodeURIComponent(vs.map(String).join(",")).length;
+    if (this.mode === "select" && size > MAX_IN_LENGTH) throw new TypeError(`error sending request: URL too long (${this.table}.${col}, ${vs.length} values, ${size} characters)`);
+    const set = new Set(vs.map(String)); this.filters.push((r) => r[col] != null && set.has(String(r[col]))); return this; }
   is(col: string, v: unknown) { this.filters.push((r) => (v === null ? r[col] == null : r[col] === v)); return this; }
   not(col: string, op: string, v: unknown) { if (op === "is" && v === null) this.filters.push((r) => r[col] != null); return this; }
   gte(col: string, v: unknown) { this.filters.push((r) => String(r[col] ?? "") >= String(v)); return this; }
