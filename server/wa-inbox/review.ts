@@ -144,6 +144,19 @@ export function developersByProject(rows: Row[]): Map<string, Set<string>> {
   return out;
 }
 
+const NO_PLACE = /^(other|others|egypt|not stated|not specified|unknown|unspecified|n\/?a|none|-+)$/i;
+/**
+ * A project says where it is (15 Dec 2026): one of the main areas, or, when its area is "Other", a real place in its
+ * sub-area or location ("Sheraton, Other", "Alexandria"). "Other" alone or "Not stated" is no place.
+ */
+export function hasPlace(project: { area_group?: unknown; sub_area?: unknown; location?: unknown } | null | undefined): boolean {
+  if (!project) return false;
+  const area = text(project.area_group);
+  if (area && !NO_PLACE.test(area)) return true;
+  if (!area) return false;
+  return [project.sub_area, project.location].some((value) => text(value).split(",").some((part) => part.trim() && !NO_PLACE.test(part.trim())));
+}
+
 /** Every reason this unit cannot be approved without a look. Empty = ready. */
 export function doubtsFor(row: Row, ctx: ReviewContext): Doubt[] {
   const id = String(row.id);

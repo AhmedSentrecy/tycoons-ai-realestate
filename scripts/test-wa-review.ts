@@ -1,7 +1,7 @@
 // Rules of the WhatsApp inbox review (server/wa-inbox/review.ts). Run: node --import tsx scripts/test-wa-review.ts
 import assert from "node:assert/strict";
 import {
-  canonicalDeveloper, cleanDeveloperName, developersByProject, doubtsFor, findRaises, groupNameDeveloper, hasProjectName, isUnknownDeveloper, matchPhase,
+  canonicalDeveloper, cleanDeveloperName, developersByProject, doubtsFor, findRaises, groupNameDeveloper, hasPlace, hasProjectName, isUnknownDeveloper, matchPhase,
   priceBand, priceDiff, projectKey, hotKind, resolveDeveloper, type ReviewContext, type Row,
 } from "../server/wa-inbox/review.ts";
 
@@ -114,5 +114,16 @@ assert.equal(hotKind("فتح الحجز المبدئي في AINAVA Mall من 50 
 assert.equal(hotKind("New launch: EOI 100,000 EGP"), "launch");
 assert.equal(hotKind("خصم 30% على عدد محدود من الوحدات"), "offer");
 assert.equal(hotKind("Apartment 3 bedrooms 165 m2 15.9M"), "");
+
+// A project whose place nobody knows is not ready (15 Dec 2026: "Other" passed as an area, Vessel Avenue).
+assert.ok(hasPlace({ area_group: "New Cairo", sub_area: null, location: null }));
+for (const project of [
+  { area_group: "Other", sub_area: "Sheraton", location: "Sheraton, Other" }, { area_group: "Other", sub_area: null, location: "Alexandria" },
+  { area_group: "Other", sub_area: "Ras Sedr", location: "Ras Sedr, Other" },
+]) assert.ok(hasPlace(project), JSON.stringify(project));
+for (const project of [
+  null, {}, { area_group: "Other", sub_area: null, location: "Other" }, { area_group: "Other", sub_area: "", location: "Not stated" }, { area_group: "Other", location: "Other, Egypt" },
+  { area_group: null, location: "Somewhere" },
+]) assert.ok(!hasPlace(project), JSON.stringify(project));
 
 console.log("wa review rules: ok");

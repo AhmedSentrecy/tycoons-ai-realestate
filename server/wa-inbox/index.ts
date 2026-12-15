@@ -21,7 +21,7 @@ import {
   unitKey, unitLabel, unitToReplace, unitType, withinDailyCap, type UnitType,
 } from "./rules.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { canonicalDeveloper, cleanDeveloperName, developerKey, developersByProject, doubtsFor, findRaises, groupNameDeveloper, hotKind, HOT_UPDATE_TYPES, hasProjectName, isUnknownDeveloper, matchPhase, priceBand, priceDiff, projectKey, resolveDeveloper, type DeveloperRow, type Doubt, type PriceVerdict } from "./review.ts";
+import { canonicalDeveloper, cleanDeveloperName, developerKey, developersByProject, doubtsFor, findRaises, groupNameDeveloper, hotKind, HOT_UPDATE_TYPES, hasPlace, hasProjectName, isUnknownDeveloper, matchPhase, priceBand, priceDiff, projectKey, resolveDeveloper, type DeveloperRow, type Doubt, type PriceVerdict } from "./review.ts";
 import {
   DRAFT_FIELDS, GROUPING_SCHEMA, candidateValue, checkedValue, developerCheckPrompt, draftDoubts, firstJson, groupingCheckPrompt, groupingPrompt, projectCheckPrompt, researchPrompt, searchedUrls, unitSummary, verifyFacts, verifyGrouping,
   type DraftField, type NameCount,
@@ -1098,7 +1098,7 @@ async function list(body: Json) {
       .select("project_id,project_name,unit_type,bedrooms_text,area_sqm,starting_price,decided_at").eq("status", "rejected")
       .order("decided_at", { ascending: false }).limit(5000);
     const projectsRead = async () => projectIds.length
-      ? await db.from("projects").select("id,down_payment_text,installments_text,delivery_text,finishing,area_group,image_url,gallery_urls").in("id", projectIds)
+      ? await db.from("projects").select("id,down_payment_text,installments_text,delivery_text,finishing,area_group,sub_area,location,image_url,gallery_urls").in("id", projectIds)
       : { data: [], error: null };
     siteUnits = siteUnitsOf(projectIds);
     const [units, { data: projects, error: projectsError }, { data: rejected, error: rejectedError }] = await Promise.all([siteUnits, projectsRead(), rejectedRead()]);
@@ -1111,7 +1111,7 @@ async function list(body: Json) {
         if (own) own.push(unit); else unitsByProject.set(text(unit.project_id), [unit]);
       }
       const projectById = new Map(((projects ?? []) as Json[]).map((project) => [text(project.id), project]));
-      for (const project of projectById.values()) if (text(project.area_group)) projectAreas.add(text(project.id));
+      for (const project of projectById.values()) if (hasPlace(project)) projectAreas.add(text(project.id));
       for (const project of projectById.values()) if (hasPhotos(project)) projectPhotos.add(text(project.id));
       for (const row of rows) {
         if (!text(row.project_id)) continue;
@@ -1202,7 +1202,7 @@ async function list(body: Json) {
       // Price rules (Dec 2026) replace the old 40% check.
       priceCheck: (row: Json) => (launchUnits[String(row.id)] ? "" : prices.checks[String(row.id)]?.verdict ?? ""),
       hasArea: (row: Json) =>
-        text(row.project_id) ? projectAreas.has(text(row.project_id)) : Boolean(text(drafts[text(row.draft_id)]?.area_group) || text(row.area_group)),
+        text(row.project_id) ? projectAreas.has(text(row.project_id)) : (text(drafts[text(row.draft_id)]?.area_group) ? hasPlace(drafts[text(row.draft_id)]) : hasPlace(row)),
       // Rules of 13 Dec 2026: plans that do not add up, a price per m2 far from the project's, a type nobody mapped.
       planError: (row: Json) => Array.isArray(((row.original ?? {}) as Json).plan_errors) && (((row.original ?? {}) as Json).plan_errors as unknown[]).length > 0,
       pricePerMeterOff: (row: Json) => !launchUnits[String(row.id)] && prices.checks[String(row.id)]?.ppm_off === true,
