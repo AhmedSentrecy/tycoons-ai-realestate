@@ -1,5 +1,5 @@
 {
-  "note": "Arabic H1 (Arabic name + area, English name kept after the dash) for the top project pages, and an Arabic title where the stored one is English. Used by the static page, the server page and the React page so the H1 stays the same after JavaScript (audit SEO-07, Nov 2026). URLs are not changed. A localized h1 written in the admin (targeting.localized_content.ar.h1) still wins.",
+  "note": "Arabic H1 (Arabic name + area, English name kept after the dash) for the top project pages, and an Arabic title where the stored one is English. Used by the static page, the server page and the React page so the H1 stays the same after JavaScript (audit SEO-07, Nov 2026). URLs are not changed. A localized h1 written in the admin (targeting.localized_content.ar.h1) still wins. Optional: \"name\" is the heading name when the title carries a second spelling, \"name_note\" is one line under the H1 that explains the correct spelling (Dec 2026).",
   "projects": {
     "97-hills--palm-hills-developments": {
       "h1": "97 هيلز بالم هيلز التجمع الخامس — 97 Hills"
@@ -289,8 +289,10 @@
       "title": "إيزولا شيراتون القاهرة 2026 — الأسعار والتقسيط"
     },
     "ivoire-east--pre-group": {
-      "h1": "كمبوند إيفوري إيست القاهرة الجديدة — Ivoire East",
-      "title": "كمبوند إيفوري إيست القاهرة الجديدة 2026 — الأسعار والتقسيط"
+      "h1": "كمبوند إيفوار إيست القاهرة الجديدة — Ivoire East",
+      "title": "كمبوند إيفوار إيست (إيفوري إيست) القاهرة الجديدة 2026",
+      "name": "كمبوند إيفوار إيست القاهرة الجديدة",
+      "name_note": "الاسم الصح «إيفوار إيست»، لأن Ivoire كلمة فرنساوي. ومواقع كتير كاتباه «إيفوري إيست»، والاتنين نفس الكمبوند. ومرحلة كولاج (Collage) جزء منه."
     },
     "jiwar-residence--concrete-development": {
       "h1": "كمبوند جوار ريزيدنس التجمع السادس من كونكريت — Jiwar Residence",

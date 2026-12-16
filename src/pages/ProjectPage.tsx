@@ -57,7 +57,7 @@ import ProjectNumbersSection from "@/components/ProjectNumbersSection";
 import { useProjectNumbers } from "@/lib/projectNumbers";
 
 // Arabic H1/title for the top projects (audit SEO-07); same file as the static and server pages.
-const PROJECT_NAMES_AR: Record<string, { h1: string; title?: string }> = projectNamesAr.projects;
+const PROJECT_NAMES_AR: Record<string, { h1: string; title?: string; name?: string; name_note?: string }> = projectNamesAr.projects;
 
 const SITE_URL = "https://tycoons-inv.com";
 const WHATSAPP_NUMBER = "201110100025";
@@ -300,7 +300,7 @@ export default function ProjectPage() {
   );
   const project = projectUnits[0];
   // Arabic searched name for headings, the same rule as the pre-rendered page (arabicProjectName).
-  const arabicHeadingName = tidyArabicName((PROJECT_NAMES_AR[slug]?.title || "").split(/\s+20\d\d|\s+—\s+/)[0].trim() || (PROJECT_NAMES_AR[slug]?.h1 || "").split(/\s+—\s+/)[0].trim()) || project?.project_name || "";
+  const arabicHeadingName = tidyArabicName(PROJECT_NAMES_AR[slug]?.name || (PROJECT_NAMES_AR[slug]?.title || "").split(/\s+20\d\d|\s+—\s+/)[0].trim() || (PROJECT_NAMES_AR[slug]?.h1 || "").split(/\s+—\s+/)[0].trim()) || project?.project_name || "";
   const developerBrand = useDeveloper(project?.developer ?? "");
   const offers = useProjectOffers(project?.project_id);
   const numbers = useProjectNumbers({ projectId: project?.project_id, slug, projectName: project?.project_name || "", developer: project?.developer });
@@ -654,6 +654,9 @@ export default function ProjectPage() {
               <p className="mt-5 text-lg font-light text-white/70">
                 {heroLine}
               </p>
+              {PROJECT_NAMES_AR[slug]?.name_note && (
+                <p className="mt-3 max-w-3xl text-sm leading-7 text-white/70">{PROJECT_NAMES_AR[slug]?.name_note}</p>
+              )}
               <ProjectFacts
                 title={`${arabicHeadingName} في سطور`}
                 facts={projectFacts({
