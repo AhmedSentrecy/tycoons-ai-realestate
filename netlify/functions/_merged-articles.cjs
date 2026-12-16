@@ -41,6 +41,8 @@ const MERGED_ARTICLES = Object.freeze({
   "jirian-new-zayed-investment-vs-residence": "/projects/jirian--palm-hills-developments",
   "zed-east-new-cairo-amenities-guide": "/projects/zed-east--ora",
   "bloomfields-mostakbal-city-compound-guide": "/projects/bloomfields--tatweer-misr",
+  // 16 Dec 2026: the second Kinda article, missed in batch 1 (still indexed, position 52.9).
+  "taj-city-kinda-new-cairo-services": "/projects/taj-city--madinet-masr",
 });
 
 function mergedArticleTarget(slug) {
