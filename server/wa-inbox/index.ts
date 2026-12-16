@@ -20,6 +20,7 @@ import {
   UNIT_TYPES, bedrooms as cleanBedrooms, describe, mainPlan, priceAfterFinishing, sameArea, planFromFields, plans as checkPlans, pricePerMeterOutlier, sameUnit, smallGenericVilla, staleUnits, typeByPrice,
   unitKey, unitLabel, unitToReplace, unitType, withinDailyCap, type UnitType,
 } from "./rules.ts";
+import { settleDuplicates } from "./duplicates.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { canonicalDeveloper, cleanDeveloperName, developerKey, developersByProject, doubtsFor, findRaises, groupNameDeveloper, hotKind, HOT_UPDATE_TYPES, hasPlace, hasProjectName, isUnknownDeveloper, matchPhase, priceBand, priceDiff, projectKey, resolveDeveloper, type DeveloperRow, type Doubt, type PriceVerdict } from "./review.ts";
 import {
@@ -1050,6 +1051,21 @@ async function list(body: Json) {
       const duplicates = duplicateLists(rows);
       const dates = rowDates;
       for (const list of duplicates) {
+        // Nothing contradicts (16 Dec 2026, duplicates.ts): the newest takes what it is missing, then the others leave.
+        const settled = settleDuplicates(list, (row) => dates.get(text(row.message_id)), cairoDay);
+        if (settled) {
+          const keep = list.find((row) => Number(row.id) === settled.keep)!;
+          if (Object.keys(settled.fill).length) {
+            const values = { ...settled.fill, original: { ...((keep.original ?? {}) as Json), merged_from: settled.from } };
+            const { data: saved, error } = await db.from("wa_unit_inbox").update({ ...values, updated_at: new Date().toISOString() })
+              .eq("id", settled.keep).eq("status", "pending").select("id");
+            fail(error);
+            if (!saved?.length) continue; // decided a moment ago: the others wait for the next run
+            Object.assign(keep, values);
+          }
+          old.push(...settled.close.map((id) => ({ id, keep: settled.keep })));
+          continue;
+        }
         // Inbox insertion order is not evidence of source order. Never auto-close competing plans.
         if (new Set(list.map(planKey)).size !== 1) continue;
         if (list.some(row => !dates.has(text(row.message_id)))) continue;

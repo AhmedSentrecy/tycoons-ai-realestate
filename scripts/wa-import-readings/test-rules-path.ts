@@ -282,5 +282,41 @@ assertEquals(await launchCase({ body: "Available units", ai_updates: { ...launch
 assertEquals(await launchCase({ body: "Available units", ai_updates: launchUpdate }), false, "ChatGPT's launches, checked by hand, as before");
 assertEquals(await launchCase({ body: "New launch today" }), false, "the message itself says launch, as before");
 
+// ---------- The same listing sent twice settles by itself when nothing contradicts (16 Dec 2026) ----------
+const twice = async (first: Row, second: Row, hours: [number, number] = [5, 2], o: Row = {}) => {
+  const base = { project_name: "Taj City", developer: "Madinet Masr", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 171, ...o };
+  const a = await message("g-mm@g.us", [unit({ ...base, ...first })], hours[0]);
+  const b = await message("g-mm@g.us", [unit({ ...base, ...second })], hours[1]);
+  const list = await admin({ action: "list", status: "pending" });
+  const old = rowOf(a.message_id), kept = rowOf(b.message_id);
+  const answer = { old: old.status, note: old.note === `duplicate_of:${kept.id}`, kept: { ...kept }, doubt: ((list.body.doubts[String(kept.id)] ?? []) as string[]).includes("duplicate") };
+  db.tables.wa_unit_inbox = inbox().filter((row) => ![a.message_id, b.message_id].includes(String(row.message_id)));
+  return answer;
+};
+const full = { starting_price: 9_000_000, delivery_text: "3 years", finishing: "Core & Shell", payment_plans: [plan(5, 10), plan(10, 8, 10)] };
+const hour = new Date(now).getUTCHours() + 2; // both messages on one Cairo day, whatever the hour the test runs at
+const sameDay: [number, number] = hour >= 2 && hour < 24 ? [0.5, 0.1] : [30, 29.5];
+// The newest says only the price: it takes the rest from the older one, and the older one leaves.
+const merged = await twice(full, { starting_price: 9_000_000 }, sameDay);
+assertEquals([merged.old, merged.note, merged.doubt, merged.kept.delivery_text, merged.kept.finishing, (merged.kept.payment_plans as Row[]).length, merged.kept.installments_text],
+  ["expired", true, false, "3 years", "Core & Shell", 2, "10 years"]);
+assertEquals(Object.keys((merged.kept.original as Row).merged_from as Row).sort(), ["delivery_text", "finishing", "payment_plans"], "what came from the older message is recorded");
+// A newer price up to 10% away on another day replaces the old one; nothing of the old plan is taken with another price.
+const raised = await twice(full, { ...full, starting_price: 9_500_000, payment_plans: [plan(5, 9), plan(10, 7)] }, [60, 2]);
+assertEquals([raised.old, raised.doubt, raised.kept.starting_price, raised.kept.installments_text], ["expired", false, 9_500_000, "9 years"]);
+// Every contradiction stays with the admin, both rows waiting.
+for (const [why, first, second, hours] of [
+  ["price 11% away", full, { ...full, starting_price: 10_000_000 }, [60, 2]],
+  ["another price the same day", full, { ...full, starting_price: 9_200_000 }, sameDay],
+  ["finishing differs", full, { ...full, starting_price: 9_100_000, finishing: "Fully Finished" }, [60, 2]],
+  ["ready now or in 3 years", full, { ...full, starting_price: 9_100_000, delivery_text: "Ready to move" }, [60, 2]],
+  ["2 or 4 years", { ...full, delivery_text: "2 years" }, { ...full, starting_price: 9_100_000, delivery_text: "4 years" }, [60, 2]],
+  ["the newest drops a fuller plan list", full, { ...full, payment_plans: [plan(0, 12)] }, [60, 2]],
+  ["a plan over 7 days old is not brought back", full, { starting_price: 9_000_000, delivery_text: "3 years", finishing: "Core & Shell" }, [24 * 9, 2]],
+] as [string, Row, Row, [number, number]][]) {
+  const left = await twice(first, second, hours);
+  assertEquals([left.old, left.doubt], ["pending", true], why);
+}
+
 console.log("WhatsApp rules of 13 Dec 2026, reader path end to end (test data only): all checks passed");
 Deno.exit(0);
