@@ -32,5 +32,8 @@ ok(Object.values(reviewed).every((entry) => /^[^A-Za-z]*[\u0600-\u06ff]/.test(en
 const written = require("../content/project-articles.source.json").projects; // a written guide's own title wins over this file
 ok(Object.entries(reviewed).every(([slug, entry]) => !entry.title || written[slug] || entry.title.length <= 60), "reviewed titles fit in 60 characters");
 for (const [slug, name] of [["element-mall--ue-developments", "إليمنت مول التجمع الخامس"], ["twenty-plus-mall--mainlands-developments", "مول تونتي بلس التجمع الخامس"], ["at-east--al-ahly-sabbour", "كمبوند آت إيست المستقبل سيتي"], ["ri8--erg-developments", "كمبوند رايت العاصمة الإدارية"]]) ok(u.arabicProjectName(slug) === name, `${slug}: ${name}`);
+const ivoire = reviewed["ivoire-east--pre-group"];
+ok(u.arabicProjectName("ivoire-east--pre-group") === "كمبوند إيفوار إيست القاهرة الجديدة", "Ivoire East headings use the correct spelling only");
+ok(ivoire.title.includes("إيفوري إيست") && ivoire.name_note.includes("إيفوري إيست") && ivoire.name_note.includes("كولاج"), "the other spelling and the Collage phase are named once");
 
 console.log(`Short names, nearby photos and area answer: all checks passed (${n}).`);
