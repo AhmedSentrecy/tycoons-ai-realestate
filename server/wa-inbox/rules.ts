@@ -214,7 +214,7 @@ const knownBedrooms = (raw: unknown) => {
 };
 /** Words that make two units of one type different listings: a corner townhouse is not a middle one. */
 const VARIANT = /corner|middle|garden|roof|ground|typical|upper|lower|penthouse|lagoon|lake|sea ?view/g;
-const variant = (row: Row) => [...new Set(key(`${str(row.unit_type_raw)} ${str(row.unit_type)}`).match(VARIANT) ?? [])].sort().join("+");
+export const variant = (row: Row) => [...new Set(key(`${str(row.unit_type_raw)} ${str(row.unit_type)}`).match(VARIANT) ?? [])].sort().join("+");
 const readyNow = (raw: unknown) => /\brtm\b|ready|immediate|فوري|جاهز/i.test(str(raw)) && !/\b20\d\d\b/.test(str(raw));
 const oneBlankOrSame = (a: string, b: string) => !a || !b || a === b;
 const priceGap = (a: Row, b: Row) => {
@@ -250,23 +250,28 @@ const samePriceNewest = (units: Row[], row: Row) => str([...units].filter((unit)
  * lists 68 m2 and 74 m2 side by side means two units, so a sibling is never replaced by a near area.
  */
 export function unitToReplace(units: Row[], row: Row, isSibling: (unit: Row) => boolean = () => false): string | null {
-  const live = units.filter((unit) => !str(unit.availability_status) || str(unit.availability_status) === "available");
-  return (live.length < units.length && live.length ? pickUnit(live, row, isSibling) : null) ?? pickUnit(units, row, isSibling);
-}
-function pickUnit(units: Row[], row: Row, isSibling: (unit: Row) => boolean): string | null {
-  const matches = units.filter((unit) => sameUnit(unit, row));
   const gap = (unit: Row) => Math.abs(Number(unit.area_sqm) - Number(row.area_sqm));
-  const exact = matches.filter((unit) => gap(unit) === 0);
-  if (exact.length === 1) return str(exact[0].id) || null;
-  if (exact.length) return samePriceNewest(exact, row) || null;
-  // Listed side by side the same day with another price: two units, not one.
-  const told = units.filter((unit) => sameListing(unit, row) && (priceGap(unit, row) <= SAME_PRICE || !isSibling(unit)));
-  if (told.length) return told.length === 1 ? str(told[0].id) || null : samePriceNewest(told, row) || null;
-  const near = matches.filter((unit) => !isSibling(unit));
-  if (!near.length) return null;
-  const best = Math.min(...near.map(gap));
-  const closest = near.filter((unit) => gap(unit) === best);
-  return closest.length === 1 ? str(closest[0].id) || null : null;
+  const live = units.filter((unit) => !str(unit.availability_status) || str(unit.availability_status) === "available");
+  const pools = live.length === units.length ? [units] : [live, units];
+  for (const pool of pools) {
+    // The very area: the same listing at the same price (the newest of them), then the one card that says the same.
+    const told = pool.filter((unit) => sameListing(unit, row));
+    const samePrice = samePriceNewest(told, row);
+    if (samePrice) return samePrice;
+    const exact = pool.filter((unit) => gap(unit) === 0 && sameUnit(unit, row));
+    if (exact.length) return exact.length === 1 ? str(exact[0].id) || null : samePriceNewest(exact, row) || null;
+    // Listed side by side the same day with another price: two units, not one.
+    const close = told.filter((unit) => !isSibling(unit));
+    if (close.length) return close.length === 1 ? str(close[0].id) || null : null;
+  }
+  for (const pool of pools) {
+    const near = pool.filter((unit) => gap(unit) > 0 && sameUnit(unit, row) && !isSibling(unit));
+    if (!near.length) continue;
+    const best = Math.min(...near.map(gap));
+    const closest = near.filter((unit) => gap(unit) === best);
+    return closest.length === 1 ? str(closest[0].id) || null : null;
+  }
+  return null;
 }
 
 // ---------- payment plans ----------

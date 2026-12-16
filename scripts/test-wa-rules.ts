@@ -129,6 +129,10 @@ assert.equal(unitToReplace([{ ...twin, id: "old", last_updated_at: "2026-12-01T0
 assert.equal(unitToReplace([{ ...twin, starting_price: 1500000 }, { ...twin, id: "x", starting_price: 1400000 }], told), null);
 assert.equal(unitToReplace([card, { ...twin, availability_status: "not_confirmed" }], told), "card", "the hidden copy is not brought back");
 assert.equal(unitToReplace([{ ...twin, availability_status: "not_confirmed" }], told), "twin", "alone, it is");
+// The exact area off the site wins over a near one on it (two units); the same price wins over a lone card at another price.
+assert.equal(unitToReplace([{ ...twin, id: "near", unit_type: "Duplex", bedrooms_text: "3", area_sqm: 153 }, { ...twin, id: "off", unit_type: "Duplex", bedrooms_text: "3", area_sqm: 150, availability_status: "not_confirmed" }],
+  { ...told, unit_type: "Duplex", bedrooms_text: "3", area_sqm: 150 }), "off");
+assert.equal(unitToReplace([{ ...twin, id: "other", starting_price: 1450000 }, { ...card, id: "same" }], told), "same");
 
 // ---- old unit hidden: new price per m2 is 20%+ above a unit not updated for 30+ days ----
 assert.deepEqual(staleUnits([oldD5], newD5, new Date("2026-11-08T00:00:00Z")), ["954fb762"]);

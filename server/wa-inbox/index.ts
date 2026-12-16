@@ -17,7 +17,7 @@
 // Table: public.wa_unit_inbox, public.wa_groups (see migration.sql). Deploy with verify_jwt = false.
 import { bestUnit, checkReading, identity, matchesSaved, planKey, snapshot } from "./source.ts";
 import {
-  UNIT_TYPES, bedrooms as cleanBedrooms, describe, mainPlan, priceAfterFinishing, sameArea, planFromFields, plans as checkPlans, pricePerMeterOutlier, smallGenericVilla, staleUnits, typeByPrice,
+  UNIT_TYPES, bedrooms as cleanBedrooms, describe, mainPlan, priceAfterFinishing, sameArea, planFromFields, plans as checkPlans, pricePerMeterOutlier, sameListing, smallGenericVilla, staleUnits, typeByPrice,
   unitKey, unitLabel, unitToReplace, unitType, withinDailyCap, type UnitType,
 } from "./rules.ts";
 import { settleDuplicates } from "./duplicates.ts";
@@ -1169,7 +1169,8 @@ async function list(body: Json) {
         if (!sent || !source) continue;
         if (cairoDay(sent) === cairoDay(source.at) && planKey(match) !== planKey(row)) refused.set(Number(row.id), refused.get(Number(row.id)) ?? "source_conflict");
         else if (source.at > sent) {
-          if (source.message && !onlyIds.length) closing.push(row);
+          // Only the very listing the newer message spoke about (same area, price within 10%); a near area is another unit.
+          if (source.message && !onlyIds.length && sameListing(match, row)) closing.push(row);
           else refused.set(Number(row.id), refused.get(Number(row.id)) ?? "older_source");
         }
       }
