@@ -22,8 +22,8 @@ const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "ما
 const EN_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const dateText = (iso, ar) => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${(ar ? AR_MONTHS : EN_MONTHS)[m - 1]} ${y}`; };
 
-const CSS = ".pi-ans{margin:22px 0 0;padding:18px 20px;border-radius:16px;background:#fffaf1;border:1px solid var(--line);color:#14352a}.dmain td small{display:block;color:var(--muted)}";
-const table = (head, rows) => `<div class="table"><table><thead><tr>${head.map((cell) => `<th>${escapeHtml(cell)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+const CSS = ".pi-ans{margin:22px 0 0;padding:18px 20px;border-radius:16px;background:#fffaf1;border:1px solid var(--line);color:#14352a}.dmain td small{display:block;color:var(--muted)}.dmain .table+.table{margin-top:18px}.dmain .table.fit table{min-width:0;width:100%}.dmain .table.fit th,.dmain .table.fit td{white-space:normal;padding:10px 12px}@media(max-width:600px){.dmain .table.fit{font-size:14px}}";
+const table = (head, rows) => `<div class="table${head.length <= 3 ? " fit" : ""}"><table><thead><tr>${head.map((cell) => `<th>${escapeHtml(cell)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 const h2 = (id, text) => `<h2 id="${id}">${escapeHtml(text)}</h2>`;
 const p = (text) => `<p>${text}</p>`;
 const list = (items) => `<ul>${items.map((item) => `<li>${item}</li>`).join("")}</ul>`;
@@ -76,9 +76,8 @@ function renderMarketReport(lang = "ar") {
     const [price, ads, scope] = listed(row[0]);
     return [
       `<a href="/${lang}/areas/${row[0]}">${escapeHtml(name(row))}</a><small>${ar ? (scope === "compounds" ? "كمبوندات" : "المنطقة كلها") : (scope === "compounds" ? "compounds" : "whole area")}</small>`,
-      `<b>${fmt(price)}</b>`, fmt(ads),
-      row[7] < 5 ? "—" : `<b>${fmt(row[3])}</b><small>${fmt(row[4])} – ${fmt(row[5])}</small>`,
-      row[7] < 5 ? (ar ? "عينة صغيرة" : "Small sample") : String(row[7]),
+      `<b>${fmt(price)}</b><small>${ar ? countAr(ads, "إعلان", "إعلانين", "إعلانات", "واحد").replace(String(ads), fmt(ads)) : `${fmt(ads)} listings`}</small>`,
+      row[7] < 5 ? `—<small>${ar ? "عينة صغيرة" : "small sample"}</small>` : `<b>${fmt(row[3])}</b><small>${fmt(row[4])} – ${fmt(row[5])}</small><small>${ar ? projectsAr(row[7]) : `${row[7]} projects`}</small>`,
     ];
   });
   const pctText = (value) => `${value}%`;
@@ -112,8 +111,8 @@ function renderMarketReport(lang = "ar") {
     h2("areas", "متوسط سعر متر الشقة في كل منطقة: إعلانات السوق وسعر المطور"),
     p("لو سألت عن سعر المتر في نفس المنطقة، هتسمع رقمين بعاد عن بعض. تعالى أقولك ليه."),
     p("<strong>رقم عقارماب</strong> متوسط الإعلانات المعروضة على الموقع، من ملاك وشركات، وفيها مشاريع قديمة وإعادة بيع. <strong>ورقم Tycoons</strong> سعر البداية عند المطور، بالتقسيط، في مشاريع أغلبها جديد."),
-    table(["المنطقة", "متوسط إعلانات عقارماب (جنيه للمتر)", "عدد الإعلانات", "متوسط مشاريع Tycoons (جنيه للمتر)", "مشاريعنا"], areaRows),
-    p(`أرقام عقارماب زي ما كانت منشورة على الموقع يوم ${readOn}، وبتتغير كل فترة. ومتوسط Tycoons هو السعر اللي في النص بعد ترتيب الأسعار، مش المتوسط الحسابي، علشان وحدة غالية واحدة متشدّش الرقم. والرقمين الصغيرين تحته هما النطاق الشائع.`),
+    table(["المنطقة", "إعلانات عقارماب (جنيه للمتر)", "مشاريع Tycoons (جنيه للمتر)"], areaRows),
+    p(`أرقام عقارماب زي ما كانت منشورة على الموقع يوم ${readOn}، وبتتغير كل فترة. ومتوسط Tycoons هو السعر اللي في النص بعد ترتيب الأسعار، مش المتوسط الحسابي، علشان وحدة غالية واحدة متشدّش الرقم. والرقمين الصغيرين تحت متوسطنا هما النطاق الشائع.`),
     p("الفرق بيكبر في الساحل والشيخ زايد و6 أكتوبر، لأن أغلب مشاريعنا هناك لمطورين كبار. فمتاخدش رقمنا على إنه سعر المنطقة كلها."),
     p(`لو عايز رقمنا محدث النهارده، افتح <a href="/ar/price-index">مؤشر أسعار الشقق</a>.`),
     h2("reading", "قراءتنا: الفرق بين السعرين معناه إيه ليك؟"),
@@ -161,7 +160,7 @@ function renderMarketReport(lang = "ar") {
     h2("areas", "Apartment price per m² by area: market listings and developer prices"),
     p("Ask for the price per m² in one area and you will hear two very different numbers. Here is why."),
     p("<strong>The Aqarmap figure</strong> is the average of the listings on that site, from owners and companies, including older projects and resale. <strong>The Tycoons figure</strong> is the developer’s starting price, on installments, mostly in newer projects."),
-    table(["Area", "Aqarmap listings, average (EGP/m²)", "Listings", "Tycoons projects, median (EGP/m²)", "Our projects"], areaRows),
+    table(["Area", "Aqarmap listings, average (EGP/m²)", "Tycoons projects, median (EGP/m²)"], areaRows),
     p(`Aqarmap figures are as published on its site on ${readOn}, and they change over time. The Tycoons figure is the median: the middle price once all prices are sorted. The smaller numbers under it are the typical range.`),
     p("The gap is widest on the North Coast, in Sheikh Zayed and in 6th of October, because most of our projects there are by large developers. Do not read our figure as the price of the whole area."),
     p('For our figures updated today, open the <a href="/en/price-index">apartment price index</a>.'),
