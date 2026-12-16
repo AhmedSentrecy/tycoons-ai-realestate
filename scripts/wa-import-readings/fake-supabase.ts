@@ -23,6 +23,12 @@ export interface FakeDb {
 const MAX_IN_LENGTH = 12_000;
 /** Like the live API: one request never answers with more rows than this, whatever .limit() asks. */
 const MAX_ROWS = 1000;
+/** Numbers in number order (id 9,003 before 10,001), like Postgres; everything else as text. */
+const compare = (a: unknown, b: unknown) => {
+  if (typeof a === "number" && typeof b === "number") return a - b;
+  const x = String(a ?? ""), y = String(b ?? "");
+  return x < y ? -1 : x > y ? 1 : 0;
+};
 const g = globalThis as unknown as { __fakeDb: FakeDb };
 export const fakeDb = (): FakeDb => g.__fakeDb;
 
@@ -93,7 +99,7 @@ class Builder implements PromiseLike<{ data: unknown; error: { message: string }
         const fs = fakeDb().failSelect;
         if (fs && fs.table === this.table && fs.columns === this.columns) { fakeDb().failSelect = undefined; throw new Error("injected select failure"); }
         let rows = this.match();
-        for (const o of [...this.orders].reverse()) rows = [...rows].sort((a, b) => (String(a[o.col] ?? "") < String(b[o.col] ?? "") ? -1 : String(a[o.col] ?? "") > String(b[o.col] ?? "") ? 1 : 0) * (o.asc ? 1 : -1));
+        for (const o of [...this.orders].reverse()) rows = [...rows].sort((a, b) => compare(a[o.col], b[o.col]) * (o.asc ? 1 : -1));
         const count = rows.length;
         if (this.to_ !== null) rows = rows.slice(this.from_, this.to_ + 1);
         if (this.limit_ !== null) rows = rows.slice(0, this.limit_);
@@ -116,7 +122,9 @@ class Builder implements PromiseLike<{ data: unknown; error: { message: string }
       const key = this.upsertOpts.onConflict ?? fakeDb().unique[this.table];
       for (const value of list) {
         this.maybeFail();
-        const existing = key ? this.rows().find((r) => value[key] != null && r[key] === value[key]) : undefined;
+        // onConflict may name several columns ("message_log_id,project_name,update_type"): all of them must match.
+        const keys = key ? key.split(",") : [];
+        const existing = keys.length ? this.rows().find((r) => keys.every((k) => value[k] != null && r[k] === value[k])) : undefined;
         if (existing) {
           if (this.mode === "insert") return { data: null, error: { message: "duplicate key", code: "23505" } };
           if (!this.upsertOpts.ignoreDuplicates) { Object.assign(existing, value); out.push({ ...existing }); }
