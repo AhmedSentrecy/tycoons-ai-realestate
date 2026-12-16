@@ -16,13 +16,24 @@
     ["mostakbal-city", "مستقبل سيتي", "Mostakbal City", 77600, 68600, 100400, 5436900, 16],
     ["new-capital", "العاصمة الإدارية الجديدة", "New Administrative Capital", 44900, 37900, 56300, 3619163, 26]
   ],
-  "types": [
-    ["الشقق", "Apartments", 219, 86500, 126, 10320000],
-    ["الدوبلكس", "Duplexes", 79, 73800, 222, 16640000],
-    ["الشاليهات", "Chalets", 46, 145200, 117, 17110000],
-    ["التاون هاوس والتوين هاوس", "Townhouses and twin houses", 130, 128300, 208, 26820000],
-    ["الفيلات", "Villas", 112, 150200, 255, 40000000]
-  ],
+  "typicalApartment": { "projects": 219, "area": 126, "price": 10320000 },
+  "listings": {
+    "source": "Aqarmap",
+    "readOn": "2026-12-16",
+    "areas": {
+      "north-coast": [58496, 1081, "area"],
+      "sheikh-zayed": [60613, 1831, "compounds"],
+      "new-heliopolis": [34536, 404, "area"],
+      "october": [49553, 1180, "compounds"],
+      "ain-sokhna": [69452, 172, "area"],
+      "el-shorouk": [46622, 526, "compounds"],
+      "new-cairo": [66422, 6290, "compounds"],
+      "mostakbal-city": [57024, 783, "compounds"],
+      "new-capital": [42929, 2815, "area"]
+    }
+  },
+  "market": { "salesGrowth": 3.6, "rentOctober": 15, "rentNewCairo": 15.5, "buildCost": 19, "inflation": 14.1, "top10Sales": 1.065, "top10Growth": 2, "top10Units": 52000, "topDiscount": 50 },
+  "regions": [["الساحل الشمالي", "North Coast", 43], ["شرق القاهرة", "East Cairo", 40], ["غرب القاهرة", "West Cairo", 8], ["العين السخنة", "Ain Sokhna", 4], ["البحر الأحمر", "Red Sea", 3]],
   "downPayment": [["من غير مقدم", "No down payment", 6], ["لحد 5%", "Up to 5%", 183], ["أكتر من 5% لحد 10%", "Over 5%, up to 10%", 80], ["أكتر من 10%", "Over 10%", 15]],
   "years": [["10 سنين أو أكتر", "10 years or more", 167], ["من 8 لأقل من 10 سنين", "8 to under 10 years", 71], ["أقل من 8 سنين", "Under 8 years", 44], ["مش محدد", "Not stated", 2]],
   "delivery": [["فوري أو قبل نهاية 2026", "Ready now or by end of 2026", 70], ["2027", "2027", 35], ["2028", "2028", 62], ["2029", "2029", 49], ["2030", "2030", 49], ["بعد 2030", "After 2030", 3], ["مش محدد", "Not stated", 16]],

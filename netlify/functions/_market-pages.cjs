@@ -3,6 +3,8 @@
 // Two outlook pages (Dec 2026):
 //  - /ar|en/reports/egypt-real-estate-2026: the year in numbers. A dated, frozen snapshot
 //    (content/egypt-market-2026.json), like the New Cairo price report. Homes only.
+//    Owner decision (16 Dec 2026): the report gathers the market, so it may name its sources
+//    (Aqarmap, JLL, The Board Consulting, CAPMAS, the Central Bank), with no link. No other page may.
 //  - /ar|en/delivery-2027: projects handing over in 2027, computed live from inventory.
 // Rules: count projects, never units; median per m²; no forecast and no promised return.
 
@@ -19,7 +21,6 @@ const num = (value) => Number(String(value ?? "").replace(/[^0-9.]/g, "")) || 0;
 const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 const EN_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const dateText = (iso, ar) => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${(ar ? AR_MONTHS : EN_MONTHS)[m - 1]} ${y}`; };
-const millionsText = (value, ar) => { const m = Math.round(value / 1e5) / 10; return ar ? `${m} مليون` : `${m}M`; };
 
 const CSS = ".pi-ans{margin:22px 0 0;padding:18px 20px;border-radius:16px;background:#fffaf1;border:1px solid var(--line);color:#14352a}.dmain td small{display:block;color:var(--muted)}";
 const table = (head, rows) => `<div class="table"><table><thead><tr>${head.map((cell) => `<th>${escapeHtml(cell)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
@@ -50,52 +51,82 @@ function renderMarketReport(lang = "ar") {
   const ar = lang !== "en";
   const d = MARKET;
   const name = (row) => (ar ? row[1] : row[2]);
-  const steady = d.areas.filter((row) => row[7] >= 5);
-  const top = steady[0];
-  const low = steady[steady.length - 1];
   const cairo = d.areas.find((row) => row[0] === "new-cairo");
-  const zayed = d.areas.find((row) => row[0] === "sheikh-zayed");
-  const apartment = d.types[0];
+  const apartment = d.typicalApartment;
+  const listed = (slug) => d.listings.areas[slug];
+  const m = d.market;
+  const readOn = dateText(d.listings.readOn, ar);
   const easyDown = d.downPayment[0][2] + d.downPayment[1][2];
   const longPlans = d.years[0][2];
   const ready = d.delivery[0][2];
   const next = d.delivery[1][2];
   const last = d.rates[d.rates.length - 1];
   const pct = (value) => Math.round((value / d.homeProjects) * 100);
-  const monthly = (apartment[5] * 0.95) / 120;
+  const monthly = (apartment.price * 0.95) / 120;
   const snapshot = dateText(d.snapshotDate, ar);
   const title = ar ? "سوق العقارات في مصر 2026 بالأرقام: الأسعار والتقسيط" : "Egypt Real Estate Market 2026 in Numbers: Prices & Plans";
   const description = ar
-    ? `سعر متر الشقة نهاية 2026: التجمع ${fmt(cairo[3])}، الشيخ زايد ${fmt(zayed[3])}، ${low[1]} ${fmt(low[3])} جنيه. ومعاه المقدم والتقسيط والاستلام في ${projectsAr(d.homeProjects)}.`
-    : `Apartment price per m² at the end of 2026: New Cairo EGP ${fmt(cairo[3])}, Sheikh Zayed ${fmt(zayed[3])}, New Capital ${fmt(low[3])}. Plus payment plans and delivery in ${d.homeProjects} projects.`;
+    ? `سعر متر الشقة نهاية 2026: كمبوندات التجمع ${fmt(listed("new-cairo")[0])} جنيه في إعلانات عقارماب و${fmt(cairo[3])} من المطورين بالتقسيط. ومعاه نمو الأسعار والمبيعات والفايدة.`
+    : `Apartment price per m² at the end of 2026: New Cairo compounds EGP ${fmt(listed("new-cairo")[0])} in Aqarmap listings and ${fmt(cairo[3])} from developers. Plus price growth and sales.`;
   const answer = ar
-    ? `لحد ${snapshot}، وسيط سعر متر الشقة ${fmt(cairo[3])} جنيه في القاهرة الجديدة، و${fmt(zayed[3])} في الشيخ زايد، و${fmt(low[3])} في العاصمة الإدارية. و${easyDown} مشروع من ${d.homeProjects} فيهم مقدم 5% أو أقل، و${longPlans} مشروع بيقسطوا على 10 سنين أو أكتر.`
-    : `As of ${snapshot}, the median apartment price is EGP ${fmt(cairo[3])} per m² in New Cairo, ${fmt(zayed[3])} in Sheikh Zayed and ${fmt(low[3])} in the New Capital. ${easyDown} of ${d.homeProjects} projects offer a down payment of 5% or less, and ${longPlans} offer 10 years or more.`;
-  const areaRows = d.areas.map((row) => [
-    `<a href="/${lang}/areas/${row[0]}">${escapeHtml(name(row))}</a>${row[7] < 5 ? `<small>${ar ? "عينة صغيرة" : "small sample"}</small>` : ""}`,
-    `<b>${fmt(row[3])}</b>`, `${fmt(row[4])} – ${fmt(row[5])}`, fmt(row[6]), String(row[7]),
-  ]);
-  const typeRows = d.types.map((row) => [escapeHtml(ar ? row[0] : row[1]), `<b>${fmt(row[3])}</b>`, `${row[4]} ${ar ? "م²" : "m²"}`, millionsText(row[5], ar), String(row[2])]);
+    ? `أسعار البيع في القاهرة الجديدة و6 أكتوبر زادت ${m.salesGrowth}% بس في سنة حسب JLL، والتضخم السنوي وصل ${m.inflation}% في نوفمبر. ومتوسط سعر متر الشقة في كمبوندات التجمع ${fmt(listed("new-cairo")[0])} جنيه في إعلانات عقارماب، و${fmt(cairo[3])} جنيه في مشاريع المطورين اللي عندنا بالتقسيط.`
+    : `Home sale prices in New Cairo and 6th of October rose just ${m.salesGrowth}% in a year according to JLL, while annual inflation reached ${m.inflation}% in November. The average apartment price in New Cairo compounds is EGP ${fmt(listed("new-cairo")[0])} per m² in Aqarmap listings, and the median is EGP ${fmt(cairo[3])} in the developer projects we list on installments.`;
+  // Our own figure is left out of an area where we have fewer than 5 projects.
+  const areaRows = d.areas.map((row) => {
+    const [price, ads, scope] = listed(row[0]);
+    return [
+      `<a href="/${lang}/areas/${row[0]}">${escapeHtml(name(row))}</a><small>${ar ? (scope === "compounds" ? "كمبوندات" : "المنطقة كلها") : (scope === "compounds" ? "compounds" : "whole area")}</small>`,
+      `<b>${fmt(price)}</b>`, fmt(ads),
+      row[7] < 5 ? "—" : `<b>${fmt(row[3])}</b><small>${fmt(row[4])} – ${fmt(row[5])}</small>`,
+      row[7] < 5 ? (ar ? "عينة صغيرة" : "Small sample") : String(row[7]),
+    ];
+  });
+  const pctText = (value) => `${value}%`;
+  const marketRows = ar ? [
+    ["أسعار بيع البيوت في القاهرة الجديدة و6 أكتوبر", `زادت ${pctText(m.salesGrowth)} في سنة`, "JLL، الربع التالت 2026"],
+    ["الإيجارات السنوية", `زادت ${pctText(m.rentNewCairo)} في القاهرة الجديدة و${pctText(m.rentOctober)} في 6 أكتوبر`, "JLL، الربع التالت 2026"],
+    ["تكلفة البناء", `زادت ${pctText(m.buildCost)} في سنة`, "JLL، لحد سبتمبر 2026"],
+    ["التضخم السنوي", pctText(m.inflation), "الجهاز المركزي للتعبئة العامة والإحصاء، نوفمبر 2026"],
+    ["مبيعات أكبر 10 مطورين", `${m.top10Sales} تريليون جنيه، بزيادة ${pctText(m.top10Growth)}`, "The Board Consulting، أول 9 شهور من 2026"],
+    ["الوحدات اللي باعوها", `حوالي ${fmt(m.top10Units)} وحدة`, "The Board Consulting، أول 9 شهور من 2026"],
+  ] : [
+    ["Home sale prices in New Cairo and 6th of October", `Up ${pctText(m.salesGrowth)} in a year`, "JLL, Q3 2026"],
+    ["Annual rents", `Up ${pctText(m.rentNewCairo)} in New Cairo and ${pctText(m.rentOctober)} in 6th of October`, "JLL, Q3 2026"],
+    ["Construction costs", `Up ${pctText(m.buildCost)} in a year`, "JLL, to September 2026"],
+    ["Annual inflation", pctText(m.inflation), "CAPMAS, November 2026"],
+    ["Sales of the 10 largest developers", `EGP ${m.top10Sales} trillion, up ${pctText(m.top10Growth)}`, "The Board Consulting, first 9 months of 2026"],
+    ["Homes they sold", `About ${fmt(m.top10Units)}`, "The Board Consulting, first 9 months of 2026"],
+  ];
+  const regionRows = d.regions.map((row) => [escapeHtml(ar ? row[0] : row[1]), `${row[2]}%`]);
   const share = (rows) => rows.map((row) => [escapeHtml(ar ? row[0] : row[1]), String(row[2]), `${pct(row[2])}%`]);
   const move = (value) => (value === 0 ? (ar ? "تثبيت" : "Held") : value < 0 ? (ar ? "خفض 1%" : "Cut by 1 point") : (ar ? "رفع 1%" : "Raised by 1 point"));
   const rateRows = d.rates.map((row) => [dateText(row[0], ar), move(row[1]), `${row[2]}%`, `${row[3]}%`]);
 
   const sections = ar ? [
-    h2("limits", "قبل الأرقام: التقرير ده بيقول إيه ومبيقولش إيه"),
-    p(`خلينا نبدأ بالحدود. دي صورة للسوق يوم ${snapshot}، مش مقارنة بين أول السنة وآخرها. إحنا بدأنا نسجل الأسعار دي في يونيو 2026، فمش هنقولك «الأسعار زادت كام في السنة» من غير ما يكون معانا دليل.`),
-    p("كمان الأرقام من المشاريع اللي بنتعامل معاها، وبسعر المطور بالتقسيط. سعر إعادة البيع والكاش ممكن يختلف."),
-    h2("areas", "سعر متر الشقة في كل منطقة نهاية 2026"),
-    p(`أغلى منطقة ${top[1]}، وأرخص منطقة ${low[1]}. والفرق بينهم حوالي ${Math.round((top[3] / low[3]) * 10) / 10} مرة. الوسيط يعني الرقم اللي في النص بعد ترتيب الأسعار.`),
-    table(["المنطقة", "سعر المتر (الوسيط) بالجنيه", "النطاق الشائع للمتر", "شقة غرفتين من", "المشاريع"], areaRows),
-    p(`الأسعار بتتغير على طول. لو عايز رقم النهارده، افتح <a href="/ar/price-index">مؤشر أسعار الشقق المحدث</a>.`),
-    h2("types", "الأسعار حسب نوع الوحدة"),
-    p(`الشقة المتوسطة في الأرقام دي مساحتها ${apartment[4]} متر وسعرها حوالي ${millionsText(apartment[5], true)} جنيه. ومتر الدوبلكس أرخص من متر الشقة، بس مساحته أكبر، فالسعر الإجمالي بيعلى.`),
-    table(["النوع", "سعر المتر (الوسيط) بالجنيه", "المساحة (الوسيط)", "السعر (الوسيط) بالجنيه", "المشاريع"], typeRows),
-    h2("payment", "المقدم وسنين التقسيط في 2026"),
-    p(`التقسيط الطويل هو العادي دلوقتي. ${pct(easyDown)}% من المشاريع فيها مقدم 5% أو أقل، و${pct(longPlans)}% فيها تقسيط 10 سنين أو أكتر. كل مشروع محسوب بأقل مقدم وأطول تقسيط فيه، وممكن الاتنين ما يبقوش في نفس الخطة.`),
+    h2("market", "السوق في 2026: الأسعار زادت أقل من التضخم"),
+    p(`الأسعار بالجنيه زادت، بس التضخم زاد أكتر بكتير. يعني في القاهرة الجديدة و6 أكتوبر، القيمة الحقيقية للبيوت نزلت في السنة دي. والإيجارات اتحركت أسرع من أسعار البيع.`),
+    table(["المؤشر", "الرقم", "المصدر"], marketRows),
+    p("الساحل الشمالي وشرق القاهرة مع بعض عملوا 83% من مبيعات أكبر 10 مطورين. ده توزيع المبيعات:"),
+    table(["المنطقة", "النسبة من المبيعات"], regionRows),
+    p("المصدر: The Board Consulting، أول 9 شهور من 2026."),
+    h2("areas", "متوسط سعر متر الشقة في كل منطقة: إعلانات السوق وسعر المطور"),
+    p("لو سألت عن سعر المتر في نفس المنطقة، هتسمع رقمين بعاد عن بعض. تعالى أقولك ليه."),
+    p("<strong>رقم عقارماب</strong> متوسط الإعلانات المعروضة على الموقع، من ملاك وشركات، وفيها مشاريع قديمة وإعادة بيع. <strong>ورقم Tycoons</strong> سعر البداية عند المطور، بالتقسيط، في مشاريع أغلبها جديد."),
+    table(["المنطقة", "متوسط إعلانات عقارماب (جنيه للمتر)", "عدد الإعلانات", "متوسط مشاريع Tycoons (جنيه للمتر)", "مشاريعنا"], areaRows),
+    p(`أرقام عقارماب زي ما كانت منشورة على الموقع يوم ${readOn}، وبتتغير كل فترة. ومتوسط Tycoons هو السعر اللي في النص بعد ترتيب الأسعار، مش المتوسط الحسابي، علشان وحدة غالية واحدة متشدّش الرقم. والرقمين الصغيرين تحته هما النطاق الشائع.`),
+    p("الفرق بيكبر في الساحل والشيخ زايد و6 أكتوبر، لأن أغلب مشاريعنا هناك لمطورين كبار. فمتاخدش رقمنا على إنه سعر المنطقة كلها."),
+    p(`لو عايز رقمنا محدث النهارده، افتح <a href="/ar/price-index">مؤشر أسعار الشقق</a>.`),
+    h2("reading", "قراءتنا: الفرق بين السعرين معناه إيه ليك؟"),
+    list([
+      "<strong>سعر المطور جواه تمن التقسيط.</strong> لما تدفع على 10 سنين، السعر بيبقى أعلى من الكاش. فمتقارنش رقم بالتقسيط برقم كاش.",
+      "<strong>إعادة البيع ممكن تبقى أرخص في المتر.</strong> بس غالبًا هتدفع مبلغ أكبر في الأول، ولازم تراجع العقد والأقساط اللي فاضلة.",
+      "<strong>الخصم المعلن محتاج حساب.</strong> في عروض آخر السنة عند 6 مطورين كبار، فيه خصم كاش وصل 50% في مشروع واحد، ومقدم من صفر عند مطور، حسب The Board Consulting. قارن السعر بعد الخصم بسعر المتر حواليه، مش بالسعر القديم.",
+    ]),
+    h2("payment", "المقدم وسنين التقسيط في مشاريعنا"),
+    p(`الجزء ده من مشاريعنا، وعددها ${d.homeProjects}. التقسيط الطويل هو العادي دلوقتي. ${pct(easyDown)}% من المشاريع فيها مقدم 5% أو أقل، و${pct(longPlans)}% فيها تقسيط 10 سنين أو أكتر. كل مشروع محسوب بأقل مقدم وأطول تقسيط فيه، وممكن الاتنين ما يبقوش في نفس الخطة.`),
     table(["أقل مقدم", "المشاريع", "النسبة"], share(d.downPayment)),
     table(["أطول تقسيط", "المشاريع", "النسبة"], share(d.years)),
-    p(`تعالى نحسبها على الشقة المتوسطة: ${fmt(apartment[5])} جنيه بمقدم 5% على 10 سنين. المقدم ${fmt(apartment[5] * 0.05)} جنيه، والقسط حوالي ${fmt(monthly)} جنيه في الشهر. ده من غير وديعة الصيانة ولا أي دفعة عند الاستلام. غيّر الأرقام على <a href="/ar/tools/installment-calculator">حاسبة الأقساط</a>.`),
+    p(`تعالى نحسبها على شقة ${apartment.area} متر بـ ${fmt(apartment.price)} جنيه، ودي الشقة اللي في النص عندنا، بمقدم 5% على 10 سنين. المقدم ${fmt(apartment.price * 0.05)} جنيه، والقسط حوالي ${fmt(monthly)} جنيه في الشهر. ده من غير وديعة الصيانة ولا أي دفعة عند الاستلام. غيّر الأرقام على <a href="/ar/tools/installment-calculator">حاسبة الأقساط</a>.`),
     p("المقدم القليل مش معناه إن الوحدة أرخص. اسأل دايمًا على سعر الكاش، وقارن الإجمالي مش القسط بس."),
     h2("delivery", "هتستلم إمتى؟"),
     p(`${ready} مشروع فيهم وحدات فوري أو قبل نهاية 2026، و${next} مشروع أقرب استلام فيهم 2027. الباقي أغلبه من 2028 لـ 2030، يعني في أغلب المشاريع هتدفع كام سنة قبل ما تستلم.`),
@@ -113,27 +144,38 @@ function renderMarketReport(lang = "ar") {
     ]),
     h2("method", "حسبنا الأرقام إزاي؟"),
     list([
-      `الأسعار من الوحدات السكنية المتاحة عندنا يوم ${snapshot}، في ${projectsAr(d.homeProjects)}. المكاتب والمحلات والعيادات مش داخلة.`,
-      "سعر المتر هو سعر البداية على المساحة. والرقم المعروض هو الوسيط، علشان وحدة غالية واحدة متشدّش الرقم.",
-      "المنطقة اللي فيها أقل من 5 مشاريع عليها علامة «عينة صغيرة»، ومش داخلة في أغلى وأرخص منطقة.",
+      `أرقام Tycoons من الوحدات السكنية المتاحة عندنا يوم ${snapshot}، في ${projectsAr(d.homeProjects)}. المكاتب والمحلات والعيادات مش داخلة.`,
+      "سعر المتر عندنا هو سعر البداية على المساحة. والمتوسط هو السعر اللي في النص بعد الترتيب.",
+      "المنطقة اللي عندنا فيها أقل من 5 مشاريع مكتبناش رقمنا فيها.",
+      "كل رقم من بره مكتوب جنبه مصدره وتاريخه، ومخلطناش المصادر في رقم واحد لأن كل مصدر بيقيس حاجة مختلفة.",
+      "مفيش مؤشر رسمي لأسعار البيوت في مصر اعتمدنا عليه. والأرقام دي أسعار معروضة، مش أسعار بيع اتنفذت.",
       'اقرا <a href="/methodology">منهجية البيانات كاملة</a>.',
     ]),
   ] : [
-    h2("limits", "First, what this report can and cannot tell you"),
-    p(`This is a picture of the market on ${snapshot}, not a January to December comparison. We began recording these prices in June 2026, so we do not claim how much prices rose over the whole year.`),
-    p("The figures cover the projects we work with, at developer installment prices. Resale and cash prices can differ."),
-    h2("areas", "Apartment price per m² by area at the end of 2026"),
-    p(`${top[2]} is the most expensive area and the ${low[2]} is the cheapest, about ${Math.round((top[3] / low[3]) * 10) / 10} times apart. The median is the middle figure once prices are sorted.`),
-    table(["Area", "Median EGP/m²", "Typical range EGP/m²", "2-bed from (EGP)", "Projects"], areaRows),
-    p('Prices keep changing. For today’s figure, open the <a href="/en/price-index">live apartment price index</a>.'),
-    h2("types", "Prices by home type"),
-    p(`The typical apartment here is ${apartment[4]} m² at about EGP ${millionsText(apartment[5], false)}. Duplexes cost less per m² than apartments, but they are larger, so the total is higher.`),
-    table(["Type", "Median EGP/m²", "Median size", "Median price (EGP)", "Projects"], typeRows),
-    h2("payment", "Down payments and installments in 2026"),
-    p(`Long installments are now the norm. ${pct(easyDown)}% of projects offer a down payment of 5% or less, and ${pct(longPlans)}% offer 10 years or more. Each project is counted by its lowest down payment and its longest plan, which may not be the same plan.`),
+    h2("market", "The market in 2026: prices rose less than inflation"),
+    p("Prices rose in pounds, but inflation rose far more. In New Cairo and 6th of October, that means the real value of homes fell this year. Rents moved faster than sale prices."),
+    table(["Indicator", "Figure", "Source"], marketRows),
+    p("The North Coast and East Cairo together made up 83% of the sales of the 10 largest developers:"),
+    table(["Region", "Share of sales"], regionRows),
+    p("Source: The Board Consulting, first 9 months of 2026."),
+    h2("areas", "Apartment price per m² by area: market listings and developer prices"),
+    p("Ask for the price per m² in one area and you will hear two very different numbers. Here is why."),
+    p("<strong>The Aqarmap figure</strong> is the average of the listings on that site, from owners and companies, including older projects and resale. <strong>The Tycoons figure</strong> is the developer’s starting price, on installments, mostly in newer projects."),
+    table(["Area", "Aqarmap listings, average (EGP/m²)", "Listings", "Tycoons projects, median (EGP/m²)", "Our projects"], areaRows),
+    p(`Aqarmap figures are as published on its site on ${readOn}, and they change over time. The Tycoons figure is the median: the middle price once all prices are sorted. The smaller numbers under it are the typical range.`),
+    p("The gap is widest on the North Coast, in Sheikh Zayed and in 6th of October, because most of our projects there are by large developers. Do not read our figure as the price of the whole area."),
+    p('For our figures updated today, open the <a href="/en/price-index">apartment price index</a>.'),
+    h2("reading", "Our reading: what the gap means for you"),
+    list([
+      "<strong>A developer price includes the cost of installments.</strong> Paying over 10 years makes the price higher than cash, so do not compare an installment price with a cash price.",
+      "<strong>Resale can be cheaper per m².</strong> It usually needs more money up front, and you must check the contract and the installments still owed.",
+      "<strong>Work out an advertised discount yourself.</strong> In year-end offers from six large developers, one project reached a 50% cash discount and one developer asked for no down payment, according to The Board Consulting. Compare the price after the discount with prices nearby, not with the old price.",
+    ]),
+    h2("payment", "Down payments and installments in our projects"),
+    p(`This part covers our own ${d.homeProjects} projects. Long installments are now the norm. ${pct(easyDown)}% of projects offer a down payment of 5% or less, and ${pct(longPlans)}% offer 10 years or more. Each project is counted by its lowest down payment and its longest plan, which may not be the same plan.`),
     table(["Lowest down payment", "Projects", "Share"], share(d.downPayment)),
     table(["Longest plan", "Projects", "Share"], share(d.years)),
-    p(`Take the typical apartment: EGP ${fmt(apartment[5])} with 5% down over 10 years. That is EGP ${fmt(apartment[5] * 0.05)} down and about EGP ${fmt(monthly)} a month, before the maintenance deposit and any payment at handover.`),
+    p(`Take the middle apartment in our list: ${apartment.area} m² at EGP ${fmt(apartment.price)}, with 5% down over 10 years. That is EGP ${fmt(apartment.price * 0.05)} down and about EGP ${fmt(monthly)} a month, before the maintenance deposit and any payment at handover.`),
     p("A small down payment does not make a home cheaper. Always ask for the cash price and compare the total, not only the installment."),
     h2("delivery", "When would you move in?"),
     p(`${ready} projects have homes that are ready or due by the end of 2026, and ${next} have their earliest delivery in 2027. Most of the rest fall between 2028 and 2030, so in most projects you pay for several years before you get the keys.`),
@@ -151,23 +193,25 @@ function renderMarketReport(lang = "ar") {
     ]),
     h2("method", "How we calculated the figures"),
     list([
-      `Prices come from the homes we had available on ${snapshot} in ${d.homeProjects} projects. Offices, shops and clinics are excluded.`,
-      "Price per m² is the starting price divided by the area. The figure shown is the median, so one expensive home does not distort it.",
-      "Areas with fewer than 5 projects are marked as a small sample and left out of the highest and cheapest areas.",
+      `Tycoons figures come from the homes we had available on ${snapshot} in ${d.homeProjects} projects. Offices, shops and clinics are excluded.`,
+      "Our price per m² is the starting price divided by the area, and the figure shown is the median.",
+      "We leave out our own figure in areas where we have fewer than 5 projects.",
+      "Every outside figure carries its source and date. We did not blend sources into one number, because each measures something different.",
+      "We did not rely on any official home price index. These are asking prices, not completed sales.",
       'Read the <a href="/methodology">full data methodology</a>.',
     ]),
   ];
   const faq = ar ? [
-    ["سعر متر الشقة في التجمع كام نهاية 2026؟", `الوسيط ${fmt(cairo[3])} جنيه للمتر يوم ${snapshot}، والنطاق الشائع من ${fmt(cairo[4])} لـ ${fmt(cairo[5])} جنيه، في ${projectsAr(cairo[7])}.`],
-    ["إيه أرخص منطقة لشراء شقة في مصر 2026؟", `${low[1]} بوسيط ${fmt(low[3])} جنيه للمتر، وشقة غرفتين بتبدأ من ${fmt(low[6])} جنيه. السعر الأقل مش كفاية لوحده، فشوف مواعيد الاستلام والخدمات الموجودة دلوقتي.`],
-    ["أسعار العقارات زادت كام في 2026؟", "معندناش رقم للسنة كلها، لأن تسجيلنا للأسعار بدأ في يونيو 2026. التقرير ده بيوريك الأسعار في نهاية السنة بس."],
-    ["أقل مقدم لشقة في 2026 كام؟", `${countAr(d.downPayment[0][2], "مشروع", "مشروعين", "مشاريع", "واحد")} فيهم خطة من غير مقدم، و${d.downPayment[1][2]} مشروع المقدم فيهم لحد 5%. الخطة بتتغير حسب الوحدة، فأكدها قبل الحجز.`],
+    ["متوسط سعر متر الشقة في التجمع كام نهاية 2026؟", `في إعلانات عقارماب ${fmt(listed("new-cairo")[0])} جنيه لكمبوندات التجمع يوم ${readOn}. وفي مشاريع المطورين عند Tycoons ${fmt(cairo[3])} جنيه بالتقسيط، وده السعر اللي في النص بعد ترتيب الأسعار في ${projectsAr(cairo[7])}.`],
+    ["ليه سعر المتر بيختلف من موقع لموقع؟", "لأن كل موقع بيقيس حاجة مختلفة. فيه اللي بيحسب إعلانات إعادة البيع والمشاريع القديمة، وفيه اللي بيحسب سعر المطور بالتقسيط. اسأل دايمًا: السعر كاش ولا تقسيط؟ جديد ولا إعادة بيع؟"],
+    ["أسعار العقارات زادت كام في 2026؟", `حسب JLL، أسعار البيع في القاهرة الجديدة و6 أكتوبر زادت ${m.salesGrowth}% في سنة لحد الربع التالت من 2026. والتضخم السنوي كان ${m.inflation}% في نوفمبر، فالزيادة أقل من التضخم.`],
+    ["أقل مقدم لشقة في 2026 كام؟", `في مشاريعنا، ${countAr(d.downPayment[0][2], "مشروع", "مشروعين", "مشاريع", "واحد")} فيهم خطة من غير مقدم، و${d.downPayment[1][2]} مشروع المقدم فيهم لحد 5%. الخطة بتتغير حسب الوحدة، فأكدها قبل الحجز.`],
     ["سعر الفايدة في مصر كام في نهاية 2026؟", `حسب قرار البنك المركزي المصري يوم ${dateText(last[0], true)}: ${last[2]}% للإيداع و${last[3]}% للإقراض لليلة واحدة. والاجتماع اللي بعده يوم ${dateText(d.rateNextMeeting, true)}.`],
   ] : [
-    ["What is the apartment price per m² in New Cairo at the end of 2026?", `The median is EGP ${fmt(cairo[3])} per m² on ${snapshot}, with a typical range of EGP ${fmt(cairo[4])} to ${fmt(cairo[5])}, across ${cairo[7]} projects.`],
-    ["Which area is the cheapest for an apartment in 2026?", `The ${low[2]}, at a median of EGP ${fmt(low[3])} per m², with 2-bedroom apartments from EGP ${fmt(low[6])}. Check delivery dates and the services that exist today as well as the price.`],
-    ["How much did Egyptian property prices rise in 2026?", "We do not have a full-year figure, because our price records start in June 2026. This report shows prices at the end of the year only."],
-    ["What was the lowest down payment in 2026?", `${d.downPayment[0][2]} projects have a plan with no down payment, and ${d.downPayment[1][2]} start at 5% or less. Plans differ by home, so confirm before you reserve.`],
+    ["What is the average apartment price per m² in New Cairo at the end of 2026?", `EGP ${fmt(listed("new-cairo")[0])} for New Cairo compounds in Aqarmap listings on ${readOn}. In the developer projects Tycoons lists, the median is EGP ${fmt(cairo[3])} on installments, across ${cairo[7]} projects.`],
+    ["Why does the price per m² differ between websites?", "Because each site measures something different. Some average resale listings and older projects, others show developer installment prices. Always ask whether a price is cash or installments, and new or resale."],
+    ["How much did Egyptian property prices rise in 2026?", `According to JLL, sale prices in New Cairo and 6th of October rose ${m.salesGrowth}% in the year to Q3 2026. Annual inflation was ${m.inflation}% in November, so prices rose less than inflation.`],
+    ["What was the lowest down payment in 2026?", `In our own list, ${d.downPayment[0][2]} projects have a plan with no down payment, and ${d.downPayment[1][2]} start at 5% or less. Plans differ by home, so confirm before you reserve.`],
     ["What is the interest rate in Egypt at the end of 2026?", `After the Central Bank of Egypt decision of ${dateText(last[0], false)}: ${last[2]}% for overnight deposits and ${last[3]}% for lending. The next meeting is on ${dateText(d.rateNextMeeting, false)}.`],
   ];
   const url = `${SITE_URL}/${lang}/reports/${d.slug}`;

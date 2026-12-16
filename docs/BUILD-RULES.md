@@ -29,6 +29,11 @@ Rules:
 - Do not change a title again within 14 days of its last change. For high impressions and
   low CTR, change the description first.
 
+### Yearly market report (owner decision, 16 Dec 2026)
+`/reports/egypt-real-estate-2026` gathers market figures like a magazine report, so it may name its
+sources (Aqarmap, JLL, The Board Consulting, CAPMAS, the Central Bank) with a date and no link. Never
+blend sources into one figure, and never name another brokerage. No other page names another website.
+
 ## 3. Unit pages (indexing) — `netlify/functions/_unit-indexing.cjs`
 - A home unit is indexable only with: project, type, size, price, a payment plan (down
   payment or installments), a delivery date, and a description of 40+ characters.
