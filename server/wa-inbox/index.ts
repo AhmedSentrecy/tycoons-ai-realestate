@@ -1076,11 +1076,14 @@ async function list(body: Json) {
         }
       }
       const stamp = new Date().toISOString();
+      const gone = new Set<number>();
       const readAt = new Map(rows.map((row) => [Number(row.id), row.updated_at])); // edited since: stays for the next run
       for (const item of old) {
-        fail((await db.from("wa_unit_inbox").update({ status: "expired", note: `duplicate_of:${item.keep}`, updated_at: stamp }).eq("id", item.id).eq("status", "pending").eq("updated_at", readAt.get(item.id))).error);
+        const { data: closed, error } = await db.from("wa_unit_inbox").update({ status: "expired", note: `duplicate_of:${item.keep}`, updated_at: stamp })
+          .eq("id", item.id).eq("status", "pending").eq("updated_at", readAt.get(item.id)).select("id");
+        fail(error);
+        if (closed?.length) gone.add(item.id);
       }
-      const gone = new Set(old.map((item) => item.id));
       for (let i = rows.length - 1; i >= 0; i--) if (gone.has(Number(rows[i].id))) rows.splice(i, 1);
     }
   }
