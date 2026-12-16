@@ -68,6 +68,8 @@ function groupOf(unit) {
   return group ? group.key : "";
 }
 
+const READY_TEXT = /^(ready|rtm\b|immediate|استلام فوري|جاهز)/i;
+
 function computeLive(projects) {
   const list = Array.isArray(projects) ? projects : [];
   const all = list.flatMap((project) => (Array.isArray(project.units) ? project.units : []));
@@ -99,7 +101,13 @@ function computeLive(projects) {
       perM2: perM2.length >= 3 ? Math.round(median(perM2) / 1000) * 1000 : 0,
     };
   }).filter(Boolean);
+  // Projects with a priced home that is ready now, with the lowest price among those ready homes.
+  const ready = list.map((project) => {
+    const units = (project.units || []).filter((unit) => !isCommercialUnit(unit) && num(unit.starting_price) && READY_TEXT.test(String(unit.delivery_text || "").trim()));
+    return units.length ? { project, from: Math.min(...units.map((unit) => num(unit.starting_price))) } : null;
+  }).filter(Boolean);
   return {
+    ready,
     projects: list.filter((project) => (project.units || []).length).length,
     developers: developers.size,
     units: priced.length,
@@ -142,6 +150,12 @@ function pricesText(live, lang) {
   return lang === "ar" ? `${parts.join(". ")}.` : `${parts.join(". ")}.`;
 }
 
+function readyText(live, lang) {
+  const names = (live.ready || []).slice(0, 6).map(({ project }) => project.name);
+  if (lang === "ar") return names.length ? `أيوه، عندنا دلوقتي وحدات جاهزة في ${names.join("، ")}. الجاهز غالبًا مقدمه أعلى وتقسيطه أقصر.` : "مفيش وحدات جاهزة مسجّلة عندنا دلوقتي، ابعتلنا ونقولك أقرب استلام.";
+  return names.length ? `Yes, we currently list ready homes in ${names.join(", ")}. They usually need a higher down payment and a shorter plan.` : "No ready homes are listed with us right now; message us for the nearest delivery.";
+}
+
 // Replaces {{live:...}} tokens in one string.
 function fillLive(text, live, label, lang) {
   const value = String(text ?? "");
@@ -150,6 +164,7 @@ function fillLive(text, live, label, lang) {
     .replace(/\{\{live:intro\}\}/g, () => introText(live, label, lang))
     .replace(/\{\{live:asof\}\}/g, () => asofText(live, lang))
     .replace(/\{\{live:prices\}\}/g, () => pricesText(live, lang))
+    .replace(/\{\{live:ready\}\}/g, () => readyText(live, lang))
     .replace(/\{\{live:date\}\}/g, () => liveDate(live.updated, lang))
     .replace(/\{\{live:projects\}\}/g, () => Number(live.projects).toLocaleString("en-US"))
     .replace(/\{\{live:developers\}\}/g, () => String(live.developers))

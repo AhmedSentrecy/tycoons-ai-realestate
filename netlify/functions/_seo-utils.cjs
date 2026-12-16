@@ -253,10 +253,6 @@ const AREA_SEARCH_CONTENT = {
           "أقل سعر عندنا دلوقتي في مستقبل سيتي {{live:min}}. {{live:prices}} الأسعار دي بتتحدّث أوتوماتيك (آخر تحديث {{live:date}}) وبتتأكد مع المطور وقت الطلب."
         ],
         [
-          "أقل مقدم في مستقبل سيتي كام؟",
-          "فيه مشاريع بمقدم 1.5% وتقسيط لحد 12 سنة، زي The Butterfly وSarai وCapital Gardens، وMountain View Aliva بمقدم 3% وتقسيط 12 سنة، وأغلب مشاريع Hassan Allam وSODIC بمقدم 5% وتقسيط 10 سنين."
-        ],
-        [
           "فيه وحدات استلام فوري في مستقبل سيتي؟",
           "أيوه، فيه مشاريع اتسلمت ومسكونة، زي أجزاء كبيرة من HAPTown، وبيتعرض فيها وحدات جاهزة أو إعادة بيع، بس غالبًا بمقدم أعلى من الوحدات تحت الإنشاء. ابعتلنا ونقولك المتاح دلوقتي."
         ],
@@ -320,10 +316,6 @@ const AREA_SEARCH_CONTENT = {
         [
           "What are Mostakbal City prices in 2026?",
           "Our lowest price in Mostakbal City today is {{live:min}}. {{live:prices}} These prices update automatically (last update {{live:date}}) and are reconfirmed with the developer at the time of request."
-        ],
-        [
-          "What is the lowest down payment in Mostakbal City?",
-          "Some projects start at 1.5% down with up to 12 years, such as The Butterfly, Sarai and Capital Gardens; Mountain View Aliva offers 3% down over 12 years, and most Hassan Allam and SODIC projects 5% down over 10 years."
         ],
         [
           "Are there ready-to-move units in Mostakbal City?",
@@ -2335,10 +2327,12 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
     minPrice: projectMinPrice,
     money: (value) => new Intl.NumberFormat("en-US").format(Math.round(value)),
     whatsapp: WHATSAPP_NUMBER,
-    prices: (liveArea?.levels || []).map((level) => ({ name: ar ? level.ar : level.en, from: level.from, typical: level.typical, size: level.typicalArea })),
+    prices: (liveArea?.levels || []).map((level) => ({ name: ar ? level.ar : level.en, from: level.from, typical: level.typical, size: level.typicalArea, perM2: level.perM2 })),
+    ready: liveArea?.ready || [],
+    developerName: (project) => (ar && developerInfo(slugify(project.developer))?.name_ar) || project.developer,
   }) : null;
   const areaMap = kind === "area" ? searchContent?.map : null;
-  const areaMapHtml = !areaMap ? "" : areaLayout ? areaLayout.mapHtml(areaMap)
+  const areaMapHtml = !areaMap ? "" : areaLayout?.mapHtml ? areaLayout.mapHtml(areaMap)
     : `<section class="gs" id="map"><h2>${escapeHtml(areaMap.heading)}</h2><iframe title="${escapeHtml(areaMap.heading)}" src="https://www.google.com/maps?q=${encodeURIComponent(areaMap.query)}&amp;hl=${ar ? "ar" : "en"}&amp;output=embed" width="100%" height="360" style="border:0;border-radius:16px" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><p><a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(areaMap.query)}" target="_blank" rel="noopener">${ar ? "افتح الخريطة على Google Maps" : "Open in Google Maps"}</a></p></section>`;
   const contextSection =
     kind === "area"
