@@ -1313,7 +1313,7 @@ ${block("vs-resale", "أشتري من المطور ولا ريسيل؟", "من �
 <tr><th scope="row">رسوم إضافية</th><td>وديعة صيانة</td><td>رسوم تنازل عند المطور + ضريبة تصرفات 2.5%</td></tr>
 <tr><th scope="row">أكبر خطر</th><td>تأخير التسليم</td><td>حالة الوحدة والمديونيات اللي عليها</td></tr>
 </tbody></table></div>`)}
-${rows.length ? block("by-area", "الأسعار بتبدأ من كام في كل منطقة؟", "أسعار البداية للوحدات السكني بتختلف حسب المنطقة. الجدول ده محسوب من الوحدات المتاحة دلوقتي، وسعر المتر هو الوسيط (السعر ÷ المساحة) مش المتوسط، علشان الوحدات الشاذة ما تأثرش عليه.", `<div class="table"><table><thead><tr><th scope="col">المنطقة</th><th scope="col">المشاريع</th><th scope="col">يبدأ من</th><th scope="col">وسيط سعر المتر</th><th scope="col">أقل مقدم</th><th scope="col">أطول تقسيط</th></tr></thead><tbody>${tableRows}</tbody></table></div>`) : ""}
+${rows.length ? block("by-area", "الأسعار بتبدأ من كام في كل منطقة؟", "أسعار البداية للوحدات السكني بتختلف حسب المنطقة. الجدول ده محسوب من الوحدات المتاحة دلوقتي، ومتوسط سعر المتر هنا هو السعر اللي في النص بعد ترتيب الأسعار، مش المتوسط الحسابي، علشان الوحدات الشاذة ما تأثرش عليه.", `<div class="table"><table><thead><tr><th scope="col">المنطقة</th><th scope="col">المشاريع</th><th scope="col">يبدأ من</th><th scope="col">متوسط سعر المتر</th><th scope="col">أقل مقدم</th><th scope="col">أطول تقسيط</th></tr></thead><tbody>${tableRows}</tbody></table></div>`) : ""}
 ${block("down-payment", "أقل مقدم ممكن كام؟", `أقل مقدم في الوحدات المتاحة دلوقتي ${escapeHtml(down)}، وأطول تقسيط ${escapeHtml(years)}. الأشهر في السوق مقدم ${facts.usualDown ?? 5}% وتقسيط ${escapeHtml(yearsAr(facts.usualYears || 8))}، بس بص على الدفعة التانية والمبلغ اللي هتحتاجه أول سنتين قبل ما تقارن بالمقدم لوحده.`)}
 ${block("hidden-costs", "إيه المصاريف اللي مش في السعر المعلن؟", "أهمها وديعة الصيانة، وغالبًا من 8% لـ 10% من سعر الوحدة وبتتدفع قبل الاستلام أو معاه. كمان اسأل عن الجراج والنادي ورسوم التنازل لو هتبيع قبل الاستلام، وعند البيع فيه ضريبة تصرفات عقارية 2.5%.")}
 ${block("steps", "خطوات حجز وحدة من المطور إيه؟", "بتختار الوحدة، وبعدين تدفع جدية حجز (غالبًا بترجعلك لو ماكملتش)، وبعدين تدفع المقدم وتمضي العقد مع المطور.", "<ol><li>حدد الميزانية الكلية والمقدم المتاح.</li><li>قارن 3 لـ 5 وحدات بنفس النوع والمساحة والتشطيب وميعاد الاستلام.</li><li>اتأكد من السعر والتوفر مع المطور.</li><li>ادفع جدية الحجز.</li><li>اقرا العقد، ويُفضل مع محامي مستقل، قبل ما تدفع المقدم كامل.</li></ol>")}
@@ -1917,10 +1917,10 @@ function areaPriceIndex(matches, lang, label, { minProjects = 3, minRowProjects 
   const plansTable = plans.length
     ? `<h3>${ar ? `${escapeHtml(plansAr)} بالتقسيط: أقل مقدم وأطول مدة` : `${escapeHtml(plansEn)} with installments: lowest down payment, longest plan`}</h3><div class="table"><table><thead><tr><th scope="col">${ar ? "المشروع" : "Project"}</th><th scope="col">${ar ? "أقل مقدم" : "Lowest down payment"}</th><th scope="col">${ar ? "تقسيط لحد" : "Up to"}</th><th scope="col">${ar ? "يبدأ من" : "From"}</th></tr></thead><tbody>${plans.map((plan) => `<tr><th scope="row"><a href="${escapeHtml(projectHref(plan.project))}">${escapeHtml(plan.project.name)}</a></th><td>${plan.down}%</td><td>${ar ? yearsAr(plan.years) : `${plan.years} years`}</td><td>${escapeHtml(formatPrice(plan.from, lang))}</td></tr>`).join("")}</tbody></table></div>`
     : "";
-  const html = `<section class="prose pindex" id="price-index"><h2>${ar ? `مؤشر أسعار ${escapeHtml(label)} 2026` : `${escapeHtml(label)} price index 2026`}</h2><p class="answer"><strong>${escapeHtml(answer)}</strong></p>${roomsTable}${plansTable}<p class="note">${ar ? "الأرقام بتتحسب أوتوماتيك من المشاريع المتاحة عندنا وقت فتح الصفحة: سعر المتر هو الوسيط (السعر ÷ المساحة)، والعدّ بالمشروع مش بالوحدة. السعر النهائي ونظام السداد بيتأكدوا مع المطور وقت الطلب." : "Figures are computed automatically from the projects listed with us when the page loads: price per m² is the median (price ÷ size), and counts are projects, not units. Final price and payment plan are confirmed with the developer on request."}</p></section>`;
+  const html = `<section class="prose pindex" id="price-index"><h2>${ar ? `مؤشر أسعار ${escapeHtml(label)} 2026` : `${escapeHtml(label)} price index 2026`}</h2><p class="answer"><strong>${escapeHtml(answer)}</strong></p>${roomsTable}${plansTable}<p class="note">${ar ? "الأرقام بتتحسب أوتوماتيك من المشاريع المتاحة عندنا وقت فتح الصفحة: متوسط سعر المتر هو السعر اللي في النص بعد ترتيب الأسعار، مش المتوسط الحسابي، والعدّ بالمشروع مش بالوحدة. السعر النهائي ونظام السداد بيتأكدوا مع المطور وقت الطلب." : "Figures are computed automatically from the projects listed with us when the page loads: price per m² is the median (price ÷ size), and counts are projects, not units. Final price and payment plan are confirmed with the developer on request."}</p></section>`;
   const faq = [];
   if (avgSqm) faq.push(ar
-    ? [`متوسط سعر متر الشقة في ${label} 2026 كام؟`, `حوالي ${fmt(avgSqm)} جنيه للمتر (الوسيط) حسب الشقق المتاحة عندنا في ${projectsAr(apartmentProjects.size)}${updated ? `، آخر تحديث ${updated}` : ""}. السعر بيختلف حسب الكمبوند والمرحلة والتشطيب.`]
+    ? [`متوسط سعر متر الشقة في ${label} 2026 كام؟`, `حوالي ${fmt(avgSqm)} جنيه للمتر (السعر اللي في النص بعد الترتيب) حسب الشقق المتاحة عندنا في ${projectsAr(apartmentProjects.size)}${updated ? `، آخر تحديث ${updated}` : ""}. السعر بيختلف حسب الكمبوند والمرحلة والتشطيب.`]
     : [`What is the average apartment price per m² in ${label} in 2026?`, `About EGP ${fmt(avgSqm)} per m² (median) across ${apartmentProjects.size} projects with apartments listed with us${updated ? `, updated ${updated}` : ""}. It varies by compound, phase and finishing.`]);
   if (rows.length) faq.push(ar
     ? [`أسعار الشقق في ${label} 2026 بتبدأ من كام؟`, rows.map((row) => `${row.ar}: من ${fmt(row.from)} جنيه (الشائع ${fmt(row.typical)})`).join("، ") + "."]
@@ -2052,7 +2052,7 @@ function renderPriceIndex(projects, lang = "ar") {
   const totalSample = rows.reduce((sum, row) => sum + row.sample, 0);
   const crumbs = [{ name: ar ? "الرئيسية" : "Home", path: ar ? "/" : "/en/" }, { name: ar ? "مؤشر أسعار الشقق" : "Apartment price index", path }];
   const answer = ar
-    ? `أغلى منطقة في سعر متر الشقة دلوقتي ${name(top)} (${fmt(top.median)} جنيه للمتر)، وأرخص منطقة ${name(low)} (${fmt(low.median)} جنيه)${ratio ? `، يعني الفرق حوالي ${ratio} مرة` : ""}. الأرقام وسيط سعر المتر في الشقق المتاحة عندنا في ${projectsAr(totalProjects)} في ${countAr(rows.length, "منطقة", "منطقتين", "مناطق")}${lastUpdated ? `، آخر تحديث ${formatDate(lastUpdated, "ar")}` : ""}.`
+    ? `أغلى منطقة في سعر متر الشقة دلوقتي ${name(top)} (${fmt(top.median)} جنيه للمتر)، وأرخص منطقة ${name(low)} (${fmt(low.median)} جنيه)${ratio ? `، يعني الفرق حوالي ${ratio} مرة` : ""}. الأرقام متوسط سعر المتر (السعر اللي في النص بعد الترتيب) في الشقق المتاحة عندنا في ${projectsAr(totalProjects)} في ${countAr(rows.length, "منطقة", "منطقتين", "مناطق")}${lastUpdated ? `، آخر تحديث ${formatDate(lastUpdated, "ar")}` : ""}.`
     : `The most expensive area per m² right now is ${name(top)} (EGP ${fmt(top.median)}/m²) and the cheapest is ${name(low)} (EGP ${fmt(low.median)}/m²)${ratio ? `, about ${ratio}x apart` : ""}. Figures are the median apartment price per m² across ${totalProjects} projects in ${rows.length} areas${lastUpdated ? `, updated ${formatDate(lastUpdated, "en")}` : ""}.`;
   const tableRows = rows.map((row, index) => {
     const apartments = ar && APARTMENT_PAGE_AREAS.has(row.area.slug) && apartmentPageLive(row.area.slug)
@@ -2061,35 +2061,35 @@ function renderPriceIndex(projects, lang = "ar") {
     const small = row.small ? ` <small title="${ar ? `محسوب من ${projectsAr(row.projects)} بس، فالرقم ممكن يتغير كتير مع أي مشروع جديد` : `Based on only ${row.projects} projects, so the figure can move a lot`}">(${smallNote})</small>` : "";
     return `<tr><td>${index + 1}</td><td>${areaLink}${small}${apartments}</td><td><b>${fmt(row.median)}</b></td><td>${fmt(row.low)} – ${fmt(row.high)}</td><td>${row.twoBedFrom ? fmt(row.twoBedFrom) : "—"}</td><td>${row.projects}</td></tr>`;
   }).join("");
-  const table = `<div class="table"><table><thead><tr><th>#</th><th>${ar ? "المنطقة" : "Area"}</th><th>${ar ? "سعر المتر (الوسيط) بالجنيه" : "Median EGP/m²"}</th><th>${ar ? "النطاق الشائع للمتر" : "Typical range EGP/m²"}</th><th>${ar ? "شقة غرفتين من" : "2-bed from (EGP)"}</th><th>${ar ? "المشاريع" : "Projects"}</th></tr></thead><tbody>${tableRows}</tbody></table></div>`;
+  const table = `<div class="table"><table><thead><tr><th>#</th><th>${ar ? "المنطقة" : "Area"}</th><th>${ar ? "متوسط سعر المتر بالجنيه" : "Median EGP/m²"}</th><th>${ar ? "النطاق الشائع للمتر" : "Typical range EGP/m²"}</th><th>${ar ? "شقة غرفتين من" : "2-bed from (EGP)"}</th><th>${ar ? "المشاريع" : "Projects"}</th></tr></thead><tbody>${tableRows}</tbody></table></div>`;
   const faq = ar ? [
-    ["أغلى منطقة في سعر متر الشقة في مصر 2026؟", `${name(top)}: الوسيط ${fmt(top.median)} جنيه للمتر، والنطاق الشائع من ${fmt(top.low)} لـ ${fmt(top.high)} جنيه، في ${projectsAr(top.projects)}.`],
-    ["أرخص منطقة في سعر متر الشقة؟", `${name(low)}: الوسيط ${fmt(low.median)} جنيه للمتر${low.twoBedFrom ? `، وشقة غرفتين بتبدأ من ${fmt(low.twoBedFrom)} جنيه` : ""}.`],
+    ["أغلى منطقة في سعر متر الشقة في مصر 2026؟", `${name(top)}: متوسط سعر المتر ${fmt(top.median)} جنيه (السعر اللي في النص بعد الترتيب)، والنطاق الشائع من ${fmt(top.low)} لـ ${fmt(top.high)} جنيه، في ${projectsAr(top.projects)}.`],
+    ["أرخص منطقة في سعر متر الشقة؟", `${name(low)}: متوسط سعر المتر ${fmt(low.median)} جنيه (السعر اللي في النص بعد الترتيب)${low.twoBedFrom ? `، وشقة غرفتين بتبدأ من ${fmt(low.twoBedFrom)} جنيه` : ""}.`],
     ...rows.filter((row) => ["new-cairo", "mostakbal-city", "sheikh-zayed", "new-capital"].includes(row.area.slug)).map((row) => [
       `سعر متر الشقة في ${row.area.ar} 2026 كام؟`,
-      `حوالي ${fmt(row.median)} جنيه للمتر (الوسيط)، والنطاق الشائع من ${fmt(row.low)} لـ ${fmt(row.high)} جنيه، حسب ${countAr(row.sample, "شقة", "شقتين", "شقق")} متاحة في ${projectsAr(row.projects)}${row.updated ? `، آخر تحديث ${formatDate(row.updated, "ar")}` : ""}.`,
+      `المتوسط حوالي ${fmt(row.median)} جنيه للمتر (السعر اللي في النص بعد الترتيب)، والنطاق الشائع من ${fmt(row.low)} لـ ${fmt(row.high)} جنيه، حسب ${countAr(row.sample, "شقة", "شقتين", "شقق")} متاحة في ${projectsAr(row.projects)}${row.updated ? `، آخر تحديث ${formatDate(row.updated, "ar")}` : ""}.`,
     ]),
-    ["الأرقام دي جاية منين؟", "من الشقق المتاحة للبيع عندنا من المطورين، بسعر البداية بالتقسيط. سعر المتر = السعر ÷ المساحة، والرقم المعروض هو الوسيط (النص بالظبط بعد ترتيب الأسعار)، مش المتوسط، علشان شقة غالية واحدة متشدّش الرقم لفوق."],
+    ["الأرقام دي جاية منين؟", "من الشقق المتاحة للبيع عندنا من المطورين، بسعر البداية بالتقسيط. سعر المتر = السعر ÷ المساحة، والمتوسط المعروض هو السعر اللي في النص بعد ترتيب الأسعار، مش المتوسط الحسابي، علشان شقة غالية واحدة متشدّش الرقم لفوق."],
   ] : [
     ["Which area has the highest apartment price per m² in Egypt in 2026?", `${name(top)}: median EGP ${fmt(top.median)}/m², typical range EGP ${fmt(top.low)}–${fmt(top.high)}, across ${top.projects} projects.`],
     ["Which area is the cheapest per m²?", `${name(low)}: median EGP ${fmt(low.median)}/m².`],
   ];
   const method = ar
-    ? "كل شقة متاحة للبيع عندنا من المطورين ومسعّرة بالجنيه. سعر المتر = سعر البداية ÷ المساحة. الرقم الأساسي هو الوسيط، والنطاق الشائع من الربع الأدنى للربع الأعلى. بنشيل أي سعر متر أقل من 3 آلاف أو أكتر من مليون جنيه لأنه غالبًا غلط إدخال، والمنطقة متظهرش غير لو فيها 3 مشاريع و5 شقق على الأقل، واللي فيها أقل من 5 مشاريع بتظهر بعلامة «عينة صغيرة» ومش بتدخل في أغلى وأرخص منطقة. المكاتب والمحلات والعيادات مش داخلة. الصفحة بتتحدث لوحدها مع كل تحديث في الأسعار."
+    ? "كل شقة متاحة للبيع عندنا من المطورين ومسعّرة بالجنيه. سعر المتر = سعر البداية ÷ المساحة. متوسط سعر المتر هنا هو السعر اللي في النص بعد ترتيب الأسعار، مش المتوسط الحسابي. والنطاق الشائع من الربع الأدنى للربع الأعلى. بنشيل أي سعر متر أقل من 3 آلاف أو أكتر من مليون جنيه لأنه غالبًا غلط إدخال، والمنطقة متظهرش غير لو فيها 3 مشاريع و5 شقق على الأقل، واللي فيها أقل من 5 مشاريع بتظهر بعلامة «عينة صغيرة» ومش بتدخل في أغلى وأرخص منطقة. المكاتب والمحلات والعيادات مش داخلة. الصفحة بتتحدث لوحدها مع كل تحديث في الأسعار."
     : "Every apartment we list for sale from developers, priced in EGP. Price per m² = starting price ÷ area. The headline figure is the median; the typical range is the lower to upper quartile. Values under EGP 3,000 or over EGP 1M per m² are dropped as entry errors; an area needs 3 projects and 5 apartments to appear, and an area with fewer than 5 projects is marked «small sample» and left out of the highest and cheapest area answers. Offices, shops and clinics are excluded. The page updates with every price update.";
   const license = ar
     ? `الأرقام دي متاحة لإعادة الاستخدام بترخيص <a href="https://creativecommons.org/licenses/by/4.0/deed.ar" rel="license">CC BY 4.0</a> بشرط ذكر المصدر «Tycoons Investments» مع لينك للصفحة دي.`
     : `These figures may be reused under <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a> with credit to «Tycoons Investments» and a link to this page.`;
   const title = ar ? `مؤشر أسعار الشقق في مصر ${monthAr}: سعر المتر لكل منطقة` : `Egypt Apartment Price Index ${monthEn}: Price per m² by Area`;
   const description = ar
-    ? `سعر متر الشقة في ${countAr(rows.length, "منطقة", "منطقتين", "مناطق")}: ${ranked.slice(0, 3).map((row) => `${row.area.ar} ${fmt(row.median)}`).join("، ")} جنيه. الوسيط والنطاق وشقة غرفتين من كام${lastUpdated ? ` — تحديث ${formatDate(lastUpdated, "ar")}` : ""}.`
+    ? `سعر متر الشقة في ${countAr(rows.length, "منطقة", "منطقتين", "مناطق")}: ${ranked.slice(0, 3).map((row) => `${row.area.ar} ${fmt(row.median)}`).join("، ")} جنيه. المتوسط والنطاق وشقة غرفتين من كام${lastUpdated ? ` — تحديث ${formatDate(lastUpdated, "ar")}` : ""}.`
     : `Apartment price per m² in ${rows.length} areas: ${ranked.slice(0, 3).map((row) => `${row.area.en} EGP ${fmt(row.median)}`).join(", ")}. Median, range and 2-bed prices${lastUpdated ? `, updated ${formatDate(lastUpdated, "en")}` : ""}.`;
   const body = `<style>${directoryStyles()}.pi-ans{margin:22px 0 0;padding:18px 20px;border-radius:16px;background:#fffaf1;border:1px solid var(--line);color:#14352a}</style>
 <section class="dhero"><div class="dwrap"><p class="crumbs">${crumbs.map((item) => `<a href="${item.path}">${escapeHtml(item.name)}</a>`).join(" ‹ ")}</p><span class="eyebrow">${ar ? "مؤشر أسعار" : "Price index"}</span>
 <h1>${escapeHtml(ar ? `سعر متر الشقة في كل منطقة في مصر (${monthAr})` : `Apartment price per m² by area in Egypt (${monthEn})`)}</h1><p class="lead">${escapeHtml(ar ? `${countAr(totalSample, "شقة", "شقتين", "شقق")} متاحة عندنا في ${projectsAr(totalProjects)}، مش تقديرات.` : `${totalSample} apartments listed with us in ${totalProjects} projects, not estimates.`)}</p>
 ${lastUpdated ? `<p class="updated">${ar ? "آخر تحديث:" : "Last updated:"} <time datetime="${escapeHtml(lastUpdated.slice(0, 10))}">${escapeHtml(formatDate(lastUpdated, lang))}</time></p>` : ""}</div></section>
 <main class="dmain"><div class="prose"><p class="pi-ans"><strong>${escapeHtml(answer)}</strong></p></div>
-<div class="sh" id="ladder"><div><h2>${ar ? "سعر متر الشقة لكل منطقة، من الأغلى للأرخص" : "Price per m² by area, highest first"}</h2><p>${ar ? "الوسيط والنطاق الشائع وأقل سعر لشقة غرفتين" : "Median, typical range and the lowest 2-bedroom price"}</p></div></div>${table}
+<div class="sh" id="ladder"><div><h2>${ar ? "سعر متر الشقة لكل منطقة، من الأغلى للأرخص" : "Price per m² by area, highest first"}</h2><p>${ar ? "المتوسط والنطاق الشائع وأقل سعر لشقة غرفتين" : "Median, typical range and the lowest 2-bedroom price"}</p></div></div>${table}
 <p class="note">${license}</p>
 <div class="prose"><h2 id="method">${ar ? "الأرقام دي جاية منين؟" : "Where the numbers come from"}</h2><p>${escapeHtml(method)}</p><p><a href="/methodology">${ar ? "منهجية البيانات كاملة" : "Full methodology"}</a></p>
 <h2 id="faq">${ar ? "أسئلة شائعة عن أسعار الشقق" : "Frequently asked questions"}</h2>${faq.map(([q, a]) => `<section><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></section>`).join("")}</div></main>
@@ -2109,7 +2109,7 @@ ${lastUpdated ? `<p class="updated">${ar ? "آخر تحديث:" : "Last updated:
         creator: { "@type": "Organization", name: "Tycoons Investments", url: SITE_URL },
         spatialCoverage: { "@type": "Place", name: "Egypt" },
         ...(lastUpdated ? { dateModified: lastUpdated } : {}),
-        variableMeasured: ar ? "وسيط سعر متر الشقة بالجنيه المصري" : "Median apartment price per square metre (EGP)",
+        variableMeasured: ar ? "متوسط سعر متر الشقة بالجنيه المصري (السعر اللي في النص بعد ترتيب الأسعار)" : "Median apartment price per square metre (EGP)",
       },
       { "@type": "FAQPage", inLanguage: ar ? "ar-EG" : "en", mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
     ],
@@ -2448,7 +2448,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
       const pricier = cheaper === mine ? other : mine;
       const gap = Math.round(((pricier.median - cheaper.median) / pricier.median) * 100);
       const fmt = (value) => new Intl.NumberFormat("en-US").format(value);
-      faq.push([`${mine.area.ar} ولا ${other.area.ar}: أنهي أرخص؟`, `${cheaper.area.ar} أرخص في سعر متر الشقة دلوقتي: حوالي ${fmt(cheaper.median)} جنيه للمتر مقابل ${fmt(pricier.median)} جنيه في ${pricier.area.ar}${gap > 0 ? `، يعني أقل بحوالي ${gap}%` : ""}. الأرقام وسيط الشقق المتاحة عندنا، وقارن كمان ميعاد الاستلام والخدمات الشغالة قبل ما تقرر.`]);
+      faq.push([`${mine.area.ar} ولا ${other.area.ar}: أنهي أرخص؟`, `${cheaper.area.ar} أرخص في سعر متر الشقة دلوقتي: حوالي ${fmt(cheaper.median)} جنيه للمتر مقابل ${fmt(pricier.median)} جنيه في ${pricier.area.ar}${gap > 0 ? `، يعني أقل بحوالي ${gap}%` : ""}. الأرقام متوسط الشقق المتاحة عندنا (السعر اللي في النص بعد الترتيب)، وقارن كمان ميعاد الاستلام والخدمات الشغالة قبل ما تقرر.`]);
     }
   }
   if (editorialFaq.length) {
@@ -2745,7 +2745,7 @@ function renderApartments(projects, areaSlug, lang = "ar", params = {}) {
       ready: list.some((row) => unitDeliveryAr(row.unit) === "استلام فوري"),
     };
   }).filter((row) => row.sqm).sort((a, b) => a.sqm - b.sqm);
-  const priceTable = `<div class="table"><table><thead><tr><th>المشروع</th><th>المطور</th><th>شقق متاحة</th><th>يبدأ من</th><th>متوسط سعر المتر</th><th>أقل مقدم</th></tr></thead><tbody>${projectRows.map((row) => `<tr><td><a href="/projects/${escapeHtml(row.slug)}">${escapeHtml(row.project.name)}</a>${row.ready ? " <small>(فيه استلام فوري)</small>" : ""}</td><td>${escapeHtml(devDisplayName(row.project.developer, "ar"))}</td><td>${escapeHtml(fmtNum(row.count))}</td><td>${escapeHtml(formatPrice(row.from, "ar"))}</td><td>${escapeHtml(fmtNum(Math.round(row.sqm)))} جنيه</td><td>${row.down !== null ? `${escapeHtml(String(row.down))}%` : "—"}</td></tr>`).join("")}</tbody></table></div><p class="note">سعر المتر = سعر البداية ÷ المساحة لكل شقة متاحة، والرقم في الجدول هو الوسيط لكل مشروع. أسعار بداية بالتقسيط وبتتأكد مع المطور وقت الطلب.</p>`;
+  const priceTable = `<div class="table"><table><thead><tr><th>المشروع</th><th>المطور</th><th>شقق متاحة</th><th>يبدأ من</th><th>متوسط سعر المتر</th><th>أقل مقدم</th></tr></thead><tbody>${projectRows.map((row) => `<tr><td><a href="/projects/${escapeHtml(row.slug)}">${escapeHtml(row.project.name)}</a>${row.ready ? " <small>(فيه استلام فوري)</small>" : ""}</td><td>${escapeHtml(devDisplayName(row.project.developer, "ar"))}</td><td>${escapeHtml(fmtNum(row.count))}</td><td>${escapeHtml(formatPrice(row.from, "ar"))}</td><td>${escapeHtml(fmtNum(Math.round(row.sqm)))} جنيه</td><td>${row.down !== null ? `${escapeHtml(String(row.down))}%` : "—"}</td></tr>`).join("")}</tbody></table></div><p class="note">سعر المتر = سعر البداية ÷ المساحة لكل شقة متاحة، والمتوسط في الجدول هو السعر اللي في النص لكل مشروع بعد ترتيب الأسعار، مش المتوسط الحسابي. أسعار بداية بالتقسيط وبتتأكد مع المطور وقت الطلب.</p>`;
 
   // Filter links (crawlable, no JavaScript): developers with apartments here, and jumps inside the page.
   const devCounts = new Map();
@@ -2843,7 +2843,7 @@ function renderAverageReport(lang) {
   const pdf = `/reports/${r.slug}-${lang}.pdf`;
   const question = en ? "What was the average apartment price per m² in New Cairo?" : "كام متوسط سعر متر الشقق في التجمع الخامس؟";
   const table = r.projects.map(p => `<tr><th><a href="${en ? "/en" : ""}/projects/${escapeHtml(p.slug)}">${escapeHtml(p.name)}</a></th><td>${p.count}</td><td>${fmtNum(p.average)}</td><td>${p.sqmCount}</td><td>${p.sqm ? fmtNum(p.sqm) : "—"}</td></tr>`).join("");
-  const body = `<main><h1>${title}</h1><time datetime="${r.date}">${r.date}</time><h2>${question}</h2><p>${answer}</p><h2>${en ? "Methodology" : "طريقة الحساب"}</h2><p>${method}</p><p><a href="${pdf}" download>${en ? "Download the dated report (PDF)" : "تنزيل التقرير المؤرخ PDF"}</a></p><div class="table"><table><thead><tr>${(en ? ["Project","Price sample","Average apartment price (EGP)","Area sample","Average price per m² (EGP)"] : ["المشروع","عينة السعر","متوسط سعر الشقة بالجنيه","عينة المساحة","متوسط سعر المتر بالجنيه"]).map(label => `<th>${label}</th>`).join("")}</tr></thead><tbody>${table}</tbody></table></div><p><a href="/${lang}/areas/new-cairo/apartments-for-sale">${en ? "View current apartments and prices" : "شوف الشقق المتاحة والأسعار الحالية"}</a> · <a href="/${lang}/reports/new-cairo-prices-2026">${en ? "Historical median report, 17 November" : "التقرير التاريخي بالوسيط، ١٧ نوفمبر"}</a></p></main>`;
+  const body = `<main><h1>${title}</h1><time datetime="${r.date}">${r.date}</time><h2>${question}</h2><p>${answer}</p><h2>${en ? "Methodology" : "طريقة الحساب"}</h2><p>${method}</p><p><a href="${pdf}" download>${en ? "Download the dated report (PDF)" : "تنزيل التقرير المؤرخ PDF"}</a></p><div class="table"><table><thead><tr>${(en ? ["Project","Price sample","Average apartment price (EGP)","Area sample","Average price per m² (EGP)"] : ["المشروع","عينة السعر","متوسط سعر الشقة بالجنيه","عينة المساحة","متوسط سعر المتر بالجنيه"]).map(label => `<th>${label}</th>`).join("")}</tr></thead><tbody>${table}</tbody></table></div><p><a href="/${lang}/areas/new-cairo/apartments-for-sale">${en ? "View current apartments and prices" : "شوف الشقق المتاحة والأسعار الحالية"}</a> · <a href="/${lang}/reports/new-cairo-prices-2026">${en ? "Historical median report, 17 November" : "تقرير ١٧ نوفمبر"}</a></p></main>`;
   return renderPage({ lang, title, description: answer, path, alternatePath: `/${en ? "ar" : "en"}/reports/${r.slug}`, body, schemas: [
     { "@type": "Report", headline: title, description: answer, datePublished: r.date, inLanguage: lang, publisher: { "@id": SITE_URL + "/#organization" } },
     { "@type": "FAQPage", mainEntity: [{ "@type": "Question", name: question, acceptedAnswer: { "@type": "Answer", text: answer } }] },
@@ -2888,7 +2888,7 @@ function renderPriceReport(slug, lang = "ar") {
   <h2>أهم 5 حاجات تعرفها قبل ما تشتري</h2>
   <ul class="hl-list">${report.highlights.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
   <h2 id="by-type">سعر المتر في التجمع لكل نوع وحدة</h2>
-  <p>وسيط سعر المتر بالجنيه. تحت كل نوع عدد النماذج والمشاريع ووسيط المساحة والسعر.</p>
+  <p>متوسط سعر المتر بالجنيه. تحت كل نوع عدد النماذج والمشاريع ومتوسط المساحة والسعر. المتوسط في التقرير ده هو الرقم اللي في النص بعد الترتيب، مش المتوسط الحسابي.</p>
   ${bars(typeRows, 160000, "شقة", (row) => escapeHtml(`${row[2]} نموذج في ${row[3]} مشروع · ${row[4]} م² · ${row[5]} مليون`))}
   <h2 id="payment">أنظمة السداد في مشاريع التجمع</h2>
   <p>عدد المشاريع (${num(report.totals.projects)} مشروع)، وكل مشروع محسوب مرة واحدة بأقل مقدم وأطول تقسيط متاحين فيه.</p>
@@ -2898,7 +2898,7 @@ function renderPriceReport(slug, lang = "ar") {
   <p>عدد المشاريع حسب أقرب ميعاد تسليم معلن فيها، محسوب من نوفمبر 2026.</p>
   ${bars(report.delivery, 45, "خلال سنتين")}
   <h2 id="areas">سعر متر الشقة في التجمع قدام المناطق التانية</h2>
-  <div class="table"><table><thead><tr><th>المنطقة</th><th>سعر متر الشقة (الوسيط)</th><th>ربع المشاريع الأرخص لحد</th><th>ربع المشاريع الأغلى من</th><th>مشاريع</th><th>نماذج شقق</th></tr></thead><tbody>${areaRows.map(([label, ppm, areaSlugValue, projects, listings, low, high]) => `<tr><td><a href="/ar/areas/${escapeHtml(areaSlugValue)}">${escapeHtml(label)}</a></td><td>${num(ppm)} جنيه</td><td>${thousand(low)}</td><td>${thousand(high)}</td><td>${num(projects)}</td><td>${num(listings)}</td></tr>`).join("")}</tbody></table></div>
+  <div class="table"><table><thead><tr><th>المنطقة</th><th>متوسط سعر متر الشقة</th><th>ربع المشاريع الأرخص لحد</th><th>ربع المشاريع الأغلى من</th><th>مشاريع</th><th>نماذج شقق</th></tr></thead><tbody>${areaRows.map(([label, ppm, areaSlugValue, projects, listings, low, high]) => `<tr><td><a href="/ar/areas/${escapeHtml(areaSlugValue)}">${escapeHtml(label)}</a></td><td>${num(ppm)} جنيه</td><td>${thousand(low)}</td><td>${thousand(high)}</td><td>${num(projects)}</td><td>${num(listings)}</td></tr>`).join("")}</tbody></table></div>
   <p class="note"><strong>ملاحظة مهمة:</strong> الأرقام دي محسوبة من المشاريع المتاحة عندنا في كل منطقة، وأغلبها لمطورين كبار. يعني بتعبّر عن المشاريع اللي بنتعامل معاها، مش عن كل السوق. في غرب القاهرة مثلًا فيه مشاريع أرخص لمطورين أصغر مش داخلة في الحسبة.</p>
 </div>
   <div class="sh" id="projects"><div><h2>سعر متر الشقة في كل مشروع في التجمع الخامس</h2><p>${escapeHtml(`${fmtNum(report.projects.length)} مشروع مرتبة من الأرخص للأغلى. اضغط على اسم المشروع تشوف كل وحداته وأسعارها.`)}</p></div></div>
@@ -2916,7 +2916,7 @@ function renderPriceReport(slug, lang = "ar") {
     <li><strong>اللي داخل:</strong> الوحدات السكنية المتاحة للبيع في التجمع الخامس والقاهرة الجديدة، اللي ليها سعر ومساحة معلنين.</li>
     <li><strong>اللي برا:</strong> الوحدات التجاري والإداري والطبي، والوحدات المتباعة، ومشاريع الشروق وهليوبوليس الجديدة اللي جنبها (${escapeHtml(report.excludedShorouk.join("، "))})، والشقق الفندقية.</li>
     <li><strong>النماذج:</strong> لكل مشروع بنسجّل نموذج واحد لكل نوع ومساحة معروضة، فالأعداد هنا عدد نماذج أو مشاريع، مش عدد الوحدات اللي هتتبني.</li>
-    <li><strong>الحسبة:</strong> سعر المتر = سعر البداية ÷ المساحة، والرقم المعروض هو الوسيط، يعني الرقم اللي في النص بعد ما نرتب الأسعار.</li>
+    <li><strong>الحسبة:</strong> سعر المتر = سعر البداية ÷ المساحة، والمتوسط المعروض هو الرقم اللي في النص بعد ما نرتب الأسعار، مش المتوسط الحسابي.</li>
     <li>الأسعار دي أسعار بداية من المطورين وبتتغير بسرعة، فراجع السعر الحالي قبل أي قرار. <a href="/methodology">اقرأ منهجية البيانات الكاملة</a>.</li>
   </ul>
   <h2 id="faq">أسئلة شائعة عن أسعار الشقق في التجمع الخامس</h2>${report.faq.map(([q, answer]) => `<section><h3>${escapeHtml(q)}</h3><p>${escapeHtml(answer)}</p></section>`).join("")}
