@@ -253,10 +253,6 @@ const AREA_SEARCH_CONTENT = {
           "أقل سعر عندنا دلوقتي في مستقبل سيتي {{live:min}}. {{live:prices}} الأسعار دي بتتحدّث أوتوماتيك (آخر تحديث {{live:date}}) وبتتأكد مع المطور وقت الطلب."
         ],
         [
-          "أقل مقدم في مستقبل سيتي كام؟",
-          "فيه مشاريع بمقدم 1.5% وتقسيط لحد 12 سنة، زي The Butterfly وSarai وCapital Gardens، وMountain View Aliva بمقدم 3% وتقسيط 12 سنة، وأغلب مشاريع Hassan Allam وSODIC بمقدم 5% وتقسيط 10 سنين."
-        ],
-        [
           "فيه وحدات استلام فوري في مستقبل سيتي؟",
           "أيوه، فيه مشاريع اتسلمت ومسكونة، زي أجزاء كبيرة من HAPTown، وبيتعرض فيها وحدات جاهزة أو إعادة بيع، بس غالبًا بمقدم أعلى من الوحدات تحت الإنشاء. ابعتلنا ونقولك المتاح دلوقتي."
         ],
@@ -320,10 +316,6 @@ const AREA_SEARCH_CONTENT = {
         [
           "What are Mostakbal City prices in 2026?",
           "Our lowest price in Mostakbal City today is {{live:min}}. {{live:prices}} These prices update automatically (last update {{live:date}}) and are reconfirmed with the developer at the time of request."
-        ],
-        [
-          "What is the lowest down payment in Mostakbal City?",
-          "Some projects start at 1.5% down with up to 12 years, such as The Butterfly, Sarai and Capital Gardens; Mountain View Aliva offers 3% down over 12 years, and most Hassan Allam and SODIC projects 5% down over 10 years."
         ],
         [
           "Are there ready-to-move units in Mostakbal City?",
@@ -2335,10 +2327,12 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
     minPrice: projectMinPrice,
     money: (value) => new Intl.NumberFormat("en-US").format(Math.round(value)),
     whatsapp: WHATSAPP_NUMBER,
-    prices: (liveArea?.levels || []).map((level) => ({ name: ar ? level.ar : level.en, from: level.from, typical: level.typical, size: level.typicalArea })),
+    prices: (liveArea?.levels || []).map((level) => ({ name: ar ? level.ar : level.en, from: level.from, typical: level.typical, size: level.typicalArea, perM2: level.perM2 })),
+    ready: liveArea?.ready || [],
+    developerName: (project) => (ar && developerInfo(slugify(project.developer))?.name_ar) || project.developer,
   }) : null;
   const areaMap = kind === "area" ? searchContent?.map : null;
-  const areaMapHtml = !areaMap ? "" : areaLayout ? areaLayout.mapHtml(areaMap)
+  const areaMapHtml = !areaMap ? "" : areaLayout?.mapHtml ? areaLayout.mapHtml(areaMap)
     : `<section class="gs" id="map"><h2>${escapeHtml(areaMap.heading)}</h2><iframe title="${escapeHtml(areaMap.heading)}" src="https://www.google.com/maps?q=${encodeURIComponent(areaMap.query)}&amp;hl=${ar ? "ar" : "en"}&amp;output=embed" width="100%" height="360" style="border:0;border-radius:16px" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><p><a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(areaMap.query)}" target="_blank" rel="noopener">${ar ? "افتح الخريطة على Google Maps" : "Open in Google Maps"}</a></p></section>`;
   const contextSection =
     kind === "area"
@@ -2346,7 +2340,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
       : devInfo && !editorialHasAbout && (ar ? devInfo.about_ar : devInfo.about_en)
         ? `<h2>${ar ? `عن ${escapeHtml(devInfo.name_ar || devInfo.name)}` : `About ${escapeHtml(devInfo.name)}`}</h2><p>${escapeHtml(ar ? devInfo.about_ar : devInfo.about_en)}</p>`
         : "";
-  const editorialSection = editorialBodySections.length ? renderLocalizedSections(editorialBodySections, { escapeHtml, replaceTokens: (value) => value }) : "";
+  const editorialSection = editorialBodySections.length ? renderLocalizedSections(editorialBodySections, { escapeHtml, replaceTokens: (value) => value }).replace(/<section>/g, '<section class="gs">') : "";
   // Buyer-question guides about this area's projects (or the area itself), linked under the FAQ.
   const matchIds = new Set(matches.map((project) => String(project.id || "")).filter(Boolean));
   const areaGuides = (Array.isArray(guides) ? guides : []).filter((guide) => guide && guide.slug && guide.title
@@ -2510,9 +2504,9 @@ ${searchMount(lang, placeholder)}
   ${kind === "area" ? contextSection : ""}
   ${areaGuidesHtml}
   ${relatedHtml}
-  <div class="prose">
-  ${kind === "area" ? "" : contextSection}
+  ${kind !== "area" && contextSection ? `<section class="gs">${contextSection}</section>` : ""}
   ${editorialSection}
+  <div class="prose">
   ${faq.length ? `<h2>${ar ? `أسئلة شائعة عن ${escapeHtml(label)}` : `Frequently asked questions about ${escapeHtml(label)}`}</h2>${`<div class="faqs">${faq.map(([q, a], index) => `<details${index ? "" : " open"}><summary><h3>${escapeHtml(q)}</h3></summary><p>${escapeHtml(a)}</p></details>`).join("")}</div>`}` : ""}
   <p class="note">${ar ? "النطاق مبني على الوحدات الظاهرة وليس تقييمًا للسوق بالكامل." : "The range is based on listed units and is not a valuation of the whole market."}</p></div></main>
 <div class="band"><div class="dwrap"><div><h2>${ar ? `محتار بين مشاريع ${escapeHtml(label)}؟` : `Not sure which ${escapeHtml(label)} project fits?`}</h2><p>${ar ? "ابعتلنا الميزانية ونرشحلك أنسب 3 مشاريع." : "Send us your budget and we'll shortlist the best 3 projects."}</p></div><a class="wa" href="https://wa.me/${WHATSAPP_NUMBER}" rel="noopener">${WA_ICON}<span>${ar ? "كلمنا على واتساب" : "Chat on WhatsApp"}</span></a></div></div>`;

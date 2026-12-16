@@ -4,7 +4,8 @@
 // text"). An area with a layout here shows its guide as fact tiles, tables and short cards instead
 // of paragraphs, after the projects. Prices are never typed here: the map key and the compounds
 // table read the live "from" price of each project we list.
-// Block types: facts, table, cards, steps, p, h3, note. Texts may carry {{live:...}} tokens.
+// Block types: facts, table, cards, steps, list, p, h3, note; live ones: prices, ready (title),
+// groups ([title, text, project slugs]), unnumbered. Texts may carry {{live:...}} tokens.
 
 const PLOTS = [
   // number on MIDAR's 2026 brochure map, Arabic name, English name, developer ar, developer en, our slug
@@ -48,7 +49,10 @@ const UNNUMBERED = [
   ["ميفيدا جاردنز", "Mivida Gardens", "إعمار مصر", "Emaar Misr"],
 ];
 
+const { AREA_LAYOUT_GUIDES } = require("./_area-layout-guides.cjs");
+
 const AREA_LAYOUTS = {
+  ...AREA_LAYOUT_GUIDES,
   "mostakbal-city": {
     plots: PLOTS,
     unnumbered: UNNUMBERED,
@@ -104,6 +108,7 @@ const AREA_LAYOUTS = {
         ] },
         { heading: "التسليم في مستقبل سيتي", blocks: [
           { cards: [["محتاج تسكن قريب", ["دوّر على وحدة جاهزة أو استلامها خلال سنة أو سنتين", "زور المرحلة المسكونة في نفس المشروع", "هاب تاون من المشاريع اللي جزء كبير منها اتسلم"]], ["مش مستعجل", ["المراحل الجديدة سعرها أقل وتقسيطها أطول", "التسليم في أغلبها مقسم بين 2026 و2030"]]] },
+          { ready: "وحدات جاهزة للاستلام في مستقبل سيتي" },
         ] },
         { heading: "مستقبل سيتي مناسبة لمين؟", blocks: [
           { cards: [["للسكن", ["عيلة عايزة كمبوند كبير بمساحات خضرا وسعر أقل من التجمع", "مش مانع تستخدم العربية كل يوم"]], ["للاستثمار", ["الشقق الصغيرة والمتوسطة عند مطور معروف أسهل في إعادة البيع", "العائد مش مضمون، والإيجار محدود في المراحل الجديدة"]], ["عيوب لازم تحسبها", ["مساحات كبيرة لسه بتتبني", "المواصلات العامة محدودة", "مستوى الخدمات بيختلف من مرحلة لمرحلة", "منافسة كبيرة في إعادة البيع"]]] },
@@ -173,6 +178,7 @@ const AREA_LAYOUTS = {
         ] },
         { heading: "Delivery in Mostakbal City", blocks: [
           { cards: [["You need to move in soon", ["Look for a ready unit or delivery within a year or two", "Visit the inhabited phase of the same project", "A large part of HAPTown has been handed over"]], ["You can wait", ["Newer phases cost less and have longer plans", "Most deliver in phases between 2026 and 2030"]]] },
+          { ready: "Ready-to-move homes in Mostakbal City" },
         ] },
         { heading: "Who is Mostakbal City for?", blocks: [
           { cards: [["To live in", ["Families who want a large green compound for less than the Fifth Settlement", "You do not mind driving daily"]], ["To invest", ["Small and mid-size apartments from known developers are easier to resell", "Returns are not guaranteed and rent is limited in new phases"]], ["Drawbacks to weigh", ["Large areas still being built", "Limited public transport", "Service levels differ between phases", "Strong competition on resale"]]] },
@@ -194,6 +200,7 @@ const AREA_LAYOUTS = {
 };
 
 const LAYOUT_CSS = ".gs{margin:18px 0;padding:22px 24px;border:1px solid var(--line);border-radius:20px;background:#fff}.gs>h2{margin:0 0 12px;font-size:23px;line-height:1.5}.gs h3{margin:20px 0 10px;font-size:17px}.gs p{margin:0 0 12px;max-width:78ch}.gs .note{margin:12px 0 0}.gs>:last-child{margin-bottom:0}"
+  + ".gp p{font-size:14.5px}.gc.gp ul{list-style:none;padding:0}.gp li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);margin:0}.gp li a{font-weight:700}"
   + ".gf{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 14px}.gf div{padding:12px 14px;border-radius:14px;background:var(--warm)}.gf dt{font-size:12.5px;color:var(--muted)}.gf dd{margin:2px 0 0;font-weight:800;line-height:1.5}"
   + ".gc{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:0 0 12px}.gc div{padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:var(--warm)}.gc h3{margin:0 0 8px;font-size:16px}.gc ul,.gs ul.gl{margin:0;padding-inline-start:18px}.gc li,.gl li{margin:0 0 6px}"
   + ".gs ol.gst{list-style:none;counter-reset:s;margin:0 0 12px;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}.gst li{counter-increment:s;display:flex;gap:10px;align-items:flex-start}.gst li:before{content:counter(s);flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#14352a;color:#fff;font-weight:800;font-size:13px}"
@@ -211,7 +218,8 @@ function layoutRenderer(slug, lang, helpers) {
   const copy = layout && layout[lang];
   if (!copy) return null;
   const ar = lang === "ar";
-  const { escapeHtml: esc, intro = [], fill, findProject, minPrice, money, whatsapp, prices = [] } = helpers;
+  const { escapeHtml: esc, intro = [], fill, findProject, minPrice, money, whatsapp, prices = [], ready = [], developerName = (project) => project.developer } = helpers;
+  const projectLink = (project) => `<a href="${ar ? "" : "/en"}/projects/${esc(project.slug)}">${esc(project.name)}</a>`;
   const t = (value) => esc(fill(value));
   const tableHtml = (head, rows) => `<div class="table"><table><thead><tr>${head.map((cell) => `<th scope="col">${cell}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
   // Name cell: linked to our project page when we list the project, with the other language under it.
@@ -237,10 +245,18 @@ function layoutRenderer(slug, lang, helpers) {
     if (item.steps) return `<ol class="gst">${item.steps.map((line) => `<li><span>${t(line)}</span></li>`).join("")}</ol>`;
     if (item.cards) return `<div class="gc">${item.cards.map(([title, lines]) => `<div><h3>${t(title)}</h3><ul>${lines.map((line) => `<li>${t(line)}</li>`).join("")}</ul></div>`).join("")}</div>`;
     if (item.table) return tableHtml(item.table.head.map(t), item.table.rows.map((row) => `<tr>${row.map((cell, index) => (index ? `<td>${t(cell)}</td>` : `<th scope="row">${t(cell)}</th>`)).join("")}</tr>`));
+    if (item.groups) return `<div class="gc gp">${item.groups.map(([title, text, slugs]) => {
+      const found = slugs.map(findProject).filter(Boolean);
+      return `<div><h3>${t(title)}</h3><p>${t(text)}</p>${found.length ? `<ul>${found.map((project) => `<li>${projectLink(project)}${minPrice(project) ? `<span class="num">${esc(money(minPrice(project)))}</span>` : ""}</li>`).join("")}</ul>` : ""}</div>`;
+    }).join("")}</div><p class="note">${ar ? "الرقم جنب كل مشروع هو سعر البداية بالجنيه عندنا دلوقتي." : "The figure next to each project is its starting price with us now, in EGP."}</p>`;
+    if (item.ready) {
+      if (!ready.length) return "";
+      return `<h3>${t(item.ready)}</h3>${tableHtml(heads, ready.slice(0, 12).map(({ project, from }) => `<tr><th scope="row">${projectLink(project)}</th><td>${esc(developerName(project))}</td><td class="num">${esc(money(from))}</td></tr>`))}<p class="note">${ar ? "الأسعار للوحدات الجاهزة بس، وبتتحدّث أوتوماتيك." : "Prices are for the ready units only and update automatically."}</p>`;
+    }
     if (item.unnumbered) return unnumbered();
     if (item.prices) {
       if (!prices.length) return "";
-      return tableHtml([ar ? "النوع" : "Type", priceHead, ar ? "السعر الشائع" : "Typical price", ar ? "المساحة الشائعة" : "Typical size"], prices.map((row) => `<tr><th scope="row">${esc(row.name)}</th><td class="num">${esc(money(row.from))}</td><td class="num">${esc(money(row.typical))}</td><td class="num">${row.size ? `${row.size} ${ar ? "م²" : "m²"}` : "—"}</td></tr>`));
+      return tableHtml([ar ? "النوع" : "Type", priceHead, ar ? "السعر الشائع" : "Typical price", ar ? "المساحة الشائعة" : "Typical size"], prices.map((row) => `<tr><th scope="row">${esc(row.name)}</th><td class="num">${esc(money(row.from))}</td><td class="num">${esc(money(row.typical))}</td><td class="num">${row.size ? `${row.size} ${ar ? "م²" : "m²"}` : "—"}${row.perM2 ? `<small class="en">${esc(money(row.perM2))} ${ar ? "للمتر" : "per m²"}</small>` : ""}</td></tr>`));
     }
     return "";
   };
@@ -253,7 +269,7 @@ function layoutRenderer(slug, lang, helpers) {
     return `<section class="gs" id="map"><h2>${esc(m.heading)}</h2><p>${esc(m.lead)}</p><iframe title="${esc(m.heading)}" src="https://www.google.com/maps?q=${encodeURIComponent(query)}&amp;hl=${lang}&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><div class="maplinks"><a class="w" href="https://wa.me/${whatsapp}?text=${encodeURIComponent(m.pdfMessage)}" rel="noopener">${esc(m.pdf)}</a><a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(query)}" target="_blank" rel="noopener">${ar ? "افتح الخريطة على Google Maps" : "Open in Google Maps"}</a></div><h3>${esc(m.keyHeading)}</h3><div class="keys">${[rows.slice(0, 12), rows.slice(12)].map((part) => tableHtml([ar ? "رقم" : "No.", ...heads], part)).join("")}</div><p class="note">${esc(m.keyNote)}</p></section>`;
   };
   const guideHtml = copy.sections.map((section, index) => `<section class="gs"><h2>${t(section.heading)}</h2>${section.blocks.map(block).join("")}${index ? "" : intro.map((line) => `<p>${esc(line)}</p>`).join("")}</section>`).join("");
-  return { mapHtml, guideHtml };
+  return { mapHtml: copy.map ? mapHtml : null, guideHtml };
 }
 
 module.exports = { AREA_LAYOUTS, LAYOUT_CSS, layoutRenderer };

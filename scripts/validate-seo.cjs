@@ -216,6 +216,15 @@ const newCairoAr = areaGuide("new-cairo", "New Cairo", "ar");
 assert.match(newCairoAr, /<title>كمبوندات التجمع الخامس وأسعارها 2026 \| New Cairo/);
 assert.match(newCairoAr, /مونوريل شرق النيل/, "New Cairo guide must cover the monorail");
 assert.match(newCairoAr, /google\.com\/maps\?q=New%20Cairo/);
+// Every area with a written guide uses the structured layout, in both languages (Dec 2026).
+for (const [slug, location] of [["new-cairo", "New Cairo"], ["north-coast", "North Coast"], ["sheikh-zayed", "Sheikh Zayed"]]) for (const lang of ["ar", "en"]) {
+  const html = areaGuide(slug, location, lang);
+  const main = html.slice(html.indexOf('<main class="dmain"'), html.indexOf("</main>"));
+  assert.ok((main.match(/<section class="gs"/g) || []).length >= 7, `${slug} ${lang}: structured guide`);
+  assert.ok(main.indexOf('id="projects"') < main.indexOf('class="gf"'), `${slug} ${lang}: projects before the guide`);
+  assert.doesNotMatch(main, /\{\{/, `${slug} ${lang}: no unfilled tokens`);
+  for (const [, text] of main.slice(0, main.indexOf('class="faqs"')).matchAll(/<p(?:\s[^>]*)?>([\s\S]*?)<\/p>/g)) assert.ok(text.replace(/<[^>]+>/g, "").split(/\s+/).length <= 70, `${slug} ${lang}: no long paragraphs: ${text.slice(0, 60)}`);
+}
 const northCoastAr = areaGuide("north-coast", "North Coast", "ar");
 assert.match(northCoastAr, /<title>قرى الساحل الشمالي وأسعارها 2026 \| North Coast/);
 assert.match(northCoastAr, /رأس الحكمة/);
