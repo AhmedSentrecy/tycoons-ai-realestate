@@ -1,9 +1,8 @@
 // One listing sent more than once before anyone decided (16 Dec 2026): the newest message stays and takes what it is
 // missing from the older ones, which leave the queue. A group is settled only when nothing in it contradicts; any real
 // difference (price over 10%, finishing, ready or not, other payment plans) stays with the admin, whole.
-import { finishing, mainPlan, type Plan } from "./rules.ts";
+import { finishing, mainPlan, planFromFields, type Plan } from "./rules.ts";
 import { PRICE_OK } from "./review.ts";
-import { planKey } from "./source.ts";
 
 type Row = Record<string, unknown>;
 export interface Settled { keep: number; close: number[]; fill: Row; from: Record<string, number> }
@@ -11,19 +10,25 @@ export interface Settled { keep: number; close: number[]; fill: Row; from: Recor
 const DAY = 86_400_000;
 /** A plan is taken from an older message only while it is this fresh (the 7-day rule of the site's units). */
 const PLAN_DAYS = 7;
-/** Delivery and finishing describe the building and change slowly. */
+/** Delivery and finishing describe the building and change slowly; they are taken only from the same price. */
 const FACT_DAYS = 30;
 const SAME_PRICE = 0.005;
 
 const text = (value: unknown) => (value == null ? "" : String(value).trim());
 const price = (row: Row) => Number(row.starting_price) || 0;
 const plansOf = (row: Row) => (Array.isArray(row.payment_plans) ? (row.payment_plans as Plan[]) : []);
-/** A cash plan's down payment says nothing: readings write 0, 100 or nothing for the same plan. */
-const planId = (plan: Plan) => `${plan.kind}|${plan.kind === "cash" ? "" : plan.down_payment_pct ?? ""}|${plan.years ?? ""}|${plan.discount_pct || 0}`;
-const hasPlan = (row: Row) => plansOf(row).length > 0 || Boolean(text(row.down_payment_text) || text(row.installments_text));
-/** The plans of a row as a set; a row with only the two old fields is one plan. */
-const planSet = (row: Row) => new Set(plansOf(row).length ? plansOf(row).map(planId) : [`old|${text(row.down_payment_text)}|${text(row.installments_text)}`]);
+/** A row's plans; a row with only the two old fields is one plan. */
+const planList = (row: Row): Plan[] => (plansOf(row).length ? plansOf(row) : planFromFields(row.down_payment_text, row.installments_text) as unknown as Plan[]);
+/**
+ * Is plan b already said by plan a? Same kind, years and discount, and the same down payment or one b does not state.
+ * A cash plan's down payment says nothing: readings write 0, 100 or nothing for the same plan.
+ */
+const says = (a: Plan, b: Plan) => a.kind === b.kind && (a.years ?? 0) === (b.years ?? 0) && (a.discount_pct || 0) === (b.discount_pct || 0) &&
+  (a.kind === "cash" || b.down_payment_pct == null || a.down_payment_pct === b.down_payment_pct);
+const covers = (a: Plan[], b: Plan[]) => b.every((plan) => a.some((mine) => says(mine, plan)));
 const READY = /\brtm\b|ready|immediate|فوري|جاهز/i;
+/** "Ready in 2028" is a date, not a ready unit. */
+const isReady = (value: string) => READY.test(value) && !/\b20\d\d\b/.test(value);
 /** The single year a delivery text names ("2027", "12/2029"), or "". */
 const year = (value: unknown) => { const years = new Set(text(value).match(/\b20\d\d\b/g) ?? []); return years.size === 1 ? [...years][0] : ""; };
 
@@ -35,7 +40,7 @@ function contradict(a: Row, b: Row, sameDay: boolean): boolean {
   const finA = finishing(a.finishing), finB = finishing(b.finishing);
   if (finA && finB && finA !== finB) return true;
   const delA = text(a.delivery_text), delB = text(b.delivery_text);
-  if (delA && delB && READY.test(delA) !== READY.test(delB)) return true;
+  if (delA && delB && isReady(delA) !== isReady(delB)) return true;
   if (year(delA) && year(delB) && year(delA) !== year(delB)) return true;
   if (term(delA) && term(delB) && Math.abs(term(delA) - term(delB)) > 0.5) return true;
   if (!(price(a) > 0) || !(price(b) > 0)) return true;
@@ -49,6 +54,9 @@ function contradict(a: Row, b: Row, sameDay: boolean): boolean {
 export function settleDuplicates(list: Row[], sentAt: (row: Row) => number | undefined, day: (at: number) => string): Settled | null {
   if (list.length < 2 || list.some((row) => !sentAt(row))) return null;
   if (list.some((row) => ((((row.original ?? {}) as Row).plan_errors as unknown[]) ?? []).length)) return null;
+  // Rows checked field by field against their reading (the import) settle only when every message says the same.
+  const said = (row: Row) => JSON.stringify([price(row), planList(row), text(row.delivery_text), text(row.finishing)]);
+  if (list.some((row) => ((row.original ?? {}) as Row).verified) && new Set(list.map(said)).size > 1) return null;
   const at = (row: Row) => sentAt(row)!;
   const sorted = [...list].sort((a, b) => at(b) - at(a) || Number(b.id) - Number(a.id));
   const [newest, ...older] = sorted;
@@ -62,35 +70,28 @@ export function settleDuplicates(list: Row[], sentAt: (row: Row) => number | und
   }
   const fill: Row = {};
   const from: Record<string, number> = {};
+  const near = (row: Row) => Math.abs(price(row) - price(newest)) <= price(newest) * SAME_PRICE;
   const age = (row: Row) => (at(newest) - at(row)) / DAY;
   for (const field of ["delivery_text", "finishing"]) {
     if (text(newest[field])) continue;
-    const source = older.find((row) => text(row[field]) && age(row) <= FACT_DAYS);
+    const source = older.find((row) => text(row[field]) && age(row) <= FACT_DAYS && near(row));
     if (source) { fill[field] = source[field]; from[field] = Number(source.id); }
     else if (older.some((row) => text(row[field]))) return null;
   }
-  // Plans: the newest message's own, unless an older one at the same price says more.
+  // Plans: the newest message's own. An older one is used only when it says everything the newest says and more, at the
+  // same price and within 7 days. Two different plans within 7 days are a contradiction; an older plan is simply over.
   let current: Row = newest;
   for (const row of older) {
-    if (!hasPlan(row) || (!plansOf(row).length && planKey(row) === planKey(current))) continue;
-    const mine = hasPlan(current) ? planSet(current) : new Set<string>();
-    const theirs = planSet(row);
-    if ([...theirs].every((id) => mine.has(id))) continue;
+    const mine = planList(current), theirs = planList(row);
+    if (covers(mine, theirs)) continue;
     const fresh = age(row) <= PLAN_DAYS;
-    if ([...mine].every((id) => theirs.has(id))) {
-      // The older message holds every plan of the newest one and more (or the newest has none).
-      if (fresh && price(row) === price(newest) && plansOf(row).length) { current = row; continue; }
-      return null;
-    }
-    // Different plans: the newest message wins, unless that would drop a fuller list that is still fresh.
-    if (fresh && theirs.size > mine.size) return null;
+    if (covers(theirs, mine) && fresh && price(row) === price(newest) && plansOf(row).length) { current = row; continue; }
+    if (fresh || !mine.length) return null;
   }
   if (current !== newest) {
     const main = mainPlan(plansOf(current));
     Object.assign(fill, { payment_plans: plansOf(current), down_payment_text: main?.down_payment_text || null, installments_text: main?.installments_text || null });
     from.payment_plans = Number(current.id);
   }
-  // Rows checked field by field against their reading (the import) are never changed here.
-  if (Object.keys(fill).length && ((newest.original ?? {}) as Row).verified) return null;
   return { keep: Number(newest.id), close: older.map((row) => Number(row.id)), fill, from };
 }

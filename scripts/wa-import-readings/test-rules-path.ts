@@ -289,7 +289,7 @@ const twice = async (first: Row, second: Row, hours: [number, number] = [5, 2], 
   const b = await message("g-mm@g.us", [unit({ ...base, ...second })], hours[1]);
   const list = await admin({ action: "list", status: "pending" });
   const old = rowOf(a.message_id), kept = rowOf(b.message_id);
-  const answer = { old: old.status, note: old.note === `duplicate_of:${kept.id}`, kept: { ...kept }, doubt: ((list.body.doubts[String(kept.id)] ?? []) as string[]).includes("duplicate") };
+  const answer = { id: String(kept.id), old: old.status, note: old.note === `duplicate_of:${kept.id}`, kept: { ...kept }, doubt: ((list.body.doubts[String(kept.id)] ?? []) as string[]).includes("duplicate") };
   db.tables.wa_unit_inbox = inbox().filter((row) => ![a.message_id, b.message_id].includes(String(row.message_id)));
   return answer;
 };
@@ -302,9 +302,11 @@ assertEquals([merged.old, merged.note, merged.doubt, merged.kept.delivery_text, 
   ["expired", true, false, "3 years", "Core & Shell", 2, "10 years"]);
 assertEquals(Object.keys((merged.kept.original as Row).merged_from as Row).sort(), ["delivery_text", "finishing", "payment_plans"], "what came from the older message is recorded");
 // A newer price up to 10% away on another day replaces the old one; nothing of the old plan is taken with another price.
-const raised = await twice(full, { ...full, starting_price: 9_500_000, payment_plans: [plan(5, 9), plan(10, 7)] }, [60, 2]);
+const raised = await twice(full, { ...full, starting_price: 9_500_000, payment_plans: [plan(5, 9), plan(10, 7)] }, [24 * 9, 2]);
 assertEquals([raised.old, raised.doubt, raised.kept.starting_price, raised.kept.installments_text], ["expired", false, 9_500_000, "9 years"]);
 // Every contradiction stays with the admin, both rows waiting.
+const soon = await twice({ ...full, delivery_text: "Ready in 2029" }, { ...full, delivery_text: "2029" }, [60, 2]);
+assertEquals(soon.old, "expired", "a date is not a ready unit");
 for (const [why, first, second, hours] of [
   ["price 11% away", full, { ...full, starting_price: 10_000_000 }, [60, 2]],
   ["another price the same day", full, { ...full, starting_price: 9_200_000 }, sameDay],
@@ -312,11 +314,37 @@ for (const [why, first, second, hours] of [
   ["ready now or in 3 years", full, { ...full, starting_price: 9_100_000, delivery_text: "Ready to move" }, [60, 2]],
   ["2 or 4 years", { ...full, delivery_text: "2 years" }, { ...full, starting_price: 9_100_000, delivery_text: "4 years" }, [60, 2]],
   ["the newest drops a fuller plan list", full, { ...full, payment_plans: [plan(0, 12)] }, [60, 2]],
+  ["two different plan lists within a week", full, { ...full, payment_plans: [plan(0, 12), plan(20, 6), plan(5, 9)] }, [60, 2]],
+  ["finishing is not taken from another price", full, { ...full, starting_price: 9_500_000, finishing: "" }, [24 * 3, 2]],
   ["a plan over 7 days old is not brought back", full, { starting_price: 9_000_000, delivery_text: "3 years", finishing: "Core & Shell" }, [24 * 9, 2]],
 ] as [string, Row, Row, [number, number]][]) {
   const left = await twice(first, second, hours);
   assertEquals([left.old, left.doubt], ["pending", true], why);
 }
+
+// The rule alone: rows checked against their reading, and the dates it needs.
+const { settleDuplicates } = await import("../../server/wa-inbox/duplicates.ts");
+const pair = (a: Row, b: Row) => [{ id: 1, message_id: "a", sent: now - 60 * 3_600_000, starting_price: 9_000_000, delivery_text: "3 years", payment_plans: [plan(5, 10)], ...a },
+  { id: 2, message_id: "b", sent: now, starting_price: 9_000_000, delivery_text: "3 years", payment_plans: [plan(5, 10)], ...b }] as Row[];
+const settle = (list: Row[]) => settleDuplicates(list, (row) => row.sent as number, (at) => new Date(at).toISOString().slice(0, 10));
+assertEquals(settle(pair({}, {})), { keep: 2, close: [1], fill: {}, from: {} });
+assertEquals(settle(pair({ original: { verified: {} } }, {}))?.keep, 2, "a checked row and its exact copy");
+assertEquals(settle(pair({ original: { verified: {} } }, { starting_price: 9_100_000 })), null, "a checked row is not closed by a different message");
+assertEquals(settle(pair({ original: { plan_errors: ["plan_math"] } }, {})), null);
+assertEquals(settle(pair({ sent: undefined }, {})), null, "no date, no decision");
+assertEquals(settle(pair({}, { message_id: "a", sent: now - 60 * 3_600_000, starting_price: 9_040_000 })), null, "one message, two prices: two units");
+// An unstated down payment is completed by the older message, never the reverse.
+assertEquals(settle(pair({}, { payment_plans: [{ ...plan(5, 10), down_payment_pct: null }] }))?.from, { payment_plans: 1 });
+// Edited between the reading of the list and the write: nothing is closed.
+const raceA = await message("g-mm@g.us", [unit({ project_name: "Taj City", developer: "Madinet Masr", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 173, ...full })], 60);
+const raceB = await message("g-mm@g.us", [unit({ project_name: "Taj City", developer: "Madinet Masr", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 173, ...full, finishing: "" })], 2);
+rowOf(raceA.message_id).updated_at = "2026-12-01T00:00:00Z";
+const keptRow = rowOf(raceB.message_id);
+let reads = 0;
+Object.defineProperty(keptRow, "updated_at", { configurable: true, enumerable: true, get: () => `2026-12-02T00:00:00.${String(++reads).padStart(6, "0")}Z`, set: () => {} });
+await admin({ action: "list", status: "pending" });
+assertEquals([rowOf(raceA.message_id).status, keptRow.finishing ?? ""], ["pending", ""], "the kept row changed meanwhile: both wait");
+db.tables.wa_unit_inbox = inbox().filter((row) => ![raceA.message_id, raceB.message_id].includes(String(row.message_id)));
 
 console.log("WhatsApp rules of 13 Dec 2026, reader path end to end (test data only): all checks passed");
 Deno.exit(0);

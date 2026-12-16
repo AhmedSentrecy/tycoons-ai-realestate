@@ -1055,14 +1055,14 @@ async function list(body: Json) {
         const settled = settleDuplicates(list, (row) => dates.get(text(row.message_id)), cairoDay);
         if (settled) {
           const keep = list.find((row) => Number(row.id) === settled.keep)!;
-          if (Object.keys(settled.fill).length) {
-            const values = { ...settled.fill, original: { ...((keep.original ?? {}) as Json), merged_from: settled.from } };
-            const { data: saved, error } = await db.from("wa_unit_inbox").update({ ...values, updated_at: new Date().toISOString() })
-              .eq("id", settled.keep).eq("status", "pending").select("id");
-            fail(error);
-            if (!saved?.length) continue; // decided a moment ago: the others wait for the next run
-            Object.assign(keep, values);
-          }
+          // The kept row must still be what was read: decided or edited a moment ago, the others wait for the next run.
+          const values: Json = { updated_at: new Date().toISOString() };
+          if (Object.keys(settled.fill).length) Object.assign(values, settled.fill, { original: { ...((keep.original ?? {}) as Json), merged_from: settled.from } });
+          const { data: saved, error } = await db.from("wa_unit_inbox").update(values)
+            .eq("id", settled.keep).eq("status", "pending").eq("updated_at", keep.updated_at).select("id,updated_at");
+          fail(error);
+          if (!saved?.length) continue;
+          Object.assign(keep, values, { updated_at: saved[0].updated_at });
           old.push(...settled.close.map((id) => ({ id, keep: settled.keep })));
           continue;
         }
@@ -1076,8 +1076,9 @@ async function list(body: Json) {
         }
       }
       const stamp = new Date().toISOString();
+      const readAt = new Map(rows.map((row) => [Number(row.id), row.updated_at])); // edited since: stays for the next run
       for (const item of old) {
-        fail((await db.from("wa_unit_inbox").update({ status: "expired", note: `duplicate_of:${item.keep}`, updated_at: stamp }).eq("id", item.id).eq("status", "pending")).error);
+        fail((await db.from("wa_unit_inbox").update({ status: "expired", note: `duplicate_of:${item.keep}`, updated_at: stamp }).eq("id", item.id).eq("status", "pending").eq("updated_at", readAt.get(item.id))).error);
       }
       const gone = new Set(old.map((item) => item.id));
       for (let i = rows.length - 1; i >= 0; i--) if (gone.has(Number(rows[i].id))) rows.splice(i, 1);
