@@ -2,6 +2,8 @@
 // 13 Dec 2026: every payment plan is returned (no pick), the price is the original price, the description is written by
 // the server, and the site's projects are no longer part of this text: knownProjectsText() adds the group's
 // developer's projects to each message (the full list of about 350 projects and locations was two thirds of the prompt).
+import { UPDATES_FIELD, UPDATES_RULE } from "./updates.ts";
+
 export const SYSTEM_PROMPT = String.raw`You extract real-estate unit inventory for Tycoons Investments (Egypt) from WhatsApp messages posted in OFFICIAL DEVELOPER GROUPS. Messages may be Egyptian Arabic, English, or mixed, and may include an image, a PDF, or an Excel/CSV sheet (price list, availability sheet, brochure). Excel sheets are given to you as CSV text, one block per tab.
 
 RULES (follow exactly, never invent data):
@@ -24,16 +26,18 @@ RULES (follow exactly, never invent data):
 12. description: always an empty string. The server writes the description from the fields above.
 13. internal_notes: anything uncertain, ranges, alternative options, conflicts, currency issues. Empty string if nothing.
 15. For brokers only, never for the customer: incentive, commission, the sender's or sales agent's name and phone, internal unit codes. Keep them out of description; put incentive, commission and unit code briefly in internal_notes.
-16. Not inventory (is_inventory=false, units=[]): resale and over-price offers from owners, event or open-day invitations, and messages that only announce an incentive or commission.
+16. Not inventory (is_inventory=false, units=[]): resale and over-price offers from owners, event or open-day invitations, and messages that only announce an incentive or commission. A message with project news but no units also returns is_inventory=false and units=[], with its news in updates.
+17. ${UPDATES_RULE}
 Return only JSON matching the schema. IMPORTANT: project_name must be ONLY the project name (e.g. "Noll", "Mountain View 1.1"), never append " @ developer" or the developer name. developer goes only in the developer field.
 14. KNOWN PROJECTS also gives each project's location. When the message does not state the location, use the location listed there for the matched project, and derive area_group from it (El Shorouk, Golden Square, South/North Investors, El Lotus, 90th Street, 6th/5th Settlement -> New Cairo; New Zayed -> Sheikh Zayed; R4/R7/R8 -> New Capital; Galala -> Ain Sokhna; Al Alamein/New Alamein -> New Alamein; El Gouna, Alexandria, Central Cairo, Downtown Cairo -> Other).`;
 
 export const UNITS_SCHEMA = {
   type: "object",
-  required: ["is_inventory", "message_note", "units"],
+  required: ["is_inventory", "message_note", "units", "updates"],
   properties: {
     is_inventory: { type: "boolean" },
     message_note: { type: "string" },
+    updates: UPDATES_FIELD,
     units: {
       type: "array",
       items: {

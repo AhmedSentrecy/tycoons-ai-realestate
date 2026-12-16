@@ -287,7 +287,7 @@ assert.ok(knownProjectsText(siteProjects, "Concrete").includes("Jiwar Residence 
 assert.ok(!knownProjectsText(siteProjects, "Concrete").includes("DISTRICT 5"));
 assert.equal(knownProjectsText(siteProjects, ""), 'KNOWN PROJECTS (all developers, written "projects @ developer"): DISTRICT 5, Ramla @ Marakez | Jiwar Residence @ Concrete Development');
 assert.ok(knownProjectsText(siteProjects, "Brand New Developer").startsWith("KNOWN PROJECTS (none on the site for Brand New Developer;"));
-assert.ok(SYSTEM_PROMPT.length < 10_000, "the site's project list must not creep back into the fixed prompt");
+assert.ok(SYSTEM_PROMPT.length < 12_000, "the site's project list must not creep back into the fixed prompt");
 assert.ok(!SYSTEM_PROMPT.includes("LONGEST duration") && SYSTEM_PROMPT.includes("payment_plans = EVERY payment plan"));
 
 // ---- the price is the price after finishing (Ahmed, 13 Dec 2026) ----

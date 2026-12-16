@@ -22,7 +22,7 @@ const logs = Array.from({ length: MESSAGES }, (_, n) => ({
 }));
 // The last message, days later, repeats the first copied name and the first waiting name: both older offers are replaced.
 logs.push({
-  id: logId(MESSAGES), created_at: new Date(START + 10 * DAY).toISOString(), group_name: "Test group", status: "stored",
+  id: logId(MESSAGES), created_at: new Date(START + 10 * DAY).toISOString(), group_name: "Test group", status: "project_update",
   ai_updates: { updates: [update("Project 0", "offer"), update(`Project ${COPIED}`, "offer")] },
 });
 let nextId = 1;

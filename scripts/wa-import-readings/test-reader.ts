@@ -75,7 +75,7 @@ const send = async (group: string, body: string, media?: { url: string; mimetype
 };
 const unit = (o: Row = {}): Row => ({ project_name: "DISTRICT 5", developer: "Marakez", unit_type: "Apartment", bedrooms_text: "2", area_sqm: 126, starting_price: 14_216_000,
   payment_plans: [{ kind: "installment", down_payment_pct: 5, years: 8, discount_pct: 0, price: 0, later: "" }], ...o });
-const reading = (units: Row[]) => ({ is_inventory: true, message_note: "", units });
+const reading = (units: Row[], updates: Row[] = []) => ({ is_inventory: true, message_note: "", units, updates });
 const HAIKU = "claude-haiku-5-5", SONNET = "claude-sonnet-5-5";
 const TEXT = "DISTRICT 5 by Marakez: apartment 2 bedrooms 126 sqm, total price 14,216,000 EGP, 5% down payment over 8 years. Call 01000000001";
 
@@ -84,7 +84,7 @@ answers = { [HAIKU]: reading([unit()]) };
 const m1 = await send("g-mar@g.us", TEXT);
 assertEquals(claude.length, 1);
 assertEquals(claude[0].model, HAIKU);
-assert(claude[0].system < 10_000, "the fixed prompt no longer carries the whole site");
+assert(claude[0].system < 12_000, "the fixed prompt no longer carries the whole site");
 assert(claude[0].text.includes("KNOWN PROJECTS (developer of this group: Marakez): DISTRICT 5 = South New Cairo"));
 assert(!claude[0].text.includes("Jiwar Residence"), "another developer's projects do not ride along");
 assertEquals([logOf(m1).status, logOf(m1).units_stored], ["stored", 1]);
@@ -153,7 +153,7 @@ for (const row of db.tables.ai_usage as Row[]) row.created_at = new Date(Date.no
 const order: string[] = [];
 const seenBefore = intake.length;
 const drain = await handler(new Request("http://fake.invalid/", { method: "POST", headers: { "x-intake-key": KEY }, body: JSON.stringify({ action: "drain" }) }));
-assertEquals(await drain.json(), { waiting: 2, read: 2, given_up: 0 });
+assertEquals(await drain.json(), { waiting: 2, read: 2, given_up: 0, backlog: 0 });
 for (const item of intake.slice(seenBefore)) order.push(String(item.message_id));
 assertEquals(order, [m7c, m7], "the launch is read before the ordinary message");
 assertEquals([logOf(m7).status, logOf(m7c).status], ["stored", "stored"]);
@@ -182,6 +182,55 @@ assertEquals([logOf(m11).status, claude.length], ["kind_off", before11]);
 answers = { [HAIKU]: reading([unit({ area_sqm: 140, bedrooms_text: "3", starting_price: 18_000_000 })]) };
 const m11b = await send("g-mar@g.us", "DISTRICT 5 apartment 3 bedrooms 140 sqm total 18,000,000 EGP 5% over 8 years, ready to move soon");
 assertEquals([logOf(m11b).status, claude.length], ["stored", before11 + 1]);
+
+// ---------- 12) Project news (16 Dec 2026): read in the same call as the units, kept for the admin's review ----------
+const news = (o: Row = {}): Row => ({ project_name: "DISTRICT 5", developer: "Marakez", project_match: "Existing", update_type: "offer", down_payment_text: "", installments_text: "",
+  delivery_text: "", finishing: "", valid_until: "2026-12-31", details: "10% cashback until 31 December.", headline_ar: "كاش باك 10% لحد 31 ديسمبر", summary_ar: "", ...o });
+const updatesOf = (id: string) => ((logOf(id).ai_updates as { updates?: Row[] } | null)?.updates ?? []).map((row) => [row.project_name, row.update_type]);
+let calls12 = claude.length;
+answers = { [HAIKU]: { is_inventory: false, message_note: "offer only", units: [], updates: [news()] } };
+const m12 = await send("g-mar@g.us", "District 5: 10% cashback on all units until 31 December 2026");
+assertEquals([logOf(m12).status, updatesOf(m12), claude.length - calls12], ["project_update", [["DISTRICT 5", "offer"]], 1], "an offer with no units is kept, with one call");
+assert(logOf(m12).updates_checked_at);
+// With units: the offer stays; the plan and delivery of the same project are already on its units; broker-only lines go.
+answers = { [HAIKU]: reading([unit({ area_sqm: 101 })], [news(), news({ update_type: "payment_plan", details: "5% over 8 years" }), news({ update_type: "delivery", details: "2029" }),
+  news({ project_name: "Ramla", update_type: "payment_plan", details: "5% over 10 years" }), news({ project_name: "Aeon", details: "Commission 5% for brokers", headline_ar: "عمولة 5%" })]) };
+const m12b = await send("g-mar@g.us", "District 5 two bedrooms 101 sqm 14,216,000 EGP, 10% cashback until 31 December. Ramla 5% over 10 years");
+assertEquals([logOf(m12b).status, updatesOf(m12b)], ["stored", [["DISTRICT 5", "offer"], ["Ramla", "payment_plan"]]]);
+// The strong model read again: its news is the one kept.
+answers = { [HAIKU]: reading([unit({ starting_price: 1000, area_sqm: 102 })], [news({ update_type: "other" })]), [SONNET]: reading([unit({ area_sqm: 102 })], [news({ update_type: "launch" })]) };
+assertEquals(updatesOf(await send("g-mar@g.us", "District 5 launch, two bedrooms 102 sqm 14,216,000 EGP")), [["DISTRICT 5", "launch"]]);
+// Nothing new: nothing stored, but the message counts as checked.
+answers = { [HAIKU]: reading([unit({ area_sqm: 103 })]) };
+const m12c = await send("g-mar@g.us", "District 5 two bedrooms 103 sqm 14,216,000 EGP");
+assertEquals([logOf(m12c).ai_updates, Boolean(logOf(m12c).updates_checked_at)], [null, true]);
+
+// ---------- 13) The backlog: off by default; then each old message once, its news only, inside the cap ----------
+const old = (id: string, o: Row) => logs().push({ id: 9100 + logs().length, message_id: id, group_id: "g-mar@g.us", group_name: "Marakez / Tai Tycoons", kind: "text", updates_checked_at: null, created_at: new Date(Date.now() - 5 * 86_400_000).toISOString(), ...o });
+old("old.offer", { status: "not_inventory", body: "Old offer District 5 cashback 12" });
+old("old.units", { status: "stored", body: "Old units District 5 104 sqm" });
+old("old.paused", { status: "paused", body: "Paused District 5 two bedrooms 105 sqm 14,216,000 EGP" });
+old("old.gone", { status: "stored", kind: "pdf", body: "", media_url: "http://waha.invalid/files/gone.pdf" });
+old("old.before", { status: "stored", body: "Before the date", created_at: new Date(Date.now() - 40 * 86_400_000).toISOString() });
+db.tables.wa_unit_inbox = [{ id: 1, message_id: "old.units", project_name: "DISTRICT 5" }];
+logOf(m10).updates_checked_at = new Date().toISOString(); // paused earlier in this file: not part of this check
+const drainNow = async () => (await handler(new Request("http://fake.invalid/", { method: "POST", headers: { "x-intake-key": KEY }, body: JSON.stringify({ action: "drain" }) }))).json();
+answers = { [HAIKU]: { ...reading([unit({ area_sqm: 105 })], [news(), news({ update_type: "payment_plan" })]) } };
+calls12 = claude.length;
+assertEquals([(await drainNow()).backlog, claude.length], [0, calls12], "no date set: the backlog costs nothing");
+db.tables.media_admin_settings.push({ key: "wa_updates_backlog_since", value: new Date(Date.now() - 10 * 86_400_000).toISOString().slice(0, 10) });
+const intakes = intake.length;
+assertEquals((await drainNow()).backlog, 4);
+assertEquals(claude.length - calls12, 3, "the PDF that is gone, with no caption, is not asked about");
+assertEquals([logOf("old.offer").status, updatesOf("old.offer").length], ["project_update", 2]);
+assertEquals([logOf("old.units").status, updatesOf("old.units")], ["stored", [["DISTRICT 5", "offer"]]], "its units already say the plan");
+assertEquals([logOf("old.paused").status, updatesOf("old.paused").length], ["stored", 1]);
+assertEquals(intake.slice(intakes).map((row) => row.message_id), ["old.paused"], "only the paused message brings units: nothing enters twice");
+assertEquals(logOf("old.before").updates_checked_at, null);
+assertEquals([(await drainNow()).backlog, claude.length - calls12], [0, 3], "every message once");
+old("old.late", { status: "stored", body: "Another old one" });
+db.tables.ai_usage.push({ source: "wa_reader", model: SONNET, cost_usd: 3.2, created_at: new Date().toISOString() });
+assertEquals((await drainNow()).backlog, 0, "the day's cap holds for the backlog too");
 
 console.log(`WhatsApp reader, cost rules of 13 Dec 2026 (test data only): all checks passed — ${claude.length} Claude calls for ${n} messages`);
 Deno.exit(0);

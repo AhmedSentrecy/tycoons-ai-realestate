@@ -3179,7 +3179,7 @@ async function importUpdates() {
   // 1,000th waited here unseen. Ids first, then the text of the new messages only.
   const [logs, done] = await Promise.all([
     readAll((from, to) => db.from("wa_message_log").select("id").not("ai_updates", "is", null)
-      .in("status", ["chatgpt_read", "chatgpt_project_update", "stored", ...SITE_STATUSES]).order("id").range(from, to)),
+      .in("status", ["chatgpt_read", "chatgpt_project_update", "stored", "project_update", ...SITE_STATUSES]).order("id").range(from, to)),
     readAll((from, to) => db.from("wa_project_updates").select("id,message_log_id").order("id").range(from, to)),
   ]);
   const seen = new Set(done.map((row) => Number(row.message_log_id)));
@@ -4114,6 +4114,9 @@ Deno.serve(async (req: Request) => {
         .catch((error) => console.error("promote_drafts", error))
         .then(() => autoApproveRun())
         .catch((error) => console.error("auto_approve", error))
+        // New project news enters the review list by itself, without opening the admin page (nothing is published).
+        .then(() => importUpdates())
+        .catch((error) => console.error("import_updates", error))
         .then(() => photoSuggestCron())
         .catch((error) => console.error("photo_suggest", error))
         .then(() => researchRun())
