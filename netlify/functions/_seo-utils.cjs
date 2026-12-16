@@ -2092,6 +2092,7 @@ ${lastUpdated ? `<p class="updated">${ar ? "آخر تحديث:" : "Last updated:
 <div class="sh" id="ladder"><div><h2>${ar ? "سعر متر الشقة لكل منطقة، من الأغلى للأرخص" : "Price per m² by area, highest first"}</h2><p>${ar ? "الوسيط والنطاق الشائع وأقل سعر لشقة غرفتين" : "Median, typical range and the lowest 2-bedroom price"}</p></div></div>${table}
 <p class="note">${license}</p>
 <div class="prose"><h2 id="method">${ar ? "الأرقام دي جاية منين؟" : "Where the numbers come from"}</h2><p>${escapeHtml(method)}</p><p><a href="/methodology">${ar ? "منهجية البيانات كاملة" : "Full methodology"}</a></p>
+<p><a href="/${lang}/reports/egypt-real-estate-2026">${ar ? "سوق العقارات في 2026 بالأرقام" : "Egypt’s property market in 2026, in numbers"}</a> · <a href="/${lang}/delivery-2027">${ar ? "مشاريع استلام 2027" : "Projects delivering in 2027"}</a></p>
 <h2 id="faq">${ar ? "أسئلة شائعة عن أسعار الشقق" : "Frequently asked questions"}</h2>${faq.map(([q, a]) => `<section><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></section>`).join("")}</div></main>
 <div class="band"><div class="dwrap"><div><h2>${ar ? "عايز سعر النهارده لوحدة معينة؟" : "Want today's price for a specific unit?"}</h2><p>${ar ? "ابعتلنا المنطقة والمساحة والميزانية، ونبعتلك أحدث الأسعار." : "Send us the area, size and budget and we'll send the latest prices."}</p></div><a class="wa" href="https://wa.me/${WHATSAPP_NUMBER}" rel="noopener">${WA_ICON}<span>${ar ? "كلمنا على واتساب" : "Chat on WhatsApp"}</span></a></div></div>`;
   return renderPage({
@@ -3562,6 +3563,12 @@ module.exports = {
   renderDevelopersIndex,
   embeddedGuidePaths,
   arabicProjectName,
+  directoryStyles,
+  OTHER_AREA_AR,
+  unitCategories,
+  CATEGORY_LABEL,
+  percentValue,
+  yearsValue,
   renderProject,
   renderUnit,
   fetchUnitPlans,

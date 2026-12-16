@@ -33,6 +33,7 @@ const { attachPublishedGuides, isProjectGuideArticle } = require("./_localized-p
 const { projectForRemovedUnit, parseUnitParam } = require("./_unit-url.cjs");
 const { mergedArticleTarget, withoutMergedArticles } = require("./_merged-articles.cjs");
 const { renderTool, renderToolsIndex } = require("./_tools.cjs");
+const { MARKET_SLUG, renderMarketReport, renderDelivery2027 } = require("./_market-pages.cjs");
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const SUPABASE_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || "sb_publishable_6VFTijqKQB6RD7nIsSj_JQ_eEdoibGg";
@@ -131,7 +132,7 @@ exports.handler = async function handler(event) {
     const html = toolsRoute[1] ? renderTool(toolsRoute[1]) : renderToolsIndex();
     if (html) return { statusCode: 200, headers: { ...CACHE_HEADERS, "content-type": "text/html; charset=utf-8" }, body: html };
   }
-  const indexRoute = originalPath.match(/^\/(ar|en)\/(areas|developers|price-index)\/?$/);
+  const indexRoute = originalPath.match(/^\/(ar|en)\/(areas|developers|price-index|delivery-2027)\/?$/);
   const authorRoute = /^\/ar\/authors\/ahmed-mahmoud\/?$/.test(originalPath);
   const launchesRoute = /^\/offers-and-launches\/?$/.test(originalPath);
 
@@ -142,7 +143,7 @@ exports.handler = async function handler(event) {
   if (authorRoute) {
     type = "author";
   } else if (indexRoute) {
-    type = { areas: "areas-index", developers: "developers-index", "price-index": "price-index" }[indexRoute[2]];
+    type = { areas: "areas-index", developers: "developers-index", "price-index": "price-index", "delivery-2027": "delivery-2027" }[indexRoute[2]];
   } else if (route) {
     type = { projects: "project", areas: "area", developers: "developer" }[route[2]];
     rawSlug = route[3];
@@ -205,7 +206,7 @@ exports.handler = async function handler(event) {
       }
       html = renderStaticPage(slug, live);
     }
-    if (type === "report") html = renderPriceReport(slug, lang);
+    if (type === "report") html = slug === MARKET_SLUG ? renderMarketReport(lang) : renderPriceReport(slug, lang);
     if (type === "guides") {
       const [articles, projectsForGuides, unitsForGuides] = await Promise.all([
         fetchRest("published_editorial_articles", { select: "title,slug,language,excerpt,published_at,project_id,target_type,body_markdown", language: `eq.${lang}`, order: "published_at.desc", limit: "300" }),
@@ -231,6 +232,7 @@ exports.handler = async function handler(event) {
       if (type === "areas-index") html = renderAreasIndex(projects, lang);
       if (type === "developers-index") html = renderDevelopersIndex(projects, lang);
       if (type === "price-index") html = renderPriceIndex(projects, lang);
+      if (type === "delivery-2027") html = renderDelivery2027(projects, lang);
       if (type === "author") html = renderAuthorPage(projects);
       if (type === "launches") {
         const offers = await fetchRest("project_offers", { select: "project_id,kind,title_ar,body_ar,valid_until,created_at,updated_at,active,details", active: "eq.true", order: "created_at.desc", limit: "200" });

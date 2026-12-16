@@ -543,6 +543,19 @@
   status = 200
   force = true
 
+# Projects delivering in 2027, live from inventory (Dec 2026).
+[[redirects]]
+  from = "/ar/delivery-2027"
+  to = "/.netlify/functions/seo-page?lang=ar&type=delivery-2027"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/en/delivery-2027"
+  to = "/.netlify/functions/seo-page?lang=en&type=delivery-2027"
+  status = 200
+  force = true
+
 # Apartment price index of every area (Dec 2026).
 [[redirects]]
   from = "/ar/price-index"
