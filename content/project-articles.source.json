@@ -118285,9 +118285,9 @@
   },
   "saada--horizon-egypt-development": {
    "ar": {
-    "h1": "كمبوند سعادة القاهرة الجديدة على طريق السويس من هورايزون مصر — Saada New Cairo",
-    "seo_title": "كمبوند سعادة القاهرة الجديدة 2026 | Saada New Cairo",
-    "seo_description": "كمبوند سعادة القاهرة الجديدة مشروع فيلات من هورايزون مصر على طريق السويس جنب الرحاب، فيه كريستال لاجون ومساحات خضرا واسعة. اعرف الموقع والعيوب.",
+    "h1": "كمبوند سعادة التجمع الخامس القاهرة الجديدة من هورايزون مصر — Saada New Cairo",
+    "seo_title": "كمبوند سعادة التجمع الخامس 2026 | Saada New Cairo",
+    "seo_description": "كمبوند سعادة التجمع الخامس مشروع فيلات سكني من هورايزون مصر على طريق السويس، على 367 فدان ومفيهوش شقق ولا شاليهات. اعرف الموقع والتسليم والعيوب.",
     "article_sections": [
      {
       "key": "overview",
@@ -118297,7 +118297,21 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "كمبوند سعادة القاهرة الجديدة (Saada New Cairo) مشروع سكني من شركة هورايزون مصر للتطوير العقاري (Horizon Egypt Developments)، على طريق السويس مباشرة جنب مدينة الرحاب. المشروع معمول للفيلات بأنواعها، وأغلب أرضه مساحات خضرا وبحيرات، والبناء جزء صغير منها. وأسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه، والتفاصيل في الجدول اللي في الصفحة. باختصار: مناسب لو بتدوّر على فيلا في كمبوند كبير قليل الكثافة، قريب من الرحاب ومدينتي والعاصمة الإدارية، ومش أحسن اختيار لو بتدوّر على شقة، أو عاوز تسكن في قلب التجمع جنب التسعين."
+          "text": "كمبوند سعادة التجمع الخامس (Saada New Cairo) مشروع سكني من "
+         },
+         {
+          "text": "شركة هورايزون مصر للتطوير العقاري",
+          "href": "/ar/developers/horizon-egypt-development"
+         },
+         {
+          "text": "، على طريق السويس في "
+         },
+         {
+          "text": "القاهرة الجديدة",
+          "href": "/ar/areas/new-cairo"
+         },
+         {
+          "text": "، على مساحة 367 فدان. المشروع فيلات بس بأنواعها، ومفيهوش شقق ولا شاليهات، وأغلب أرضه مساحات خضرا وبحيرات. وأسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه، والتفاصيل في الجدول اللي في الصفحة. باختصار: مناسب لو بتدوّر على فيلا للسكن في كمبوند كبير قليل الكثافة، قريب من الرحاب ومدينتي والعاصمة الإدارية، ومش أحسن اختيار لو بتدوّر على شقة، أو عاوز تسكن جنب شارع التسعين."
          }
         ]
        },
@@ -118305,7 +118319,7 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "اللي بيدوّر على «سعادة التجمع» أو «كمبوند سعادة طريق السويس» أو «سعادة هورايزون» غالبًا بيقصد المشروع ده. الفكرة الأساسية فيه إن الفيلات متوزعة وسط مسطحات خضرا وبحيرات صناعية كبيرة. تعالى أقولك اللي يهمك قبل ما تقرر."
+          "text": "اللي بيدوّر على «كمبوند سعادة القاهرة الجديدة» أو «سعادة التجمع» أو «كمبوند سعادة طريق السويس» أو «سعادة هورايزون» غالبًا بيقصد المشروع ده. والخبر المهم إن المطور بدأ يسلّم المرحلة الأولى للعملاء. تعالى أقولك اللي يهمك قبل ما تقرر."
          }
         ]
        },
@@ -118313,7 +118327,14 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "وخلّي بالك إن اسم «سعادة» عليه أكتر من مشروع لنفس المطور: سعادة بوتيك في التجمع السادس، ومول سعادة على طريق السويس، وقرية سعادة في الساحل. الصفحة دي عن كمبوند سعادة على طريق السويس بس."
+          "text": "وخلّي بالك إن اسم «سعادة» عليه أكتر من مشروع لنفس المطور: "
+         },
+         {
+          "text": "سعادة بوتيك",
+          "href": "/projects/saada-boutique--horizon-egypt-development"
+         },
+         {
+          "text": " في التجمع السادس، ومول سعادة على طريق السويس، وقرية سعادة في الساحل. الصفحة دي عن كمبوند سعادة السكني على طريق السويس بس. ولو حد كلمك عن شاليه في سعادة التجمع، اسأله يقصد أنهي مشروع، لأن المشروع ده فيلات وبس."
          }
         ]
        }
@@ -118321,20 +118342,13 @@
      },
      {
       "key": "location",
-      "heading": "موقع كمبوند سعادة القاهرة الجديدة وإزاي توصله",
+      "heading": "موقع كمبوند سعادة التجمع الخامس وإزاي توصله",
       "blocks": [
        {
         "type": "paragraph",
         "content": [
          {
-          "text": "المشروع في "
-         },
-         {
-          "text": "القاهرة الجديدة",
-          "href": "/ar/areas/new-cairo"
-         },
-         {
-          "text": "، وواجهته على طريق السويس مباشرة، جنب مشروع سوان ليك من حسن علام وقريب من مدينة الرحاب."
+          "text": "المشروع على أطراف التجمع الخامس ناحية طريق السويس، وواجهته على الطريق مباشرة، جنب مشروع سوان ليك من حسن علام وقريب من مدينة الرحاب ومطار القاهرة."
          }
         ]
        },
@@ -118426,7 +118440,7 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "والشركة جديدة نسبيًا في السوق المصري، يعني سجل التسليم بتاعها لسه بيتكتب. علشان كده نصيحتنا: اسأل المطور سلّم إيه لحد دلوقتي بالظبط، وانزل شوف المرحلة الأولى على الطبيعة، واتكلم مع حد استلم لو فيه."
+          "text": "والشركة جديدة نسبيًا في السوق المصري، بس بدأت تسلّم المرحلة الأولى من المشروع ده للعملاء، ووقّعت اتفاقية تمويل مع البنك الأهلي المصري ومصرف عجمان علشان تكمّل باقي المراحل. ده مؤشر كويس، بس نصيحتنا زي ما هي: انزل شوف الفيلات المتسلّمة على الطبيعة، واتكلم مع حد استلم، واسأل عن ميعاد مرحلتك انت تحديدًا."
          }
         ]
        }
@@ -118440,7 +118454,7 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "المخطط العام من تصميم مكتب المهندس عدنان صفاريني للاستشارات المعمارية، وهو مكتب معروف بأبراج كبيرة في الإمارات. والفكرة إن الجزء الأكبر من الأرض مساحات خضرا وبحيرات ومماشي، والبناء جزء صغير منها."
+          "text": "المخطط العام من تصميم مكتب المهندس عدنان صفاريني للاستشارات المعمارية، وهو مكتب معروف بأبراج كبيرة في الإمارات. المشروع على 367 فدان، والجزء الأكبر من الأرض مساحات خضرا وبحيرات ومماشي، والبناء جزء صغير منها."
          }
         ]
        },
@@ -118539,13 +118553,13 @@
      },
      {
       "key": "units",
-      "heading": "أنواع الوحدات في كمبوند سعادة القاهرة الجديدة",
+      "heading": "أنواع الوحدات في كمبوند سعادة التجمع الخامس",
       "blocks": [
        {
         "type": "paragraph",
         "content": [
          {
-          "text": "المشروع كله فيلات بأنواعها، والاختيار بيتحدد بهدفك:"
+          "text": "المشروع كله فيلات: تاون هاوس وتوين هاوس وفيلات مستقلة، ومفيهوش شقق ولا شاليهات. والاختيار بيتحدد بهدفك:"
          }
         ]
        },
@@ -118599,7 +118613,7 @@
      },
      {
       "key": "drawbacks",
-      "heading": "عيوب كمبوند سعادة القاهرة الجديدة: نقط لازم تعرفها قبل الشراء",
+      "heading": "عيوب كمبوند سعادة التجمع الخامس: نقط لازم تعرفها قبل الشراء",
       "blocks": [
        {
         "type": "ordered_list",
@@ -118611,12 +118625,12 @@
          ],
          [
           {
-           "text": "مفيش شقق: المشروع فيلات بس، فلو ميزانيتك لشقة مش هتلاقي هنا اختيار."
+           "text": "مفيش شقق ولا شاليهات: المشروع فيلات بس، فلو ميزانيتك لشقة مش هتلاقي هنا اختيار."
           }
          ],
          [
           {
-           "text": "مطور جديد نسبيًا: سجل تسليمات الشركة في مصر لسه قصير، فاتأكد بنفسك من موقف التنفيذ."
+           "text": "التسليم لسه في أوله: المطور بدأ بالمرحلة الأولى، والمراحل التانية لسه بتتبني، فاتأكد بنفسك من موقف مرحلتك."
           }
          ],
          [
@@ -118653,7 +118667,7 @@
      },
      {
       "key": "fit",
-      "heading": "كمبوند سعادة القاهرة الجديدة مناسب لمين؟",
+      "heading": "كمبوند سعادة التجمع الخامس مناسب لمين؟",
       "blocks": [
        {
         "type": "ordered_list",
@@ -118766,47 +118780,47 @@
     ],
     "faq": [
      {
-      "question": "كمبوند سعادة القاهرة الجديدة فين؟",
-      "answer": "على طريق السويس مباشرة في القاهرة الجديدة، جنب مشروع سوان ليك وقريب من مدينة الرحاب."
+      "question": "كمبوند سعادة التجمع الخامس فين؟",
+      "answer": "على طريق السويس مباشرة في القاهرة الجديدة، على أطراف التجمع الخامس، جنب مشروع سوان ليك وقريب من مدينة الرحاب."
      },
      {
-      "question": "مين المطور بتاع كمبوند سعادة القاهرة الجديدة؟",
+      "question": "مين المطور بتاع كمبوند سعادة التجمع الخامس؟",
       "answer": "شركة هورايزون مصر للتطوير العقاري، بشراكة إماراتية مصرية ورئاسة الشيخ ماجد بن سعيد النعيمي."
      },
      {
-      "question": "إيه أنواع الوحدات في سعادة القاهرة الجديدة؟",
-      "answer": "تاون هاوس وتوين هاوس وفيلات مستقلة، والمشروع مفيهوش شقق."
+      "question": "إيه أنواع الوحدات في كمبوند سعادة القاهرة الجديدة؟",
+      "answer": "تاون هاوس وتوين هاوس وفيلات مستقلة بس."
      },
      {
-      "question": "مين اللي صمم كمبوند سعادة؟",
-      "answer": "المخطط من مكتب المهندس عدنان صفاريني للاستشارات المعمارية."
+      "question": "فيه شاليهات أو شقق في كمبوند سعادة التجمع الخامس؟",
+      "answer": "لأ. المشروع سكني وكله فيلات، ومفيهوش شاليهات ولا شقق. لو اتعرض عليك شاليه باسم سعادة، غالبًا ده مشروع تاني لنفس المطور."
      },
      {
-      "question": "فيه كريستال لاجون في سعادة؟",
-      "answer": "أيوه، المطور معلن عن كريستال لاجون وبحيرات صناعية ومساحات خضرا واسعة."
+      "question": "مساحة كمبوند سعادة القاهرة الجديدة كام فدان؟",
+      "answer": "المشروع على مساحة 367 فدان، وأغلبها مساحات خضرا وبحيرات."
+     },
+     {
+      "question": "هل بدأ التسليم في كمبوند سعادة التجمع الخامس؟",
+      "answer": "أيوه، المطور بدأ تسليم المرحلة الأولى للعملاء، والمراحل التانية لسه تحت الإنشاء. اسأل عن ميعاد مرحلتك انت بالتحديد."
      },
      {
       "question": "سعادة القاهرة الجديدة هو نفسه سعادة بوتيك؟",
       "answer": "لأ، سعادة بوتيك مشروع تاني لنفس المطور في التجمع السادس، وأصغر وأهدى."
      },
      {
-      "question": "أسعار كمبوند سعادة القاهرة الجديدة 2026 بتبدأ من كام؟",
+      "question": "أسعار كمبوند سعادة التجمع الخامس 2026 بتبدأ من كام؟",
       "answer": "أسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه. وجدول الوحدات في الصفحة فيه سعر كل وحدة ومقدمها وميعاد استلامها، وبيتحدّث من المتاح عندنا."
      },
      {
-      "question": "إيه عيوب كمبوند سعادة القاهرة الجديدة؟",
-      "answer": "مش في قلب التجمع، ومفيهوش شقق، والمطور سجل تسليماته لسه قصير، والفيلات اللي على الطريق فيها دوشة."
-     },
-     {
-      "question": "سعادة القاهرة الجديدة مناسب لمين؟",
-      "answer": "للعائلات اللي عاوزة فيلا في كمبوند هادي، واللي شغلهم في الرحاب أو مدينتي أو العاصمة."
+      "question": "إيه عيوب كمبوند سعادة التجمع الخامس؟",
+      "answer": "مش في قلب التجمع، ومفيهوش شقق، والتسليم لسه في أوله، والفيلات اللي على الطريق فيها دوشة."
      }
     ]
    },
    "en": {
-    "h1": "Saada New Cairo, a villa compound on Suez Road by Horizon Egypt Developments",
-    "seo_title": "Saada New Cairo 2026: Location, Villas & Drawbacks",
-    "seo_description": "Saada New Cairo is a low-density villa compound by Horizon Egypt on Suez Road next to Rehab, with a crystal lagoon and wide green space. Location, drawbacks.",
+    "h1": "Saada New Cairo, a villa compound in the Fifth Settlement on Suez Road by Horizon Egypt Developments",
+    "seo_title": "Saada New Cairo 2026: Villas on Suez Road | Horizon",
+    "seo_description": "Saada New Cairo is a 367-feddan villa compound by Horizon Egypt on Suez Road, Fifth Settlement, with no apartments or chalets. Location, delivery, drawbacks.",
     "article_sections": [
      {
       "key": "overview",
@@ -118816,7 +118830,21 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "Saada New Cairo is a residential compound by Horizon Egypt Developments, directly on Suez Road next to Rehab City. It is built for villas of different types, with most of the land given to green space and lakes. Prices of the units we have available start from EGP {{min_price}}, and the details are in the table on this page. In short: it suits you if you want a villa in a large, low-density compound close to Rehab, Madinaty and the New Capital. It is not the best choice if you want an apartment, or want to live in the heart of the Fifth Settlement near 90th Street."
+          "text": "Saada New Cairo is a residential compound by "
+         },
+         {
+          "text": "Horizon Egypt Developments",
+          "href": "/en/developers/horizon-egypt-development"
+         },
+         {
+          "text": " on Suez Road in "
+         },
+         {
+          "text": "New Cairo",
+          "href": "/en/areas/new-cairo"
+         },
+         {
+          "text": ", spread over 367 feddan. It has villas only, with no apartments or chalets, and most of the land is green space and lakes. Prices of the units we have available start from EGP {{min_price}}, and the details are in the table on this page. In short: it suits you if you want a villa to live in, in a large, low-density compound close to Rehab, Madinaty and the New Capital. It is not the best choice if you want an apartment, or want to live near 90th Street."
          }
         ]
        },
@@ -118824,7 +118852,7 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "If you searched for \"Saada Suez Road\" or \"Horizon Saada\", this is the project."
+          "text": "If you searched for \"Saada Fifth Settlement\", \"Saada Suez Road\" or \"Horizon Saada\", this is the project. The developer has started handing over the first phase to buyers."
          }
         ]
        },
@@ -118832,7 +118860,14 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "Note that Horizon Egypt uses the Saada name for several projects: Saada Boutique in the Sixth Settlement, Saada Mall on Suez Road and a Saada resort on the coast. This page covers the Suez Road compound only."
+          "text": "Note that Horizon Egypt uses the Saada name for several projects: "
+         },
+         {
+          "text": "Saada Boutique",
+          "href": "/en/projects/saada-boutique--horizon-egypt-development"
+         },
+         {
+          "text": " in the Sixth Settlement, Saada Mall on Suez Road and a Saada resort on the coast. This page covers the Suez Road residential compound only. If someone offers you a chalet in Saada New Cairo, ask which project they mean."
          }
         ]
        }
@@ -118905,7 +118940,7 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "The company is relatively new in Egypt, so its delivery record is still short. Ask exactly what it has delivered and inspect the first phase on site."
+          "text": "The company is relatively new in Egypt, but it has started delivering the first phase of this project and signed a financing agreement with National Bank of Egypt and Ajman Bank to complete the remaining phases. Visit delivered villas, talk to a buyer who has moved in, and ask exactly when your phase is due."
          }
         ]
        }
@@ -118919,7 +118954,7 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "The master plan is by the office of Eng. Adnan Saffarini, known for large towers in the UAE. Most of the land is green space, lakes and walkways, with buildings on a small share."
+          "text": "The master plan is by the office of Eng. Adnan Saffarini, known for large towers in the UAE. The project covers 367 feddan, and most of the land is green space, lakes and walkways, with buildings on a small share."
          }
         ]
        },
@@ -119058,12 +119093,12 @@
          ],
          [
           {
-           "text": "Villas only, with no apartments."
+           "text": "Villas only, with no apartments or chalets."
           }
          ],
          [
           {
-           "text": "A relatively new developer with a short local delivery record."
+           "text": "Handover has only just started with the first phase, so check the status of your own phase."
           }
          ],
          [
@@ -119147,7 +119182,7 @@
     "faq": [
      {
       "question": "Where is Saada New Cairo?",
-      "answer": "Directly on Suez Road in New Cairo, next to Swan Lake and close to Rehab City."
+      "answer": "Directly on Suez Road in New Cairo, on the edge of the Fifth Settlement, next to Swan Lake and close to Rehab City."
      },
      {
       "question": "Who is the developer of Saada New Cairo?",
@@ -119155,15 +119190,19 @@
      },
      {
       "question": "What unit types are in Saada New Cairo?",
-      "answer": "Townhouses, twin houses and standalone villas; there are no apartments."
+      "answer": "Townhouses, twin houses and standalone villas only."
      },
      {
-      "question": "Who designed Saada New Cairo?",
-      "answer": "The master plan is by the office of Eng. Adnan Saffarini."
+      "question": "Are there chalets or apartments in Saada New Cairo?",
+      "answer": "No. It is a residential villa compound with no chalets or apartments. A chalet offered under the Saada name is most likely another project by the same developer."
      },
      {
-      "question": "Does Saada have a crystal lagoon?",
-      "answer": "Yes, the developer announces a crystal lagoon, artificial lakes and wide green space."
+      "question": "How big is Saada New Cairo?",
+      "answer": "The project covers 367 feddan, mostly green space and lakes."
+     },
+     {
+      "question": "Has handover started in Saada New Cairo?",
+      "answer": "Yes, the developer has started handing over the first phase, while later phases are still under construction. Ask when your own phase is due."
      },
      {
       "question": "Is Saada New Cairo the same as Saada Boutique?",
@@ -119175,7 +119214,7 @@
      },
      {
       "question": "What are the drawbacks of Saada New Cairo?",
-      "answer": "It is not central to the Fifth Settlement, has no apartments, and the developer's local record is still short."
+      "answer": "It is not central to the Fifth Settlement, has no apartments, and handover has only just started."
      }
     ]
    },
@@ -119184,7 +119223,11 @@
     "https://gprproperty.com/en/project/saada-new-cairo/",
     "https://diamondgroup-eg.com/en/content/302/a-new-launch-that-is-uniquely-presented-by-horizon-egypt-in-new-cairo",
     "https://realestate.eg/en/5050407-residential-in-new-cairo-saada-compound",
-    "https://realestate-capsule.com/en/6th-settlement/boutique-saada-compound/"
+    "https://realestate-capsule.com/en/6th-settlement/boutique-saada-compound/",
+    "https://horizon-egy.com/projects/1586ad5b-0cdb-4d5c-8dd9-75c7912e92ba",
+    "https://www.almasryalyoum.com/news/details/4425308",
+    "https://fld.eg/en/compounds/179-saada-new-cairo",
+    "https://www.egyptiancompounds.com/property/%D8%B3%D8%B9%D8%A7%D8%AF%D8%A9-%D8%A7%D9%84%D9%82%D8%A7%D9%87%D8%B1%D8%A9-%D8%A7%D9%84%D8%AC%D8%AF%D9%8A%D8%AF%D8%A9-saada-new-cairo/"
    ],
    "facts": [
     {
@@ -119223,11 +119266,11 @@
     },
     {
      "fact": "Unit types",
-     "value": "Townhouses, twin houses, standalone villas",
+     "value": "Townhouses, twin houses, standalone villas only (no apartments, no chalets)",
      "sources": [
+      "https://horizon-egy.com/projects/1586ad5b-0cdb-4d5c-8dd9-75c7912e92ba",
       "https://shary.com.eg/en/projects/saada-new-cairo/",
-      "https://gprproperty.com/en/project/saada-new-cairo/",
-      "https://diamondgroup-eg.com/en/content/302/a-new-launch-that-is-uniquely-presented-by-horizon-egypt-in-new-cairo"
+      "https://gprproperty.com/en/project/saada-new-cairo/"
      ]
     },
     {
@@ -119245,6 +119288,39 @@
       "https://shary.com.eg/en/projects/saada-new-cairo/",
       "https://gprproperty.com/en/project/saada-new-cairo/",
       "https://realestate-capsule.com/en/6th-settlement/boutique-saada-compound/"
+     ]
+    },
+    {
+     "fact": "Land area",
+     "value": "367 feddan (company figure in press release; brokers round to 370)",
+     "sources": [
+      "https://www.almasryalyoum.com/news/details/4425308",
+      "https://fld.eg/en/compounds/179-saada-new-cairo",
+      "https://www.egyptiancompounds.com/property/%D8%B3%D8%B9%D8%A7%D8%AF%D8%A9-%D8%A7%D9%84%D9%82%D8%A7%D9%87%D8%B1%D8%A9-%D8%A7%D9%84%D8%AC%D8%AF%D9%8A%D8%AF%D8%A9-saada-new-cairo/"
+     ]
+    },
+    {
+     "fact": "Delivery",
+     "value": "First phase handover to buyers has started",
+     "sources": [
+      "https://www.almasryalyoum.com/news/details/4425308",
+      "https://www.facebook.com/diarnanewhomes/videos/saada-new-cairo/2676286196067779/"
+     ]
+    },
+    {
+     "fact": "Financing",
+     "value": "Financing agreement with National Bank of Egypt and Ajman Bank",
+     "sources": [
+      "https://www.almasryalyoum.com/news/details/4425308",
+      "https://alborsaanews.com/2026/11/29/2009969",
+      "https://m.akhbarelyom.com/news/newdetails/4916281/1/"
+     ]
+    },
+    {
+     "fact": "Near Cairo Airport",
+     "value": "Project on Suez Road near Cairo Airport",
+     "sources": [
+      "https://www.almasryalyoum.com/news/details/4425308"
      ]
     }
    ]
