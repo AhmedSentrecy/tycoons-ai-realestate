@@ -34,7 +34,7 @@ export const UPDATES_SCHEMA = { type: "object", required: ["updates"], additiona
 const text = (value: unknown) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "");
 const key = (value: unknown) => text(value).toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, "");
 /** Broker-only terms: such a line must never reach a customer. */
-const BROKER_ONLY = /\b(commission|incentives?|sales bonus|brokers?)\b|عمول[ةه]|حافز|حوافز|للبروكر|بروكر/i;
+const BROKER_ONLY = /commission|incentive|\bbonus|\bbrokers?\b|\bbrokerage|عمول[ةه]|عمولات|كومي?شن|كوميشين|[إا]نسنتيف|[إا]نسنتف|انسينتيف|بونص|حافز|حوافز|بروكر|وسطاء|سماسر[ةه]/i;
 const MAX_UPDATES = 12;
 
 /**
@@ -51,7 +51,7 @@ export function projectUpdates(raw: unknown, units: Json[] = []): Json[] {
     if (!(UPDATE_TYPES as readonly string[]).includes(type)) continue;
     const words = [item.headline_ar, item.summary_ar, item.details].map(text);
     if (!words[0] && !words[2]) continue;
-    if (BROKER_ONLY.test(words.join(" "))) continue;
+    if (BROKER_ONLY.test([...words, item.down_payment_text, item.installments_text, item.delivery_text, item.finishing].join(" "))) continue;
     const project = text(item.project_name) || "Needs project name";
     if (["payment_plan", "delivery", "finishing"].includes(type) && unitProjects.has(key(project))) continue;
     const once = `${key(project)}|${type}`;

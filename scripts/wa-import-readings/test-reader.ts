@@ -40,6 +40,8 @@ const claude: { model: string; system: number; text: string; image: boolean }[] 
 const intake: Row[] = [];
 /** What "Claude" answers, by model: the test sets it before each message. */
 let answers: Record<string, Row> = {};
+/** When set, Claude answers with this error status (the API is busy or the request is refused). */
+let apiDown = 0;
 const files: Record<string, Uint8Array> = {};
 globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
   const url = String(input instanceof Request ? input.url : input);
@@ -47,6 +49,7 @@ globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body));
     const content = body.messages[0].content as Row[];
     claude.push({ model: body.model, system: String(body.system[0].text).length, text: String(content[0].text), image: content.some((part) => part.type === "image") });
+    if (apiDown) return Promise.resolve(new Response(JSON.stringify({ error: { message: "fixture error" } }), { status: apiDown }));
     const answer = answers[body.model] ?? { is_inventory: false, message_note: "not inventory", units: [] };
     return Promise.resolve(new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(answer) }], stop_reason: "end_turn", usage: { input_tokens: 3000, output_tokens: 500 } }), { status: 200 }));
   }
@@ -231,6 +234,30 @@ assertEquals([(await drainNow()).backlog, claude.length - calls12], [0, 3], "eve
 old("old.late", { status: "stored", body: "Another old one" });
 db.tables.ai_usage.push({ source: "wa_reader", model: SONNET, cost_usd: 3.2, created_at: new Date().toISOString() });
 assertEquals((await drainNow()).backlog, 0, "the day's cap holds for the backlog too");
+db.tables.ai_usage.pop();
+// The API is busy: nothing is lost, the run stops at once, and the messages are read when it is back.
+for (let i = 0; i < 10; i++) old(`old.busy.${i}`, { status: i ? "stored" : "paused", body: `Busy District 5 offer ${i}` });
+const isWaiting = () => logs().filter((row) => /^old\.(busy|late)/.test(String(row.message_id)) && !row.updates_checked_at).length;
+for (const status of [429, 529, 401]) {
+  apiDown = status;
+  calls12 = claude.length;
+  assertEquals((await drainNow()).backlog, 0);
+  assert(claude.length - calls12 <= 3, "one try per worker, then the run stops");
+  assertEquals([isWaiting(), logOf("old.busy.0").status], [11, "paused"], `API ${status}: every message still waits`);
+}
+// A message the API refuses (400) is not tried for ever and does not block the rest.
+apiDown = 400;
+await drainNow();
+assertEquals(isWaiting(), 0);
+apiDown = 0;
+
+// ---------- 14) Broker-only lines never enter the list, however they are written ----------
+const { projectUpdates } = await import("../../server/wa-direct/updates.ts");
+for (const line of ["عمولات 6%", "عمولة 5%", "كوميشن 5%", "انسنتف 1%", "إنسنتيف 1%", "بونص 50 ألف", "commissions 5%", "Incentive 1%", "حوافز البيع"]) {
+  assertEquals(projectUpdates([news({ headline_ar: line })]), [], line);
+  assertEquals(projectUpdates([news({ installments_text: line })]), [], line);
+}
+assertEquals(projectUpdates([news()]).length, 1);
 
 console.log(`WhatsApp reader, cost rules of 13 Dec 2026 (test data only): all checks passed — ${claude.length} Claude calls for ${n} messages`);
 Deno.exit(0);

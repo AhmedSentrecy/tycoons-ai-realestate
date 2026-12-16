@@ -41,6 +41,10 @@ const REPEAT_DAYS = 7;
 const WAIT_DAYS = 3;
 /** The drain stops starting new readings after this long (the function itself is stopped at 150 seconds). */
 const DRAIN_MS = 60_000;
+/** No new backlog reading starts after this: one long answer must still end inside the function's 150 seconds. */
+const BACKLOG_MS = 40_000;
+/** The API was busy, unreachable or refused us: not the message's fault, so the message is tried again later. */
+const apiUnavailable = (error: unknown) => /^claude_(401|402|403|408|429|5\d\d)\b|ANTHROPIC_API_KEY_missing|credit balance|timed? ?out|network|connection|error sending request/i.test(text((error as Error)?.message || error));
 const MAX_SHEET_CHARS = 120_000;
 const KEYWORDS = /sold|reserved|available|price|مباع|اتباع|خلص|محجوز|متاح|سعر|اسعار|أسعار|متر|مليون|مقدم|تقسيط|استلام|شيت|لانش|launch|payment ?plan|backloaded|back ?loaded|installments?|down ?payment|quarterly|خط[ةه] ال?سداد|جدول ال?سداد|نظام ال?سداد|أنظمة ال?سداد|انظمة ال?سداد|سداد|أقساط|اقساط|قسط|دفعات|دفعة|سنوي|ربع ?سنوي|نص ?سنوي|على الاستلام|سنين/i;
 
@@ -159,7 +163,7 @@ function passesFilter(event: Json): { ok: boolean; reason: string; kind: Kind } 
   }
   if (body.length >= 10 && /[0-9٠-٩]/.test(body)) return { ok: true, reason: "text_with_number", kind: "text" };
   if (body.length >= 40) return { ok: true, reason: "long_text", kind: "text" };
-  if (KEYWORDS.test(body) || isHotMessage(body) || /خصم|كاش ?باك|cash ?back|discount/i.test(body)) return { ok: true, reason: "keyword", kind: "text" };
+  if (KEYWORDS.test(body) || /خصم|كاش ?باك|cash ?back|discount/i.test(body)) return { ok: true, reason: "keyword", kind: "text" };
   return { ok: false, reason: "short_chat", kind: "text" };
 }
 
@@ -667,7 +671,8 @@ async function drainWaiting() {
 /**
  * Old messages whose project news was never read (13 Dec 2026 on), newest first, only while nothing newer waits and
  * inside the day's cap. Off unless the setting wa_updates_backlog_since holds a date (YYYY-MM-DD). A message read for
- * its units is asked for its news only; one that came while everything was paused is read whole. Each message is tried once.
+ * its units is asked for its news only; one that came while everything was paused is read whole. Each message is read
+ * once; when the API itself is unavailable the message goes back and the run stops.
  */
 async function drainBacklog(started: number): Promise<number> {
   const since = text(await freshSetting("wa_updates_backlog_since"));
@@ -677,10 +682,10 @@ async function drainBacklog(started: number): Promise<number> {
   if (error) throw new Error(`backlog_unavailable:${error.message}`);
   const cap = await freshSetting("wa_reader_daily_cap");
   const rows = (data ?? []) as Json[];
-  let read = 0;
+  let read = 0, stop = false;
   const worker = async () => {
     for (let row = rows.shift(); row; row = rows.shift()) {
-      if (Date.now() - started > DRAIN_MS || !mayReadNow(await waSpentToday(), cap, false)) return;
+      if (stop || Date.now() - started > BACKLOG_MS || !mayReadNow(await waSpentToday(), cap, false)) return;
       const id = Number(row.id), paused = text(row.status) === "paused";
       // Claimed before it is read: two runs never read the same message, and a failure is not paid for again.
       const { data: claimed } = await db.from("wa_message_log").update({ updates_checked_at: new Date().toISOString(), ...(paused ? { status: "reading" } : {}) })
@@ -697,7 +702,10 @@ async function drainBacklog(started: number): Promise<number> {
         read++;
       } catch (error) {
         console.error("wa-direct backlog", id, error);
-        if (paused) await logUpdate(id, { status: "error", error: text((error as Error)?.message || error).slice(0, 1000) });
+        if (apiUnavailable(error)) {
+          stop = true;
+          await logUpdate(id, { updates_checked_at: null, ...(paused ? { status: "paused" } : {}) });
+        } else if (paused) await logUpdate(id, { status: "error", error: text((error as Error)?.message || error).slice(0, 1000) });
       }
     }
   };

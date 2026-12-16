@@ -518,8 +518,9 @@ async function expireOldHolds() {
 
 /**
  * WhatsApp messages that announce a launch (new project / phase / EOI): their units skip the unit rules
- * (7-day lock, price bands), since a launch has no settled prices yet. Read from the message's words and
- * from the project updates the reader found in it.
+ * (7-day lock, price bands), since a launch has no settled prices yet. Read from the message's own words. The updates
+ * ChatGPT found count too (its launches were checked by hand); a Claude model's word alone ("by": "claude-…") does not:
+ * one wrong "launch" would let wrong prices reach the site with no check (16 Dec 2026).
  */
 async function launchMessages(messageIds: unknown[]): Promise<Set<string>> {
   const ids = [...new Set(messageIds.map(text).filter(Boolean))];
@@ -528,7 +529,8 @@ async function launchMessages(messageIds: unknown[]): Promise<Set<string>> {
     const { data, error } = await db.from("wa_message_log").select("message_id,body,ai_updates").in("message_id", chunk);
     fail(error);
     for (const row of (data ?? []) as Json[]) {
-      const updates = Array.isArray((row.ai_updates as Json | null)?.updates) ? ((row.ai_updates as Json).updates as Json[]) : [];
+      const read = (row.ai_updates ?? {}) as Json;
+      const updates = Array.isArray(read.updates) && !text(read.by).startsWith("claude") ? (read.updates as Json[]) : [];
       if (updates.some((item) => text(item?.update_type) === "launch") || hotKind(row.body) === "launch") out.add(text(row.message_id));
     }
   });

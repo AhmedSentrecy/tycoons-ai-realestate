@@ -266,5 +266,21 @@ assertEquals((await admin({ action: "auto_approve_save", reader_mode: "fast" }))
 const imagesOff = await admin({ action: "auto_approve_save", read_images: false });
 assertEquals([imagesOff.body.read_images, imagesOff.body.read_sheets], [false, true]);
 
+// ---------- A model's "launch" is not enough to skip the price checks (16 Dec 2026) ----------
+const wrongPrice = () => [unit({ project_name: "DISTRICT 5", developer: "Marakez", unit_type: "Loft", bedrooms_text: "2", area_sqm: 131, starting_price: 4_200_000, finishing: "Fully Finished", payment_plans: [plan(5, 8)] })];
+const launchCase = async (log: Row) => {
+  const sent = await message("g-mar@g.us", wrongPrice());
+  Object.assign((db.tables.wa_message_log as Row[]).find((row) => row.message_id === sent.message_id)!, log);
+  const list = await admin({ action: "list", status: "pending" });
+  const found = ((list.body.doubts[String(rowOf(sent.message_id).id)] ?? []) as string[]).includes("price_per_meter");
+  db.tables.wa_unit_inbox = inbox().filter((row) => row.message_id !== sent.message_id);
+  return found;
+};
+const launchUpdate = { updates: [{ project_name: "DISTRICT 5", update_type: "launch" }] };
+assertEquals(await launchCase({ body: "Available units" }), true);
+assertEquals(await launchCase({ body: "Available units", ai_updates: { ...launchUpdate, by: "claude-haiku-4-5" } }), true, "the model alone said launch: still checked");
+assertEquals(await launchCase({ body: "Available units", ai_updates: launchUpdate }), false, "ChatGPT's launches, checked by hand, as before");
+assertEquals(await launchCase({ body: "New launch today" }), false, "the message itself says launch, as before");
+
 console.log("WhatsApp rules of 13 Dec 2026, reader path end to end (test data only): all checks passed");
 Deno.exit(0);
