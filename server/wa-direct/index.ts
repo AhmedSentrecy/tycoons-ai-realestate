@@ -262,6 +262,8 @@ async function askClaude(content: unknown[], big: boolean, model: string, source
     }),
     signal: AbortSignal.timeout(ask.timeoutMs),
   }).catch((error) => {
+    // Too long an answer is the message's own fault (a heavy file): not handed back, or it would be tried for ever.
+    if ((error as Error)?.name === "TimeoutError") throw new Error("claude_timeout");
     throw new Error(`claude_unreachable:${text((error as Error)?.message || error).slice(0, 300)}`);
   });
   const data = (await response.json().catch(() => ({}))) as Json;
@@ -639,8 +641,10 @@ async function drainWaiting() {
   const now = new Date();
   // A reading that never finished (the function was stopped) goes back to waiting after 15 minutes.
   await db.from("wa_message_log").update({ status: "waiting_budget", updated_at: now.toISOString() }).eq("status", "reading").lt("updated_at", new Date(started - 15 * 60_000).toISOString());
+  const tooOld = new Date(started - WAIT_DAYS * 86_400_000).toISOString();
+  // Days are counted for a backlog message from when it was taken up (updates_checked_at), not from when it was sent.
   const { count: givenUp } = await db.from("wa_message_log").update({ status: "budget_expired", updated_at: now.toISOString() }, { count: "exact" })
-    .eq("status", "waiting_budget").lt("created_at", new Date(started - WAIT_DAYS * 86_400_000).toISOString());
+    .eq("status", "waiting_budget").lt("created_at", tooOld).or(`updates_checked_at.is.null,updates_checked_at.lt."${tooOld}"`);
   const { data, error } = await db.from("wa_message_log").select("id,message_id,group_id,group_name,sender,kind,body,media_url,media_temp_url,file_name")
     .eq("status", "waiting_budget").order("id", { ascending: false }).limit(300);
   if (error) throw new Error(`waiting_list_unavailable:${error.message}`);

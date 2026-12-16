@@ -72,6 +72,15 @@ class Builder implements PromiseLike<{ data: unknown; error: { message: string }
   gt(col: string, v: unknown) { this.filters.push((r) => String(r[col] ?? "") > String(v)); return this; }
   lt(col: string, v: unknown) { this.filters.push((r) => String(r[col] ?? "") < String(v)); return this; }
   lte(col: string, v: unknown) { this.filters.push((r) => String(r[col] ?? "") <= String(v)); return this; }
+  /** Only the two forms the code uses: col.is.null and col.lt."value". Anything else stops the test. */
+  or(expr: string) {
+    const parts = expr.split(",").map((part) => {
+      const m = part.match(/^(\w+)\.(?:(is)\.null|lt\."([^"]*)")$/);
+      if (!m) throw new Error(`fake or(): ${part}`);
+      return (r: Row) => (m[2] ? r[m[1]] == null : r[m[1]] != null && String(r[m[1]]) < m[3]);
+    });
+    this.filters.push((r) => parts.some((test) => test(r))); return this;
+  }
   like(col: string, pattern: string) {
     const re = new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*")}$`);
     this.filters.push((r) => re.test(String(r[col] ?? ""))); return this;

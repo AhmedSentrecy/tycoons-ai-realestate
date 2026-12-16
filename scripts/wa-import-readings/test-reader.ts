@@ -42,6 +42,8 @@ const intake: Row[] = [];
 let answers: Record<string, Row> = {};
 /** When set, Claude answers with this error status (the API is busy or the request is refused). */
 let apiDown = 0;
+/** Claude takes longer than we wait. */
+let apiSlow = false;
 /** wa-inbox does not answer in time. */
 let intakeDown = false;
 const files: Record<string, Uint8Array> = {};
@@ -51,6 +53,7 @@ globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body));
     const content = body.messages[0].content as Row[];
     claude.push({ model: body.model, system: String(body.system[0].text).length, text: String(content[0].text), image: content.some((part) => part.type === "image") });
+    if (apiSlow) return Promise.reject(new DOMException("Signal timed out.", "TimeoutError"));
     if (apiDown) return Promise.resolve(new Response(JSON.stringify({ error: { message: "fixture error" } }), { status: apiDown }));
     const answer = answers[body.model] ?? { is_inventory: false, message_note: "not inventory", units: [] };
     return Promise.resolve(new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(answer) }], stop_reason: "end_turn", usage: { input_tokens: 3000, output_tokens: 500 } }), { status: 200 }));
@@ -262,17 +265,32 @@ await drainNow();
 assertEquals(isWaiting(), 0);
 apiDown = 0;
 
+// An answer that takes too long is not tried again and again.
+old("old.slow", { status: "stored", body: "Slow District 5" });
+apiSlow = true;
+calls12 = claude.length;
+await drainNow(); await drainNow();
+assertEquals([claude.length - calls12, Boolean(logOf("old.slow").updates_checked_at)], [1, true]);
+apiSlow = false;
+// An old paused message that must wait for room in the cap is not thrown away for its age; an ordinary one still is.
+old("old.waits", { status: "waiting_budget", body: "Old one taken up today", updates_checked_at: new Date().toISOString() });
+old("old.expires", { status: "waiting_budget", body: "Old one never taken up" });
+db.tables.ai_usage.push({ source: "wa_reader", model: SONNET, cost_usd: 3.4, created_at: new Date().toISOString() });
+await drainNow();
+assertEquals([logOf("old.waits").status, logOf("old.expires").status], ["waiting_budget", "budget_expired"]);
+db.tables.ai_usage.pop();
+
 // ---------- 14) Broker-only lines never enter the list, however they are written ----------
 const { projectUpdates } = await import("../../server/wa-direct/updates.ts");
 for (const line of ["عمولات 6%", "عمولة 5%", "كوميشن 5%", "انسنتف 1%", "إنسنتيف 1%", "بونص 50 ألف", "commissions 5%", "Incentive 1%", "حوافز البيع"]) {
   assertEquals(projectUpdates([news({ headline_ar: line })]), [], line);
   assertEquals(projectUpdates([news({ installments_text: line })]), [], line);
 }
-for (const line of ["5% للسيلز", "com 5%", "الكوميشن 5%"]) assertEquals(projectUpdates([news({ headline_ar: line })]), [], line);
+for (const line of ["5% للسيلز", "com 5%", "comm 4%", "Sales team gets 2%", "الكوميشن 5%"]) assertEquals(projectUpdates([news({ headline_ar: line })]), [], line);
 // A broker line inside real news: the news stays, the line goes. Words that only look alike stay.
 const mixed = projectUpdates([news({ update_type: "launch", headline_ar: "إطلاق مرحلة جديدة", details: "New phase from EGP 5.5M, 10% down. Commission 4%.", summary_ar: "مرحلة جديدة بمقدم 10%، عمولة 4%" })])[0];
 assertEquals([mixed.details, mixed.summary_ar], ["New phase from EGP 5.5M 10% down.", "مرحلة جديدة بمقدم 10%"]);
-for (const line of ["بدون عمولة إدارية للعميل", "الخطة المعمولة للمرحلة", "No commission for the buyer"]) assertEquals(projectUpdates([news({ headline_ar: line })]).length, 1, line);
+for (const line of ["بدون عمولة إدارية للعميل", "الخطة المعمولة للمرحلة", "No commission for the buyer", "خصم 10% للمبيعات الكاش"]) assertEquals(projectUpdates([news({ headline_ar: line })]).length, 1, line);
 assertEquals(projectUpdates([news()]).length, 1);
 
 console.log(`WhatsApp reader, cost rules of 13 Dec 2026 (test data only): all checks passed — ${claude.length} Claude calls for ${n} messages`);

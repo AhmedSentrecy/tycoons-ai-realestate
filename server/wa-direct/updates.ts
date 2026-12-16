@@ -34,7 +34,7 @@ export const UPDATES_SCHEMA = { type: "object", required: ["updates"], additiona
 const text = (value: unknown) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "");
 const key = (value: unknown) => text(value).toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, "");
 /** Broker-only terms: such words must never reach a customer. "بدون عمولة" (no commission for the buyer) is a customer's line. */
-const BROKER_ONLY = /(?<!\b(?:no|zero|without) )\bcommission|\bcom\.? ?\d+(?:\.\d+)? ?%|incentive|\bbonus|\bbrokers?\b|\bbrokerage|(?<![ء-ي])(?<!بدون )(?<!من غير )(?:و|ب|ال|وال|بال)?(?:عمول[ةه]|عمولات)|كومي?شن|كوميشين|[إا]نسنتيف|[إا]نسنتف|انسينتيف|بونص|حافز|حوافز|بروكر|وسطاء|سماسر[ةه]|للسيلز|لل?مبيعات/i;
+const BROKER_ONLY = /(?<!\b(?:no|zero|without) )\bcommission|\bcomm?\.? ?\d+(?:\.\d+)? ?%|incentive|\bbonus|\bbrokers?\b|\bbrokerage|(?<![ء-ي])(?<!بدون )(?<!من غير )(?:و|ب|ال|وال|بال)?(?:عمول[ةه]|عمولات)|كومي?شن|كوميشين|[إا]نسنتيف|[إا]نسنتف|انسينتيف|بونص|حافز|حوافز|بروكر|وسطاء|سماسر[ةه]|للسيلز|\bsales (?:team|agents?)\b/i;
 /** The text without its broker-only sentences. */
 const forCustomers = (value: unknown) => text(value).split(/(?<=[.!؟?;])\s+|\s*[،|]\s*|,\s+/).filter((part) => !BROKER_ONLY.test(part)).join(" ").trim();
 const MAX_UPDATES = 12;
