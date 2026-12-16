@@ -80,6 +80,9 @@ for (const [slug, lang, title] of [
   assert.match(html, new RegExp(`hreflang="${lang === "ar" ? "en" : "ar-EG"}"`));
   assert.match(html, /href="\/(?:en\/)?projects\//);
   assert.doesNotMatch(html, /<script[^>]*>.*body_html|javascript:/s);
+  // The written guide opens with «من هي …؟» / "Who is …?", so the short database profile is not shown above it.
+  assert.match(html, lang === "ar" ? /<section class="gs"><h2[^>]*>من هي /  : /<section class="gs"><h2[^>]*>Who is /, `${slug} ${lang}: opens with who the developer is`);
+  assert.doesNotMatch(html, lang === "ar" ? /<h2[^>]*>عن (?:أب وايد|تعمير)/ : /<h2[^>]*>About (?:Upwyde|Tameer)/i, `${slug} ${lang}: no second profile`);
 }
 const normalizeDeveloperText = (value) => String(value).replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 const compactDeveloperText = (value) => normalizeDeveloperText(value).replace(/\s/g, "");
