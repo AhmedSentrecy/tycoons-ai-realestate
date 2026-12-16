@@ -24,4 +24,12 @@ ok(!/SODIC East/.test(html), "no English long name in the nearby block");
 const facts = require("fs").readFileSync("netlify/functions/_seo-utils.cjs", "utf8");
 ok(/suitability: "مناسبة للسكن لو شغلك/.test(facts), "New Heliopolis has a direct suitability answer");
 ok(/\(ar \? areaFacts\.suitability : areaFacts\.suitabilityEn\) \|\| areaFacts\.buyerNote/.test(facts), "other areas keep their buyer note");
+// Every reviewed Arabic name (Dec 2026): the Arabic name leads, the Latin one closes the H1, and no two projects share a title.
+const reviewed = require("../src/content/project-names-ar.json").projects;
+const titles = Object.entries(reviewed).filter(([, entry]) => entry.title).map(([, entry]) => entry.title);
+ok(new Set(titles).size === titles.length, "reviewed titles are unique");
+ok(Object.values(reviewed).every((entry) => /^[^A-Za-z]*[\u0600-\u06ff]/.test(entry.h1) && / — \S*[A-Za-z0-9]/.test(entry.h1)), "reviewed H1s start in Arabic and end with the Latin name");
+ok(titles.every((title) => title.length <= 60), "reviewed titles fit in 60 characters");
+for (const [slug, name] of [["element-mall--ue-developments", "إليمنت مول التجمع الخامس"], ["twenty-plus-mall--mainlands-developments", "مول تونتي بلس التجمع الخامس"], ["at-east--al-ahly-sabbour", "كمبوند آت إيست المستقبل سيتي"], ["ri8--erg-developments", "كمبوند رايت العاصمة الإدارية"]]) ok(u.arabicProjectName(slug) === name, `${slug}: ${name}`);
+
 console.log(`Short names, nearby photos and area answer: all checks passed (${n}).`);
