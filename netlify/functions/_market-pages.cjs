@@ -75,9 +75,9 @@ function renderMarketReport(lang = "ar") {
   const areaRows = d.areas.map((row) => {
     const [price, ads, scope] = listed(row[0]);
     return [
-      `<a href="/${lang}/areas/${row[0]}">${escapeHtml(name(row))}</a><small>${ar ? (scope === "compounds" ? "كمبوندات" : "المنطقة كلها") : (scope === "compounds" ? "compounds" : "whole area")}</small>`,
-      `<b>${fmt(price)}</b><small>${ar ? countAr(ads, "إعلان", "إعلانين", "إعلانات", "واحد").replace(String(ads), fmt(ads)) : `${fmt(ads)} listings`}</small>`,
-      row[7] < 5 ? `—<small>${ar ? "عينة صغيرة" : "small sample"}</small>` : `<b>${fmt(row[3])}</b><small>${fmt(row[4])} – ${fmt(row[5])}</small><small>${ar ? projectsAr(row[7]) : `${row[7]} projects`}</small>`,
+      `<a href="/${lang}/areas/${row[0]}">${escapeHtml(name(row))}</a> <small>${ar ? (scope === "compounds" ? "كمبوندات" : "المنطقة كلها") : (scope === "compounds" ? "compounds" : "whole area")}</small>`,
+      `<b>${fmt(price)}</b> <small>${ar ? countAr(ads, "إعلان", "إعلانين", "إعلانات", "واحد").replace(String(ads), fmt(ads)) : `${fmt(ads)} listings`}</small>`,
+      row[7] < 5 ? `— <small>${ar ? "عينة صغيرة" : "small sample"}</small>` : `<b>${fmt(row[3])}</b> <small>${fmt(row[4])} – ${fmt(row[5])} · ${ar ? projectsAr(row[7]) : `${row[7]} projects`}</small>`,
     ];
   });
   const pctText = (value) => `${value}%`;
@@ -310,7 +310,7 @@ function renderDelivery2027(projects, lang = "ar") {
   };
   const typesText = (row) => u.unitCategories({ units: row.units }).filter((key) => key !== "commercial").map((key) => u.CATEGORY_LABEL[key][ar ? 0 : 1]).join(ar ? "، " : ", ") || (ar ? "وحدات سكنية" : "Homes");
   const cells = (row, withDate) => [
-    `<a href="${ar ? "" : "/en"}/projects/${escapeHtml(row.project.slug)}">${escapeHtml(projectName(row))}</a>${projectName(row) !== row.project.name ? `<small>${escapeHtml(row.project.name)}</small>` : ""}`,
+    `<a href="${ar ? "" : "/en"}/projects/${escapeHtml(row.project.slug)}">${escapeHtml(projectName(row))}</a>${projectName(row) !== row.project.name ? ` <small>${escapeHtml(row.project.name)}</small>` : ""}`,
     escapeHtml(areaName(row) || "—"), ...(withDate ? [escapeHtml(whenText(row, ar))] : []), escapeHtml(typesText(row)), `<b>${fmt(row.from)}</b>`, escapeHtml(payText(row)),
   ];
   const head = (withDate) => (ar ? ["المشروع", "المنطقة", ...(withDate ? ["الاستلام"] : []), "النوع", "السعر من (جنيه)", "خطة أقل سعر"] : ["Project", "Area", ...(withDate ? ["Delivery"] : []), "Type", "Price from (EGP)", "Plan at that price"]);

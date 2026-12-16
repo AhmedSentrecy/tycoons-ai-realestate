@@ -63,6 +63,8 @@ check(d.areas.every((row) => d.listings.areas[row[0]]?.[0] > 0), "every area has
 check(!/Varnda|KW Egypt|Keller|كولدويل|Nawy/i.test(text + visible(m.renderMarketReport("en"))), "no other brokerage is named");
 check(!/عائد مضمون|فرصة متتعوضش|الأسعار هتزيد/.test(text + visible(ar)), "no hype and no forecast");
 
+check(!/\d,\d{4,}/.test(m.renderMarketReport("ar").replace(/<[^>]+>/g, "")), "figures in one cell never run together for a crawler");
+
 // 4. Routing and sitemap.
 const toml = fs.readFileSync(path.join(__dirname, "..", "netlify.toml"), "utf8");
 const sitemap = fs.readFileSync(path.join(__dirname, "..", "netlify", "functions", "sitemap.cjs"), "utf8");
