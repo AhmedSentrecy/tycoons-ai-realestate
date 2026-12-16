@@ -64,6 +64,19 @@ async function inParallel<T, R>(items: T[], work: (item: T) => Promise<R>, limit
 }
 const chunksOf = <T>(items: T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, n) => items.slice(n * size, (n + 1) * size));
+/** Supabase never answers one request with more rows than this, whatever .limit() asks. */
+const PAGE_ROWS = 1000;
+/** Every row of a query, page by page. `page` must order by a unique column, so no row is skipped or read twice. */
+async function readAll(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<Json[]> {
+  const rows: Json[] = [];
+  for (let from = 0;; from += PAGE_ROWS) {
+    const { data, error } = await page(from, from + PAGE_ROWS - 1);
+    fail(error);
+    const part = (data ?? []) as Json[];
+    rows.push(...part);
+    if (part.length < PAGE_ROWS) return rows;
+  }
+}
 
 class HttpError extends Error {
   status: number;
@@ -3153,19 +3166,30 @@ const OFFER_COLUMNS = "id,created_at,updated_at,project_id,update_id,kind,title_
 /** Same project (linked id, else the WhatsApp name) + same type: only the newest one matters. */
 const updateKey = (row: Json) => `${text(row.project_id) || aliasKey(row.project_name)}|${text(row.update_type)}`;
 
+/** Read messages copied in one run (473 were waiting on 16 Dec 2026). */
+const UPDATE_MESSAGES_PER_RUN = 300;
+
 /**
  * Copies the updates the reader saved in wa_message_log.ai_updates into wa_project_updates (once per
  * message + project + type), linked to the site project when the name is known, then marks older
  * pending updates of the same project + type as "superseded".
  */
 async function importUpdates() {
-  const { data: logs, error } = await db.from("wa_message_log").select("id,created_at,group_name,ai_updates")
-    .not("ai_updates", "is", null).in("status", ["chatgpt_read", "chatgpt_project_update", "stored", ...SITE_STATUSES]).order("id").limit(5000);
-  fail(error);
-  const { data: done, error: doneError } = await db.from("wa_project_updates").select("message_log_id").limit(20000);
-  fail(doneError);
-  const seen = new Set(((done ?? []) as Json[]).map((row) => Number(row.message_log_id)));
-  const fresh = ((logs ?? []) as Json[]).filter((log) => !seen.has(Number(log.id)));
+  // Both lists are read to the end: one request stops at 1,000 rows, and from 5 Dec 2026 every message after the
+  // 1,000th waited here unseen. Ids first, then the text of the new messages only.
+  const [logs, done] = await Promise.all([
+    readAll((from, to) => db.from("wa_message_log").select("id").not("ai_updates", "is", null)
+      .in("status", ["chatgpt_read", "chatgpt_project_update", "stored", ...SITE_STATUSES]).order("id").range(from, to)),
+    readAll((from, to) => db.from("wa_project_updates").select("id,message_log_id").order("id").range(from, to)),
+  ]);
+  const seen = new Set(done.map((row) => Number(row.message_log_id)));
+  // A long queue is copied over a few runs, newest messages first, so one run stays inside the server's CPU limit.
+  const freshIds = logs.map((log) => Number(log.id)).filter((id) => !seen.has(id)).slice(-UPDATE_MESSAGES_PER_RUN);
+  const fresh = (await inParallel(chunksOf(freshIds, 100), async (chunk) => {
+    const { data, error } = await db.from("wa_message_log").select("id,created_at,group_name,ai_updates").in("id", chunk).order("id");
+    fail(error);
+    return (data ?? []) as Json[];
+  })).flat();
   let added = 0;
   if (fresh.length) {
     const [projects, aliases] = await Promise.all([allProjects(), allAliases()]);
@@ -3207,12 +3231,13 @@ async function importUpdates() {
 
 /** Keep competing updates from the newest Cairo day for review, regardless of insertion order. */
 async function supersedeOld(): Promise<number> {
-  const { data, error } = await db.from("wa_project_updates").select("id,project_id,project_name,update_type,message_date")
-    .eq("status", "pending").order("message_date", { ascending: false }).order("id", { ascending: false }).limit(20000);
-  fail(error);
+  const pending = await readAll((from, to) => db.from("wa_project_updates").select("id,project_id,project_name,update_type,message_date")
+    .eq("status", "pending").order("id").range(from, to));
+  // Newest message first, whatever order the rows were read or added in.
+  pending.sort((a, b) => (Date.parse(text(b.message_date)) || 0) - (Date.parse(text(a.message_date)) || 0) || Number(b.id) - Number(a.id));
   const newest = new Map<string, string>();
   const old: number[] = [];
-  for (const row of (data ?? []) as Json[]) {
+  for (const row of pending) {
     const key = updateKey(row);
     const when = Date.parse(text(row.message_date));
     if (!Number.isFinite(when)) continue;
