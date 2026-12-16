@@ -13,6 +13,7 @@ const { imgSrcAttrs, heroSrcAttrs } = require("./_images.cjs");
 const { localizedProjectContent, renderSections: renderLocalizedSections, hasIndexableContent, hasOwnWrittenGuide, isProjectGuideArticle } = require("./_localized-project-content.cjs");
 const { showcaseHtml } = require("./_project-showcase.cjs");
 const { retheme, SKY_CSS } = require("./_site-theme.cjs");
+const { LAYOUT_CSS, layoutRenderer } = require("./_area-layout.cjs");
 const { headerLinks, footerLinksHtml, FOOTER_CSS, TOC_CSS, withToc } = require("./_site-nav.cjs");
 // Arabic H1/title for the top projects (audit SEO-07); shared with the static and React pages.
 const PROJECT_NAMES_AR = require("../../src/content/project-names-ar.json").projects;
@@ -233,137 +234,7 @@ const AREA_SEARCH_CONTENT = {
         ? `أسعار الشقق في المستقبل سيتي 2026: متوسط سعر المتر ${new Intl.NumberFormat("en-US").format(index.avgSqm)} جنيه${index.two ? ` وشقة ${index.two.ar} من ${new Intl.NumberFormat("en-US").format(index.two.from)} جنيه` : ""}. ${plural} بالخريطة وأنظمة السداد${updated ? ` (آخر تحديث ${updated})` : ""}.`
         : `كمبوندات المستقبل سيتي: ${plural} متاحة بأسعار من ${minFmt}${updated ? ` (آخر تحديث ${updated})` : ""}. الخريطة والطرق والمراحل وأنظمة السداد في صفحة واحدة.`,
       map: { heading: "خريطة مستقبل سيتي", query: "Mostakbal City, New Cairo, Egypt", locality: "Mostakbal City, New Cairo" },
-      // Researched 29 Oct 2026 (master developer, press releases, Tycoons inventory). No external site names in the text.
-      sections: [
-        [
-          "مستقبل سيتي في سطور",
-          [
-            "مستقبل سيتي (وناس كتير بتكتبها المستقبل سيتي أو مدينة المستقبل) مدينة من مدن الجيل الرابع في شرق القاهرة، والمطور الرئيسي ليها (Master Developer) شركة مدار للاستثمار والتنمية العمرانية. مدار مسؤولة عن المخطط العام والطرق والمرافق والخدمات الكبيرة، وبتبيع أراضي لمطورين تانيين يبنوا عليها كمبوندات كاملة. علشان كده هتلاقي في نفس المدينة أسماء زي Hassan Allam وMountain View وTatweer Misr وMadinet Masr وSODIC وPalm Hills.",
-            "المساحة الكلية حوالي 5,200 فدان (حوالي 5,408 أكر)، وحسب مدار فيها أكتر من 30 شركة تطوير و52 مشروع. ده بيخليها من أكبر تجمعات المشاريع الجديدة في شرق القاهرة، وبيخلي المقارنة جواها مهمة: الفرق بين مشروع ومشروع في نفس المدينة ممكن يكون في الموقع والتسليم والسعر أكبر من الفرق بين مدينتين.",
-            "الصفحة دي بتجمع اللي محتاج تعرفه قبل ما تختار: الموقع والطرق، المراحل، الخدمات اللي اتعملت واللي بتتبني، المطورين والمشاريع، أسعار البداية عندنا في Tycoons (بتتحدّث أوتوماتيك، آخر تحديث {{live:date}})، أنظمة السداد مع مثال لحساب القسط، والتسليم، ومين تناسبه المدينة. وتحت الصفحة كل المشاريع المتاحة عندنا بأسعارها ووحداتها."
-          ]
-        ],
-        [
-          "موقع مستقبل سيتي فين؟",
-          [
-            "مستقبل سيتي في شرق القاهرة على طريق القاهرة–السويس، تقريبًا بين الكيلو 46 والكيلو 51. جيرانها المباشرين مدينتي والشروق والعاصمة الإدارية الجديدة، وبتتحسب ضمن نطاق القاهرة الجديدة.",
-            "المدينة محاطة بأربع محاور رئيسية: طريق السويس، والطريق الدائري الأوسطي، والطريق الدائري الإقليمي، ومحور الأمل. وفيه وصول لمحور محمد بن زايد وطريق الروبيكي، وده بيربطها بالتجمع الخامس والعاصمة والعين السخنة.",
-            "المسافات التقريبية بالعربية في الأيام العادية: حوالي 10 دقايق للتجمع الخامس، وحوالي 15 دقيقة للعاصمة الإدارية، وحوالي 20 دقيقة لمطار القاهرة، وحوالي 45 دقيقة للعين السخنة. الأوقات دي بتختلف حسب مكان المشروع جوه المدينة، لأن المسافة من أول المدينة لآخرها مش صغيرة.",
-            "مفيش محطة مونوريل أو قطار خفيف جوه المدينة نفسها لحد دلوقتي. أقرب محطات المونوريل والقطار الكهربائي على ناحية العاصمة الإدارية، فالعربية لسه هي الوسيلة الأساسية للتنقل."
-          ]
-        ],
-        [
-          "الماستر بلان ومراحل مستقبل سيتي",
-          [
-            "المدينة متقسمة لمراحل كبيرة. حسب مدار، المرحلة الأولى حوالي 1,490 أكر (حوالي 1,435 فدان)، وهي النواة السكنية الأقدم وقريبة من المنشآت التعليمية. المرحلة التالتة حوالي 1,607 أكر (حوالي 1,548 فدان) مناطق سكنية، وفيها منطقة ميركاتو التجارية. المرحلة الرابعة حوالي 1,875 أكر (حوالي 1,806 فدان) مناطق سكنية جديدة.",
-            "عمليًا ده معناه إن المرحلة اللي المشروع فيها بتحدد حاجات كتير: هل فيه جيران وخدمات شغالة حواليك ولا لسه، والمسافة لطريق السويس والدائري الإقليمي، وسرعة ارتفاع الأسعار. المشاريع في المراحل الأقدم غالبًا أقرب للتسليم، والمشاريع في المراحل الجديدة أرخص في البداية وأطول في التقسيط.",
-            "قبل ما تحجز، اطلب مكان المشروع بالظبط على الماستر بلان الحالي، وأقرب مدخل ليه، والمسافة لأقرب خدمة شغالة فعلًا، مش المخطط لها."
-          ]
-        ],
-        [
-          "الخدمات في مستقبل سيتي: اللي اتعمل واللي بيتبني",
-          [
-            "منطقة ميركاتو في المرحلة التالتة مول مفتوح وخدمات على حوالي 22 فدان، وفيها نقطة شرطة. وفي المرحلة الأولى مشروع ڤايبز على حوالي 17.5 فدان، وفيه صالة بادل مغطاة ومكيفة على حوالي فدان.",
-            "في فبراير 2026 مدار بدأت تنفيذ 3 مشاريع خدمية كبيرة: مسجد كبير على حوالي 7 فدان يسع حوالي 5,000 مصلي، وحديقة أورانج بارك على حوالي 36 فدان فيها مسرح مفتوح لحوالي 2,000–2,500 شخص ومسارات مشي ومطاعم، ونادي اجتماعي رياضي على حوالي 42–45 فدان.",
-            "النادي بيتعمل بالشراكة مع شركة تابعة لنادي سبورتنج الإسكندرية، باستثمارات أكتر من 3 مليار جنيه، والمرحلة الأولى منه مخطط تفتح في النص الأول من 2027، والعضويات بتفتح نهاية 2026.",
-            "كمان فيه مدارس دولية جوه المدينة، وكمبوندات كبيرة فيها خدماتها الخاصة، زي المنطقة التجارية والإدارية في HAPTown بتاع Hassan Allam، والمنطقة التعليمية جوه Bloomfields بتاع Tatweer Misr. المستشفيات الكبيرة والجامعات الأقرب لسه برة المدينة في التجمع الخامس والشروق."
-          ]
-        ],
-        [
-          "خريطة مشاريع المستقبل سيتي والمطورين",
-          [
-            "من أكبر المشاريع في المدينة: Mountain View Aliva على حوالي 640 أكر، وBloomfields من Tatweer Misr على حوالي 415 أكر، وIl Bosco City من Misr Italia على حوالي 268 أكر، وHAPTown من Hassan Allam على حوالي 250 أكر، وThe Butterfly من Madinet Masr على حوالي 238 أكر.",
-            "Hassan Allam عنده في المدينة أكتر من مشروع، زي The Great Lawn وPark Central Terraces وThe Valleys، وTatweer Misr عنده SCENES كمان، وSODIC عنده Eastvale، وPalm Hills عنده Capital Gardens، وMadinet Masr عنده Sarai على طريق السويس. وفيه مطورين تانيين زي Al Ahly Sabbour وWadi Degla وCornerstone وThe Land Developers.",
-            "الدليل اللي تحت بيرتب المشاريع المتاحة عندنا حسب المطور، وكل مشروع ليه صفحة فيها الوحدات المتاحة وأسعارها ونظام السداد. ده دليل للمشاريع مش خريطة مساحية، فحدود كل مشروع ومرحلته بتتأكد من الماستر بلان الرسمي للمطور.",
-          ]
-        ],
-        [
-          "خريطة المستقبل سيتي بالمشاريع PDF",
-          [
-            "خريطة المستقبل سيتي بالمشاريع موجودة في البروشور الرسمي لشركة مدار (طبعة 2026)، وفيها 24 قطعة مرقّمة موزعة على المرحلة الأولى والتالتة والرابعة. ابعتلنا على واتساب ونبعتلك الخريطة PDF، ومعاها مكان المشروع اللي بتفكر فيه وأقرب مدخل ليه والمسافة لطريق السويس.",
-            "مفتاح الأرقام على خريطة مدار (1 لـ 8): 1 ذا 101 (The 101) من Biography Developments بالشراكة مع المقاولون العرب، 2 جرين سكوير من الأهلي صبور، 3 زيزينيا من أرديك، 4 لافينير (L'Avenir) من الأهلي صبور، 5 نيوبوليس من وادي دجلة، 6 أريا من الأهلي صبور، 7 لا ميرادا من جراند بلازا، 8 تالدا من التعمير والإسكان للاستثمار العقاري.",
-            "من 9 لـ 16: 9 بلوم فيلدز من تطوير مصر، 10 أوديسيا (The City of Odyssia) من الأهلي صبور، 11 كوميونيتيز 190 (Communities 190)، 12 هاب تاون من حسن علام، 13 إل بوسكو سيتي من مصر إيطاليا، 14 نيوم من المطورون العرب القابضة، 15 بيتا جرينز من بيتا إيجيبت، 16 ماونتن فيو أليفا.",
-            "من 17 لـ 24: 17 ريد (Red) من كورنرستون، 18 آت إيست (At East) من الأهلي صبور، 19 أرض لسه من غير اسم مشروع تبع TAW، 20 بارك سنترال من حسن علام، 21 كوكون من ذا لاند ديفلوبرز، 22 ذا باترفلاي من مدينة مصر، 23 سمو بوليفارد من أدير وباراجون، 24 سيتيزن من القمزي.",
-            "المشروع الواحد ممكن يظهر رقمه في أكتر من قطعة على الخريطة، زي أليفا (16) وأوديسيا (10). وبعض المشاريع المعروفة زي سراي وإيست فيل وكابيتال جاردنز مش ضمن الـ 24 قطعة دول، فاسأل عن مكانها بالاسم."
-          ]
-        ],
-        [
-          "كمبوندات ومولات المستقبل سيتي بأساميها",
-          [
-            "ناس كتير بتدور على المشروع باسمه العربي، فدي أشهر الكمبوندات والمولات في المستقبل سيتي ومين المطور بتاع كل واحد. المعلومات دي حسب المطورين وقت كتابة الصفحة، وأي مشروع موجود عندنا ليه صفحة فيها الوحدات المتاحة وأسعارها.",
-            "كمبوند مونارك ريزيدنس (Monark Residence) من رويال للتطوير العقاري، على حوالي 40 أكر (حوالي 38 فدان)، وأغلب مساحته خضرا ومسطحات مياه، والعماير أرضي و6 أدوار. قريب من فيلات مدينتي ومن كمبوند أوديسيا. كمبوند سراي (Sarai) وذا باترفلاي (The Butterfly) من مدينة مصر، وبلوم فيلدز (Bloomfields) وسينز (SCENES) من تطوير مصر، وماونتن فيو أليفا (Aliva) من ماونتن فيو، وإيست فيل (Eastvale) من سوديك، وكابيتال جاردنز (Capital Gardens) من بالم هيلز.",
-            "حسن علام عنده هاب تاون (HAPTown) وذا جريت لون (The Great Lawn) وبارك سنترال تيراسيز (Park Central Terraces) وذا فاليز (The Valleys). وفيه كمان سيتيزن (cityzen) من القمزي، ونيوم مستقبل سيتي (Nyoum) من المطورون العرب القابضة، وروزيل (Rosail) من خالد صبري القابضة، وزيزينيا المستقبل (Zizinia) من أرديك، وإل بوسكو سيتي (Il Bosco City) من مصر إيطاليا، وأوديسيا (Odyssia) من الأهلي صبور، ولا ميرادا (La Mirada) من جراند بلازا، وميفيدا جاردنز (Mivida Gardens) من إعمار مصر.",
-            "كمبوند كوكون المستقبل سيتي (KUKŪN) من ذا لاند ديفلوبرز (The Land Developers)، على حوالي 6 كيلو من طريق السويس، وقريب من بلوم فيلدز وتالدا. فيه شقق وتاون هاوس، والتسليم المعلن حوالي 2030.",
-            "المولات والمشاريع التجارية: مونت نابليوني (Montenapoleone / Via Montenapoleone) من ريبورتاج، فيه مول تجاري وإداري وطبي ووحدات سكنية على المحور الرئيسي للمدينة. ومول كوفلو (Coflow)، وناس كتير بتكتبه كوفولو، من تطوير مصر جوه بلوم فيلدز، وفيه مكاتب مخدومة وعيادات ومحلات. ومول ميوز (Muse) من المطورون العرب القابضة، وبالس مول (Pulse) من ميلي للتطوير، والتسليم المعلن 2027. وده غير ميركاتو التجاري بتاع مدار في المرحلة التالتة.",
-            "لو المشروع اللي بتدور عليه مش ظاهر في القايمة تحت، ده معناه إن مفيش عندنا وحدات متاحة مؤكدة فيه دلوقتي. ابعتلنا اسمه على واتساب ونشوفلك آخر المتاح فيه أو في مشروع شبهه في نفس المرحلة."
-          ]
-        ],
-        [
-          "أهم الأماكن القريبة من مستقبل سيتي",
-          [
-            "مستقبل سيتي في نص شرق القاهرة، فقريبة من أماكن كتير الناس بتسأل عنها. الأوقات دي بالعربية في الأيام العادية وتقريبية، وبتختلف حسب مكان المشروع جوه المدينة.",
-            "مدينتي: جنب المدينة على طول، وفيه مشاريع في مستقبل سيتي بتطل على فيلات مدينتي. فندق فور سيزونز مدينتي حوالي 10 دقايق. الرحاب والشروق: دقايق بالعربية، ونادي هليوبوليس في الشروق حوالي 20 دقيقة.",
-            "التجمع الخامس والجامعة الأمريكية (AUC): التجمع حوالي 10 دقايق، والجامعة الأمريكية حوالي 10 لـ 15 دقيقة من المرحلة الأولى. كايرو فستيفال سيتي والتسعين الشمالي والجنوبي حوالي 20 لـ 30 دقيقة.",
-            "العاصمة الإدارية الجديدة: حوالي 10 لـ 15 دقيقة لحي المال والأعمال ومحور محمد بن زايد، ومسجد الفتاح العليم ومطار العاصمة حوالي 15 دقيقة.",
-            "المطارات والطرق: مطار القاهرة الدولي حوالي 20 دقيقة. مدينة بدر حوالي 25 لـ 30 دقيقة، والعين السخنة حوالي 45 لـ 60 دقيقة عن طريق السويس أو الجلالة.",
-            "التعليم والصحة: فيه مدارس دولية جوه المدينة، والجامعات والمستشفيات الكبيرة الأقرب في التجمع الخامس والشروق ومدينتي. لو عندك أطفال، اسأل عن أقرب مدرسة شغالة فعلًا للمشروع اللي بتفكر فيه."
-          ]
-        ],
-        [
-          "أسعار مشاريع مستقبل سيتي 2026",
-          [
-            "{{live:asof}}",
-            "{{live:prices}} الفرق بين مشروعين في نفس النوع والمساحة غالبًا بيرجع لاسم المطور، وقرب المشروع من الخدمات الشغالة، وميعاد التسليم، ومستوى التشطيب.",
-            "دي أسعار تقسيط، وبتتغير مع كل طرح جديد. أسعار كل الوحدات المتاحة دلوقتي ظاهرة في صفحة كل مشروع تحت، وبنأكد السعر النهائي مع المطور قبل أي دفع."
-          ]
-        ],
-        [
-          "أنظمة السداد في مستقبل سيتي ومثال للقسط",
-          [
-            "مستقبل سيتي من أكتر المناطق اللي فيها مقدمات قليلة وتقسيط طويل، علشان أغلب المشاريع لسه تحت الإنشاء. عندنا دلوقتي أنظمة بمقدم 1.5% وتقسيط لحد 12 سنة في مشاريع زي The Butterfly وSarai وCapital Gardens، وأنظمة بمقدم 3% وتقسيط 12 سنة في Mountain View Aliva، وأنظمة بمقدم 5% وتقسيط 10 سنين في مشاريع Hassan Allam وEastvale وBloomfields.",
-            "مثال: شقة بـ 8.3 مليون بمقدم 5%. المقدم حوالي 415 ألف جنيه، والباقي حوالي 7.9 مليون على 10 سنين، يعني حوالي 790 ألف في السنة، أو حوالي 197 ألف كل 3 شهور، أو حوالي 66 ألف في الشهر لو الأقساط متساوية. الجدول الحقيقي ممكن يكون فيه دفعة استلام أو دفعات سنوية أكبر.",
-            "قبل ما تقارن نظامين، اسأل: هل السعر ده سعر تقسيط ولا كاش؟ هل فيه دفعة عند الاستلام؟ وكام وديعة الصيانة؟ لأن المقدم القليل ساعات بيتعوض بسعر أعلى أو دفعات أكبر بعدين."
-          ]
-        ],
-        [
-          "التسليم في مستقبل سيتي",
-          [
-            "المدينة فيها مشاريع اتسلمت وسكانها عايشين، ومشاريع لسه بتتبني. مثلًا Hassan Allam قال في مايو 2026 إن HAPTown فيه حوالي 3,000 وحدة، أغلبها اتباع، وجزء كبير منها اتسلم لأصحابه. وفي مشاريع تانية التسليم مقسم على مراحل بين 2026 و2030.",
-            "لو محتاج تسكن قريب، دور على الوحدات الجاهزة أو اللي استلامها خلال سنة أو سنتين، وزور المرحلة المسكونة في نفس المشروع. ولو مش مستعجل، المراحل الجديدة بتديك سعر أقل وتقسيط أطول، بس بتستنى أكتر."
-          ]
-        ],
-        [
-          "مستقبل سيتي مناسبة لمين؟",
-          [
-            "للسكن: مناسبة للعائلات اللي عايزة كمبوند كبير بمساحات خضرا وسعر أقل من التجمع الخامس، ومش مانعين يستخدموا العربية يوميًا. مهم تختار مشروع قريب من الخدمات اللي اشتغلت فعلًا.",
-            "للاستثمار: المدينة لسه بتكبر، وكل ما الخدمات تشتغل والسكان يزيدوا، الأسعار بتتحرك. الشقق الصغيرة والمتوسطة عند المطورين المعروفين هي الأسهل في إعادة البيع. بس العائد مش مضمون، والإيجار في المراحل الجديدة لسه محدود لحد ما المنطقة تتملي.",
-            "العيوب اللي لازم تحسبها: مساحات كبيرة لسه بتتبني، والمواصلات العامة محدودة، ومستوى الخدمات بيختلف جدًا من مرحلة لمرحلة، وعدد المشاريع الكبير معناه منافسة كبيرة في إعادة البيع."
-          ]
-        ],
-        [
-          "أنواع الوحدات في مستقبل سيتي",
-          [
-            "المدينة فيها تقريبًا كل أنواع السكن: ستوديوهات وشقق صغيرة من حوالي 40 لـ 70 م² في مشاريع زي The Butterfly وSarai، وشقق غرفتين وتلاتة من حوالي 90 لـ 160 م²، ودوبلكس وبنتهاوس، وآي فيلا (شقق بجنينة أو روف في عمارة صغيرة)، وتاون هاوس وتوين هاوس من حوالي 150 لـ 280 م²، وفلل مستقلة بتوصل لأكتر من 300 م².",
-            "الشقق الصغيرة هي الأرخص كنقطة دخول والأسهل في التأجير لما المنطقة تتملي. التاون هاوس هو أقرب طريقة لبيت بجنينة من غير سعر الفيلا المستقلة. والآي فيلا اختيار وسط بين الشقة والتاون هاوس.",
-            "أغلب الوحدات بتتسلم نص تشطيب أو Core & Shell، وفيه مشاريع بتسلم متشطب بالكامل، زي مشاريع Hassan Allam اللي بيقول إنها Fully Finished. سعر التشطيب لازم يدخل في المقارنة."
-          ]
-        ],
-        [
-          "مستقبل سيتي ولا التجمع الخامس ولا العاصمة الإدارية؟",
-          [
-            "التجمع الخامس: أكمل منطقة في الخدمات والجامعات والمولات والمستشفيات، وأعلى طلب على الإيجار وإعادة البيع، بس سعر المتر فيه أعلى بوضوح، والمقدمات غالبًا أكبر.",
-            "مستقبل سيتي: في النص بين التجمع والعاصمة. سعرها أقل من التجمع، والمطورين فيها كبار ومعروفين، وأنظمة السداد فيها من أطول الأنظمة في السوق. محتاجة صبر لحد ما الخدمات كلها تشتغل.",
-            "العاصمة الإدارية: مشاريع كتير ومساحات واسعة، وقريبة من الحي الحكومي وحي المال والأعمال والمونوريل، بس السكن الفعلي فيها لسه بيبدأ. لو شغلك في العاصمة، مستقبل سيتي بتديك موقع قريب منها ومن التجمع في نفس الوقت."
-          ]
-        ],
-        [
-          "إزاي تختار مشروعك في مستقبل سيتي",
-          [
-            "1) حدد الميزانية الكاملة: المقدم والقسط وتكلفة التشطيب لو الوحدة مش متشطبة. 2) حدد هتسكن إمتى، لأن ده بيحدد المشروع والمرحلة. 3) اختار 3 مشاريع وقارن نفس نوع الوحدة ونفس المساحة تقريبًا بالسعر الكلي ونظام السداد وميعاد التسليم. 4) اسأل عن مكان المشروع في المدينة والمسافة لطريق السويس والخدمات الشغالة. 5) راجع سجل تسليم المطور في مشاريعه القديمة. 6) زور الموقع قبل ما تمضي.",
-            "فريق Tycoons بيساعدك تقارن مشاريع مستقبل سيتي ببعض ومع التجمع والعاصمة، ويأكدلك آخر سعر وتوفر من المطور، ويرتبلك المعاينة. ابعتلنا الميزانية ونوع الوحدة على واتساب ونرجعلك بأنسب الاختيارات."
-          ]
-        ]
-      ],
+      // The written guide (facts, tables, map key) is in _area-layout.cjs.
       faq: [
         [
           "موقع مستقبل سيتي فين؟",
@@ -371,7 +242,7 @@ const AREA_SEARCH_CONTENT = {
         ],
         [
           "مساحة مستقبل سيتي كام؟",
-          "حوالي 5,200 فدان (حوالي 5,408 أكر) حسب مدار، المطور الرئيسي للمدينة، ومتقسمة لمراحل سكنية وتجارية."
+          "حوالي 5,200 فدان حسب مدار، المطور الرئيسي للمدينة، ومتقسمة لمراحل سكنية وتجارية."
         ],
         [
           "مين المطور الرئيسي لمستقبل سيتي؟",
@@ -415,7 +286,7 @@ const AREA_SEARCH_CONTENT = {
         ],
         [
           "كمبوند مونارك ريزيدنس المستقبل سيتي تبع مين؟",
-          "مونارك ريزيدنس من رويال للتطوير العقاري، على حوالي 40 أكر (حوالي 38 فدان) في المستقبل سيتي، قريب من فيلات مدينتي وكمبوند أوديسيا. الوحدات المتاحة عندنا وأسعارها في صفحة المشروع."
+          "مونارك ريزيدنس من رويال للتطوير العقاري، على حوالي 40 فدان في المستقبل سيتي، قريب من فيلات مدينتي وكمبوند أوديسيا. الوحدات المتاحة عندنا وأسعارها في صفحة المشروع."
         ],
         [
           "إيه أقرب الأماكن لمستقبل سيتي؟",
@@ -433,136 +304,6 @@ const AREA_SEARCH_CONTENT = {
         ? `Mostakbal City apartment prices 2026: median EGP ${new Intl.NumberFormat("en-US").format(index.avgSqm)}/m²${index.two ? `, ${index.two.en} from EGP ${new Intl.NumberFormat("en-US").format(index.two.from)}` : ""}. ${plural} with map and payment plans${updated ? ` (updated ${updated})` : ""}.`
         : `Mostakbal City map and compounds: ${plural} from ${minFmt}${updated ? ` (updated ${updated})` : ""}. Location, roads, phases and payment plans in one place.`,
       map: { heading: "Mostakbal City map", query: "Mostakbal City, New Cairo, Egypt", locality: "Mostakbal City, New Cairo" },
-      sections: [
-        [
-          "Mostakbal City at a glance",
-          [
-            "Mostakbal City is a fourth-generation city in East Cairo. Its master developer, MIDAR for Investment and Urban Development, is responsible for the master plan, roads, utilities and the large public services, and sells land to other developers who build full compounds on it. That is why the same city includes names such as Hassan Allam, Mountain View, Tatweer Misr, Madinet Masr, SODIC and Palm Hills.",
-            "The city covers about 5,200 feddans (about 5,408 acres) and, according to MIDAR, more than 30 developers and 52 projects. This makes it one of the largest clusters of new projects in East Cairo, so comparing within the city matters: two projects in Mostakbal City can differ more in location, delivery and price than two different cities.",
-            "This page covers what you need before choosing: location and roads, phases, services that are open and those being built, developers and projects, our starting prices at Tycoons (updated automatically, last update {{live:date}}), payment plans with an installment example, delivery, and who the city suits. All projects available with us are listed below with their units and prices."
-          ]
-        ],
-        [
-          "Where is Mostakbal City?",
-          [
-            "Mostakbal City is in East Cairo on the Cairo–Suez Road, roughly between kilometre 46 and 51. Its direct neighbours are Madinaty, El Shorouk and the New Administrative Capital, and it is counted as part of greater New Cairo.",
-            "The city is framed by four main roads: the Suez Road, the Middle Ring Road, the Regional Ring Road and the Al-Amal Axis, with access to the Mohamed Bin Zayed Axis and El Robiky Road towards the Fifth Settlement, the New Capital and Ain Sokhna.",
-            "Approximate driving times on a normal day: about 10 minutes to the Fifth Settlement, 15 minutes to the New Capital, 20 minutes to Cairo International Airport and 45 minutes to Ain Sokhna. Times vary with the project's position, because the city itself is large.",
-            "There is no monorail or LRT station inside the city yet. The nearest monorail and LRT stations are on the New Capital side, so a car remains the main way to get around."
-          ]
-        ],
-        [
-          "Mostakbal City master plan and phases",
-          [
-            "According to MIDAR, phase one covers about 1,490 acres and is the oldest residential core near the education facilities; phase three covers about 1,607 acres of residential districts and includes the Mercato commercial area; phase four covers about 1,875 acres of new residential districts.",
-            "In practice, the phase decides a lot: whether neighbours and services already exist around you, the distance to the Suez Road and the Regional Ring Road, and how fast prices move. Projects in older phases are usually closer to delivery; projects in newer phases start cheaper with longer plans.",
-            "Before reserving, ask for the project's exact position on the current master plan, its nearest entrance and the distance to the nearest service that is actually open, not only planned."
-          ]
-        ],
-        [
-          "Services in Mostakbal City: open and under construction",
-          [
-            "Mercato in phase three is an open-air mall and services area of about 22 acres, including a police station. In phase one, Vibes covers about 17.5 feddans and includes an indoor, air-conditioned padel hall.",
-            "In February 2026 MIDAR broke ground on three large projects: a grand mosque on about 7 feddans for about 5,000 worshippers; Orange Park on about 36 feddans with an open-air theatre for about 2,000–2,500 people, walking trails and restaurants; and a social and sports club on about 42–45 feddans.",
-            "The club is being developed with a company owned by Alexandria Sporting Club, with an investment of more than EGP 3 billion. Its first phase is planned to open in the first half of 2027, with memberships opening at the end of 2026.",
-            "The city also has international schools, and the large compounds bring their own services, such as the commercial and office district in Hassan Allam's HAPTown and the education zone inside Tatweer Misr's Bloomfields. The main hospitals and universities are still outside the city, in the Fifth Settlement and El Shorouk."
-          ]
-        ],
-        [
-          "Mostakbal City projects and developers map",
-          [
-            "Among the largest projects: Mountain View Aliva on about 640 acres, Bloomfields by Tatweer Misr on about 415 acres, Il Bosco City by Misr Italia on about 268 acres, HAPTown by Hassan Allam on about 250 acres and The Butterfly by Madinet Masr on about 238 acres.",
-            "Hassan Allam has several projects in the city, including The Great Lawn, Park Central Terraces and The Valleys; Tatweer Misr also has SCENES; SODIC has Eastvale; Palm Hills has Capital Gardens; and Madinet Masr has Sarai on the Suez Road. Other developers include Al Ahly Sabbour, Wadi Degla, Cornerstone and The Land Developers.",
-            "The directory below groups the projects available with us by developer; each project page lists its available units, prices and payment plans. It is a project directory, not a surveyed plan: confirm each project's boundaries and phase on the developer's official master plan."
-          ]
-        ],
-        [
-          "Mostakbal City map with projects",
-          [
-            "MIDAR's official 2026 brochure map numbers 24 development plots across phases one, three and four of Mostakbal City. Use the key below to find a compound on that map, or message us on WhatsApp for the map as a PDF with your project's position and nearest gate.",
-            "Plots 1 to 8: 1 The 101 by Biography Developments in partnership with Arab Contractors, 2 Green Square by Al Ahly Sabbour, 3 Zizinia by ARDIC, 4 L'Avenir by Al Ahly Sabbour, 5 Neopolis by Wadi Degla, 6 Aria by Al Ahly Sabbour, 7 La Mirada by Grand Plaza and 8 Talda by Al Taameer Wal Iskan Real Estate Investment.",
-            "Plots 9 to 16: 9 Bloomfields by Tatweer Misr, 10 The City of Odyssia by Al Ahly Sabbour, 11 Communities 190, 12 HAPTown by Hassan Allam, 13 Il Bosco City by Misr Italia, 14 Nyoum by Arab Developers Holding, 15 Beta Greens by Beta Egypt and 16 Aliva by Mountain View.",
-            "Plots 17 to 24: 17 Red by Cornerstone, 18 At East by Al Ahly Sabbour, 19 an unnamed TAW plot, 20 Park Central by Hassan Allam, 21 KUKŪN by The Land Developers, 22 The Butterfly by Madinet Masr, 23 Sumou Boulevard by Adeer and Paragon and 24 Cityzen by Al Qamzi.",
-            "One project can cover several plots on the map, as Aliva (16) and Odyssia (10) do. Some well-known projects, such as Sarai, Eastvale and Capital Gardens, are not among these 24 numbered plots, so ask for their position by name."
-          ]
-        ],
-        [
-          "Mostakbal City compounds and malls by name",
-          [
-            "Many buyers search for a project by name, so here are the best-known compounds and malls in Mostakbal City and the developer behind each one. The details are as stated by the developers at the time of writing; every project available with us has its own page with live units and prices.",
-            "Monark Residence by Royal Development covers about 40 acres, most of it green space and water features, with ground-plus-six buildings, close to the Madinaty villas and Odyssia. Sarai and The Butterfly are by Madinet Masr, Bloomfields and SCENES by Tatweer Misr, Aliva by Mountain View, Eastvale by SODIC and Capital Gardens by Palm Hills.",
-            "Hassan Allam has HAPTown, The Great Lawn, Park Central Terraces and The Valleys. The city also has cityzen by Al Qamzi, Nyoum Mostakbal City by Arab Developers Holding, Rosail by Khaled Sabry Holding, Zizinia by ARDIC, Il Bosco City by Misr Italia, Odyssia by Al Ahly Sabbour, La Mirada by Grand Plaza and Mivida Gardens by Emaar Misr.",
-            "KUKŪN Mostakbal City is by The Land Developers, about 6 km from the Suez Road near Bloomfields and Talda, with apartments and townhouses and an announced delivery around 2030.",
-            "Malls and commercial projects: Montenapoleone (Via Montenapoleone) by Reportage combines a retail, office and medical mall with homes on the city's main axis; Coflow by Tatweer Misr sits inside Bloomfields with serviced offices, clinics and shops; Muse Mall is by Arab Developers Holding; and Pulse Mall by Melee Developments has an announced 2027 delivery. MIDAR's own Mercato is in phase three.",
-            "If the project you want is not in the list below, we have no confirmed available units in it right now. Send us its name on WhatsApp and we will check the latest availability there or in a similar project in the same phase."
-          ]
-        ],
-        [
-          "What is near Mostakbal City",
-          [
-            "Mostakbal City sits in the middle of East Cairo, close to many places buyers ask about. Driving times below are approximate on a normal day and depend on where the project sits inside the city.",
-            "Madinaty is right next door, and some Mostakbal City projects overlook the Madinaty villas; the Four Seasons Madinaty is about 10 minutes away. Rehab and El Shorouk are minutes away, and the Heliopolis Club in El Shorouk is about 20 minutes away.",
-            "The Fifth Settlement is about 10 minutes away and the American University in Cairo (AUC) about 10–15 minutes from phase one. Cairo Festival City and the North and South 90th Street are about 20–30 minutes away.",
-            "The New Administrative Capital's business district and the Mohamed Bin Zayed Axis are about 10–15 minutes away, and the Al-Fattah Al-Aleem Mosque and the Capital International Airport about 15 minutes.",
-            "Cairo International Airport is about 20 minutes away, Badr City about 25–30 minutes, and Ain Sokhna about 45–60 minutes via the Suez Road or the Galala road.",
-            "There are international schools inside the city, while the nearest large universities and hospitals are in the Fifth Settlement, El Shorouk and Madinaty. If you have children, ask for the nearest school that is actually open for the project you are considering."
-          ]
-        ],
-        [
-          "Mostakbal City prices 2026",
-          [
-            "{{live:asof}}",
-            "{{live:prices}} Differences between similar units usually come from the developer, proximity to open services, the delivery date and the finishing.",
-            "These are installment prices and they change with every new launch. Current prices for every available unit are on each project page below, and we reconfirm the final price with the developer before any payment."
-          ]
-        ],
-        [
-          "Payment plans in Mostakbal City, with an example",
-          [
-            "Mostakbal City has some of the lowest down payments and longest plans in the market, because most projects are still under construction. We currently have plans from 1.5% down over up to 12 years (The Butterfly, Sarai, Capital Gardens), 3% down over 12 years (Mountain View Aliva) and 5% down over 10 years (Hassan Allam's projects, Eastvale, Bloomfields).",
-            "Example: an EGP 8.3 million apartment with 5% down. The down payment is about EGP 415,000 and the remaining 7.9 million over 10 years is about 790,000 a year, about 197,000 a quarter or about 66,000 a month with equal installments. The actual schedule may include a delivery payment or larger annual payments.",
-            "Before comparing two plans, ask whether the price is an installment or cash price, whether there is a payment on delivery, and how much the maintenance deposit is: a low down payment is sometimes balanced by a higher price or larger later payments."
-          ]
-        ],
-        [
-          "Delivery in Mostakbal City",
-          [
-            "The city has delivered, lived-in projects as well as projects under construction. In May 2026, for example, Hassan Allam said HAPTown has about 3,000 units, most of them sold and a large part already handed over. Other projects deliver in phases between 2026 and 2030.",
-            "If you need to move in soon, look for ready or near-delivery units and visit the inhabited phase of the same project. If you are not in a hurry, newer phases give a lower price and a longer plan, with a longer wait."
-          ]
-        ],
-        [
-          "Who is Mostakbal City for?",
-          [
-            "To live in: families who want a large compound with green space at a lower price than the Fifth Settlement and do not mind driving daily. Choose a project close to services that are already open.",
-            "To invest: the city is still growing, and prices tend to move as services open and residents arrive. Small and mid-size apartments from well-known developers are the easiest to resell. Returns are not guaranteed, and rental demand in new phases stays limited until the area fills up.",
-            "Drawbacks to weigh: large areas are still being built, public transport is limited, service levels differ a lot between phases, and the number of projects means strong competition on resale."
-          ]
-        ],
-        [
-          "Unit types in Mostakbal City",
-          [
-            "The city offers almost every home type: studios and small apartments of about 40–70 m² in projects such as The Butterfly and Sarai, two- and three-bedroom apartments of about 90–160 m², duplexes and penthouses, i-villas (garden or roof units in low-rise buildings), townhouses and twin houses of about 150–280 m², and standalone villas above 300 m².",
-            "Small apartments are the cheapest entry point and the easiest to rent once the area fills up; townhouses are the closest thing to a house with a garden without the price of a standalone villa; i-villas sit between an apartment and a townhouse.",
-            "Most units are delivered semi-finished or core and shell, while some projects deliver fully finished homes, such as Hassan Allam's. Finishing costs belong in any comparison."
-          ]
-        ],
-        [
-          "Mostakbal City, the Fifth Settlement or the New Capital?",
-          [
-            "The Fifth Settlement is the most complete area for services, universities, malls and hospitals, with the strongest rental and resale demand, but its price per square metre is clearly higher and down payments are usually larger.",
-            "Mostakbal City sits between the Fifth Settlement and the New Capital. It is cheaper than the Fifth Settlement, its developers are large and well known, and its payment plans are among the longest on the market; it needs patience until all services open.",
-            "The New Capital has many projects and wide spaces close to the government district, the business district and the monorail, but actual living there is only starting. If you work in the New Capital, Mostakbal City puts you close to both it and the Fifth Settlement."
-          ]
-        ],
-        [
-          "How to choose your Mostakbal City project",
-          [
-            "1) Set your full budget: down payment, installments and finishing costs if the unit is not finished. 2) Decide when you will move in, because that decides the project and phase. 3) Shortlist three projects and compare the same unit type and similar size by total price, payment plan and delivery date. 4) Ask where the project sits in the city, its distance to the Suez Road and the services that are open. 5) Check the developer's delivery record on past projects. 6) Visit the site before signing.",
-            "The Tycoons team helps you compare Mostakbal City projects with each other and with New Cairo and the New Capital, reconfirms the latest price and availability with the developer and arranges site visits. Send us your budget and unit type on WhatsApp and we will come back with the best options."
-          ]
-        ]
-      ],
       faq: [
         [
           "Where is Mostakbal City located?",
@@ -570,7 +311,7 @@ const AREA_SEARCH_CONTENT = {
         ],
         [
           "How big is Mostakbal City?",
-          "About 5,200 feddans (about 5,408 acres) according to MIDAR, the city's master developer, divided into residential and commercial phases."
+          "About 5,200 feddans according to MIDAR, the city's master developer, divided into residential and commercial phases."
         ],
         [
           "Who is the master developer of Mostakbal City?",
@@ -590,7 +331,7 @@ const AREA_SEARCH_CONTENT = {
         ],
         [
           "What services are in Mostakbal City?",
-          "The Mercato commercial area of about 22 acres, an indoor padel hall at Vibes, international schools and services inside the large compounds. Under construction: a grand mosque for about 5,000 worshippers, Orange Park on about 36 feddans and a social and sports club whose first phase is planned for 2027."
+          "The Mercato commercial area of about 22 feddans, an indoor padel hall at Vibes, international schools and services inside the large compounds. Under construction: a grand mosque for about 5,000 worshippers, Orange Park on about 36 feddans and a social and sports club whose first phase is planned for 2027."
         ],
         [
           "Is there a monorail or metro in Mostakbal City?",
@@ -1392,7 +1133,7 @@ function directoryStyles() {
   return `.dhero{background:linear-gradient(rgba(20,53,42,.86),rgba(20,53,42,.94)),url(/images/hero-bg.webp) center/cover;color:#fff;padding:52px 0 58px}.dwrap{width:min(1180px,calc(100% - 32px));margin:auto}.dhero .crumbs,.dhero .crumbs a{color:#d8c9a8}.dhero h1{color:#fff;font-size:clamp(30px,4.6vw,46px);margin:10px 0 8px;font-weight:800}.dhero .lead{color:#dfe6e1;max-width:760px}.dhero .updated{margin:6px 0 0;color:#d8c9a8;font-size:14px}.dhero .updated a{color:#fff;font-weight:700}
 .dsearch{display:flex;gap:8px;margin-top:24px;max-width:860px;padding:8px;border-radius:18px;background:#fff;box-shadow:0 20px 50px -20px rgba(0,0,0,.5)}.dsearch input{flex:1;min-width:0;border:0;outline:0;padding:12px 14px;font:inherit;font-size:15px;color:var(--ink);background:transparent}.dsearch button{border:0;border-radius:12px;padding:0 26px;background:var(--gold);color:#fff;font:inherit;font-weight:700;cursor:pointer}
 .stats{display:flex;flex-wrap:wrap;gap:16px 44px;margin-top:28px}.stats b{display:block;font-size:30px;font-weight:800;color:var(--gold);line-height:1.3}.stats span{font-size:13px;color:#cfd8d2}
-.dmain{width:min(1180px,calc(100% - 32px));margin:auto;padding:12px 0 40px}.sh{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin:46px 0 18px}.sh h2{margin:0;font-size:28px}.sh p{margin:4px 0 0;color:var(--muted);font-size:14px}.more{flex:none;padding:8px 16px;border:1px solid var(--line);border-radius:999px;background:#fff;color:#14352a;font-weight:700;font-size:14px;text-decoration:none}
+.dmain{width:min(1180px,calc(100% - 32px));margin:auto;padding:12px clamp(14px,3vw,34px) 40px}.sh{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin:46px 0 18px}.sh h2{margin:0;font-size:28px}.sh p{margin:4px 0 0;color:var(--muted);font-size:14px}.more{flex:none;padding:8px 16px;border:1px solid var(--line);border-radius:999px;background:#fff;color:#14352a;font-weight:700;font-size:14px;text-decoration:none}
 .areas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}.area{position:relative;display:block;height:190px;border-radius:18px;overflow:hidden;color:#fff;text-decoration:none;background:#14352a}.area img{width:100%;height:100%;object-fit:cover}.area:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 25%,rgba(10,25,20,.9))}.area div{position:absolute;inset:auto 16px 14px;z-index:1}.area h3{margin:0;font-size:19px;line-height:1.4}.area span{font-size:13px;color:#e8dcc2}
 .chips{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}.chip{padding:7px 15px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--muted);font-size:13px;text-decoration:none}
 .devs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:12px}.dev{display:block;padding:16px 10px;border:1px solid var(--line);border-radius:16px;background:#fff;text-align:center;text-decoration:none}.dev .lg{display:grid;place-items:center;height:56px;border-radius:10px;padding:6px}.dev .lg.dark{background:#14352a}.dev .lg img{max-width:100%;max-height:44px;object-fit:contain}.dev .lg em{font-style:normal;font-weight:800;color:#14352a;font-size:14px}.dev b{display:block;margin-top:8px;font-size:14px}.dev span{font-size:12px;color:var(--muted)}
@@ -2583,9 +2324,25 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
     { name: ar ? "الرئيسية" : "Home", path: "/" },
     { name: label, path },
   ];
+  // Area pages (Dec 2026): an area with a structured layout shows its guide as tables and cards and
+  // its map with a numbered key; other areas show each written section as its own card.
+  const areaLayout = kind === "area" ? layoutRenderer(slug, lang, {
+    escapeHtml,
+    intro: [areaFacts.buyerNote].filter(Boolean),
+    fill: (value) => fillLive(value, liveArea, label, lang),
+    // Sarai is filed under another area in the inventory, so look in every published project with units.
+    findProject: (projectSlug) => projects.find((project) => project.slug === projectSlug && hasAvailableUnits(project)),
+    minPrice: projectMinPrice,
+    money: (value) => new Intl.NumberFormat("en-US").format(Math.round(value)),
+    whatsapp: WHATSAPP_NUMBER,
+    prices: (liveArea?.levels || []).map((level) => ({ name: ar ? level.ar : level.en, from: level.from, typical: level.typical, size: level.typicalArea })),
+  }) : null;
+  const areaMap = kind === "area" ? searchContent?.map : null;
+  const areaMapHtml = !areaMap ? "" : areaLayout ? areaLayout.mapHtml(areaMap)
+    : `<section class="gs" id="map"><h2>${escapeHtml(areaMap.heading)}</h2><iframe title="${escapeHtml(areaMap.heading)}" src="https://www.google.com/maps?q=${encodeURIComponent(areaMap.query)}&amp;hl=${ar ? "ar" : "en"}&amp;output=embed" width="100%" height="360" style="border:0;border-radius:16px" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><p><a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(areaMap.query)}" target="_blank" rel="noopener">${ar ? "افتح الخريطة على Google Maps" : "Open in Google Maps"}</a></p></section>`;
   const contextSection =
     kind === "area"
-      ? `<h2>${ar ? `عن ${escapeHtml(label)}` : `About ${escapeHtml(label)}`}</h2><p>${escapeHtml(areaFacts.context)}</p><p class="note">${escapeHtml(areaFacts.buyerNote)}</p>${searchContent?.map ? `<section><h2>${escapeHtml(searchContent.map.heading)}</h2><iframe title="${escapeHtml(searchContent.map.heading)}" src="https://www.google.com/maps?q=${encodeURIComponent(searchContent.map.query)}&amp;hl=${ar ? "ar" : "en"}&amp;output=embed" width="100%" height="360" style="border:0;border-radius:16px" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><p><a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(searchContent.map.query)}" target="_blank" rel="noopener">${ar ? "افتح الخريطة على Google Maps" : "Open in Google Maps"}</a></p></section>` : ""}${linkAreaProjects(liveSections.map(([heading, text]) => `<section><h2>${escapeHtml(heading)}</h2>${(Array.isArray(text) ? text : [text]).map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("")}</section>`).join(""), matches, ar)}`
+      ? areaLayout ? areaLayout.guideHtml : `<section class="gs"><h2>${ar ? `عن ${escapeHtml(label)}` : `About ${escapeHtml(label)}`}</h2><p>${escapeHtml(areaFacts.context)}</p><p class="note">${escapeHtml(areaFacts.buyerNote)}</p></section>${linkAreaProjects(liveSections.map(([heading, text]) => `<section class="gs"><h2>${escapeHtml(heading)}</h2>${(Array.isArray(text) ? text : [text]).map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("")}</section>`).join(""), matches, ar)}`
       : devInfo && !editorialHasAbout && (ar ? devInfo.about_ar : devInfo.about_en)
         ? `<h2>${ar ? `عن ${escapeHtml(devInfo.name_ar || devInfo.name)}` : `About ${escapeHtml(devInfo.name)}`}</h2><p>${escapeHtml(ar ? devInfo.about_ar : devInfo.about_en)}</p>`
         : "";
@@ -2644,8 +2401,8 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
           [
             ar ? `كام مشروع متاح حاليًا في ${label}؟` : `How many projects are currently available in ${label}?`,
             ar
-              ? `عندنا ${plural} مسجّلة حاليًا في ${label} في قاعدة بياناتنا، وبيتم تحديثها باستمرار — شوف القائمة كاملة تحت.`
-              : `We currently have ${plural} listed in ${label} in our database, updated continuously — see the full list below.`,
+              ? `عندنا ${plural} مسجّلة حاليًا في ${label} في قاعدة بياناتنا، وبيتم تحديثها باستمرار. القائمة كاملة في الصفحة دي.`
+              : `We currently have ${plural} listed in ${label} in our database, updated continuously. The full list is on this page.`,
           ],
           ...liveFaq,
         ]
@@ -2739,7 +2496,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
     const heading = kind === "area" ? (ar ? `مناطق تانية تقارنها بـ${label}` : `Other areas to compare with ${label}`) : (ar ? `مطورين تانيين تقارنهم بـ${label}` : `Other developers to compare with ${label}`);
     return `<div class="sh" id="related"><div><h2>${escapeHtml(heading)}</h2></div></div><div class="chips">${chips.map(([href, name, note]) => `<a class="chip" href="${escapeHtml(href)}">${escapeHtml(name)}${note ? ` <small>${escapeHtml(note)}</small>` : ""}</a>`).join("")}</div><div class="chips">${extra.map(([href, name]) => `<a class="chip" href="${escapeHtml(href)}">${escapeHtml(name)}</a>`).join("")}</div>`;
   })();
-  const rawBody = `<style>${directoryStyles()}</style>
+  const rawBody = `<style>${directoryStyles()}${LAYOUT_CSS}</style>
 <section class="dhero"><div class="dwrap"><p class="crumbs">${crumbs.map((item) => `<a href="${item.path}">${escapeHtml(item.name)}</a>`).join(" ‹ ")}</p>${heroLogo}<span class="eyebrow">${kind === "area" ? (ar ? "دليل منطقة" : "Area guide") : (ar ? "دليل مطور" : "Developer guide")}</span>
 <h1>${escapeHtml(editorial?.h1 || searchContent?.h1 || label)}</h1><p class="lead">${escapeHtml(description)}</p>${lastUpdated ? `<p class="updated">${ar ? "آخر تحديث للأسعار:" : "Prices last updated:"} <time datetime="${escapeHtml(lastUpdated.slice(0, 10))}">${escapeHtml(formatDate(lastUpdated, lang))}</time></p>` : ""}${apartmentsLink}
 ${searchMount(lang, placeholder)}
@@ -2747,15 +2504,16 @@ ${searchMount(lang, placeholder)}
 <main class="dmain">
   ${priceIndex ? priceIndex.html : ""}
   ${ar ? collectionLaunchesHtml(projects, kind, slug, label, launchOffers) : ""}
-  ${kind === "area" && contextSection ? `<div class="prose">${contextSection}</div>` : ""}
+  ${areaMapHtml}
   ${areaProjects}
   ${branchHtml}
+  ${kind === "area" ? contextSection : ""}
   ${areaGuidesHtml}
   ${relatedHtml}
   <div class="prose">
   ${kind === "area" ? "" : contextSection}
   ${editorialSection}
-  ${faq.length ? `<h2>${ar ? `أسئلة شائعة عن ${escapeHtml(label)}` : `Frequently asked questions about ${escapeHtml(label)}`}</h2>${faq.map(([q, a]) => `<section><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></section>`).join("")}` : ""}
+  ${faq.length ? `<h2>${ar ? `أسئلة شائعة عن ${escapeHtml(label)}` : `Frequently asked questions about ${escapeHtml(label)}`}</h2>${`<div class="faqs">${faq.map(([q, a], index) => `<details${index ? "" : " open"}><summary><h3>${escapeHtml(q)}</h3></summary><p>${escapeHtml(a)}</p></details>`).join("")}</div>`}` : ""}
   <p class="note">${ar ? "النطاق مبني على الوحدات الظاهرة وليس تقييمًا للسوق بالكامل." : "The range is based on listed units and is not a valuation of the whole market."}</p></div></main>
 <div class="band"><div class="dwrap"><div><h2>${ar ? `محتار بين مشاريع ${escapeHtml(label)}؟` : `Not sure which ${escapeHtml(label)} project fits?`}</h2><p>${ar ? "ابعتلنا الميزانية ونرشحلك أنسب 3 مشاريع." : "Send us your budget and we'll shortlist the best 3 projects."}</p></div><a class="wa" href="https://wa.me/${WHATSAPP_NUMBER}" rel="noopener">${WA_ICON}<span>${ar ? "كلمنا على واتساب" : "Chat on WhatsApp"}</span></a></div></div>`;
   // Table of contents from the page's own sections, at the top of the main column (Dec 2026).
