@@ -42,9 +42,9 @@ export function repeatedCards(units: Row[], waiting: Row[] = []) {
         const source = hide.find((row) => says(row, field));
         if (!says(keep, field) && source) fill[field] = source[field];
       }
-      const withPlans = hide.find((row) => plans(row).length);
+      const withPlans = hide.find((row) => plans(row).length) ?? hide.find(hasPlan);
       if (!plans(keep).length && !text(keep.down_payment_text) && !text(keep.installments_text) && withPlans && Number(withPlans.starting_price) === Number(keep.starting_price)) {
-        Object.assign(fill, { payment_plans: withPlans.payment_plans, down_payment_text: withPlans.down_payment_text, installments_text: withPlans.installments_text });
+        Object.assign(fill, { payment_plans: plans(withPlans), down_payment_text: withPlans.down_payment_text, installments_text: withPlans.installments_text });
       }
       if (hide.length) same.push({ keep, hide, fill });
       kept.push({ ...keep, ...fill });
