@@ -247,7 +247,13 @@ function renderDelivery2027(projects, lang = "ar") {
   const all = [...dated, ...year];
   if (dated.length < 3) return null;
   const cheapest = dated[0];
-  const areaName = (row) => (ar ? row.area.ar || u.OTHER_AREA_AR[row.area.slug] || "" : row.area.en || "");
+  // A location outside the named areas comes back in English; the Arabic table never shows it as is.
+  const areaName = (row) => {
+    if (!ar) return row.area.en || "";
+    const label = u.OTHER_AREA_AR[row.area.slug] || row.area.ar || "";
+    if (/[\u0600-\u06FF]/.test(label)) return label;
+    return /maadi/i.test(u.projectLocation(row.project)) ? "المعادي" : "";
+  };
   const projectName = (row) => (ar && u.arabicProjectName(row.project.slug)) || row.project.name;
   const updated = all.map((row) => row.updated).filter(Boolean).sort().pop() || "";
   const perArea = new Map();
@@ -256,7 +262,7 @@ function renderDelivery2027(projects, lang = "ar") {
   const payText = (row) => {
     const down = u.percentValue(row.cheapest.down_payment_text);
     const years = u.yearsValue(row.cheapest.installments_text);
-    const parts = [down === null ? "" : ar ? `مقدم ${down}%` : `${down}% down`, years ? (ar ? `على ${countAr(years, "سنة", "سنتين", "سنين")}` : `${years} years`) : ""].filter(Boolean);
+    const parts = [down === null ? "" : down === 0 ? (ar ? "من غير مقدم" : "No down payment") : ar ? `مقدم ${down}%` : `${down}% down`, years ? (ar ? `على ${countAr(years, "سنة", "سنتين", "سنين")}` : `${years} years`) : ""].filter(Boolean);
     return parts.join(ar ? " " : ", ") || "—";
   };
   const typesText = (row) => u.unitCategories({ units: row.units }).filter((key) => key !== "commercial").map((key) => u.CATEGORY_LABEL[key][ar ? 0 : 1]).join(ar ? "، " : ", ") || (ar ? "وحدات سكنية" : "Homes");

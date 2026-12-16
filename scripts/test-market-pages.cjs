@@ -37,6 +37,11 @@ check(rows.dated[1].from === 6000000, "price is of the home delivering in 2027, 
 check(rows.year.map((row) => row.project.name).join() === "Delta", "a one-year period is listed apart from written dates");
 const ar = m.renderDelivery2027(grouped, "ar");
 check(visible(ar).includes("من يونيو لـ ديسمبر 2027") && visible(ar).includes("الربع التالت 2027"), "delivery months in Arabic");
+const maadi = [...projects, P("z", "Zeta", "Zahraa El Maadi, Cairo")];
+projects.push(maadi[maadi.length - 1]);
+const maadiHtml = visible(m.renderDelivery2027(u.groupProjects([U("a", "Apartment", 6000000, "2027"), U("b", "Apartment", 5000000, "2027"), { ...U("z", "Apartment", 4000000, "2027"), down_payment_text: "0%" }], projects), "ar"));
+check(maadiHtml.includes("المعادي") && !maadiHtml.includes("Zahraa"), "areas are written in Arabic on the Arabic page");
+check(maadiHtml.includes("من غير مقدم") && !/مقدم 0%/.test(maadiHtml), "0% is written as no down payment");
 check(m.renderDelivery2027(u.groupProjects([U("a", "Apartment", 4000000, "2027")], projects), "ar") === null, "fewer than 3 projects: no page");
 
 for (const [name, html, url] of [
