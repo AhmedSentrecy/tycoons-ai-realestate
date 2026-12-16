@@ -375,6 +375,7 @@ db.tables.units.push(card({ id: "u-hand", unit_type: "Duplex", bedrooms_text: "4
 const beforeHand = await message("g-mm@g.us", [taj({ area_sqm: 331, starting_price: 22_000_000 })], 24 * 4);
 waits(beforeHand);
 const otherDev = await message("g-mm@g.us", [taj({ area_sqm: 351, starting_price: 23_000_000 })], 2);
+waits(otherDev);
 rowOf(otherDev.message_id).developer = "Somebody Else";
 queue = await admin({ action: "list", status: "pending" });
 assert(why(rowOf(beforeHand.message_id)).includes("older_source"));
