@@ -179,13 +179,13 @@
   function style() {
     if (document.getElementById("tgo-style")) return;
     var css =
-      ".tgo{position:fixed;z-index:61;right:12px;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 66px);display:flex;align-items:flex-end;gap:8px;" +
-      "flex-direction:row;max-width:min(360px,calc(100vw - 24px));font:500 13.5px/1.6 Alexandria,Arial,'Noto Sans Arabic',sans-serif;" +
+      ".tgo{position:fixed;z-index:61;right:12px;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 66px);font:500 13.5px/1.6 Alexandria,Arial,'Noto Sans Arabic',sans-serif;" +
       "opacity:0;transform:translateY(10px);transition:opacity .35s ease,transform .35s ease;pointer-events:none}" +
-      ".tgo.on{opacity:1;transform:none;pointer-events:auto}.tgo[dir=ltr]{flex-direction:row-reverse}" +
-      ".tgo-orb{flex:none;border:0;padding:0;background:none;cursor:pointer;border-radius:50%}" +
+      ".tgo.on{opacity:1;transform:none;pointer-events:auto}" +
+      ".tgo-orb{display:block;border:0;padding:0;background:none;cursor:pointer;border-radius:50%}" +
       ".tgo-orb:focus-visible{outline:3px solid #d99a2b;outline-offset:2px}" +
-      ".tgo-b{position:relative;min-width:0;background:#fff;color:#0f1724;border-radius:18px 18px 4px 18px;padding:10px 14px;" +
+      // Anchored beside the orb, out of its flow: the orb never moves when the text grows.
+      ".tgo-b{position:absolute;bottom:0;right:calc(100% + 8px);box-sizing:border-box;width:max-content;max-width:min(290px,calc(100vw - 96px));background:#fff;color:#0f1724;border-radius:18px 18px 4px 18px;padding:10px 14px;" +
       "box-shadow:0 20px 50px -20px rgba(6,15,28,.55);border:1px solid rgba(11,27,48,.08)}" +
       ".tgo-b[hidden]{display:none}.tgo-b p{margin:0}" +
       ".tgo-x{float:inline-end;margin-inline-start:8px;border:0;background:none;color:#8a93a3;font-size:16px;line-height:1;cursor:pointer;padding:2px}" +
@@ -225,12 +225,19 @@
     return "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(message);
   }
 
+  // A new node per message. Resizing the old one counts as a layout shift (Core Web Vitals CLS);
+  // a node that was not on the page before does not.
+  function freshBubble() {
+    var next = el("div", { class: "tgo-b" });
+    root.replaceChild(next, bubble);
+    bubble = next;
+  }
+
   function show(line) {
     current = line;
     markSeen(line);
     var t = TEXT[lang()];
-    bubble.innerHTML = "";
-    bubble.hidden = false;
+    freshBubble();
     var x = el("button", { type: "button", class: "tgo-x", "aria-label": t.close }, "×");
     x.addEventListener("click", close);
     bubble.appendChild(x);
@@ -247,8 +254,7 @@
   }
 
   function typing() {
-    bubble.hidden = false;
-    bubble.innerHTML = "";
+    freshBubble();
     var dots = el("span", { class: "tgo-dots", "aria-label": TEXT[lang()].typing });
     dots.innerHTML = "<i></i><i></i><i></i>";
     bubble.appendChild(dots);
