@@ -2340,7 +2340,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
       : devInfo && !editorialHasAbout && (ar ? devInfo.about_ar : devInfo.about_en)
         ? `<h2>${ar ? `عن ${escapeHtml(devInfo.name_ar || devInfo.name)}` : `About ${escapeHtml(devInfo.name)}`}</h2><p>${escapeHtml(ar ? devInfo.about_ar : devInfo.about_en)}</p>`
         : "";
-  const editorialSection = editorialBodySections.length ? renderLocalizedSections(editorialBodySections, { escapeHtml, replaceTokens: (value) => value }) : "";
+  const editorialSection = editorialBodySections.length ? renderLocalizedSections(editorialBodySections, { escapeHtml, replaceTokens: (value) => value }).replace(/<section>/g, '<section class="gs">') : "";
   // Buyer-question guides about this area's projects (or the area itself), linked under the FAQ.
   const matchIds = new Set(matches.map((project) => String(project.id || "")).filter(Boolean));
   const areaGuides = (Array.isArray(guides) ? guides : []).filter((guide) => guide && guide.slug && guide.title
@@ -2504,9 +2504,9 @@ ${searchMount(lang, placeholder)}
   ${kind === "area" ? contextSection : ""}
   ${areaGuidesHtml}
   ${relatedHtml}
-  <div class="prose">
-  ${kind === "area" ? "" : contextSection}
+  ${kind !== "area" && contextSection ? `<section class="gs">${contextSection}</section>` : ""}
   ${editorialSection}
+  <div class="prose">
   ${faq.length ? `<h2>${ar ? `أسئلة شائعة عن ${escapeHtml(label)}` : `Frequently asked questions about ${escapeHtml(label)}`}</h2>${`<div class="faqs">${faq.map(([q, a], index) => `<details${index ? "" : " open"}><summary><h3>${escapeHtml(q)}</h3></summary><p>${escapeHtml(a)}</p></details>`).join("")}</div>`}` : ""}
   <p class="note">${ar ? "النطاق مبني على الوحدات الظاهرة وليس تقييمًا للسوق بالكامل." : "The range is based on listed units and is not a valuation of the whole market."}</p></div></main>
 <div class="band"><div class="dwrap"><div><h2>${ar ? `محتار بين مشاريع ${escapeHtml(label)}؟` : `Not sure which ${escapeHtml(label)} project fits?`}</h2><p>${ar ? "ابعتلنا الميزانية ونرشحلك أنسب 3 مشاريع." : "Send us your budget and we'll shortlist the best 3 projects."}</p></div><a class="wa" href="https://wa.me/${WHATSAPP_NUMBER}" rel="noopener">${WA_ICON}<span>${ar ? "كلمنا على واتساب" : "Chat on WhatsApp"}</span></a></div></div>`;
