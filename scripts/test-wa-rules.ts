@@ -111,6 +111,25 @@ assert.equal(unitKey({ project_id: "v", unit_type: "Villa", area_sqm: 0 }), "");
 assert.equal(unitToReplace([{ ...oldD5, id: "a", area_sqm: 122 }, { ...oldD5, id: "b", area_sqm: 127 }], newD5), "b");
 assert.equal(unitToReplace([{ ...oldD5, id: "a", area_sqm: 124 }, { ...oldD5, id: "b", area_sqm: 128 }], newD5), null);
 
+// ---- one listing told with more or less detail (16 Dec 2026): Kazumi's studio was two cards, with and without its phase ----
+const card = { id: "card", project_id: "k", phase: "Phase 1", unit_type: "Studio", bedrooms_text: "Studio", area_sqm: 32, starting_price: 1700000, delivery_text: "4 years", finishing: "Fully finished", availability_status: "available", last_updated_at: "2026-12-15T00:00:00Z" };
+const told = { project_id: "k", phase: null, unit_type: "Studio", bedrooms_text: "Studio", area_sqm: 32, starting_price: 1700000 };
+assert.equal(unitToReplace([card], told), "card", "no phase in the message: the same card");
+assert.equal(unitToReplace([card], { ...told, starting_price: 1760000 }), null, "no phase and another price: not sure, so a new card");
+assert.equal(unitToReplace([card], { ...told, phase: "Phase 2" }), null, "two phases are two units");
+assert.equal(unitToReplace([{ ...card, phase: null, bedrooms_text: "Not specified", unit_type: "Duplex" }], { ...told, unit_type: "Duplex", bedrooms_text: "3", starting_price: 1840000 }), "card", "bedrooms missing on one side: up to 10%");
+assert.equal(unitToReplace([{ ...card, phase: null, bedrooms_text: null, unit_type: "Duplex" }], { ...told, unit_type: "Duplex", bedrooms_text: "3", starting_price: 1900000 }), null);
+assert.equal(unitToReplace([{ ...card, finishing: "Core & Shell" }], { ...told, finishing: "Fully finished" }), null);
+assert.equal(unitToReplace([{ ...card, delivery_text: "Ready to move" }], { ...told, delivery_text: "3 years" }), null);
+assert.equal(unitToReplace([{ ...card, unit_type: "Townhouse", unit_type_raw: "Townhouse Corner" }], { ...told, unit_type: "Townhouse", unit_type_raw: "Middle Townhouse" }), null, "corner is not middle");
+assert.equal(unitToReplace([{ ...card, starting_price: 1710000 }], told, () => true), null, "listed the same day with another price: two units");
+// Two cards fit: the one at the same price, the newest; a card off the site never competes with one on it.
+const twin = { ...card, phase: null, id: "twin", last_updated_at: "2026-12-16T00:00:00Z" };
+assert.equal(unitToReplace([{ ...twin, id: "old", last_updated_at: "2026-12-01T00:00:00Z" }, twin], told), "twin");
+assert.equal(unitToReplace([{ ...twin, starting_price: 1500000 }, { ...twin, id: "x", starting_price: 1400000 }], told), null);
+assert.equal(unitToReplace([card, { ...twin, availability_status: "not_confirmed" }], told), "card", "the hidden copy is not brought back");
+assert.equal(unitToReplace([{ ...twin, availability_status: "not_confirmed" }], told), "twin", "alone, it is");
+
 // ---- old unit hidden: new price per m2 is 20%+ above a unit not updated for 30+ days ----
 assert.deepEqual(staleUnits([oldD5], newD5, new Date("2026-11-08T00:00:00Z")), ["954fb762"]);
 assert.deepEqual(staleUnits([{ ...oldD5, last_updated_at: "2026-11-01T00:00:00Z" }], newD5, new Date("2026-11-08T00:00:00Z")), [], "updated a week ago stays");

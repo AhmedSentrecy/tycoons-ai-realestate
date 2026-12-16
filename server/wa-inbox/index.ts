@@ -17,7 +17,7 @@
 // Table: public.wa_unit_inbox, public.wa_groups (see migration.sql). Deploy with verify_jwt = false.
 import { bestUnit, checkReading, identity, matchesSaved, planKey, snapshot } from "./source.ts";
 import {
-  UNIT_TYPES, bedrooms as cleanBedrooms, describe, mainPlan, priceAfterFinishing, sameArea, planFromFields, plans as checkPlans, pricePerMeterOutlier, sameUnit, smallGenericVilla, staleUnits, typeByPrice,
+  UNIT_TYPES, bedrooms as cleanBedrooms, describe, mainPlan, priceAfterFinishing, sameArea, planFromFields, plans as checkPlans, pricePerMeterOutlier, smallGenericVilla, staleUnits, typeByPrice,
   unitKey, unitLabel, unitToReplace, unitType, withinDailyCap, type UnitType,
 } from "./rules.ts";
 import { settleDuplicates } from "./duplicates.ts";
@@ -284,7 +284,7 @@ function replaceTarget(units: Json[], row: Json, messageAt: number | undefined):
 /** An existing unit of the same type and area in the project (the one approval would replace). */
 async function matchUnit(row: Json, messageAt = Date.now()) {
   if (!unitKey(row)) return null;
-  const { data, error } = await db.from("units").select("id,project_id,developer,phase,unit_type,bedrooms_text,area_sqm,last_updated_at")
+  const { data, error } = await db.from("units").select("id,project_id,developer,phase,unit_type,unit_type_raw,bedrooms_text,area_sqm,starting_price,delivery_text,finishing,availability_status,last_updated_at")
     .eq("project_id", text(row.project_id)).limit(1000);
   fail(error);
   return data && data.length < 1000 ? replaceTarget(data as Json[], row, messageAt) : null;
@@ -1096,6 +1096,8 @@ async function list(body: Json) {
   const projectPhotos = new Set<string>();
   /** Every site unit of the waiting units' projects, read once (matching, price rules and phases use the same read). */
   let siteUnits: Promise<Json[]> | undefined;
+  const refused = new Map<number, Doubt>();
+  const matched = new Map<Json, Json>();
   if (status === "pending") {
     // Unmatched units: a name the admin already confirmed links by itself (saved), otherwise the
     // most likely project is suggested for one-click confirmation.
@@ -1133,7 +1135,7 @@ async function list(body: Json) {
       .select("project_id,project_name,unit_type,bedrooms_text,area_sqm,starting_price,decided_at").eq("status", "rejected")
       .order("decided_at", { ascending: false }).limit(5000);
     const projectsRead = async () => projectIds.length
-      ? await db.from("projects").select("id,down_payment_text,installments_text,delivery_text,finishing,area_group,sub_area,location,image_url,gallery_urls").in("id", projectIds)
+      ? await db.from("projects").select("id,developer,down_payment_text,installments_text,delivery_text,finishing,area_group,sub_area,location,image_url,gallery_urls").in("id", projectIds)
       : { data: [], error: null };
     siteUnits = siteUnitsOf(projectIds);
     const [units, { data: projects, error: projectsError }, { data: rejected, error: rejectedError }] = await Promise.all([siteUnits, projectsRead(), rejectedRead()]);
@@ -1153,8 +1155,30 @@ async function list(body: Json) {
         const own = unitsByProject.get(text(row.project_id)) ?? [];
         row.match_unit_id = replaceTarget(own, row, rowDates.get(text(row.message_id)));
         const match = own.find((unit) => unit.id === row.match_unit_id) ?? null;
+        if (match) matched.set(row, match);
+        if (text(row.developer) && norm(row.developer) !== norm(projectById.get(text(row.project_id))?.developer)) refused.set(Number(row.id), "dev_mismatch");
         const filled = fillGaps(row, match, projectById.get(text(row.project_id)) ?? null, own);
         if (Object.keys(filled).length) autoFilled[String(row.id)] = filled;
+      }
+      // What approve() would refuse (checkSourceOrder) is said here, not retried in silence every 15 minutes. A message
+      // older than the one the site's card came from says nothing new: it leaves the queue.
+      const told = await siteSources([...matched.values()]);
+      const closing: Json[] = [];
+      for (const [row, match] of matched) {
+        const sent = rowDates.get(text(row.message_id)), source = told.get(text(match.id));
+        if (!sent || !source) continue;
+        if (cairoDay(sent) === cairoDay(source.at) && planKey(match) !== planKey(row)) refused.set(Number(row.id), refused.get(Number(row.id)) ?? "source_conflict");
+        else if (source.at > sent) {
+          if (source.message && !onlyIds.length) closing.push(row);
+          else refused.set(Number(row.id), refused.get(Number(row.id)) ?? "older_source");
+        }
+      }
+      for (const row of closing) {
+        const { data: closed, error } = await db.from("wa_unit_inbox")
+          .update({ status: "expired", note: `older_than_site_unit:${text(matched.get(row)!.last_updated_at)}`, updated_at: new Date().toISOString() })
+          .eq("id", Number(row.id)).eq("status", "pending").eq("updated_at", row.updated_at).select("id");
+        fail(error);
+        if (closed?.length) rows.splice(rows.indexOf(row), 1);
       }
       // A project with no default finishing whose units on the site all have the same one:
       // suggested as the project's default (the admin confirms it in the project header).
@@ -1244,7 +1268,10 @@ async function list(body: Json) {
       unknownType: (row: Json) => Boolean(text(row.unit_type)) && !fixedType(row, aliases),
       phaseMissing: (row: Json) => !launchUnits[String(row.id)] && prices.checks[String(row.id)]?.phase_missing === true,
     };
-    for (const row of rows) doubts[String(row.id)] = doubtsFor(row, ctx);
+    for (const row of rows) {
+      const why = refused.get(Number(row.id));
+      doubts[String(row.id)] = [...doubtsFor(row, ctx), ...(why ? [why] : [])];
+    }
   }
   // Ready units that would go on the site with no photo at all: the project has none and the site unit
   // they update has none. They are not approved automatically; the admin sees which projects need photos.
@@ -1349,7 +1376,7 @@ async function siteUnitsOf(projectIds: string[]): Promise<Json[]> {
   const parts = await inParallel(chunksOf(ids, 50), async (chunk) => {
     const out: Json[] = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await db.from("units").select("id,project_id,developer,phase,unit_type,bedrooms_text,area_sqm,starting_price,last_updated_at,availability_status,delivery_text,finishing")
+      const { data, error } = await db.from("units").select("id,project_id,developer,phase,unit_type,unit_type_raw,bedrooms_text,area_sqm,starting_price,down_payment_text,installments_text,last_updated_at,availability_status,delivery_text,finishing")
         .in("project_id", chunk).order("id").range(from, from + 999);
       fail(error);
       out.push(...((data ?? []) as Json[]));
@@ -1401,7 +1428,7 @@ async function priceChecks(rows: Json[], dates: Map<string, number> = new Map(),
     const same = own.filter((unit) => Number(unit.starting_price) > 0 && sameKind(unit)
       && cleanBedrooms(unit.bedrooms_text) === cleanBedrooms(row.bedrooms_text) && (!(phased && phase) || norm(unit.phase) === norm(phase)));
     const matchId = replaceTarget(own, row, dates.get(text(row.message_id)));
-    const match = same.find((unit) => text(unit.id) === matchId) ?? null;
+    const match = own.find((unit) => text(unit.id) === matchId && Number(unit.starting_price) > 0) ?? null;
     const ref = match ?? [...same].sort((a, b) => text(b.last_updated_at).localeCompare(text(a.last_updated_at)))[0] ?? null;
     // 13 Dec 2026: a price per m2 far from the project's own units waits for the admin, whatever the type rule says.
     const liveUnits = own.filter((unit) => text(unit.availability_status) === "available" && Number(unit.area_sqm) > 0);
@@ -1498,6 +1525,36 @@ async function save(body: Json, user: AdminUser | null = null) {
   return { item: data };
 }
 
+/**
+ * When what a site card says was told: the date of the WhatsApp message it was last written from, not the moment it was
+ * approved (a message of the 14th approved on the 16th must not hide the one of the 15th). A card edited by hand or
+ * imported since keeps its own last update (message: false).
+ */
+async function siteSources(units: Json[]): Promise<Map<string, { at: number; message: boolean }>> {
+  const out = new Map<string, { at: number; message: boolean }>();
+  for (const unit of units) {
+    const at = Date.parse(text(unit.last_updated_at));
+    if (Number.isFinite(at)) out.set(text(unit.id), { at, message: false });
+  }
+  const written: Json[] = [];
+  await inParallel(chunksOf([...out.keys()], 50), async (chunk) => {
+    const { data, error } = await db.from("wa_unit_inbox").select("id,message_id,result_unit_id,decided_at").eq("status", "approved").in("result_unit_id", chunk).limit(1000);
+    fail(error);
+    written.push(...((data ?? []) as Json[]));
+  });
+  const latest = new Map<string, Json>();
+  for (const row of written) {
+    const before = latest.get(text(row.result_unit_id));
+    if (!before || Date.parse(text(row.decided_at)) > Date.parse(text(before.decided_at))) latest.set(text(row.result_unit_id), row);
+  }
+  const dates = await sourceDates([...latest.values()]);
+  for (const [id, row] of latest) {
+    const sent = dates.get(text(row.message_id));
+    if (sent && Math.abs(out.get(id)!.at - Date.parse(text(row.decided_at))) <= 2 * 60_000) out.set(id, { at: sent, message: true });
+  }
+  return out;
+}
+
 // Read the actual pending rows and message dates directly. list() has side effects.
 async function checkSourceOrder(saved: Json, site?: Json) {
   const { data, error } = await db.from("wa_unit_inbox").select(INBOX_COLUMNS)
@@ -1510,8 +1567,9 @@ async function checkSourceOrder(saved: Json, site?: Json) {
   const dates = await sourceDates(peers);
   const at = dates.get(text(saved.message_id));
   if (!at) throw new HttpError(409, "message_date_missing");
+  const siteAt = site ? (await siteSources([site])).get(text(site.id))?.at : undefined;
   for (const other of [...peers, ...(site ? [site] : [])]) {
-    const when = other === site ? Date.parse(text(other.last_updated_at)) : dates.get(text(other.message_id));
+    const when = other === site ? siteAt : dates.get(text(other.message_id));
     if (!when) throw new HttpError(409, "source_date_missing");
     if (cairoDay(when) === cairoDay(at) && planKey(other) !== planKey(saved)) throw new HttpError(409, "same_day_conflict");
     if (when > at) throw new HttpError(409, "newer_source");
@@ -1536,7 +1594,7 @@ async function approve(user: AdminUser, body: Json) {
   const replaceId = text(body.replace_unit_id);
   // Same gap filling the admin saw in the list (quick approve sends no values).
   const { data: projectRows } = await db.from("projects").select("id,down_payment_text,installments_text,delivery_text,finishing").eq("id", project.id).maybeSingle();
-  const { data: siteUnits, error: siteError } = await db.from("units").select(`id,project_id,developer,phase,unit_type,bedrooms_text,area_sqm,starting_price,availability_status,last_updated_at,${FILL_FIELDS.join(",")}`).eq("project_id", project.id).limit(2000);
+  const { data: siteUnits, error: siteError } = await db.from("units").select(`id,project_id,developer,phase,unit_type,unit_type_raw,bedrooms_text,area_sqm,starting_price,availability_status,last_updated_at,${FILL_FIELDS.join(",")}`).eq("project_id", project.id).limit(2000);
   fail(siteError);
   const own = (siteUnits ?? []) as Json[];
   // Rules of 13 Dec 2026 (rules.ts): a project, a type and an area identify a listing; phase and bedrooms may be
@@ -1596,7 +1654,7 @@ async function approve(user: AdminUser, body: Json) {
   if (replaceId) {
     const { data: unit } = await db.from("units").select(UNIT_COLUMNS).eq("id", replaceId).eq("project_id", project.id).maybeSingle();
     if (!unit) throw new HttpError(404, "unit_not_found");
-    if (!sameUnit(unit as Json, { ...saved, developer: project.developer }) || unit.last_updated_at !== matches[0]?.last_updated_at) {
+    if (unitToReplace([unit as Json], { ...saved, developer: project.developer }) !== replaceId || unit.last_updated_at !== matches[0]?.last_updated_at) {
       throw new HttpError(409, "unit_match_changed");
     }
     before = unit;

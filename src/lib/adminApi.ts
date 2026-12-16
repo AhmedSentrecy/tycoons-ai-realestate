@@ -915,7 +915,8 @@ export type WaDoubt =
   | "missing_payment" | "missing_delivery" | "missing_finishing" | "no_area" | "duplicate" | "rejected_before" | "price_jump"
   | "draft_review" | "draft_researching"
   | "price_review" | "price_suspect" | "phase_raise" | "first_no_phase"
-  | "plan_error" | "price_per_meter" | "unknown_type" | "no_phase";
+  | "plan_error" | "price_per_meter" | "unknown_type" | "no_phase"
+  | "dev_mismatch" | "source_conflict" | "older_source";
 export const WA_DOUBT_LABELS: Record<WaDoubt, string> = {
   no_project: "المشروع مش على الموقع",
   no_name: "اسم المشروع مش واضح",
@@ -942,6 +943,9 @@ export const WA_DOUBT_LABELS: Record<WaDoubt, string> = {
   price_per_meter: "🔴 سعر المتر بعيد عن باقي وحدات المشروع",
   unknown_type: "اسم النوع مش معروف — اختار النوع مرة واحدة",
   no_phase: "المشروع ليه مراحل والوحدة مش مكتوب مرحلتها",
+  dev_mismatch: "المطور في الرسالة غير مطور المشروع",
+  source_conflict: "رسالتين في نفس اليوم بسعر أو نظام سداد مختلف",
+  older_source: "الوحدة اتحدثت على الموقع بعد الرسالة دي",
 };
 /** The fixed unit types of the site (server/wa-inbox/rules.ts UNIT_TYPES): the developer's own name is kept beside it. */
 export const WA_UNIT_TYPES = [

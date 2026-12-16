@@ -346,5 +346,39 @@ await admin({ action: "list", status: "pending" });
 assertEquals([rowOf(raceA.message_id).status, keptRow.finishing ?? ""], ["pending", ""], "the kept row changed meanwhile: both wait");
 db.tables.wa_unit_inbox = inbox().filter((row) => ![raceA.message_id, raceB.message_id].includes(String(row.message_id)));
 
+// ---------- A message with no phase updates the card that has one; refusals are said, older messages leave (16 Dec 2026) ----------
+const card = (o: Row) => ({ ...d5("u-x", {}), project_id: "p-taj", project_name: "Taj City", developer: "Madinet Masr", finishing: "Core & Shell", delivery_text: "3 years", last_updated_at: daysAgo(20), ...o });
+const taj = (o: Row) => unit({ project_name: "Taj City", developer: "Madinet Masr", unit_type: "Duplex", bedrooms_text: "4", finishing: "Core & Shell", delivery_text: "3 years", payment_plans: [plan(5, 10)], ...o });
+db.tables.units.push(card({ id: "u-phase", phase: "Lake Park", unit_type: "Duplex", bedrooms_text: null, area_sqm: 301, starting_price: 20_000_000 }));
+const noPhase = await message("g-mm@g.us", [taj({ area_sqm: 301, starting_price: 20_000_000 })], 2);
+let queue = await admin({ action: "list", status: "pending" });
+assertEquals(rowOf(noPhase.message_id).match_unit_id, "u-phase");
+const cards = db.tables.units.length;
+const updated = await admin({ action: "approve", id: rowOf(noPhase.message_id).id, values: {}, replace_unit_id: "u-phase" });
+assertEquals([updated.status, updated.body.action, db.tables.units.length], [200, "update", cards], "no second card");
+assertEquals([site("u-phase").phase, site("u-phase").bedrooms_text], ["Lake Park", "4"], "the card keeps its phase and gains the bedrooms");
+const why = (row: Row) => (queue.body.doubts[String(row.id)] ?? []) as string[];
+// Approved today from a message of 2 hours ago: an older message leaves the queue, a newer one is not "older" than the approval.
+// (The 7-day rule holds both on arrival; they are put back to waiting, as they would be after it or before the approval.)
+const waits = (sent: { message_id: string }) => Object.assign(rowOf(sent.message_id), { status: "pending", note: null });
+const older = await message("g-mm@g.us", [taj({ area_sqm: 301, starting_price: 20_100_000 })], 24 * 5);
+waits(older);
+await admin({ action: "list", status: "pending" });
+assertEquals(rowOf(older.message_id).status, "expired");
+assert(String(rowOf(older.message_id).note).startsWith("older_than_site_unit:"));
+const newer = await message("g-mm@g.us", [taj({ area_sqm: 301, starting_price: 20_000_000 })], 1);
+waits(newer);
+queue = await admin({ action: "list", status: "pending" });
+assertEquals([rowOf(newer.message_id).status, why(rowOf(newer.message_id)).includes("older_source")], ["pending", false]);
+// A card edited by hand after the message: the admin decides, with the reason shown.
+db.tables.units.push(card({ id: "u-hand", unit_type: "Duplex", bedrooms_text: "4", area_sqm: 331, starting_price: 22_000_000, last_updated_at: daysAgo(1) }));
+const beforeHand = await message("g-mm@g.us", [taj({ area_sqm: 331, starting_price: 22_000_000 })], 24 * 4);
+waits(beforeHand);
+const otherDev = await message("g-mm@g.us", [taj({ area_sqm: 351, starting_price: 23_000_000 })], 2);
+rowOf(otherDev.message_id).developer = "Somebody Else";
+queue = await admin({ action: "list", status: "pending" });
+assert(why(rowOf(beforeHand.message_id)).includes("older_source"));
+assert(why(rowOf(otherDev.message_id)).includes("dev_mismatch"));
+
 console.log("WhatsApp rules of 13 Dec 2026, reader path end to end (test data only): all checks passed");
 Deno.exit(0);

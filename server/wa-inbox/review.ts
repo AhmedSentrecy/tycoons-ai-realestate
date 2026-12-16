@@ -98,6 +98,9 @@ export type Doubt =
   // Price rules (Dec 2026): 10-20% from the site's price = a look; over 20% = most likely wrong; a raise of the
   // whole phase waits as one card; the first unit of its type with no phase shown waits for the admin.
   | "price_review" | "price_suspect" | "phase_raise" | "first_no_phase"
+  // What the approval itself refuses (16 Dec 2026): another developer than the project's, another plan the same day as
+  // the one on the site, or a card updated by hand after this message.
+  | "dev_mismatch" | "source_conflict" | "older_source"
   // Rules of 13 Dec 2026: a payment plan whose numbers do not add up, a price per m2 far from the rest of the
   // project, and a developer product name that is not in the fixed type list yet.
   | "plan_error" | "price_per_meter" | "unknown_type"
