@@ -42,6 +42,8 @@ const intake: Row[] = [];
 let answers: Record<string, Row> = {};
 /** When set, Claude answers with this error status (the API is busy or the request is refused). */
 let apiDown = 0;
+/** wa-inbox does not answer in time. */
+let intakeDown = false;
 const files: Record<string, Uint8Array> = {};
 globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
   const url = String(input instanceof Request ? input.url : input);
@@ -56,6 +58,7 @@ globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
   if (url.endsWith("/functions/v1/wa-inbox")) {
     const form = Object.fromEntries(new URLSearchParams(String(init?.body)));
     if (form.action === "track") return Promise.resolve(new Response(JSON.stringify({ track: true }), { status: 200 }));
+    if (intakeDown) return Promise.reject(new Error("The operation was aborted due to timeout"));
     const units = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(form.units_b64), (c) => c.charCodeAt(0)))).units as Row[];
     intake.push({ message_id: form.message_id, units });
     return Promise.resolve(new Response(JSON.stringify({ stored: units.length }), { status: 200 }));
@@ -245,6 +248,14 @@ for (const status of [429, 529, 401]) {
   assert(claude.length - calls12 <= 3, "one try per worker, then the run stops");
   assertEquals([isWaiting(), logOf("old.busy.0").status], [11, "paused"], `API ${status}: every message still waits`);
 }
+// The cause is not Claude (the file host is down): the message is not handed back, so it cannot block the rest or be paid twice.
+apiDown = 0;
+intakeDown = true;
+calls12 = claude.length;
+await drainNow();
+assertEquals([logOf("old.busy.0").status, Boolean(logOf("old.busy.0").updates_checked_at)], ["error", true]);
+intakeDown = false;
+for (let i = 1; i < 10; i++) Object.assign(logOf(`old.busy.${i}`), { updates_checked_at: null, status: "stored" });
 // A message the API refuses (400) is not tried for ever and does not block the rest.
 apiDown = 400;
 await drainNow();
@@ -257,6 +268,11 @@ for (const line of ["عمولات 6%", "عمولة 5%", "كوميشن 5%", "ان
   assertEquals(projectUpdates([news({ headline_ar: line })]), [], line);
   assertEquals(projectUpdates([news({ installments_text: line })]), [], line);
 }
+for (const line of ["5% للسيلز", "com 5%", "الكوميشن 5%"]) assertEquals(projectUpdates([news({ headline_ar: line })]), [], line);
+// A broker line inside real news: the news stays, the line goes. Words that only look alike stay.
+const mixed = projectUpdates([news({ update_type: "launch", headline_ar: "إطلاق مرحلة جديدة", details: "New phase from EGP 5.5M, 10% down. Commission 4%.", summary_ar: "مرحلة جديدة بمقدم 10%، عمولة 4%" })])[0];
+assertEquals([mixed.details, mixed.summary_ar], ["New phase from EGP 5.5M 10% down.", "مرحلة جديدة بمقدم 10%"]);
+for (const line of ["بدون عمولة إدارية للعميل", "الخطة المعمولة للمرحلة", "No commission for the buyer"]) assertEquals(projectUpdates([news({ headline_ar: line })]).length, 1, line);
 assertEquals(projectUpdates([news()]).length, 1);
 
 console.log(`WhatsApp reader, cost rules of 13 Dec 2026 (test data only): all checks passed — ${claude.length} Claude calls for ${n} messages`);

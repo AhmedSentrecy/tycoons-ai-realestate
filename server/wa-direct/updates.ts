@@ -33,8 +33,10 @@ export const UPDATES_SCHEMA = { type: "object", required: ["updates"], additiona
 
 const text = (value: unknown) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "");
 const key = (value: unknown) => text(value).toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, "");
-/** Broker-only terms: such a line must never reach a customer. */
-const BROKER_ONLY = /commission|incentive|\bbonus|\bbrokers?\b|\bbrokerage|عمول[ةه]|عمولات|كومي?شن|كوميشين|[إا]نسنتيف|[إا]نسنتف|انسينتيف|بونص|حافز|حوافز|بروكر|وسطاء|سماسر[ةه]/i;
+/** Broker-only terms: such words must never reach a customer. "بدون عمولة" (no commission for the buyer) is a customer's line. */
+const BROKER_ONLY = /(?<!\b(?:no|zero|without) )\bcommission|\bcom\.? ?\d+(?:\.\d+)? ?%|incentive|\bbonus|\bbrokers?\b|\bbrokerage|(?<![ء-ي])(?<!بدون )(?<!من غير )(?:و|ب|ال|وال|بال)?(?:عمول[ةه]|عمولات)|كومي?شن|كوميشين|[إا]نسنتيف|[إا]نسنتف|انسينتيف|بونص|حافز|حوافز|بروكر|وسطاء|سماسر[ةه]|للسيلز|لل?مبيعات/i;
+/** The text without its broker-only sentences. */
+const forCustomers = (value: unknown) => text(value).split(/(?<=[.!؟?;])\s+|\s*[،|]\s*|,\s+/).filter((part) => !BROKER_ONLY.test(part)).join(" ").trim();
 const MAX_UPDATES = 12;
 
 /**
@@ -49,15 +51,17 @@ export function projectUpdates(raw: unknown, units: Json[] = []): Json[] {
     if (!item || typeof item !== "object") continue;
     const type = text(item.update_type);
     if (!(UPDATE_TYPES as readonly string[]).includes(type)) continue;
-    const words = [item.headline_ar, item.summary_ar, item.details].map(text);
-    if (!words[0] && !words[2]) continue;
-    if (BROKER_ONLY.test([...words, item.down_payment_text, item.installments_text, item.delivery_text, item.finishing].join(" "))) continue;
+    // A headline about brokers is broker news: dropped. A broker line inside real news: only that line goes.
+    if (BROKER_ONLY.test(text(item.headline_ar))) continue;
+    const words = { headline_ar: text(item.headline_ar), summary_ar: forCustomers(item.summary_ar), details: forCustomers(item.details) };
+    if (!words.details && (text(item.details) || !words.headline_ar)) continue;
+    if (BROKER_ONLY.test([item.down_payment_text, item.installments_text, item.delivery_text, item.finishing].join(" "))) continue;
     const project = text(item.project_name) || "Needs project name";
     if (["payment_plan", "delivery", "finishing"].includes(type) && unitProjects.has(key(project))) continue;
     const once = `${key(project)}|${type}`;
     if (seen.has(once)) continue;
     seen.add(once);
-    out.push({ ...item, project_name: project, valid_until: /^\d{4}-\d{2}-\d{2}$/.test(text(item.valid_until)) ? text(item.valid_until) : "" });
+    out.push({ ...item, ...words, project_name: project, valid_until: /^\d{4}-\d{2}-\d{2}$/.test(text(item.valid_until)) ? text(item.valid_until) : "" });
     if (out.length === MAX_UPDATES) break;
   }
   return out;

@@ -42,9 +42,9 @@ const WAIT_DAYS = 3;
 /** The drain stops starting new readings after this long (the function itself is stopped at 150 seconds). */
 const DRAIN_MS = 60_000;
 /** No new backlog reading starts after this: one long answer must still end inside the function's 150 seconds. */
-const BACKLOG_MS = 40_000;
+const BACKLOG_MS = 30_000;
 /** The API was busy, unreachable or refused us: not the message's fault, so the message is tried again later. */
-const apiUnavailable = (error: unknown) => /^claude_(401|402|403|408|429|5\d\d)\b|ANTHROPIC_API_KEY_missing|credit balance|timed? ?out|network|connection|error sending request/i.test(text((error as Error)?.message || error));
+const apiUnavailable = (error: unknown) => /^claude_(401|402|403|408|429|5\d\d|unreachable)\b|^ANTHROPIC_API_KEY_missing|^claude_400:.*credit balance/i.test(text((error as Error)?.message || error));
 const MAX_SHEET_CHARS = 120_000;
 const KEYWORDS = /sold|reserved|available|price|مباع|اتباع|خلص|محجوز|متاح|سعر|اسعار|أسعار|متر|مليون|مقدم|تقسيط|استلام|شيت|لانش|launch|payment ?plan|backloaded|back ?loaded|installments?|down ?payment|quarterly|خط[ةه] ال?سداد|جدول ال?سداد|نظام ال?سداد|أنظمة ال?سداد|انظمة ال?سداد|سداد|أقساط|اقساط|قسط|دفعات|دفعة|سنوي|ربع ?سنوي|نص ?سنوي|على الاستلام|سنين/i;
 
@@ -243,7 +243,7 @@ export async function logClaudeUsage(source: string, model: string, usage: unkno
 const LONG_TEXT = 1500;
 
 /** `ask`: what is asked for. Default: units and project news; the backlog asks for the news only. */
-async function askClaude(content: unknown[], big: boolean, model: string, source: string, ask = { system: SYSTEM_PROMPT, schema: UNITS_SCHEMA as unknown }): Promise<Json> {
+async function askClaude(content: unknown[], big: boolean, model: string, source: string, ask = { system: SYSTEM_PROMPT, schema: UNITS_SCHEMA as unknown, timeoutMs: 130_000 }): Promise<Json> {
   const s = await settings();
   const key = Deno.env.get("ANTHROPIC_API_KEY") || s.anthropic_api_key;
   if (!key) throw new Error("ANTHROPIC_API_KEY_missing");
@@ -260,7 +260,9 @@ async function askClaude(content: unknown[], big: boolean, model: string, source
       ...(big ? { thinking: { type: "between_tools" } } : {}),
       messages: [{ role: "user", content }],
     }),
-    signal: AbortSignal.timeout(130_000),
+    signal: AbortSignal.timeout(ask.timeoutMs),
+  }).catch((error) => {
+    throw new Error(`claude_unreachable:${text((error as Error)?.message || error).slice(0, 300)}`);
   });
   const data = (await response.json().catch(() => ({}))) as Json;
   if (response.ok) await logClaudeUsage(source, model, data.usage);
@@ -725,7 +727,7 @@ async function readNews(m: Incoming) {
     else if (bytes && m.kind === "pdf" && bytes.length <= 30_000_000) content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: base64(bytes) } });
     else if (!m.body) return;
   }
-  const result = await askClaude(content, false, LIGHT_MODEL, "wa_reader_news", { system: UPDATES_PROMPT, schema: UPDATES_SCHEMA });
+  const result = await askClaude(content, false, LIGHT_MODEL, "wa_reader_news", { system: UPDATES_PROMPT, schema: UPDATES_SCHEMA, timeoutMs: 50_000 });
   // The units of that message are already in the inbox: they say the plans themselves.
   const { data: units } = await db.from("wa_unit_inbox").select("project_name").eq("message_id", m.messageId).limit(50);
   const updates = projectUpdates(result.updates, (units ?? []) as Json[]);
