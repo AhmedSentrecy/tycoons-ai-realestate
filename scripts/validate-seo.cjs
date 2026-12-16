@@ -187,7 +187,13 @@ assert.match(area, /<h1>مستقبل سيتي<\/h1>/);
 assert.match(area, /موقع مستقبل سيتي فين؟/, "Mostakbal City must answer the location query seen in Search Console");
 assert.match(area, /خريطة مشاريع المستقبل سيتي والمطورين/, "Mostakbal City must cover project-map intent without claiming a geographic map");
 assert.match(area, /<h2[^>]*>خريطة المستقبل سيتي بالمشاريع PDF<\/h2>/, "Mostakbal City must answer the projects-map PDF query with its own H2");
-assert.match(area, /16 ماونتن فيو أليفا/, "Mostakbal City map key must list the numbered plots");
+// Dec 2026 layout: the map key is a table (number, project, developer, live price), the projects come
+// before the written guide, and the guide is tables and cards, not running text.
+assert.match(area, /<td class="plot">16<\/td><th scope="row"><a href="\/projects\/mountain-view-aliva--mountain-view">ماونتن فيو أليفا<\/a>/, "Mostakbal City map key must list the numbered plots and link the projects we list");
+assert.equal((area.match(/<td class="plot">/g) || []).length, 24, "Mostakbal City map key must list all 24 plots");
+assert.ok(area.indexOf('id="map"') < area.indexOf('id="projects"') && area.indexOf('id="projects"') < area.indexOf("مستقبل سيتي في سطور</h2>"), "map, then projects, then the written guide");
+for (const [, text] of area.matchAll(/<p(?:\s[^>]*)?>([\s\S]*?)<\/p>/g)) assert.ok(text.replace(/<[^>]+>/g, "").split(/\s+/).length <= 70, `no long paragraphs on the Mostakbal City page: ${text.slice(0, 60)}`);
+assert.doesNotMatch(area, /أكر(?![\u0600-\u06FF])/, "land area in feddan only");
 assert.doesNotMatch(area, /midar\.org/, "no external website may appear on the page");
 assert.match(area, /هل الاستثمار العقاري في مستقبل سيتي مناسب؟/, "Mostakbal City must cover investment intent with a non-guaranteed answer");
 assert.match(area, /الماستر بلان ومراحل مستقبل سيتي/, "Mostakbal City must cover the master-plan intent seen in Search Console");
