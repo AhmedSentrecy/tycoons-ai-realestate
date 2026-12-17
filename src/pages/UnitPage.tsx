@@ -6,7 +6,7 @@ import { Link, useParams } from "react-router";
 import { useScrollTopOnNavigation } from "@/hooks/useScrollTopOnNavigation";
 import { unitInquiry } from "../../netlify/functions/_inventory-facts.cjs";
 import { hasDiscountedPlan, planRows, plansSentence, projectPlanText } from "../../netlify/functions/_payment-plans.cjs";
-import { windowLines, windowSentence, withoutConfirmed } from "../../netlify/functions/_payment-window.cjs";
+import { offerParts, windowLines, windowSentence, withoutConfirmed } from "../../netlify/functions/_payment-window.cjs";
 import { unitPath } from "@/lib/unitUrl";
 import {
   ArrowLeft,
@@ -270,7 +270,7 @@ export default function UnitPage() {
       {payment.base.length > 0 && <section id="payment-now" className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">
         <h2 className="text-2xl font-extrabold">نظام السداد</h2>
         {payment.base.map((plan) => <p key={plan.text} className="mt-4 font-bold leading-loose">{plan.text}.</p>)}
-        {payment.offers.map((offer) => <p key={offer.text} className="mt-4 rounded-2xl border border-[#e0b64a] bg-[#fff8e6] p-5 leading-loose"><span className="ml-2 rounded-full bg-[#b7791f] px-3 py-1 text-xs font-bold text-white">عرض</span>{offer.text}.</p>)}
+        {payment.offers.map((offer) => { const { title, detail } = offerParts(offer); return <div key={offer.text} className="mt-4 rounded-2xl border border-[#e0b64a] bg-[#fff8e6] p-5 leading-loose"><p className="font-extrabold text-[#8a5a12]">{title}</p>{detail && <p>{detail}.</p>}</div>; })}
       </section>}
 
       {plans.length > 0 && <section id="payment-plans" className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">

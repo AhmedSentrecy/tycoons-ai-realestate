@@ -101,6 +101,7 @@ declare module "*netlify/functions/_payment-window.cjs" {
   export function windowLines(win: PaymentWindow | null | undefined, now?: Date): PaymentWindow;
   export function withoutConfirmed(plans: unknown, win: PaymentWindow | null | undefined): unknown;
   export function windowSentence(win: PaymentWindow | null | undefined, now?: Date): string;
+  export function offerParts(offer: PaymentLine): { title: string; detail: string };
   export function windowHtml(win: PaymentWindow | null | undefined, now?: Date): string;
 }
 

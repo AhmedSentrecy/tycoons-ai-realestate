@@ -49,12 +49,19 @@ function windowSentence(win, now = new Date()) {
   return [...base.map((plan) => `${plan.text}.`), ...offers.map((offer) => `وفيه ${offer.text}.`)].join(" ");
 }
 
+/** "عرض لحد 31 ديسمبر (13 سنة بدل 12 سنة): المقدم ..." -> its headline and its details. */
+function offerParts(offer) {
+  const text = clean(offer && offer.text);
+  const at = text.indexOf(": ");
+  return at > 0 ? { title: text.slice(0, at), detail: text.slice(at + 2) } : { title: text, detail: "" };
+}
+
 function windowHtml(win, now = new Date()) {
   const { base, offers } = windowLines(win, now);
   if (!base.length) return "";
   return `<section id="payment-now"><h2>نظام السداد</h2>
   ${base.map((plan) => `<p><strong>${escape(plan.text)}.</strong></p>`).join("")}
-  ${offers.map((offer) => `<p class="payment-offer" style="border:1px solid #e0b64a;background:#fff8e6;border-radius:12px;padding:14px 16px"><span class="tag" style="position:static;background:#b7791f">عرض</span> ${escape(offer.text)}.</p>`).join("")}</section>`;
+  ${offers.map((offer) => { const { title, detail } = offerParts(offer); return `<div class="payment-offer" style="border:1px solid #e0b64a;background:#fff8e6;border-radius:12px;padding:14px 16px"><strong style="color:#8a5a12">${escape(title)}</strong>${detail ? `<br>${escape(detail)}.` : ""}</div>`; }).join("")}</section>`;
 }
 
-module.exports = { publicWindow, windowLines, withoutConfirmed, windowSentence, windowHtml, cairoDay };
+module.exports = { publicWindow, windowLines, withoutConfirmed, windowSentence, windowHtml, offerParts, cairoDay };

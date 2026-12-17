@@ -20,7 +20,7 @@ assert.ok(!JSON.stringify(win).includes("plan_id"), "no internal ids reach a pag
 assert.equal(windowLines(win, during).offers.length, 1);
 assert.equal(windowLines(win, after).offers.length, 0, "the offer is gone on 1 January, Cairo time");
 assert.equal(windowLines(win, after).base.length, 1, "the base plan stays");
-assert.ok(windowHtml(win, during).includes(">عرض</span>") && windowHtml(win, during).includes("13 سنة بدل 12 سنة"));
+assert.ok(windowHtml(win, during).includes("عرض لحد 31 ديسمبر (13 سنة بدل 12 سنة)</strong>") && windowHtml(win, during).includes("13 سنة بدل 12 سنة"));
 assert.ok(!windowHtml(win, after).includes("13 سنة"));
 assert.equal(windowSentence(win, after), "المقدم 1.5%، وبعد شهر 1.5%، والباقي على 12 سنة.");
 for (const none of [null, undefined, {}, { base: [] }, { ...raw, price_settled: false }, { ...raw, phase_unknown: true }]) {
