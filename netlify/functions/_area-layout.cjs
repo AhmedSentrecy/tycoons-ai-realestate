@@ -30,7 +30,7 @@ const PLOTS = [
   [19, "أرض من غير اسم مشروع معلن", "Unnamed plot", "TAW", "TAW"],
   [20, "بارك سنترال", "Park Central", "حسن علام", "Hassan Allam", "park-central-terraces--hassan-allam"],
   [21, "كوكون", "KUKŪN", "ذا لاند ديفلوبرز", "The Land Developers"],
-  [22, "ذا باترفلاي", "The Butterfly", "مدينة مصر", "Madinet Masr", "the-butterfly--madinet-masr"],
+  [22, "ذا بترفلاي", "The Butterfly", "مدينة مصر", "Madinet Masr", "the-butterfly--madinet-masr"],
   [23, "سمو بوليفارد", "Sumou Boulevard", "أدير وباراجون", "Adeer and Paragon"],
   [24, "سيتيزن", "cityzen", "القمزي", "Al Qamzi", "cityzen--al-qamzi-developments"],
 ];
@@ -45,7 +45,7 @@ const UNNUMBERED = [
   ["ذا فاليز", "The Valleys", "حسن علام", "Hassan Allam", "the-valleys--hassan-allam"],
   ["روزيل", "Rosail", "خالد صبري القابضة", "Khaled Sabry Holding", "rosail--khaled-sabry-holding"],
   ["مونارك ريزيدنس", "Monark Residence", "رويال للتطوير العقاري", "Royal Development", "monark-residence--royal-development"],
-  ["مونت نابليوني", "Montenapoleone", "ريبورتاج", "Reportage", "montenapoleone--reportage-properties"],
+  ["مونتي نابوليوني", "Montenapoleone", "ريبورتاج", "Reportage", "montenapoleone--reportage-properties"],
   ["ميفيدا جاردنز", "Mivida Gardens", "إعمار مصر", "Emaar Misr"],
 ];
 
@@ -92,7 +92,7 @@ const AREA_LAYOUTS = {
         { heading: "كمبوندات ومولات المستقبل سيتي بأساميها", blocks: [
           { unnumbered: true },
           { h3: "المولات والمشاريع التجارية" },
-          { table: { head: ["المول", "المطور", "تفاصيل"], rows: [["ميركاتو (Mercato)", "مدار", "مول مفتوح في المرحلة التالتة"], ["كوفلو أو كوفولو (Coflow)", "تطوير مصر", "جوه بلوم فيلدز: مكاتب وعيادات ومحلات"], ["مونت نابليوني (Via Montenapoleone)", "ريبورتاج", "تجاري وإداري وطبي ومعاه سكني"], ["ميوز (Muse)", "المطورون العرب القابضة", "مول تجاري"], ["بالس (Pulse)", "ميلي للتطوير", "التسليم المعلن 2027"]] } },
+          { table: { head: ["المول", "المطور", "تفاصيل"], rows: [["ميركاتو (Mercato)", "مدار", "مول مفتوح في المرحلة التالتة"], ["كوفلو أو كوفولو (Coflow)", "تطوير مصر", "جوه بلوم فيلدز: مكاتب وعيادات ومحلات"], ["مونتي نابوليوني (Via Montenapoleone)", "ريبورتاج", "تجاري وإداري وطبي ومعاه سكني"], ["ميوز (Muse)", "المطورون العرب القابضة", "مول تجاري"], ["بالس (Pulse)", "ميلي للتطوير", "التسليم المعلن 2027"]] } },
           { note: "كوكون من ذا لاند ديفلوبرز على حوالي 6 كيلو من طريق السويس، قريب من بلوم فيلدز وتالدا، والتسليم المعلن حوالي 2030. ولو مشروعك مش في القايمة، ابعتلنا اسمه على واتساب." },
         ] },
         { heading: "أسعار مشاريع مستقبل سيتي 2026", blocks: [

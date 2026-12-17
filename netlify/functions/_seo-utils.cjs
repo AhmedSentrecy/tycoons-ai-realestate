@@ -290,7 +290,7 @@ const AREA_SEARCH_CONTENT = {
         ],
         [
           "فين ألاقي خريطة المستقبل سيتي بالمشاريع PDF؟",
-          "الخريطة الرسمية في بروشور مدار، وفيها 24 قطعة مرقّمة: بلوم فيلدز رقم 9، وهاب تاون 12، وأليفا 16، وبارك سنترال 20، وذا باترفلاي 22. المفتاح كامل في الصفحة دي، وبنبعتلك الخريطة PDF على واتساب مع مكان مشروعك وأقرب مدخل ليه."
+          "الخريطة الرسمية في بروشور مدار، وفيها 24 قطعة مرقّمة: بلوم فيلدز رقم 9، وهاب تاون 12، وأليفا 16، وبارك سنترال 20، وذا بترفلاي 22. المفتاح كامل في الصفحة دي، وبنبعتلك الخريطة PDF على واتساب مع مكان مشروعك وأقرب مدخل ليه."
         ]
       ],
     },
@@ -3113,6 +3113,7 @@ function arabicProjectName(slug) {
   const entry = PROJECT_NAMES_AR[String(slug || "")];
   if (!entry) return "";
   const { tidyArabicName } = require("./_unit-labels.cjs");
+  if (entry.name) return tidyArabicName(entry.name);
   const fromTitle = String(entry.title || "").split(/\s+20\d\d|\s+—\s+/)[0].trim();
   if (fromTitle) return tidyArabicName(fromTitle);
   return tidyArabicName(String(entry.h1 || "").split(/\s+—\s+/)[0].trim());

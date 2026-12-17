@@ -39,4 +39,21 @@ for (const slug of ["al-burouj--imkan-misr", "hydepark-new-cairo--hydepark-devel
   const guide = require("../content/project-articles.source.json").projects[slug];
   ok(guide && /^كمبوند /.test(guide.ar.seo_title), `${slug}: Arabic title starts with «كمبوند»`);
 }
+// Names people type in Google (Search Console, Dec 2026) lead the title and H1; other spellings stay in the intro.
+const guides = require("../content/project-articles.source.json").projects;
+for (const [slug, searched, others] of [
+  ["montenapoleone--reportage-properties", "مونتي نابوليوني المستقبل سيتي", ["مونت نابليوني", "مونتينابوليوني"]],
+  ["the-butterfly--madinet-masr", "ذا بترفلاي المستقبل سيتي", ["ذا باترفلاي"]],
+]) {
+  const { ar } = guides[slug];
+  ok(ar.seo_title.includes(searched) && ar.seo_title.length <= 60 && ar.h1.includes(searched), `${slug}: title and H1 use «${searched}»`);
+  const intro = JSON.stringify(ar.article_sections[0]);
+  for (const other of others) ok(intro.includes(other), `${slug}: intro also names «${other}»`);
+}
+ok(JSON.stringify(guides["jefaira--inertia-egypt"].ar.article_sections[0]).includes("قرية جيفيرا"), "Jefaira intro names the searched spelling");
+for (const [from, to] of [["/ar/developers/al-dawlia-boutique-developments", "/ar/developers/al-dawlia-developments"], ["/en/developers/al-dawlia-boutique-developments", "/en/developers/al-dawlia-developments"], ["/en/guides/caesar-sodic-north-coast-location-guide", "/en/projects/caesar--sodic"]]) {
+  const at = netlify.indexOf(`from = "${from}"`);
+  ok(at > -1 && netlify.slice(at, at + 260).includes(`to = "${to}"\n  status = 301`), `${from}: 301 to ${to}`);
+}
+
 console.log(`Merged article tests passed (${checks} checks).`);
