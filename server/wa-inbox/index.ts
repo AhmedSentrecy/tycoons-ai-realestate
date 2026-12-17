@@ -1528,8 +1528,10 @@ async function save(body: Json, user: AdminUser | null = null) {
 
 /**
  * When what a site card says was told: the date of the WhatsApp message it was last written from, not the moment it was
- * approved (a message of the 14th approved on the 16th must not hide the one of the 15th). A card edited by hand or
- * imported since keeps its own last update (message: false).
+ * approved (a message of the 14th approved on the 16th must not hide the one of the 15th). The newest message ever put on
+ * the card counts, even when an older one was approved over it later (Ahmed, 17 Dec 2026: the newest message wins; an old
+ * one goes on the site only when there is nothing newer about that unit). A card edited by hand or imported since keeps
+ * its own last update (message: false).
  */
 async function siteSources(units: Json[]): Promise<Map<string, { at: number; message: boolean }>> {
   const out = new Map<string, { at: number; message: boolean }>();
@@ -1539,7 +1541,7 @@ async function siteSources(units: Json[]): Promise<Map<string, { at: number; mes
   }
   const written: Json[] = [];
   await inParallel(chunksOf([...out.keys()], 50), async (chunk) => {
-    const { data, error } = await db.from("wa_unit_inbox").select("id,message_id,result_unit_id,decided_at").eq("status", "approved").in("result_unit_id", chunk).limit(1000);
+    const { data, error } = await db.from("wa_unit_inbox").select("id,message_id,result_unit_id,decided_at,area_sqm").eq("status", "approved").in("result_unit_id", chunk).limit(1000);
     fail(error);
     written.push(...((data ?? []) as Json[]));
   });
@@ -1548,10 +1550,17 @@ async function siteSources(units: Json[]): Promise<Map<string, { at: number; mes
     const before = latest.get(text(row.result_unit_id));
     if (!before || Date.parse(text(row.decided_at)) > Date.parse(text(before.decided_at))) latest.set(text(row.result_unit_id), row);
   }
-  const dates = await sourceDates([...latest.values()]);
+  const dates = await sourceDates(written);
+  const areas = new Map(units.map((unit) => [text(unit.id), Number(unit.area_sqm)]));
+  const newest = new Map<string, number>();
+  for (const row of written) {
+    // Only messages about this very area: a near one that once replaced the card was another unit.
+    const id = text(row.result_unit_id), sent = dates.get(text(row.message_id)) ?? 0;
+    if (Number(row.area_sqm) === areas.get(id)) newest.set(id, Math.max(newest.get(id) ?? 0, sent));
+  }
   for (const [id, row] of latest) {
     const sent = dates.get(text(row.message_id));
-    if (sent && Math.abs(out.get(id)!.at - Date.parse(text(row.decided_at))) <= 2 * 60_000) out.set(id, { at: sent, message: true });
+    if (sent && Math.abs(out.get(id)!.at - Date.parse(text(row.decided_at))) <= 2 * 60_000) out.set(id, { at: Math.max(sent, newest.get(id) ?? 0), message: true });
   }
   return out;
 }
