@@ -1540,8 +1540,8 @@ async function siteSources(units: Json[]): Promise<Map<string, { at: number; mes
     if (Number.isFinite(at)) out.set(text(unit.id), { at, message: false });
   }
   const written: Json[] = [];
-  await inParallel(chunksOf([...out.keys()], 50), async (chunk) => {
-    const { data, error } = await db.from("wa_unit_inbox").select("id,message_id,result_unit_id,decided_at,area_sqm").eq("status", "approved").in("result_unit_id", chunk).limit(1000);
+  await inParallel(chunksOf([...out.keys()], 25), async (chunk) => {
+    const { data, error } = await db.from("wa_unit_inbox").select("id,message_id,result_unit_id,decided_at,area_sqm").eq("status", "approved").in("result_unit_id", chunk).order("decided_at", { ascending: false }).limit(1000);
     fail(error);
     written.push(...((data ?? []) as Json[]));
   });

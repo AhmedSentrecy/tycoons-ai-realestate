@@ -5,13 +5,13 @@
 
 /** A line with a unit's price: "• 2BR from 9,540,000", "* Standalone 175m: 25.5M", "💰 6.3 مليون". */
 const PRICED = /\d{1,3}(?:[,،.]\d{3}){2}|\b\d{7,9}\b|\d+(?:[.,]\d+)?\s*(?:m|mn|million)\b(?!\s*(?:²|2|sq|متر))|مليون/i;
-// "120m" alone is an area; "7.5M" / "8M" alone is a price.
-const AREA_ONLY = /^\D*\d{2,4}\s*(?:m|m2|m²|[sS][qQ][mM]|متر|م)\b[^\d]*$/;
-export const pricedLine = (line: string) => PRICED.test(line) && !AREA_ONLY.test(line);
+// "120m" is an area, not 120 million; "7.5M" / "8M" is a price.
+const AREA = /\d{2,4}(?:\.\d+)?\s*(?:m²|m2|[sS][qQ]\.?\s?[mM]|متر|م)(?![\p{L}\d])|\b\d{2,4}\s*m(?![\p{L}\d²])/gu;
+export const pricedLine = (line: string) => PRICED.test(line.replace(AREA, " "));
 
 /** More priced lines than this is read in parts; a part holds about PART_LINES of them (5 more at the end). */
 export const LONG_LIST = 35;
-const PART_LINES = 22;
+const PART_LINES = 15;
 const MAX_PARTS = 8;
 
 /** [from, to) line ranges covering the whole text, cut at a blank or separator line where one is near; [] = not long. */
@@ -29,7 +29,12 @@ export function listParts(body: string): [number, number][] {
     if (!lines[i].trim() && count >= size * 2 / 3) soft = i;
     if (priced[i]) {
       if (count === size) {
-        const cut = soft > from ? soft : i;
+        let cut = soft;
+        if (cut <= from) {
+          // No blank line near: the name and the area written just above this price belong to it.
+          cut = i;
+          while (cut - 1 > from && lines[cut - 1].trim() && !priced[cut - 1]) cut--;
+        }
         parts.push([from, cut]);
         count = priced.slice(cut, i).filter(Boolean).length;
         from = cut;
@@ -48,7 +53,7 @@ export function listParts(body: string): [number, number][] {
 export function partText(body: string, [from, to]: [number, number], index: number, count: number): string {
   const lines = body.split("\n");
   return [
-    `(A long list, read in ${count} parts; this is part ${index + 1}. Read ALL of it for context: a project, phase, payment plan, delivery or finishing written above the marked lines, or in a general note anywhere, still applies to them. Return ONLY the units and the project news written between <<<PART>>> and <<<END PART>>>; the other lines are read by another call.)`,
+    `(A long list, read in ${count} parts; this is part ${index + 1}. Read ALL of it for context: a project, phase, payment plan, delivery or finishing written above the marked lines, or in a general note anywhere, still applies to them. Return ONLY the units and the project news written between <<<PART>>> and <<<END PART>>>; the other lines are read by another call. The rule of one row per project, phase, type and bedrooms counts inside the marked lines only.)`,
     ...lines.slice(0, from), "<<<PART>>>", ...lines.slice(from, to), "<<<END PART>>>", ...lines.slice(to),
   ].join("\n");
 }

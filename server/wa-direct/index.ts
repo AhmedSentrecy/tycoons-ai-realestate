@@ -602,7 +602,12 @@ async function readMessage(m: Incoming) {
   const contents = ranges.length ? ranges.map((range, i) => [{ type: "text", text: header(partText(body, range, i, ranges.length)) }]) : [content];
   let checked = "", noRoom = "";
   const results = await Promise.all(contents.map(async (one) => {
-    let answer = await askClaude(one, big, first, `wa_reader_${kind}`);
+    // A part the API refused for a moment (busy, rate limit) is asked once more: the others are already paid for.
+    let answer = await askClaude(one, big, first, `wa_reader_${kind}`).catch(async (error) => {
+      if (!ranges.length || !/^claude_(408|429|5\d\d|unreachable)\b/.test(text((error as Error)?.message))) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+      return await askClaude(one, big, first, `wa_reader_${kind}`);
+    });
     if (mode === "two_step" && first !== STRONG_MODEL && answer.is_inventory === true) {
       const why = needsSecondRead(answer.units, kind);
       if (why) {
@@ -634,16 +639,21 @@ async function readMessage(m: Incoming) {
   if (result.is_inventory !== true || !units.length) {
     return await logUpdate(logId, { status: updates.length ? "project_update" : "not_inventory", units_found: 0, error: text(result.message_note).slice(0, 500) || null });
   }
-  const stored = await waInbox({
-    action: "intake_batch",
-    units_b64: base64(new TextEncoder().encode(JSON.stringify({ units }))),
-    source_group: m.groupName,
-    source_group_id: m.groupId,
-    sender: m.sender,
-    message_id: m.messageId,
-    image_url: m.mediaUrl,
-  });
-  await logUpdate(logId, { status: "stored", units_found: units.length, units_stored: Number(stored.stored ?? 0), error: [ranges.length ? `read in ${ranges.length} parts` : "", checked ? `read twice: ${checked}` : ""].filter(Boolean).join("; ") || null });
+  // wa-inbox takes at most 100 units a call, one after the other: a long list goes 50 at a time.
+  let storedCount = 0;
+  for (let i = 0; i < units.length; i += 50) {
+    const stored = await waInbox({
+      action: "intake_batch",
+      units_b64: base64(new TextEncoder().encode(JSON.stringify({ units: units.slice(i, i + 50) }))),
+      source_group: m.groupName,
+      source_group_id: m.groupId,
+      sender: m.sender,
+      message_id: m.messageId,
+      image_url: m.mediaUrl,
+    });
+    storedCount += Number(stored.stored ?? 0);
+  }
+  await logUpdate(logId, { status: "stored", units_found: units.length, units_stored: storedCount, error: [ranges.length ? `read in ${ranges.length} parts` : "", checked ? `read twice: ${checked}` : ""].filter(Boolean).join("; ") || null });
 }
 
 /**
