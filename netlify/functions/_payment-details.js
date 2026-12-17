@@ -122,27 +122,32 @@ async function confirmedPaymentFor(unit) {
       // A caller may keep one payment text for a whole project, and phases have different plans: the text says whose it is,
       // from the unit's own phase: the name a unit is shown with can be another phase's.
       only_for: [win.place || unit.project_name, unit.unit_type].map((value) => clean(value, 120)).filter(Boolean).join(" · "),
+      spoken: windowText.windowSpoken(win),
       base: win.base.map((plan) => plan.text),
       // Money ready to say, with the price it was worked out from: another unit has another amount.
       ...(win.base[0].first_payment ? { first_payment_amount: win.base[0].first_payment } : {}),
-      ...(win.offers.length ? { offers: win.offers.map((offer) => ({ text: offer.text, valid_until: offer.valid_until })) } : {}),
-      notice: "Confirmed by Tycoons, for the phase and unit type in only_for: other units of the project have their own plan. Say the base plan and the offer as two separate things, and give every payment on its own: never add the down payments together. first_payment_amount belongs only to the price written in it. Do not work out any amount or monthly instalment that is not written here.",
+      offers: win.offers.map((offer) => ({ text: offer.text, valid_until: offer.valid_until })),
+      ...(win.offers.length ? {} : { no_offer: "No offer that changes this plan is running on this phase and unit type: an extra instalment year or other years belong to other phases." }),
+      notice: "Confirmed by Tycoons, for the phase and unit type in only_for: other units of the project have their own plan. A question about the payment plan or the down payment is answered with spoken, whole and as written. The base plan and the offer are two separate things: give every payment on its own and never add the down payments together. first_payment_amount belongs only to the price written in it. Do not work out any amount or monthly instalment that is not written here.",
     },
   };
 }
 
 /**
- * One result with its confirmed payment inside payment_details (the field every reader already takes). The project's older
- * payment texts, which may say something else, are left out, and the plan also stands as the newest payment_plan update:
- * Sara's instalment check compares with that list, so she never works out an instalment this plan does not support.
+ * One result with its confirmed payment inside payment_details (the field every reader already takes). A confirmed place has one
+ * voice: the project's older payment texts, its other offers and applied offer updates are left out, because they speak about the
+ * whole project or another phase (Royal Residence was given the extra year of its neighbours, 17 Dec 2026). The plan also stands
+ * as the newest payment_plan update: Sara's instalment check compares with that list, so she never works out an instalment this
+ * plan does not support.
  */
 export async function withConfirmedPayment(entry, unit) {
   const payment = unit ? await confirmedPaymentFor(unit) : null;
   if (!payment) return entry;
   const { win, said } = payment;
-  const { project_plan: plan, latest_updates: updates, ...kept } = entry.payment_details || {};
+  const { project_plan: plan, latest_updates: updates, current_offer: _offer, ...kept } = entry.payment_details || {};
   const place = plan ? Object.fromEntries(Object.entries(plan).filter(([key]) => !["down_payment", "installments", "description"].includes(key))) : {};
-  const older = (updates || []).filter((update) => update.type !== "payment_plan" && !(update.type === "offer" && win.offers.length));
+  const older = (updates || []).filter((update) => update.type !== "payment_plan" && update.type !== "offer")
+    .map(({ down_payment: _down, installments: _years, ...update }) => update);
   const base = win.base.find((item) => item.method === "installments") || win.base[0];
   return {
     ...entry,

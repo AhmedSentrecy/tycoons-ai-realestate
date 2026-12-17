@@ -58,6 +58,21 @@ function offerParts(offer) {
   return at > 0 ? { title: text.slice(0, at), detail: text.slice(at + 2) } : { title: text, detail: "" };
 }
 
+/**
+ * One ready answer for a voice: the base plan, then the offer as an offer. An offer that starts with the same down payments
+ * says only what it changes, so it is short enough to be said whole; otherwise it is said in full.
+ */
+function windowSpoken(win, now = new Date()) {
+  const { base, offers } = windowLines(win, now);
+  if (!base.length) return "";
+  const cut = base[0].text.indexOf("والباقي ");
+  const start = cut > 0 ? base[0].text.slice(0, cut) : "";
+  return [...base.map((plan) => `${plan.text}.`), ...offers.map((offer) => {
+    const { title, detail } = offerParts(offer);
+    return base.length === 1 && start && detail.startsWith(`${start}والباقي `) ? `وفيه ${title}: نفس المقدم، ${detail.slice(start.length)}.` : `وفيه ${offer.text}.`;
+  })].join(" ");
+}
+
 function windowHtml(win, now = new Date()) {
   const { base, offers } = windowLines(win, now);
   if (!base.length) return "";
@@ -66,4 +81,4 @@ function windowHtml(win, now = new Date()) {
   ${offers.map((offer) => { const { title, detail } = offerParts(offer); return `<div class="payment-offer" style="border:1px solid #e0b64a;background:#fff8e6;border-radius:12px;padding:14px 16px"><strong style="color:#8a5a12">${escape(title)}</strong>${detail ? `<br>${escape(detail)}.` : ""}</div>`; }).join("")}</section>`;
 }
 
-module.exports = { publicWindow, windowLines, withoutConfirmed, windowSentence, windowHtml, offerParts, cairoDay };
+module.exports = { publicWindow, windowLines, withoutConfirmed, windowSentence, windowSpoken, windowHtml, offerParts, cairoDay };
