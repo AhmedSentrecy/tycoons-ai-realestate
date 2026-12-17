@@ -113,26 +113,46 @@ export async function paymentDetailsFor(unit, now = Date.now()) {
  * The unit's confirmed payment from the one window, ready to say: the base plan, and the running offer named as an offer.
  * null when nothing is confirmed: the caller then keeps the older fields.
  */
-export async function confirmedPaymentFor(unit) {
-  const { base, offers } = windowText.windowLines(await windowFetch.fetchPaymentWindow(unit?.id || unit?.supabase_id));
-  if (!base.length) return null;
+async function confirmedPaymentFor(unit) {
+  const win = windowText.windowLines(await windowFetch.fetchPaymentWindow(unit?.id));
+  if (!win.base.length) return null;
   return {
-    base: base.map((plan) => plan.text),
-    ...(offers.length ? { offers: offers.map((offer) => ({ text: offer.text, valid_until: offer.valid_until })) } : {}),
-    notice: "Confirmed by Tycoons. Say the base plan and the offer as two separate things, and give every payment on its own: never add the down payments together. Do not work out a monthly instalment that is not written here.",
+    win,
+    said: {
+      // A caller may keep one payment text for a whole project, and phases have different plans: the text says whose it is.
+      only_for: [unit.project_name, unit.unit_type].map((value) => clean(value, 120)).filter(Boolean).join(" · "),
+      base: win.base.map((plan) => plan.text),
+      ...(win.offers.length ? { offers: win.offers.map((offer) => ({ text: offer.text, valid_until: offer.valid_until })) } : {}),
+      notice: "Confirmed by Tycoons, for the phase and unit type in only_for: other units of the project have their own plan. Say the base plan and the offer as two separate things, and give every payment on its own: never add the down payments together. Do not work out a monthly instalment that is not written here.",
+    },
   };
 }
 
-/** One result with its confirmed payment: the older payment texts of the project, which may say something else, are left out. */
+/**
+ * One result with its confirmed payment inside payment_details (the field every reader already takes). The project's older
+ * payment texts, which may say something else, are left out, and the plan also stands as the newest payment_plan update:
+ * Sara's instalment check compares with that list, so she never works out an instalment this plan does not support.
+ */
 export async function withConfirmedPayment(entry, unit) {
   const payment = unit ? await confirmedPaymentFor(unit) : null;
   if (!payment) return entry;
-  const { payment_details: details, ...rest } = entry;
-  const { project_plan: plan, latest_updates: updates, ...kept } = details || {};
-  const other = (updates || []).filter((update) => !["payment_plan", "offer"].includes(update.type));
+  const { win, said } = payment;
+  const { project_plan: plan, latest_updates: updates, ...kept } = entry.payment_details || {};
   const place = plan ? Object.fromEntries(Object.entries(plan).filter(([key]) => !["down_payment", "installments", "description"].includes(key))) : {};
-  const next = { ...kept, ...(Object.keys(place).length ? { project_plan: place } : {}), ...(other.length ? { latest_updates: other } : {}) };
-  return { ...rest, confirmed_payment: payment, ...(Object.keys(next).some((key) => key !== "notice") ? { payment_details: next } : {}) };
+  const older = (updates || []).filter((update) => update.type !== "payment_plan" && !(update.type === "offer" && win.offers.length));
+  const base = win.base.find((item) => item.method === "installments") || win.base[0];
+  return {
+    ...entry,
+    payment_details: {
+      confirmed_payment: said,
+      ...kept,
+      ...(Object.keys(place).length ? { project_plan: place } : {}),
+      latest_updates: [
+        { type: "payment_plan", date: windowText.cairoDay(), down_payment: `${base.down_payment_pct}%`, ...(base.years ? { installments: `${base.years} years` } : {}), details: base.text },
+        ...older,
+      ],
+    },
+  };
 }
 
 /** Full expert card for one unit's project, or null when the project has no reviewed card. */

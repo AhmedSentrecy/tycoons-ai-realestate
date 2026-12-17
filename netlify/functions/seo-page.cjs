@@ -312,6 +312,8 @@ exports.handler = async function handler(event) {
         ...CACHE_HEADERS,
         // A new launch must show the same day: this page is cached 10 minutes, not an hour.
         ...(type === "launches" ? { "cache-control": "public, max-age=0, s-maxage=600", "netlify-cdn-cache-control": "public, durable, s-maxage=600, stale-while-revalidate=3600" } : {}),
+        // A page that names a running offer must lose it soon after its last day: no week-long stale copy.
+        ...(type === "unit" && html.includes('class="payment-offer"') ? { "cache-control": "public, max-age=0, s-maxage=3600, stale-while-revalidate=3600", "netlify-cdn-cache-control": "public, durable, s-maxage=3600, stale-while-revalidate=3600" } : {}),
         "content-language": lang,
         "content-type": "text/html; charset=utf-8",
       },

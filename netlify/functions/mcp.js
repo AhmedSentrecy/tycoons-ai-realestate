@@ -76,7 +76,7 @@ const TOOL_DEFINITIONS = [
     name: "get_property_details",
     title: "Get property details",
     description:
-      "Get the current public details for one Tycoons inventory unit using the stable unit_id returned by search_properties, including payment_details (live developer offer, project payment plan, reviewed updates) and the full project_expert card (payment plans, available units, rent ranges, yield on amount paid until handover, resale, developer facts) when available.",
+      "Get the current public details for one Tycoons inventory unit using the stable unit_id returned by search_properties, including payment_details (confirmed_payment = the confirmed base plan and running offer of this very unit, which beats every other payment text; live developer offer, project payment plan, reviewed updates) and the full project_expert card (payment plans, available units, rent ranges, yield on amount paid until handover, resale, developer facts) when available.",
     inputSchema: {
       type: "object",
       additionalProperties: false,

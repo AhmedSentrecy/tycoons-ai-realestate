@@ -61,9 +61,21 @@ globalThis.fetch = (async () => new Response(JSON.stringify({ ...raw, offers: [{
 const { withConfirmedPayment } = await import("../netlify/functions/_payment-details.js");
 const entry = { unit_id: "unit_1", payment_details: { project_plan: { down_payment: "10%", installments: "16 years", delivery: "4 years", description: "x" }, latest_updates: [{ type: "payment_plan", details: "10% / 16 years" }, { type: "delivery", details: "d" }], notice: "n" } };
 const said = await withConfirmedPayment(entry, unit);
-assert.deepEqual(said.confirmed_payment.base, [raw.base[0].spoken]);
-assert.equal(said.confirmed_payment.offers[0].valid_until, "2099-12-31");
-assert.ok(!JSON.stringify(said.payment_details).includes("16 years") && said.payment_details.project_plan.delivery === "4 years" && said.payment_details.latest_updates.length === 1);
+const details = said.payment_details;
+assert.deepEqual(details.confirmed_payment.base, [raw.base[0].spoken]);
+assert.equal(details.confirmed_payment.offers[0].valid_until, "2099-12-31");
+assert.equal(details.confirmed_payment.only_for, "Sarai · Apartment", "the plan says whose it is: phases differ");
+assert.ok(!JSON.stringify(details).includes("16 years") && details.project_plan.delivery === "4 years");
+// what Sara's plan_conflict() reads: the newest payment_plan update is the confirmed plan, with every payment in its text
+assert.deepEqual(details.latest_updates.map((u: { type: string }) => u.type), ["payment_plan", "delivery"]);
+assert.equal(details.latest_updates[0].installments, "12 years");
+assert.equal(details.latest_updates[0].down_payment, "1.5%");
+assert.match(details.latest_updates[0].date, /^\d{4}-\d{2}-\d{2}$/);
+assert.ok(details.latest_updates[0].details.includes("بعد شهر"));
+// an applied offer stays when the window has no offer of its own
+globalThis.fetch = (async () => new Response(JSON.stringify({ ...raw, offers: [] }))) as typeof fetch;
+const withOffer = await withConfirmedPayment({ ...entry, payment_details: { latest_updates: [{ type: "offer", details: "cash back" }] } }, unit);
+assert.deepEqual(withOffer.payment_details.latest_updates.map((u: { type: string }) => u.type), ["payment_plan", "offer"]);
 globalThis.fetch = (async () => new Response("{}", { status: 500 })) as typeof fetch;
 assert.equal(await withConfirmedPayment(entry, unit), entry, "window down: the answer is what it was");
 globalThis.fetch = realFetch;
