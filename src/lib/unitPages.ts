@@ -119,7 +119,7 @@ async function loadUnitPlans(unitId: string): Promise<unknown[]> {
 async function loadUnitPayment(unitId: string): Promise<PaymentWindow | null> {
   if (!unitId) return null;
   try {
-    const response = await fetch(`/.netlify/functions/unit-payment?id=${encodeURIComponent(unitId)}`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(3000) });
+    const response = await fetch(`/.netlify/functions/unit-payment?id=${encodeURIComponent(unitId)}`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(4500) });
     if (!response.ok) return null;
     const body = (await response.json()) as { payment?: PaymentWindow | null };
     return body.payment && Array.isArray(body.payment.base) ? body.payment : null;

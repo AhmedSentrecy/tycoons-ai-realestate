@@ -79,6 +79,11 @@ const withOffer = await withConfirmedPayment({ ...entry, payment_details: { late
 assert.deepEqual(withOffer.payment_details.latest_updates.map((u: { type: string }) => u.type), ["payment_plan", "offer"]);
 globalThis.fetch = (async () => new Response("{}", { status: 500 })) as typeof fetch;
 assert.equal(await withConfirmedPayment(entry, unit), entry, "window down: the answer is what it was");
+// one failed call is asked again; two = null
+let calls = 0;
+const flaky = (async () => { calls += 1; if (calls === 1) throw new DOMException("slow", "TimeoutError"); return new Response(JSON.stringify(raw)); }) as typeof fetch;
+assert.equal((await fetchPaymentWindow(unit.id, flaky))?.base.length, 1);
+assert.equal(calls, 2);
 // the site build asks only about units whose project has a confirmed plan
 const asked: string[] = [];
 const buildFetch = (async (url: string, init?: RequestInit) => {

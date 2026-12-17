@@ -8,25 +8,30 @@ const { publicWindow } = require("./_payment-window.cjs");
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+async function askWindow(id, key, fetchImpl, ms) {
+  const response = await fetchImpl(`${SUPABASE_URL}/rest/v1/rpc/unit_payment_now`, {
+    method: "POST",
+    headers: { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ p_unit: id }),
+    signal: AbortSignal.timeout(ms),
+  });
+  if (!response.ok) throw new Error(`status ${response.status}`);
+  return publicWindow(await response.json());
+}
+
+/** The answer takes about 15 ms; the first call of a function that just started can fail, so a failed call is asked once more. */
 async function fetchPaymentWindow(unitId, fetchImpl = fetch) {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const id = String(unitId || "").trim();
   if (!key || !UUID.test(id)) return null;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 2500);
-  try {
-    const response = await fetchImpl(`${SUPABASE_URL}/rest/v1/rpc/unit_payment_now`, {
-      method: "POST",
-      headers: { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ p_unit: id }),
-      signal: controller.signal,
-    });
-    return response.ok ? publicWindow(await response.json()) : null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+  for (const ms of [1500, 2000]) {
+    try {
+      return await askWindow(id, key, fetchImpl, ms);
+    } catch (error) {
+      console.warn(`[payment-window] ${id.slice(0, 8)}: ${error.name === "Error" ? error.message : error.name}`);
+    }
   }
+  return null;
 }
 
 /**
