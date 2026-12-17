@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { publicWindow, windowLines, withoutConfirmed, windowSentence, windowHtml } = require("../netlify/functions/_payment-window.cjs");
+const { publicWindow, windowLines, withoutConfirmed, windowSentence, windowSpoken, windowHtml } = require("../netlify/functions/_payment-window.cjs");
 const { fetchPaymentWindow, fetchPaymentWindows } = require("../netlify/functions/_payment-window-fetch.cjs");
 const { groupProjects, renderUnit } = require("../netlify/functions/_seo-utils.cjs");
 
@@ -76,10 +76,16 @@ assert.equal(details.latest_updates[0].down_payment, "1.5%");
 assert.match(details.latest_updates[0].date, /^\d{4}-\d{2}-\d{2}$/);
 assert.ok(details.latest_updates[0].details.includes("بعد شهر"));
 assert.match(details.latest_updates[0].details, /further/, "a plan not stated as equal payments stops the instalment check");
-// an applied offer stays when the window has no offer of its own
+// one voice: a confirmed phase without an offer is not given the project's or another phase's offer
 globalThis.fetch = (async () => new Response(JSON.stringify({ ...raw, offers: [] }))) as typeof fetch;
-const withOffer = await withConfirmedPayment({ ...entry, payment_details: { latest_updates: [{ type: "offer", details: "cash back" }] } }, unit);
-assert.deepEqual(withOffer.payment_details.latest_updates.map((u: { type: string }) => u.type), ["payment_plan", "offer"]);
+const noOffer = await withConfirmedPayment({ ...entry, payment_details: { current_offer: { title: "Rai Valleys 9 years" }, latest_updates: [{ type: "offer", installments: "9 years", details: "extra year" }, { type: "launch", installments: "13 years", details: "new units" }] } }, unit);
+assert.deepEqual(noOffer.payment_details.latest_updates.map((u: { type: string }) => u.type), ["payment_plan", "launch"]);
+assert.ok(!JSON.stringify(noOffer).includes("9 years") && !JSON.stringify(noOffer).includes("13 years") && !noOffer.payment_details.current_offer);
+assert.deepEqual(noOffer.payment_details.confirmed_payment.offers, []);
+assert.match(noOffer.payment_details.confirmed_payment.no_offer, /belong to other phases/);
+assert.equal(noOffer.payment_details.confirmed_payment.spoken, "المقدم 1.5%، وبعد شهر 1.5%، والباقي على 12 سنة.");
+assert.equal(windowSpoken(win, during), "المقدم 1.5%، وبعد شهر 1.5%، والباقي على 12 سنة. وفيه عرض لحد 31 ديسمبر (13 سنة بدل 12 سنة): نفس المقدم، والباقي على 13 سنة، وكاش باك 100 ألف.");
+assert.equal(windowSpoken({ ...win, offers: [{ ...win.offers[0], text: "عرض لحد 31 ديسمبر: المقدم 5%، والباقي على 13 سنة" }] }, during).endsWith("وفيه عرض لحد 31 ديسمبر: المقدم 5%، والباقي على 13 سنة."), true, "another down payment is said in full");
 globalThis.fetch = (async () => new Response("{}", { status: 500 })) as typeof fetch;
 assert.equal(await withConfirmedPayment(entry, unit), entry, "window down: the answer is what it was");
 // one failed call is asked again; two = null
