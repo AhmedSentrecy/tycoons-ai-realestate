@@ -266,5 +266,120 @@ assertEquals((await admin({ action: "auto_approve_save", reader_mode: "fast" }))
 const imagesOff = await admin({ action: "auto_approve_save", read_images: false });
 assertEquals([imagesOff.body.read_images, imagesOff.body.read_sheets], [false, true]);
 
+// ---------- A model's "launch" is not enough to skip the price checks (16 Dec 2026) ----------
+const wrongPrice = () => [unit({ project_name: "DISTRICT 5", developer: "Marakez", unit_type: "Loft", bedrooms_text: "2", area_sqm: 131, starting_price: 4_200_000, finishing: "Fully Finished", payment_plans: [plan(5, 8)] })];
+const launchCase = async (log: Row) => {
+  const sent = await message("g-mar@g.us", wrongPrice());
+  Object.assign((db.tables.wa_message_log as Row[]).find((row) => row.message_id === sent.message_id)!, log);
+  const list = await admin({ action: "list", status: "pending" });
+  const found = ((list.body.doubts[String(rowOf(sent.message_id).id)] ?? []) as string[]).includes("price_per_meter");
+  db.tables.wa_unit_inbox = inbox().filter((row) => row.message_id !== sent.message_id);
+  return found;
+};
+const launchUpdate = { updates: [{ project_name: "DISTRICT 5", update_type: "launch" }] };
+assertEquals(await launchCase({ body: "Available units" }), true);
+assertEquals(await launchCase({ body: "Available units", ai_updates: { ...launchUpdate, by: "claude-haiku-4-5" } }), true, "the model alone said launch: still checked");
+assertEquals(await launchCase({ body: "Available units", ai_updates: launchUpdate }), false, "ChatGPT's launches, checked by hand, as before");
+assertEquals(await launchCase({ body: "New launch today" }), false, "the message itself says launch, as before");
+
+// ---------- The same listing sent twice settles by itself when nothing contradicts (16 Dec 2026) ----------
+const twice = async (first: Row, second: Row, hours: [number, number] = [5, 2], o: Row = {}) => {
+  const base = { project_name: "Taj City", developer: "Madinet Masr", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 171, ...o };
+  const a = await message("g-mm@g.us", [unit({ ...base, ...first })], hours[0]);
+  const b = await message("g-mm@g.us", [unit({ ...base, ...second })], hours[1]);
+  const list = await admin({ action: "list", status: "pending" });
+  const old = rowOf(a.message_id), kept = rowOf(b.message_id);
+  const answer = { id: String(kept.id), old: old.status, note: old.note === `duplicate_of:${kept.id}`, kept: { ...kept }, doubt: ((list.body.doubts[String(kept.id)] ?? []) as string[]).includes("duplicate") };
+  db.tables.wa_unit_inbox = inbox().filter((row) => ![a.message_id, b.message_id].includes(String(row.message_id)));
+  return answer;
+};
+const full = { starting_price: 9_000_000, delivery_text: "3 years", finishing: "Core & Shell", payment_plans: [plan(5, 10), plan(10, 8, 10)] };
+const hour = new Date(now).getUTCHours() + 2; // both messages on one Cairo day, whatever the hour the test runs at
+const sameDay: [number, number] = hour >= 2 && hour < 24 ? [0.5, 0.1] : [30, 29.5];
+// The newest says only the price: it takes the rest from the older one, and the older one leaves.
+const merged = await twice(full, { starting_price: 9_000_000 }, sameDay);
+assertEquals([merged.old, merged.note, merged.doubt, merged.kept.delivery_text, merged.kept.finishing, (merged.kept.payment_plans as Row[]).length, merged.kept.installments_text],
+  ["expired", true, false, "3 years", "Core & Shell", 2, "10 years"]);
+assertEquals(Object.keys((merged.kept.original as Row).merged_from as Row).sort(), ["delivery_text", "finishing", "payment_plans"], "what came from the older message is recorded");
+// A newer price up to 10% away on another day replaces the old one; nothing of the old plan is taken with another price.
+const raised = await twice(full, { ...full, starting_price: 9_500_000, payment_plans: [plan(5, 9), plan(10, 7)] }, [24 * 9, 2]);
+assertEquals([raised.old, raised.doubt, raised.kept.starting_price, raised.kept.installments_text], ["expired", false, 9_500_000, "9 years"]);
+// Every contradiction stays with the admin, both rows waiting.
+const soon = await twice({ ...full, delivery_text: "Ready in 2029" }, { ...full, delivery_text: "2029" }, [60, 2]);
+assertEquals(soon.old, "expired", "a date is not a ready unit");
+for (const [why, first, second, hours] of [
+  ["price 11% away", full, { ...full, starting_price: 10_000_000 }, [60, 2]],
+  ["another price the same day", full, { ...full, starting_price: 9_200_000 }, sameDay],
+  ["finishing differs", full, { ...full, starting_price: 9_100_000, finishing: "Fully Finished" }, [60, 2]],
+  ["ready now or in 3 years", full, { ...full, starting_price: 9_100_000, delivery_text: "Ready to move" }, [60, 2]],
+  ["2 or 4 years", { ...full, delivery_text: "2 years" }, { ...full, starting_price: 9_100_000, delivery_text: "4 years" }, [60, 2]],
+  ["the newest drops a fuller plan list", full, { ...full, payment_plans: [plan(0, 12)] }, [60, 2]],
+  ["two different plan lists within a week", full, { ...full, payment_plans: [plan(0, 12), plan(20, 6), plan(5, 9)] }, [60, 2]],
+  ["finishing is not taken from another price", full, { ...full, starting_price: 9_500_000, finishing: "" }, [24 * 3, 2]],
+  ["a plan over 7 days old is not brought back", full, { starting_price: 9_000_000, delivery_text: "3 years", finishing: "Core & Shell" }, [24 * 9, 2]],
+] as [string, Row, Row, [number, number]][]) {
+  const left = await twice(first, second, hours);
+  assertEquals([left.old, left.doubt], ["pending", true], why);
+}
+
+// The rule alone: rows checked against their reading, and the dates it needs.
+const { settleDuplicates } = await import("../../server/wa-inbox/duplicates.ts");
+const pair = (a: Row, b: Row) => [{ id: 1, message_id: "a", sent: now - 60 * 3_600_000, starting_price: 9_000_000, delivery_text: "3 years", payment_plans: [plan(5, 10)], ...a },
+  { id: 2, message_id: "b", sent: now, starting_price: 9_000_000, delivery_text: "3 years", payment_plans: [plan(5, 10)], ...b }] as Row[];
+const settle = (list: Row[]) => settleDuplicates(list, (row) => row.sent as number, (at) => new Date(at).toISOString().slice(0, 10));
+assertEquals(settle(pair({}, {})), { keep: 2, close: [1], fill: {}, from: {} });
+assertEquals(settle(pair({ original: { verified: {} } }, {}))?.keep, 2, "a checked row and its exact copy");
+assertEquals(settle(pair({ original: { verified: {} } }, { starting_price: 9_100_000 })), null, "a checked row is not closed by a different message");
+assertEquals(settle(pair({ original: { plan_errors: ["plan_math"] } }, {})), null);
+assertEquals(settle(pair({ sent: undefined }, {})), null, "no date, no decision");
+assertEquals(settle(pair({}, { message_id: "a", sent: now - 60 * 3_600_000, starting_price: 9_040_000 })), null, "one message, two prices: two units");
+// An unstated down payment is completed by the older message, never the reverse.
+assertEquals(settle(pair({}, { payment_plans: [{ ...plan(5, 10), down_payment_pct: null }] }))?.from, { payment_plans: 1 });
+// Edited between the reading of the list and the write: nothing is closed.
+const raceA = await message("g-mm@g.us", [unit({ project_name: "Taj City", developer: "Madinet Masr", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 173, ...full })], 60);
+const raceB = await message("g-mm@g.us", [unit({ project_name: "Taj City", developer: "Madinet Masr", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 173, ...full, finishing: "" })], 2);
+rowOf(raceA.message_id).updated_at = "2026-12-01T00:00:00Z";
+const keptRow = rowOf(raceB.message_id);
+let reads = 0;
+Object.defineProperty(keptRow, "updated_at", { configurable: true, enumerable: true, get: () => `2026-12-02T00:00:00.${String(++reads).padStart(6, "0")}Z`, set: () => {} });
+await admin({ action: "list", status: "pending" });
+assertEquals([rowOf(raceA.message_id).status, keptRow.finishing ?? ""], ["pending", ""], "the kept row changed meanwhile: both wait");
+db.tables.wa_unit_inbox = inbox().filter((row) => ![raceA.message_id, raceB.message_id].includes(String(row.message_id)));
+
+// ---------- A message with no phase updates the card that has one; refusals are said, older messages leave (16 Dec 2026) ----------
+const card = (o: Row) => ({ ...d5("u-x", {}), project_id: "p-taj", project_name: "Taj City", developer: "Madinet Masr", finishing: "Core & Shell", delivery_text: "3 years", last_updated_at: daysAgo(20), ...o });
+const taj = (o: Row) => unit({ project_name: "Taj City", developer: "Madinet Masr", unit_type: "Duplex", bedrooms_text: "4", finishing: "Core & Shell", delivery_text: "3 years", payment_plans: [plan(5, 10)], ...o });
+db.tables.units.push(card({ id: "u-phase", phase: "Lake Park", unit_type: "Duplex", bedrooms_text: null, area_sqm: 301, starting_price: 20_000_000 }));
+const noPhase = await message("g-mm@g.us", [taj({ area_sqm: 301, starting_price: 20_000_000 })], 2);
+let queue = await admin({ action: "list", status: "pending" });
+assertEquals(rowOf(noPhase.message_id).match_unit_id, "u-phase");
+const cards = db.tables.units.length;
+const updated = await admin({ action: "approve", id: rowOf(noPhase.message_id).id, values: {}, replace_unit_id: "u-phase" });
+assertEquals([updated.status, updated.body.action, db.tables.units.length], [200, "update", cards], "no second card");
+assertEquals([site("u-phase").phase, site("u-phase").bedrooms_text], ["Lake Park", "4"], "the card keeps its phase and gains the bedrooms");
+const why = (row: Row) => (queue.body.doubts[String(row.id)] ?? []) as string[];
+// Approved today from a message of 2 hours ago: an older message leaves the queue, a newer one is not "older" than the approval.
+// (The 7-day rule holds both on arrival; they are put back to waiting, as they would be after it or before the approval.)
+const waits = (sent: { message_id: string }) => Object.assign(rowOf(sent.message_id), { status: "pending", note: null });
+const older = await message("g-mm@g.us", [taj({ area_sqm: 301, starting_price: 20_100_000 })], 24 * 5);
+waits(older);
+await admin({ action: "list", status: "pending" });
+assertEquals(rowOf(older.message_id).status, "expired");
+assert(String(rowOf(older.message_id).note).startsWith("older_than_site_unit:"));
+const newer = await message("g-mm@g.us", [taj({ area_sqm: 301, starting_price: 20_000_000 })], 1);
+waits(newer);
+queue = await admin({ action: "list", status: "pending" });
+assertEquals([rowOf(newer.message_id).status, why(rowOf(newer.message_id)).includes("older_source")], ["pending", false]);
+// A card edited by hand after the message: the admin decides, with the reason shown.
+db.tables.units.push(card({ id: "u-hand", unit_type: "Duplex", bedrooms_text: "4", area_sqm: 331, starting_price: 22_000_000, last_updated_at: daysAgo(1) }));
+const beforeHand = await message("g-mm@g.us", [taj({ area_sqm: 331, starting_price: 22_000_000 })], 24 * 4);
+waits(beforeHand);
+const otherDev = await message("g-mm@g.us", [taj({ area_sqm: 351, starting_price: 23_000_000 })], 2);
+waits(otherDev);
+rowOf(otherDev.message_id).developer = "Somebody Else";
+queue = await admin({ action: "list", status: "pending" });
+assert(why(rowOf(beforeHand.message_id)).includes("older_source"));
+assert(why(rowOf(otherDev.message_id)).includes("dev_mismatch"));
+
 console.log("WhatsApp rules of 13 Dec 2026, reader path end to end (test data only): all checks passed");
 Deno.exit(0);

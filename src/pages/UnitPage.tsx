@@ -6,6 +6,7 @@ import { Link, useParams } from "react-router";
 import { useScrollTopOnNavigation } from "@/hooks/useScrollTopOnNavigation";
 import { unitInquiry } from "../../netlify/functions/_inventory-facts.cjs";
 import { hasDiscountedPlan, planRows, plansSentence, projectPlanText } from "../../netlify/functions/_payment-plans.cjs";
+import { offerParts, windowLines, windowSentence, withoutConfirmed } from "../../netlify/functions/_payment-window.cjs";
 import { unitPath } from "@/lib/unitUrl";
 import {
   ArrowLeft,
@@ -152,10 +153,13 @@ export default function UnitPage() {
   const facts = areaFacts(area.slug);
   const stats = computeUnitStats(unit.starting_price, unit.area_sqm, siblings);
   // The unit's price is the original price; every plan the developer announced is listed with its own discount.
-  const plans = planRows(unit, "ar", (value) => arabicField(value));
-  const plansText = plansSentence(unit, "ar");
-  const discounted = hasDiscountedPlan(unit);
-  const projectPlan = plans.length || unit.down_payment_text || unit.installments_text
+  // The confirmed plan and its running offer come first, from the one window; the unit's own list adds only what they do not say.
+  const payment = windowLines(unit.payment);
+  const listed = { starting_price: unit.starting_price, payment_plans: withoutConfirmed(unit.payment_plans, unit.payment) };
+  const plans = planRows(listed, "ar", (value) => arabicField(value));
+  const plansText = [windowSentence(unit.payment), plansSentence(listed, "ar")].filter(Boolean).join(" ");
+  const discounted = hasDiscountedPlan(listed);
+  const projectPlan = payment.base.length || plans.length || unit.down_payment_text || unit.installments_text
     ? ""
     : projectPlanText({ down_payment_text: unit.project_down_payment_text, installments_text: unit.project_installments_text }, "ar", (value) => arabicField(value));
   const seed = unit.id;
@@ -262,6 +266,12 @@ export default function UnitPage() {
         ].map(([Icon, label, value]) => { const DetailIcon = Icon as typeof BedDouble; return <div key={String(label)} className="rounded-2xl border border-[#dde4ee] bg-white/70 p-5"><DetailIcon className="h-5 w-5 text-[#b47c17]" /><p className="mt-3 text-xs text-[#7b877f]">{String(label)}</p><p className="mt-1 font-bold">{String(value)}</p></div>; })}</div></article>
         <aside className="rounded-3xl bg-[#0a1628] p-7 text-white lg:sticky lg:top-28 lg:self-start"><p className="text-sm text-white/55">{discounted ? "السعر قبل الخصم" : "السعر يبدأ من"}</p><p className="mt-2 text-3xl font-extrabold text-[#f8dfa6]">{formatPrice(unit.starting_price)} جنيه</p><p className="mt-5 text-sm text-white/70">{unit.down_payment_text}</p>{bookingLabel(unit.starting_price, unit.down_payment_text) ? <p className="mt-1 text-base font-bold text-[#f8dfa6]">{bookingLabel(unit.starting_price, unit.down_payment_text)}</p> : null}<Link to={unit.project_slug ? `/projects/${unit.project_slug}` : "/"} className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[#f0bd4f]">شوف المشروع بالكامل <ArrowLeft className="h-4 w-4" /></Link></aside>
       </div></section>
+
+      {payment.base.length > 0 && <section id="payment-now" className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">
+        <h2 className="text-2xl font-extrabold">نظام السداد</h2>
+        {payment.base.map((plan) => <p key={plan.text} className="mt-4 font-bold leading-loose">{plan.text}.</p>)}
+        {payment.offers.map((offer) => { const { title, detail } = offerParts(offer); return <div key={offer.text} className="mt-4 rounded-2xl border border-[#e0b64a] bg-[#fff8e6] p-5 leading-loose"><p className="font-extrabold text-[#8a5a12]">{title}</p>{detail && <p>{detail}.</p>}</div>; })}
+      </section>}
 
       {plans.length > 0 && <section id="payment-plans" className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">
         <h2 className="text-2xl font-extrabold">خطط السداد المتاحة</h2>

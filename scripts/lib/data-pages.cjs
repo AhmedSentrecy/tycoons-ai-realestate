@@ -16,6 +16,7 @@ const { buildProjectSchemas } = require("../../netlify/functions/_project-schema
 const { projectFacts, projectFactsHtml, lastPriceUpdate } = require("../../netlify/functions/_project-facts.cjs");
 const { projectAnswer, projectAnswerHtml } = require("../../netlify/functions/_project-answer.cjs");
 const { unitPath } = require("../../netlify/functions/_unit-url.cjs");
+const { windowHtml, windowSentence } = require("../../netlify/functions/_payment-window.cjs");
 const { offersSectionHtml, offerKeywords, launchFaqItems, liveOffers } = require("../../netlify/functions/_project-offers.cjs");
 const { numbersFaq, numbersFaqHtml, numbersFaqUpdated } = require("../../netlify/functions/_numbers-faq.cjs");
 const { unitTypeAr, bedroomsAr, arabicHeroLine, defaultHeroLine, hasLatinWords, arabicKeywords } = require("../../netlify/functions/_unit-labels.cjs");
@@ -677,7 +678,7 @@ function unitTitle(unitType, bedroomsRaw, areaSqm, projectName, price) {
   return `${unitType}${beds ? ` ${beds}` : ""}${area} في ${projectName}${priceLabel ? ` بـ ${priceLabel} جنيه` : ""} | Tycoons`;
 }
 
-function renderUnitStatic(shell, unit, project, siblings = [], { indexable = true } = {}) {
+function renderUnitStatic(shell, unit, project, siblings = [], { indexable = true, payment = null } = {}) {
   const canonical = `${SITE_URL}${unitPath({ ...unit, project_slug: project.slug })}`;
   const projectUrl = `${SITE_URL}/projects/${project.slug}`;
   const unitType = arabicField(unit.unit_type);
@@ -720,11 +721,15 @@ function renderUnitStatic(shell, unit, project, siblings = [], { indexable = tru
   if (!text(unit.installments_text)) faqItems[1] = { q: "إيه خطة السداد المتاحة؟", a: planAnswerAr(faqName, projectPlan || "مدة التقسيط لسه بتتأكد مع المطور") };
   faqItems.push({ q: "امتى الاستلام؟", a: deliveryAnswerAr(faqName, text(unit.delivery_text) ? arabicField(unit.delivery_text, "") : "") },
     { q: "إيه التشطيب؟", a: finishingAnswerAr(faqName, text(unit.finishing) ? arabicField(unit.finishing, "") : "") });
+  // The confirmed plan and running offer (the one window) answer the payment question when there is one.
+  const confirmedText = windowSentence(payment);
+  if (confirmedText) faqItems[1] = { q: "إيه خطة السداد المتاحة؟", a: confirmedText };
   const alternates = siblings
     .slice()
     .sort((a, b) => Math.abs(numberValue(a.starting_price) - numberValue(unit.starting_price)) - Math.abs(numberValue(b.starting_price) - numberValue(unit.starting_price)))
     .slice(0, 4);
   const body = `<style>${SHELL_CSS}</style><main dir="rtl" class="min-h-screen bg-[#f4f6fa] text-[#0f1724]">${shellHeaderHtml("ar")}<section class="bg-[#060f1c] px-5 pb-12 pt-16 text-white"><div class="mx-auto max-w-7xl"><p class="text-[#f0bd4f]">${escapeHtml(unit.developer)} · ${escapeHtml(unit.location)}</p><h1 class="mt-5 text-4xl font-extrabold sm:text-5xl">${escapeHtml(unitType)} ${escapeHtml(unit.area_sqm)} م² في ${escapeHtml(unit.project_name)}${isNewUnit(unit) ? NEW_TAG : ""}</h1>${arDate(unit.created_at) || arDate(unit.last_updated_at) ? `<p class="mt-4 text-sm text-[#c9d3e1]">${[arDate(unit.created_at) ? `اتضافت على الموقع ${escapeHtml(arDate(unit.created_at))}` : "", arDate(unit.last_updated_at) ? `آخر تحديث للسعر ${escapeHtml(arDate(unit.last_updated_at))}` : ""].filter(Boolean).join(" · ")}</p>` : ""}</div></section>${imageList[0] ? `<section class="bg-[#060f1c] px-5 pb-12"><img ${heroSrcAttrs(imageList[0], 1280)} alt="${escapeHtml(title)}" width="1280" height="720" fetchpriority="high" class="mx-auto aspect-[16/8] w-full max-w-7xl rounded-3xl object-contain"></section>` : ""}<section class="mx-auto max-w-7xl px-5 py-16"><div class="grid gap-8 lg:grid-cols-[1fr_0.75fr]"><article><h2 class="text-3xl font-extrabold">تفاصيل الوحدة</h2><p class="mt-5 leading-loose text-[#556070]">${escapeHtml(intro)}</p><dl class="mt-8 grid gap-4 sm:grid-cols-2"><div class="rounded-2xl border bg-white p-5"><dt>المساحة</dt><dd class="font-bold">${escapeHtml(unit.area_sqm)} م²</dd></div><div class="rounded-2xl border bg-white p-5"><dt>التشطيب</dt><dd class="font-bold">${escapeHtml(unit.finishing ? arabicField(unit.finishing) : "قيد التأكيد")}</dd></div><div class="rounded-2xl border bg-white p-5"><dt>السداد</dt><dd class="font-bold">${escapeHtml(unit.installments_text ? arabicField(unit.installments_text) : projectPlan ? "خطة المشروع (تحت)" : "قيد التأكيد")}</dd></div><div class="rounded-2xl border bg-white p-5"><dt>الاستلام</dt><dd class="font-bold">${escapeHtml(unit.delivery_text ? arabicField(unit.delivery_text) : "قيد التأكيد")}</dd></div></dl>
+  ${confirmedText ? `<div class="mt-12 leading-loose">${windowHtml(payment).replace("<h2>", '<h2 class="mb-4 text-2xl font-extrabold">').replace('class="payment-offer" style="', 'class="payment-offer" style="margin-top:16px;')}</div>` : ""}
   <section class="mt-12"><h2 class="text-2xl font-extrabold">عن ${escapeHtml(area.ar)}</h2><p class="mt-4 leading-loose text-[#556070]">${escapeHtml(area.facts.context)}</p><p class="mt-3 leading-loose text-[#556070]">${escapeHtml(area.facts.buyerNote)}</p></section>
   ${alternates.length ? `<section class="mt-12"><h2 class="text-2xl font-extrabold">بدائل قريبة داخل ${escapeHtml(unit.project_name)}</h2><div class="mt-5 overflow-x-auto"><table class="w-full min-w-[420px] border-collapse text-sm"><thead><tr class="border-b border-[#dde4ee] text-right"><th class="py-2">النوع</th><th class="py-2">المساحة</th><th class="py-2">السعر</th><th class="py-2"></th></tr></thead><tbody>${alternates.map((sibling) => `<tr class="border-b border-[#ecf0f6]"><td class="py-2">${escapeHtml(arabicField(sibling.unit_type))} ${escapeHtml(arabicField(sibling.bedrooms_text))}</td><td class="py-2">${escapeHtml(sibling.area_sqm)} م²</td><td class="py-2">${formatPrice(sibling.starting_price)} جنيه</td><td class="py-2"><a href="${escapeHtml(unitPath({ ...sibling, project_slug: project.slug }))}" class="font-bold text-[#9a640f]">التفاصيل</a></td></tr>`).join("")}</tbody></table></div></section>` : ""}
   <section class="mt-12"><h2 class="text-2xl font-extrabold">أسئلة شائعة</h2>${faqItems.map((item) => `<details class="mt-4 rounded-2xl border border-[#e3e9f2] bg-white/70 p-5"><summary class="font-bold">${escapeHtml(item.q)}</summary><p class="mt-3 text-[#556070]">${escapeHtml(item.a)}</p></details>`).join("")}</section>
