@@ -72,6 +72,7 @@ assert.equal(details.latest_updates[0].installments, "12 years");
 assert.equal(details.latest_updates[0].down_payment, "1.5%");
 assert.match(details.latest_updates[0].date, /^\d{4}-\d{2}-\d{2}$/);
 assert.ok(details.latest_updates[0].details.includes("بعد شهر"));
+assert.match(details.latest_updates[0].details, /further/, "a plan not stated as equal payments stops the instalment check");
 // an applied offer stays when the window has no offer of its own
 globalThis.fetch = (async () => new Response(JSON.stringify({ ...raw, offers: [] }))) as typeof fetch;
 const withOffer = await withConfirmedPayment({ ...entry, payment_details: { latest_updates: [{ type: "offer", details: "cash back" }] } }, unit);

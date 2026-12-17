@@ -148,7 +148,7 @@ export async function withConfirmedPayment(entry, unit) {
       ...kept,
       ...(Object.keys(place).length ? { project_plan: place } : {}),
       latest_updates: [
-        { type: "payment_plan", date: windowText.cairoDay(), down_payment: `${base.down_payment_pct}%`, ...(base.years ? { installments: `${base.years} years` } : {}), details: base.text },
+        { type: "payment_plan", date: windowText.cairoDay(), down_payment: `${base.down_payment_pct}%`, ...(base.years ? { installments: `${base.years} years` } : {}), details: base.text.includes("أقساط متساوية") ? base.text : `${base.text} (not stated as equal payments: no further monthly figure)` },
         ...older,
       ],
     },
