@@ -123,12 +123,14 @@ async function confirmedPaymentFor(unit) {
       // from the unit's own phase: the name a unit is shown with can be another phase's.
       only_for: [win.place || unit.project_name, unit.unit_type].map((value) => clean(value, 120)).filter(Boolean).join(" · "),
       spoken: windowText.windowSpoken(win),
+      // "Are there offers?" after the plan was already said: only this.
+      ...(win.offers.length ? { offer_spoken: windowText.offersSpoken(win) } : {}),
       base: win.base.map((plan) => plan.text),
       // Money ready to say, with the price it was worked out from: another unit has another amount.
       ...(win.base[0].first_payment ? { first_payment_amount: win.base[0].first_payment } : {}),
       offers: win.offers.map((offer) => ({ text: offer.text, valid_until: offer.valid_until })),
       ...(win.offers.length ? {} : { no_offer: "No offer that changes this plan is running on this phase and unit type: an extra instalment year or other years belong to other phases." }),
-      notice: "Confirmed by Tycoons, for the phase and unit type in only_for: other units of the project have their own plan. A question about the payment plan or the down payment is answered with spoken, whole and as written. The base plan and the offer are two separate things: give every payment on its own and never add the down payments together. first_payment_amount belongs only to the price written in it. Do not work out any amount or monthly instalment that is not written here.",
+      notice: "Confirmed by Tycoons, for the phase and unit type in only_for: other units of the project have their own plan. A question about the payment plan or the down payment is answered with spoken, whole and as written; a question about offers only, after the plan was said, with offer_spoken. The base plan and the offer are two separate things: give every payment on its own and never add the down payments together. first_payment_amount belongs only to the price written in it. Do not work out any amount or monthly instalment that is not written here.",
     },
   };
 }
