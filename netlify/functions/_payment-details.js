@@ -8,6 +8,8 @@
 // short in search results, full in get_property_details.
 import { voiceOfferFor } from "../../src/lib/voiceOffers.ts";
 import { projectExpertFull, projectExpertSummary } from "../../src/lib/projectExperts.ts";
+import windowFetch from "./_payment-window-fetch.cjs";
+import windowText from "./_payment-window.cjs";
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const PUBLISHABLE_KEY =
@@ -107,6 +109,32 @@ export async function paymentDetailsFor(unit, now = Date.now()) {
   return value;
 }
 
+/**
+ * The unit's confirmed payment from the one window, ready to say: the base plan, and the running offer named as an offer.
+ * null when nothing is confirmed: the caller then keeps the older fields.
+ */
+export async function confirmedPaymentFor(unit) {
+  const { base, offers } = windowText.windowLines(await windowFetch.fetchPaymentWindow(unit?.id || unit?.supabase_id));
+  if (!base.length) return null;
+  return {
+    base: base.map((plan) => plan.text),
+    ...(offers.length ? { offers: offers.map((offer) => ({ text: offer.text, valid_until: offer.valid_until })) } : {}),
+    notice: "Confirmed by Tycoons. Say the base plan and the offer as two separate things, and give every payment on its own: never add the down payments together. Do not work out a monthly instalment that is not written here.",
+  };
+}
+
+/** One result with its confirmed payment: the older payment texts of the project, which may say something else, are left out. */
+export async function withConfirmedPayment(entry, unit) {
+  const payment = unit ? await confirmedPaymentFor(unit) : null;
+  if (!payment) return entry;
+  const { payment_details: details, ...rest } = entry;
+  const { project_plan: plan, latest_updates: updates, ...kept } = details || {};
+  const other = (updates || []).filter((update) => !["payment_plan", "offer"].includes(update.type));
+  const place = plan ? Object.fromEntries(Object.entries(plan).filter(([key]) => !["down_payment", "installments", "description"].includes(key))) : {};
+  const next = { ...kept, ...(Object.keys(place).length ? { project_plan: place } : {}), ...(other.length ? { latest_updates: other } : {}) };
+  return { ...rest, confirmed_payment: payment, ...(Object.keys(next).some((key) => key !== "notice") ? { payment_details: next } : {}) };
+}
+
 /** Full expert card for one unit's project, or null when the project has no reviewed card. */
 export function projectExpertFor(unit) {
   return projectExpertFull(unit?.project_slug);
@@ -123,14 +151,14 @@ export async function withPaymentDetails(entries, unitsById) {
   }
   const resolved = new Map();
   await Promise.all([...byProject.entries()].map(async ([key, promise]) => resolved.set(key, await promise)));
-  return entries.map((entry) => {
+  return Promise.all(entries.map((entry) => {
     const unit = unitsById.get(entry.unit_id);
     const details = unit ? resolved.get(unit.project_id || unit.project_slug || unit.project_name) : null;
     const expert = unit ? projectExpertSummary(unit.project_slug) : null;
-    return {
+    return withConfirmedPayment({
       ...entry,
       ...(details ? { payment_details: details } : {}),
       ...(expert ? { project_expert: expert } : {}),
-    };
-  });
+    }, unit);
+  }));
 }

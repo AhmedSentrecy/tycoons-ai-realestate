@@ -93,6 +93,17 @@ declare module "*netlify/functions/_payment-plans.cjs" {
   export function projectPlanText(project: { down_payment_text?: string | null; installments_text?: string | null }, lang?: "ar" | "en", display?: ((value: string) => string) | null): string;
 }
 
+declare module "*netlify/functions/_payment-window.cjs" {
+  export interface PaymentLine { method: "installments" | "cash"; years: number; discount_pct: number; down_payment_pct: number; text: string; valid_until?: string }
+  export interface PaymentWindow { base: PaymentLine[]; offers: PaymentLine[] }
+  export function publicWindow(raw: unknown): PaymentWindow | null;
+  /** Base plans, and the offers still running today (Cairo). */
+  export function windowLines(win: PaymentWindow | null | undefined, now?: Date): PaymentWindow;
+  export function withoutConfirmed(plans: unknown, win: PaymentWindow | null | undefined): unknown;
+  export function windowSentence(win: PaymentWindow | null | undefined, now?: Date): string;
+  export function windowHtml(win: PaymentWindow | null | undefined, now?: Date): string;
+}
+
 declare module "*netlify/functions/_inventory-facts.cjs" {
   export function publicUnit(row: Record<string, unknown>): Record<string, unknown>;
   export function canonicalProjectSlug(slug: string): string;

@@ -29,6 +29,7 @@ const {
   unitPath,
   findUnitByParam,
 } = require("./_seo-utils.cjs");
+const { fetchPaymentWindow } = require("./_payment-window-fetch.cjs");
 const { attachPublishedGuides, isProjectGuideArticle } = require("./_localized-project-content.cjs");
 const { projectForRemovedUnit, parseUnitParam } = require("./_unit-url.cjs");
 const { mergedArticleTarget, withoutMergedArticles } = require("./_merged-articles.cjs");
@@ -261,7 +262,8 @@ exports.handler = async function handler(event) {
         if (canonical && `/units/${slug}` !== canonical) {
           return { statusCode: 301, headers: { ...CACHE_HEADERS, location: canonical }, body: "" };
         }
-        html = renderUnit(projects, slug, "ar", unit ? await fetchUnitPlans(unit.id) : null);
+        const [plans, payment] = unit ? await Promise.all([fetchUnitPlans(unit.id), fetchPaymentWindow(unit.id)]) : [null, null];
+        html = renderUnit(projects, slug, "ar", plans, payment);
         if (!unit && !html) {
           // Removed unit: 301 to its project when the old URL names a listed project; otherwise 410
           // so Google drops the URL instead of keeping it as a 404 (289 such URLs on 3 Dec 2026).

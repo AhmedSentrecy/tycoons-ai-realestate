@@ -7,7 +7,7 @@ import {
 } from "../../src/lib/inventory.ts";
 import { searchInventory } from "../../src/lib/propertySearch.ts";
 import { agentResultCount, recordAgentToolCall } from "../../src/lib/agentUsage.ts";
-import { paymentDetailsFor, projectExpertFor, withPaymentDetails } from "./_payment-details.js";
+import { paymentDetailsFor, projectExpertFor, withConfirmedPayment, withPaymentDetails } from "./_payment-details.js";
 
 const SITE_URL = "https://tycoons-inv.com";
 const WHATSAPP_NUMBER = "201110100025";
@@ -384,11 +384,11 @@ async function getPropertyDetails(args) {
   const paymentDetails = await paymentDetailsFor(unit);
   const projectExpert = projectExpertFor(unit);
   return {
-    property: {
+    property: await withConfirmedPayment({
       ...publicUnit(unit, true),
       ...(paymentDetails ? { payment_details: paymentDetails } : {}),
       ...(projectExpert ? { project_expert: projectExpert } : {}),
-    },
+    }, unit),
     notice:
       "This is the latest public inventory record. Reconfirm availability and all commercial terms before making a decision.",
   };
