@@ -9,6 +9,7 @@ const { projectAliases } = require("./lib/project-aliases.cjs");
 const { indexableUnitIds, projectPlanIds } = require("../netlify/functions/_unit-indexing.cjs");
 const { unitPath } = require("../netlify/functions/_unit-url.cjs");
 const { withoutMergedArticles } = require("../netlify/functions/_merged-articles.cjs");
+const { fetchPaymentWindows } = require("../netlify/functions/_payment-window-fetch.cjs");
 const { projectsFromUnits } = require("../src/lib/projectFaq.ts");
 const { hasOwnWrittenGuide, attachPublishedGuides, guideArticleSlug, localizedProjectContent } = require("../netlify/functions/_localized-project-content.cjs");
 
@@ -75,6 +76,15 @@ async function main() {
     }
   } catch (error) {
     console.warn(`sales_facts_public skipped: ${error.message}`);
+  }
+  // Confirmed payment plans and running offers (the one window). Read before project ids are unified below.
+  // A failed read only leaves the confirmed block out: the page keeps its older payment fields.
+  let paymentByUnit = new Map();
+  try {
+    paymentByUnit = await fetchPaymentWindows(units);
+    console.log(`Confirmed payment read for ${paymentByUnit.size} units.`);
+  } catch (error) {
+    console.warn(`payment window skipped: ${error.message}`);
   }
   const expertsBySlug = new Map();
   try {
@@ -232,7 +242,7 @@ async function main() {
     const siblings = (unitsByProject.get(unit.project_id) || []).filter((sibling) => sibling.id !== unit.id);
     await writePage(
       path.join("units", `${unitPath({ ...unit, project_slug: project.slug }).replace(/^\/units\//, "")}.html`),
-      renderUnitStatic(shell, unit, project, siblings, { indexable: indexableIds.has(String(unit.id)) }),
+      renderUnitStatic(shell, unit, project, siblings, { indexable: indexableIds.has(String(unit.id)), payment: paymentByUnit.get(String(unit.id)) || null }),
     );
     unitCount += 1;
   }

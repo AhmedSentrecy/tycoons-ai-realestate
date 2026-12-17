@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { publicWindow, windowLines, withoutConfirmed, windowSentence, windowHtml } = require("../netlify/functions/_payment-window.cjs");
-const { fetchPaymentWindow } = require("../netlify/functions/_payment-window-fetch.cjs");
+const { fetchPaymentWindow, fetchPaymentWindows } = require("../netlify/functions/_payment-window-fetch.cjs");
 const { groupProjects, renderUnit } = require("../netlify/functions/_seo-utils.cjs");
 
 // What the database returned for a real Elm Tree Park apartment on 17 Dec 2026 (shortened).
@@ -79,6 +79,16 @@ const withOffer = await withConfirmedPayment({ ...entry, payment_details: { late
 assert.deepEqual(withOffer.payment_details.latest_updates.map((u: { type: string }) => u.type), ["payment_plan", "offer"]);
 globalThis.fetch = (async () => new Response("{}", { status: 500 })) as typeof fetch;
 assert.equal(await withConfirmedPayment(entry, unit), entry, "window down: the answer is what it was");
+// the site build asks only about units whose project has a confirmed plan
+const asked: string[] = [];
+const buildFetch = (async (url: string, init?: RequestInit) => {
+  if (url.includes("project_payment_plans")) return new Response(JSON.stringify([{ project_id: "p1" }]));
+  asked.push(JSON.parse(String(init?.body)).p_unit);
+  return new Response(JSON.stringify(raw));
+}) as typeof fetch;
+const other = "22222222-2222-4222-8222-222222222222";
+const windows = await fetchPaymentWindows([{ id: unit.id, project_id: "p1" }, { id: other, project_id: "p2" }], buildFetch);
+assert.deepEqual([[...windows.keys()], asked], [[unit.id], [unit.id]]);
 globalThis.fetch = realFetch;
 process.env = env;
 console.log("payment window: all checks passed");

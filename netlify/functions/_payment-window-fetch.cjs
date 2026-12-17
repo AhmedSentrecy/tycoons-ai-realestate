@@ -29,4 +29,28 @@ async function fetchPaymentWindow(unitId, fetchImpl = fetch) {
   }
 }
 
-module.exports = { fetchPaymentWindow, UUID };
+/**
+ * For the site build: Map unit id -> its window, asking only about units whose project has a confirmed plan.
+ * The build runs every night, so an ended offer leaves the built pages the same night. Any failure = those units are left out.
+ */
+async function fetchPaymentWindows(units, fetchImpl = fetch, parallel = 12) {
+  const windows = new Map();
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!key) return windows;
+  const response = await fetchImpl(`${SUPABASE_URL}/rest/v1/project_payment_plans?select=project_id&status=eq.confirmed`, {
+    headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: "application/json" },
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw new Error(`project_payment_plans ${response.status}`);
+  const confirmed = new Set((await response.json()).map((row) => String(row.project_id)));
+  const queue = units.filter((unit) => confirmed.has(String(unit.project_id)));
+  await Promise.all(Array.from({ length: parallel }, async () => {
+    for (let unit = queue.pop(); unit; unit = queue.pop()) {
+      const win = await fetchPaymentWindow(unit.id, fetchImpl);
+      if (win) windows.set(String(unit.id), win);
+    }
+  }));
+  return windows;
+}
+
+module.exports = { fetchPaymentWindow, fetchPaymentWindows, UUID };
