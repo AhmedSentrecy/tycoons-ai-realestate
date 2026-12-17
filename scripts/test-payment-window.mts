@@ -10,7 +10,7 @@ const { groupProjects, renderUnit } = require("../netlify/functions/_seo-utils.c
 // What the database returned for a real Elm Tree Park apartment on 17 Dec 2026 (shortened).
 const raw = {
   on: "2026-12-17", price_settled: true, phase_unknown: false, launches: [],
-  base: [{ plan_id: 7, kind: "base", method: "installments", years: 12, discount_pct: 0, down_payment_pct: 1.5, spoken: "المقدم 1.5%، وبعد شهر 1.5%، والباقي على 12 سنة" }],
+  base: [{ plan_id: 7, kind: "base", method: "installments", years: 12, discount_pct: 0, down_payment_pct: 1.5, first_payment_spoken: "أول دفعة حوالي 76 ألف جنيه على سعر 5 مليون و50", spoken: "المقدم 1.5%، وبعد شهر 1.5%، والباقي على 12 سنة" }],
   offers: [{ plan_id: 8, kind: "offer", method: "installments", years: 13, discount_pct: 0, down_payment_pct: 1.5, valid_until: "2026-12-31", spoken: "عرض لحد 31 ديسمبر (13 سنة بدل 12 سنة): المقدم 1.5%، وبعد شهر 1.5%، والباقي على 13 سنة، وكاش باك 100 ألف" }],
 };
 const win = publicWindow(raw);
@@ -63,6 +63,7 @@ const entry = { unit_id: "unit_1", payment_details: { project_plan: { down_payme
 const said = await withConfirmedPayment(entry, unit);
 const details = said.payment_details;
 assert.deepEqual(details.confirmed_payment.base, [raw.base[0].spoken]);
+assert.equal(details.confirmed_payment.first_payment_amount, raw.base[0].first_payment_spoken);
 assert.equal(details.confirmed_payment.offers[0].valid_until, "2099-12-31");
 assert.equal(details.confirmed_payment.only_for, "Sarai · Apartment", "the plan says whose it is: phases differ");
 assert.ok(!JSON.stringify(details).includes("16 years") && details.project_plan.delivery === "4 years");

@@ -19,6 +19,7 @@ function publicWindow(raw) {
     discount_pct: number(item.discount_pct),
     down_payment_pct: number(item.down_payment_pct),
     text: clean(item.spoken),
+    ...(clean(item.first_payment_spoken) ? { first_payment: clean(item.first_payment_spoken, 160) } : {}),
     ...(item.valid_until ? { valid_until: String(item.valid_until).slice(0, 10) } : {}),
   });
   const list = (items) => (Array.isArray(items) ? items : []).filter((item) => item && clean(item.spoken)).map(plan);
