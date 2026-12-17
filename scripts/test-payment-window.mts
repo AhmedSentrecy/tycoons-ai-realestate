@@ -96,6 +96,9 @@ const staged = (offerBig: number[], offerText = "210 ألف لـ 342 ألف") =>
 assert.equal(windowSpoken(staged([210425, 342318]), during), `المقدم 1.5%، يعني حوالي 76 ألف جنيه، وبعد شهر 1.5%، والباقي على 12 سنة، ${stages}. وفيه عرض لحد 31 ديسمبر (13 سنة بدل 12 سنة): نفس المقدم ونفس الدفعة السنوية، والباقي على 13 سنة، والقسط الشهري من حوالي 7200 جنيه لـ 12 ألف، وكاش باك 100 ألف.`);
 assert.ok(offersSpoken(staged([180000, 300000], "180 ألف لـ 300 ألف"), during).includes("ومعاه دفعة كبيرة كل سنة من حوالي 180 ألف لـ 300 ألف"), "another yearly payment is said in full");
 assert.equal(offersSpoken(staged([210425, 342318]), after), "");
+const garage = staged([210425, 342318]);
+garage!.offers[0].text = garage!.offers[0].text.replace("وكاش باك 100 ألف", "وجراج مجاني");
+assert.ok(offersSpoken(garage, during).endsWith("لـ 12 ألف، وجراج مجاني."), "any extra of the offer stays");
 assert.ok(windowHtml(staged([210425, 342318]), during).split("دفعة كبيرة كل سنة").length === 3, "the page still writes both in full");
 globalThis.fetch = (async () => new Response("{}", { status: 500 })) as typeof fetch;
 assert.equal(await withConfirmedPayment(entry, unit), entry, "window down: the answer is what it was");

@@ -78,7 +78,7 @@ function offersSpoken(win, now = new Date()) {
     const { title, detail } = offerParts(offer);
     if (!start || !detail.startsWith(`${start}والباقي `)) return `${offer.text}.`;
     let rest = detail.slice(start.length);
-    const yearly = rest.match(/، ومعاه دفعة كبيرة كل سنة من حوالي .+?(?=، وكاش باك|، بخصم|$)/);
+    const yearly = rest.match(/، ومعاه دفعة كبيرة كل سنة من حوالي .+?(?=، و|، بخصم|$)/);
     const same = yearly && base[0].yearly && offer.yearly && base[0].yearly.every((egp, i) => egp > 0 && Math.abs(offer.yearly[i] / egp - 1) < 0.005);
     if (same) rest = rest.replace(yearly[0], "");
     return `${title}: نفس المقدم${same ? " ونفس الدفعة السنوية" : ""}، ${rest}.`;
