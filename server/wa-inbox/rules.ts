@@ -205,22 +205,73 @@ export function unitKey(row: Row, project: unknown = row.project_id): string {
   return JSON.stringify([str(project), key(row.phase), type, bedrooms(row.bedrooms_text), area]);
 }
 
+/** Bedrooms as a comparable value; "32 m2", "Not specified" or a repeated type name say nothing. */
+const knownBedrooms = (raw: unknown) => {
+  const value = bedrooms(raw).toLowerCase();
+  if (!/^\d|studio/.test(value) || /m2|m²|sqm|\d{3}/.test(value)) return "";
+  if (value === "studio") return value;
+  return value.match(/^\d{1,2}/)![0] + (/nann|maid/.test(value) ? " + nanny" : "");
+};
+/** Words that make two units of one type different listings: a corner townhouse is not a middle one. */
+const VARIANT = /corner|middle|garden|roof|ground|typical|upper|lower|penthouse|lagoon|lake|sea ?view/g;
+export const variant = (row: Row) => [...new Set(key(`${str(row.unit_type_raw)} ${str(row.unit_type)}`).match(VARIANT) ?? [])].sort().join("+");
+const readyNow = (raw: unknown) => /\brtm\b|ready|immediate|فوري|جاهز/i.test(str(raw)) && !/\b20\d\d\b/.test(str(raw));
+const oneBlankOrSame = (a: string, b: string) => !a || !b || a === b;
+const priceGap = (a: Row, b: Row) => {
+  const x = Number(a.starting_price), y = Number(b.starting_price);
+  return x > 0 && y > 0 ? Math.abs(x - y) / Math.max(x, y) : Infinity;
+};
+export const SAME_PRICE = 0.005;
+
 /**
- * The single site unit a new row replaces. An exact area wins. Otherwise the closest area within 6 m2, when it is
+ * One listing told with more or less detail (16 Dec 2026): same project, type and exact area, and everything both rows
+ * state agrees; one of them may leave out the bedrooms or the phase. "Kazumi studio 32 m2, Phase 1" and the same studio
+ * with no phase were two cards on the site. The price must be close: 10%, or 2% when a phase is missing on one side.
+ */
+export function sameListing(a: Row, b: Row, gap = 0.1): boolean {
+  const area = Number(a.area_sqm);
+  if (!(area > 0) || area !== Number(b.area_sqm) || !str(a.project_id) || str(a.project_id) !== str(b.project_id)) return false;
+  if (!typesMatch(matchType(a, a.developer ?? b.developer), matchType(b, b.developer ?? a.developer))) return false;
+  if (!oneBlankOrSame(knownBedrooms(a.bedrooms_text), knownBedrooms(b.bedrooms_text))) return false;
+  if (!oneBlankOrSame(key(a.phase), key(b.phase)) || !oneBlankOrSame(variant(a), variant(b))) return false;
+  if (!oneBlankOrSame(finishing(a.finishing), finishing(b.finishing))) return false;
+  if (str(a.delivery_text) && str(b.delivery_text) && readyNow(a.delivery_text) !== readyNow(b.delivery_text)) return false;
+  return priceGap(a, b) <= Math.min(gap, key(a.phase) === key(b.phase) ? 0.1 : 0.02) + 1e-9;
+}
+
+/** Of several cards that fit equally, the one at the same price, newest first; "" when none has it. */
+const samePriceNewest = (units: Row[], row: Row) => str([...units].filter((unit) => priceGap(unit, row) <= SAME_PRICE)
+  .sort((a, b) => str(b.last_updated_at).localeCompare(str(a.last_updated_at)))[0]?.id);
+
+/**
+ * The single site unit a new row replaces. An exact area wins; then the same listing with a missing phase or bedrooms
+ * (sameListing). A card that is off the site is only used when none on the site fits. Otherwise the closest area within 6 m2, when it is
  * the only one that close. `isSibling` marks site units that came from the same day's messages: a developer who
  * lists 68 m2 and 74 m2 side by side means two units, so a sibling is never replaced by a near area.
  */
 export function unitToReplace(units: Row[], row: Row, isSibling: (unit: Row) => boolean = () => false): string | null {
-  const matches = units.filter((unit) => sameUnit(unit, row));
-  if (!matches.length) return null;
   const gap = (unit: Row) => Math.abs(Number(unit.area_sqm) - Number(row.area_sqm));
-  const exact = matches.filter((unit) => gap(unit) === 0);
-  if (exact.length) return exact.length === 1 ? str(exact[0].id) || null : null;
-  const near = matches.filter((unit) => !isSibling(unit));
-  if (!near.length) return null;
-  const best = Math.min(...near.map(gap));
-  const closest = near.filter((unit) => gap(unit) === best);
-  return closest.length === 1 ? str(closest[0].id) || null : null;
+  const live = units.filter((unit) => !str(unit.availability_status) || str(unit.availability_status) === "available");
+  const pools = live.length === units.length ? [units] : [live, units];
+  for (const pool of pools) {
+    // The very area: the same listing at the same price (the newest of them), then the one card that says the same.
+    const told = pool.filter((unit) => sameListing(unit, row));
+    const samePrice = samePriceNewest(told, row);
+    if (samePrice) return samePrice;
+    const exact = pool.filter((unit) => gap(unit) === 0 && sameUnit(unit, row));
+    if (exact.length) return exact.length === 1 ? str(exact[0].id) || null : samePriceNewest(exact, row) || null;
+    // Listed side by side the same day with another price: two units, not one.
+    const close = told.filter((unit) => !isSibling(unit));
+    if (close.length) return close.length === 1 ? str(close[0].id) || null : null;
+  }
+  for (const pool of pools) {
+    const near = pool.filter((unit) => gap(unit) > 0 && sameUnit(unit, row) && !isSibling(unit));
+    if (!near.length) continue;
+    const best = Math.min(...near.map(gap));
+    const closest = near.filter((unit) => gap(unit) === best);
+    return closest.length === 1 ? str(closest[0].id) || null : null;
+  }
+  return null;
 }
 
 // ---------- payment plans ----------

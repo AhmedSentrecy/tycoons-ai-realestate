@@ -7,6 +7,8 @@
 //   3. Excel/CSV: same sheet name (dates and numbers removed) from the same group is read once every 7 days
 //   4. sends the text / image / PDF / sheet (as CSV) to Claude with the Tycoons rules (prompt.ts)
 //   5. wa-inbox "intake_batch" -> units wait in the admin page for approval
+//   6. the message's project news (offers, launches, price changes: updates.ts) -> wa_message_log.ai_updates, which
+//      wa-inbox copies to «تحديثات المشاريع»; nothing is published from here
 // Every message that passed the filter is logged in public.wa_message_log.
 // Reading cost (13 Dec 2026, after November's credit was spent in six days):
 //   - a text already read in another group in the last 7 days, or the very same file, is not read again;
@@ -25,7 +27,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
 import { SYSTEM_PROMPT, UNITS_SCHEMA, knownProjectsText } from "./prompt.ts";
-import { contentKey, firstModel, isHotMessage, mayReadNow, needsSecondRead, STRONG_MODEL, type ReaderMode } from "./rules.ts";
+import { contentKey, firstModel, isHotMessage, mayReadNow, needsSecondRead, LIGHT_MODEL, STRONG_MODEL, type ReaderMode } from "./rules.ts";
+import { UPDATES_PROMPT, UPDATES_SCHEMA, projectUpdates } from "./updates.ts";
 import { isCommand, isOwner, runCommand, senderNumbers } from "./commands.ts";
 
 type Json = Record<string, unknown>;
@@ -38,6 +41,10 @@ const REPEAT_DAYS = 7;
 const WAIT_DAYS = 3;
 /** The drain stops starting new readings after this long (the function itself is stopped at 150 seconds). */
 const DRAIN_MS = 60_000;
+/** No new backlog reading starts after this: one long answer must still end inside the function's 150 seconds. */
+const BACKLOG_MS = 30_000;
+/** The API was busy, unreachable or refused us: not the message's fault, so the message is tried again later. */
+const apiUnavailable = (error: unknown) => /^claude_(401|402|403|408|429|5\d\d|unreachable)\b|^ANTHROPIC_API_KEY_missing|^claude_400:.*credit balance/i.test(text((error as Error)?.message || error));
 const MAX_SHEET_CHARS = 120_000;
 const KEYWORDS = /sold|reserved|available|price|مباع|اتباع|خلص|محجوز|متاح|سعر|اسعار|أسعار|متر|مليون|مقدم|تقسيط|استلام|شيت|لانش|launch|payment ?plan|backloaded|back ?loaded|installments?|down ?payment|quarterly|خط[ةه] ال?سداد|جدول ال?سداد|نظام ال?سداد|أنظمة ال?سداد|انظمة ال?سداد|سداد|أقساط|اقساط|قسط|دفعات|دفعة|سنوي|ربع ?سنوي|نص ?سنوي|على الاستلام|سنين/i;
 
@@ -156,7 +163,7 @@ function passesFilter(event: Json): { ok: boolean; reason: string; kind: Kind } 
   }
   if (body.length >= 10 && /[0-9٠-٩]/.test(body)) return { ok: true, reason: "text_with_number", kind: "text" };
   if (body.length >= 40) return { ok: true, reason: "long_text", kind: "text" };
-  if (KEYWORDS.test(body)) return { ok: true, reason: "keyword", kind: "text" };
+  if (KEYWORDS.test(body) || /خصم|كاش ?باك|cash ?back|discount/i.test(body)) return { ok: true, reason: "keyword", kind: "text" };
   return { ok: false, reason: "short_chat", kind: "text" };
 }
 
@@ -235,7 +242,8 @@ export async function logClaudeUsage(source: string, model: string, usage: unkno
  */
 const LONG_TEXT = 1500;
 
-async function askClaude(content: unknown[], big: boolean, model: string, source: string): Promise<Json> {
+/** `ask`: what is asked for. Default: units and project news; the backlog asks for the news only. */
+async function askClaude(content: unknown[], big: boolean, model: string, source: string, ask = { system: SYSTEM_PROMPT, schema: UNITS_SCHEMA as unknown, timeoutMs: 130_000 }): Promise<Json> {
   const s = await settings();
   const key = Deno.env.get("ANTHROPIC_API_KEY") || s.anthropic_api_key;
   if (!key) throw new Error("ANTHROPIC_API_KEY_missing");
@@ -247,17 +255,21 @@ async function askClaude(content: unknown[], big: boolean, model: string, source
       max_tokens: 16000,
       // Prompt caching: the long Tycoons rules are the same for every WhatsApp message, so Claude keeps
       // them for a few minutes and re-reads them at about 10% of the normal input price.
-      system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
-      output_config: { format: { type: "json_schema", schema: UNITS_SCHEMA }, ...(big ? { effort: "medium" } : {}) },
+      system: [{ type: "text", text: ask.system, cache_control: { type: "ephemeral" } }],
+      output_config: { format: { type: "json_schema", schema: ask.schema }, ...(big ? { effort: "medium" } : {}) },
       ...(big ? { thinking: { type: "between_tools" } } : {}),
       messages: [{ role: "user", content }],
     }),
-    signal: AbortSignal.timeout(130_000),
+    signal: AbortSignal.timeout(ask.timeoutMs),
+  }).catch((error) => {
+    // Too long an answer is the message's own fault (a heavy file): not handed back, or it would be tried for ever.
+    if ((error as Error)?.name === "TimeoutError") throw new Error("claude_timeout");
+    throw new Error(`claude_unreachable:${text((error as Error)?.message || error).slice(0, 300)}`);
   });
   const data = (await response.json().catch(() => ({}))) as Json;
   if (response.ok) await logClaudeUsage(source, model, data.usage);
   // Safety net: if the API refuses the big-message settings, read it the normal way.
-  if (!response.ok && big && response.status === 400) return askClaude(content, false, model, source);
+  if (!response.ok && big && response.status === 400) return askClaude(content, false, model, source, ask);
   if (!response.ok) throw new Error(`claude_${response.status}:${text((data.error as Json | undefined)?.message).slice(0, 300)}`);
   const block = ((data.content as Json[]) ?? []).find((item) => item.type === "text");
   try {
@@ -508,7 +520,7 @@ async function processMessage(event: Json, kind: Kind) {
 }
 
 /** Statuses of a message whose content was read (or waits to be): the same content again is a repeat. */
-const READ_STATUSES = ["stored", "not_inventory", "waiting_budget", "reading", "chatgpt_read", "chatgpt_not_inventory", "chatgpt_project_update"];
+const READ_STATUSES = ["stored", "not_inventory", "project_update", "waiting_budget", "reading", "chatgpt_read", "chatgpt_not_inventory", "chatgpt_project_update"];
 
 /** An earlier message of the last 7 days with the same text or the very same file, or null. */
 async function repeatOf(key: string, logId: number | null): Promise<number | null> {
@@ -590,16 +602,21 @@ async function readMessage(m: Incoming) {
     if (why) {
       // No room left today for the second reading: the message waits whole, rather than going in half-checked.
       if (!mayReadNow(await waSpentToday(), cap, hot)) return await logUpdate(logId, { status: "waiting_budget", error: `second reading needed: ${why}` });
+      const news = result.updates;
       result = await askClaude(content, big, STRONG_MODEL, `wa_reader_${kind}_check`);
+      if (!Array.isArray(result.updates)) result.updates = news;
       checked = why;
     }
   }
   const units = Array.isArray(result.units) ? (result.units as Json[]) : [];
+  // The project news of the message waits in «تحديثات المشاريع» (wa-inbox copies it from here, once).
+  const updates = projectUpdates(result.updates, result.is_inventory === true ? units : []);
+  await logUpdate(logId, { ai_updates: updates.length ? { updates, by: checked ? STRONG_MODEL : first } : null, updates_checked_at: new Date().toISOString() });
   if (seenKey) {
     await db.from("wa_sheet_seen").upsert({ group_id: m.groupId, file_key: seenKey, group_name: m.groupName, file_name: m.fileName, last_processed: new Date().toISOString() });
   }
   if (result.is_inventory !== true || !units.length) {
-    return await logUpdate(logId, { status: "not_inventory", units_found: 0, error: text(result.message_note).slice(0, 500) || null });
+    return await logUpdate(logId, { status: updates.length ? "project_update" : "not_inventory", units_found: 0, error: text(result.message_note).slice(0, 500) || null });
   }
   const stored = await waInbox({
     action: "intake_batch",
@@ -624,8 +641,10 @@ async function drainWaiting() {
   const now = new Date();
   // A reading that never finished (the function was stopped) goes back to waiting after 15 minutes.
   await db.from("wa_message_log").update({ status: "waiting_budget", updated_at: now.toISOString() }).eq("status", "reading").lt("updated_at", new Date(started - 15 * 60_000).toISOString());
+  const tooOld = new Date(started - WAIT_DAYS * 86_400_000).toISOString();
+  // Days are counted for a backlog message from when it was taken up (updates_checked_at), not from when it was sent.
   const { count: givenUp } = await db.from("wa_message_log").update({ status: "budget_expired", updated_at: now.toISOString() }, { count: "exact" })
-    .eq("status", "waiting_budget").lt("created_at", new Date(started - WAIT_DAYS * 86_400_000).toISOString());
+    .eq("status", "waiting_budget").lt("created_at", tooOld).or(`updates_checked_at.is.null,updates_checked_at.lt."${tooOld}"`);
   const { data, error } = await db.from("wa_message_log").select("id,message_id,group_id,group_name,sender,kind,body,media_url,media_temp_url,file_name")
     .eq("status", "waiting_budget").order("id", { ascending: false }).limit(300);
   if (error) throw new Error(`waiting_list_unavailable:${error.message}`);
@@ -651,7 +670,72 @@ async function drainWaiting() {
       await logUpdate(Number(row.id), { status: "error", error: text((error as Error)?.message || error).slice(0, 1000) });
     }
   }
-  return { waiting: waiting.length, read, given_up: givenUp ?? 0 };
+  const backlog = waiting.length === read && Date.now() - started < DRAIN_MS / 2 ? await drainBacklog(started) : 0;
+  return { waiting: waiting.length, read, given_up: givenUp ?? 0, backlog };
+}
+
+/**
+ * Old messages whose project news was never read (13 Dec 2026 on), newest first, only while nothing newer waits and
+ * inside the day's cap. Off unless the setting wa_updates_backlog_since holds a date (YYYY-MM-DD). A message read for
+ * its units is asked for its news only; one that came while everything was paused is read whole. Each message is read
+ * once; when the API itself is unavailable the message goes back and the run stops.
+ */
+async function drainBacklog(started: number): Promise<number> {
+  const since = text(await freshSetting("wa_updates_backlog_since"));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) return 0;
+  const { data, error } = await db.from("wa_message_log").select("id,message_id,group_id,group_name,sender,kind,status,body,media_url,media_temp_url,file_name")
+    .in("status", ["stored", "not_inventory", "paused"]).is("updates_checked_at", null).gte("created_at", since).order("id", { ascending: false }).limit(60);
+  if (error) throw new Error(`backlog_unavailable:${error.message}`);
+  const cap = await freshSetting("wa_reader_daily_cap");
+  const rows = (data ?? []) as Json[];
+  let read = 0, stop = false;
+  const worker = async () => {
+    for (let row = rows.shift(); row; row = rows.shift()) {
+      if (stop || Date.now() - started > BACKLOG_MS || !mayReadNow(await waSpentToday(), cap, false)) return;
+      const id = Number(row.id), paused = text(row.status) === "paused";
+      // Claimed before it is read: two runs never read the same message, and a failure is not paid for again.
+      const { data: claimed } = await db.from("wa_message_log").update({ updates_checked_at: new Date().toISOString(), ...(paused ? { status: "reading" } : {}) })
+        .eq("id", id).is("updates_checked_at", null).select("id");
+      if (!claimed?.length) continue;
+      const kind = (["text", "image", "pdf", "sheet"].includes(text(row.kind)) ? text(row.kind) : "other") as Kind;
+      const message: Incoming = {
+        logId: id, messageId: text(row.message_id), groupId: text(row.group_id), groupName: text(row.group_name) || text(row.group_id),
+        sender: text(row.sender), kind, body: text(row.body), mediaUrl: text(row.media_temp_url) || text(row.media_url), fileName: text(row.file_name), mime: "",
+      };
+      try {
+        if (paused) await readMessage(message);
+        else await readNews(message);
+        read++;
+      } catch (error) {
+        console.error("wa-direct backlog", id, error);
+        if (apiUnavailable(error)) {
+          stop = true;
+          await logUpdate(id, { updates_checked_at: null, ...(paused ? { status: "paused" } : {}) });
+        } else if (paused) await logUpdate(id, { status: "error", error: text((error as Error)?.message || error).slice(0, 1000) });
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  return read;
+}
+
+/** The project news of a message whose units were read before. Sheets are price lists: not read again. */
+async function readNews(m: Incoming) {
+  if (m.kind === "sheet" || m.kind === "other") return;
+  const header = `WhatsApp group: ${m.groupName}\nAttached file: ${m.fileName || "none"}\n${await knownProjects(m.groupId, m.groupName)}\nMessage text:\n${m.body || "(no text)"}`;
+  const content: unknown[] = [{ type: "text", text: header }];
+  if (m.kind !== "text" && m.mediaUrl) {
+    const bytes = await downloadMedia(m.mediaUrl).catch(() => null); // the file may be gone by now: the caption is still read
+    const type = bytes && m.kind === "image" && bytes.length <= 5_000_000 ? imageType(bytes) : "";
+    if (type) content.push({ type: "image", source: { type: "base64", media_type: type, data: base64(bytes!) } });
+    else if (bytes && m.kind === "pdf" && bytes.length <= 30_000_000) content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: base64(bytes) } });
+    else if (!m.body) return;
+  }
+  const result = await askClaude(content, false, LIGHT_MODEL, "wa_reader_news", { system: UPDATES_PROMPT, schema: UPDATES_SCHEMA, timeoutMs: 50_000 });
+  // The units of that message are already in the inbox: they say the plans themselves.
+  const { data: units } = await db.from("wa_unit_inbox").select("project_name").eq("message_id", m.messageId).limit(50);
+  const updates = projectUpdates(result.updates, (units ?? []) as Json[]);
+  if (updates.length) await logUpdate(m.logId, { ai_updates: { updates, by: LIGHT_MODEL }, ...(units?.length ? {} : { status: "project_update" }) });
 }
 
 Deno.serve(async (req: Request) => {
