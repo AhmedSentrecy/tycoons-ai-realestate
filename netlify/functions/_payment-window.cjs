@@ -20,6 +20,7 @@ function publicWindow(raw) {
     down_payment_pct: number(item.down_payment_pct),
     text: clean(item.spoken),
     ...(clean(item.first_payment_spoken) ? { first_payment: clean(item.first_payment_spoken, 160) } : {}),
+    ...(item.stages && item.stages.big_payments > 0 ? { yearly: [number(item.stages.big_from), number(item.stages.big_to)] } : {}),
     ...(item.valid_until ? { valid_until: String(item.valid_until).slice(0, 10) } : {}),
   });
   const list = (items) => (Array.isArray(items) ? items : []).filter((item) => item && clean(item.spoken)).map(plan);
@@ -58,19 +59,38 @@ function offerParts(offer) {
   return at > 0 ? { title: text.slice(0, at), detail: text.slice(at + 2) } : { title: text, detail: "" };
 }
 
+/** "المقدم 1.5%" -> "المقدم 1.5%، يعني حوالي 76 ألف جنيه": the amount comes from the database, so nobody works it out from a rounded price. */
+function withFirstPayment(plan) {
+  const amount = ((plan.first_payment || "").match(/^أول دفعة (حوالي .+?) على سعر /) || [])[1];
+  return amount ? plan.text.replace(/^المقدم [\d.]+%/, (down) => `${down}، يعني ${amount}`) : plan.text;
+}
+
 /**
- * One ready answer for a voice: the base plan, then the offer as an offer. An offer that starts with the same down payments
- * says only what it changes, so it is short enough to be said whole; otherwise it is said in full.
+ * The running offers for a voice, each by what it changes: the same down payments are "نفس المقدم", and the same yearly payment
+ * is "نفس الدفعة السنوية" (its two roundings sounded like two amounts: 151 and 150 thousand). The monthly instalment never
+ * loses its yearly payment: one that is different is said in full.
  */
-function windowSpoken(win, now = new Date()) {
+function offersSpoken(win, now = new Date()) {
   const { base, offers } = windowLines(win, now);
-  if (!base.length) return "";
-  const cut = base[0].text.indexOf("والباقي ");
+  const cut = base.length === 1 ? base[0].text.indexOf("والباقي ") : -1;
   const start = cut > 0 ? base[0].text.slice(0, cut) : "";
-  return [...base.map((plan) => `${plan.text}.`), ...offers.map((offer) => {
+  return offers.map((offer) => {
     const { title, detail } = offerParts(offer);
-    return base.length === 1 && start && detail.startsWith(`${start}والباقي `) ? `وفيه ${title}: نفس المقدم، ${detail.slice(start.length)}.` : `وفيه ${offer.text}.`;
-  })].join(" ");
+    if (!start || !detail.startsWith(`${start}والباقي `)) return `${offer.text}.`;
+    let rest = detail.slice(start.length);
+    const yearly = rest.match(/، ومعاه دفعة كبيرة كل سنة من حوالي .+?(?=، و|، بخصم|$)/);
+    const same = yearly && base[0].yearly && offer.yearly && base[0].yearly.every((egp, i) => egp > 0 && Math.abs(offer.yearly[i] / egp - 1) < 0.005);
+    if (same) rest = rest.replace(yearly[0], "");
+    return `${title}: نفس المقدم${same ? " ونفس الدفعة السنوية" : ""}، ${rest}.`;
+  }).join(" ");
+}
+
+/** One ready answer for a voice: the base plan with its first payment in pounds, then the offer as an offer. */
+function windowSpoken(win, now = new Date()) {
+  const { base } = windowLines(win, now);
+  if (!base.length) return "";
+  const offers = offersSpoken(win, now);
+  return [...base.map((plan) => `${withFirstPayment(plan)}.`), ...(offers ? [`وفيه ${offers}`] : [])].join(" ");
 }
 
 function windowHtml(win, now = new Date()) {
@@ -81,4 +101,4 @@ function windowHtml(win, now = new Date()) {
   ${offers.map((offer) => { const { title, detail } = offerParts(offer); return `<div class="payment-offer" style="border:1px solid #e0b64a;background:#fff8e6;border-radius:12px;padding:14px 16px"><strong style="color:#8a5a12">${escape(title)}</strong>${detail ? `<br>${escape(detail)}.` : ""}</div>`; }).join("")}</section>`;
 }
 
-module.exports = { publicWindow, windowLines, withoutConfirmed, windowSentence, windowSpoken, windowHtml, offerParts, cairoDay };
+module.exports = { publicWindow, windowLines, withoutConfirmed, windowSentence, windowSpoken, offersSpoken, windowHtml, offerParts, cairoDay };
