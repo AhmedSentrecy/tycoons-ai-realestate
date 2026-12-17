@@ -8,6 +8,8 @@
 // short in search results, full in get_property_details.
 import { voiceOfferFor } from "../../src/lib/voiceOffers.ts";
 import { projectExpertFull, projectExpertSummary } from "../../src/lib/projectExperts.ts";
+import windowFetch from "./_payment-window-fetch.cjs";
+import windowText from "./_payment-window.cjs";
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const PUBLISHABLE_KEY =
@@ -107,6 +109,52 @@ export async function paymentDetailsFor(unit, now = Date.now()) {
   return value;
 }
 
+/**
+ * The unit's confirmed payment from the one window, ready to say: the base plan, and the running offer named as an offer.
+ * null when nothing is confirmed: the caller then keeps the older fields.
+ */
+async function confirmedPaymentFor(unit) {
+  const win = windowText.windowLines(await windowFetch.fetchPaymentWindow(unit?.id));
+  if (!win.base.length) return null;
+  return {
+    win,
+    said: {
+      // A caller may keep one payment text for a whole project, and phases have different plans: the text says whose it is.
+      only_for: [unit.project_name, unit.unit_type].map((value) => clean(value, 120)).filter(Boolean).join(" · "),
+      base: win.base.map((plan) => plan.text),
+      ...(win.offers.length ? { offers: win.offers.map((offer) => ({ text: offer.text, valid_until: offer.valid_until })) } : {}),
+      notice: "Confirmed by Tycoons, for the phase and unit type in only_for: other units of the project have their own plan. Say the base plan and the offer as two separate things, and give every payment on its own: never add the down payments together. Do not work out a monthly instalment that is not written here.",
+    },
+  };
+}
+
+/**
+ * One result with its confirmed payment inside payment_details (the field every reader already takes). The project's older
+ * payment texts, which may say something else, are left out, and the plan also stands as the newest payment_plan update:
+ * Sara's instalment check compares with that list, so she never works out an instalment this plan does not support.
+ */
+export async function withConfirmedPayment(entry, unit) {
+  const payment = unit ? await confirmedPaymentFor(unit) : null;
+  if (!payment) return entry;
+  const { win, said } = payment;
+  const { project_plan: plan, latest_updates: updates, ...kept } = entry.payment_details || {};
+  const place = plan ? Object.fromEntries(Object.entries(plan).filter(([key]) => !["down_payment", "installments", "description"].includes(key))) : {};
+  const older = (updates || []).filter((update) => update.type !== "payment_plan" && !(update.type === "offer" && win.offers.length));
+  const base = win.base.find((item) => item.method === "installments") || win.base[0];
+  return {
+    ...entry,
+    payment_details: {
+      confirmed_payment: said,
+      ...kept,
+      ...(Object.keys(place).length ? { project_plan: place } : {}),
+      latest_updates: [
+        { type: "payment_plan", date: windowText.cairoDay(), down_payment: `${base.down_payment_pct}%`, ...(base.years ? { installments: `${base.years} years` } : {}), details: base.text.includes("أقساط متساوية") ? base.text : `${base.text} (not stated as equal payments: no further monthly figure)` },
+        ...older,
+      ],
+    },
+  };
+}
+
 /** Full expert card for one unit's project, or null when the project has no reviewed card. */
 export function projectExpertFor(unit) {
   return projectExpertFull(unit?.project_slug);
@@ -123,14 +171,14 @@ export async function withPaymentDetails(entries, unitsById) {
   }
   const resolved = new Map();
   await Promise.all([...byProject.entries()].map(async ([key, promise]) => resolved.set(key, await promise)));
-  return entries.map((entry) => {
+  return Promise.all(entries.map((entry) => {
     const unit = unitsById.get(entry.unit_id);
     const details = unit ? resolved.get(unit.project_id || unit.project_slug || unit.project_name) : null;
     const expert = unit ? projectExpertSummary(unit.project_slug) : null;
-    return {
+    return withConfirmedPayment({
       ...entry,
       ...(details ? { payment_details: details } : {}),
       ...(expert ? { project_expert: expert } : {}),
-    };
-  });
+    }, unit);
+  }));
 }

@@ -1,0 +1,99 @@
+// The one payment window on the unit page and in the website MCP (17 Dec 2026): the confirmed base plan and the running offer are
+// shown side by side, named for what they are; the offer leaves by itself after its last day; without a confirmed plan nothing changes.
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { publicWindow, windowLines, withoutConfirmed, windowSentence, windowHtml } = require("../netlify/functions/_payment-window.cjs");
+const { fetchPaymentWindow, fetchPaymentWindows } = require("../netlify/functions/_payment-window-fetch.cjs");
+const { groupProjects, renderUnit } = require("../netlify/functions/_seo-utils.cjs");
+
+// What the database returned for a real Elm Tree Park apartment on 17 Dec 2026 (shortened).
+const raw = {
+  on: "2026-12-17", price_settled: true, phase_unknown: false, launches: [],
+  base: [{ plan_id: 7, kind: "base", method: "installments", years: 12, discount_pct: 0, down_payment_pct: 1.5, spoken: "المقدم 1.5%، وبعد شهر 1.5%، والباقي على 12 سنة" }],
+  offers: [{ plan_id: 8, kind: "offer", method: "installments", years: 13, discount_pct: 0, down_payment_pct: 1.5, valid_until: "2026-12-31", spoken: "عرض لحد 31 ديسمبر (13 سنة بدل 12 سنة): المقدم 1.5%، وبعد شهر 1.5%، والباقي على 13 سنة، وكاش باك 100 ألف" }],
+};
+const win = publicWindow(raw);
+const during = new Date("2026-12-31T21:00:00Z"); // 23:00 in Cairo, still the last day
+const after = new Date("2026-12-31T22:30:00Z"); // 00:30 in Cairo, 1 January
+assert.ok(!JSON.stringify(win).includes("plan_id"), "no internal ids reach a page");
+assert.equal(windowLines(win, during).offers.length, 1);
+assert.equal(windowLines(win, after).offers.length, 0, "the offer is gone on 1 January, Cairo time");
+assert.equal(windowLines(win, after).base.length, 1, "the base plan stays");
+assert.ok(windowHtml(win, during).includes("عرض لحد 31 ديسمبر (13 سنة بدل 12 سنة)</strong>") && windowHtml(win, during).includes("13 سنة بدل 12 سنة"));
+assert.ok(!windowHtml(win, after).includes("13 سنة"));
+assert.equal(windowSentence(win, after), "المقدم 1.5%، وبعد شهر 1.5%، والباقي على 12 سنة.");
+for (const none of [null, undefined, {}, { base: [] }, { ...raw, price_settled: false }, { ...raw, phase_unknown: true }]) {
+  assert.equal(publicWindow(none), null);
+  assert.equal(windowHtml(publicWindow(none)), "");
+}
+assert.ok(publicWindow({ ...raw, offers: [{ ...raw.offers[0], valid_until: null }] })!.offers.length === 0, "an offer without a last day is not shown");
+assert.ok(windowHtml(publicWindow({ ...raw, base: [{ ...raw.base[0], spoken: "<script>x</script>" }] })).includes("&lt;script&gt;"));
+const own = [{ kind: "installment", years: 12, discount_pct: 0, down_payment_pct: 1.5 }, { kind: "installment", years: 13, discount_pct: 0 }, { kind: "installment", years: 8, discount_pct: 30, down_payment_pct: 10 }, { kind: "cash", discount_pct: 54 }];
+assert.deepEqual(withoutConfirmed(own, win).map((p: { kind: string; years?: number }) => p.years ?? p.kind), [8, "cash"], "nothing is said twice, other plans stay");
+assert.equal(withoutConfirmed(own, null), own);
+
+// the unit page
+const unit = {
+  id: "11111111-1111-4111-8111-111111111111", project_id: "p1", project_name: "Sarai", developer: "Madinet Masr", location: "Sarai, New Cairo", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 125,
+  starting_price: 9258088, down_payment_text: "1.5% + 1.5% after 1 month", installments_text: "12 years", delivery_text: "4 years", finishing: "Core & Shell", availability_status: "available",
+  description: "Apartment of 125 sqm in Sarai.", last_updated_at: "2026-12-03T10:00:00Z", created_at: "2026-12-01T10:00:00Z",
+};
+const projects = groupProjects([unit]);
+const before = renderUnit(projects, unit.id, "ar", []);
+assert.equal(renderUnit(projects, unit.id, "ar", [], null), before, "no confirmed plan: exactly the page as it was");
+const page = renderUnit(projects, unit.id, "ar", own, { ...win, offers: [{ ...win.offers[0], valid_until: "2099-12-31" }] });
+assert.ok(page.includes('id="payment-now"') && page.includes("13 سنة بدل 12 سنة") && page.includes('id="payment-plans"'));
+assert.ok(page.indexOf('id="payment-now"') < page.indexOf('id="payment-plans"'), "the confirmed plan comes first");
+
+// the reader: server key only, never throws
+const env = { ...process.env };
+delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+assert.equal(await fetchPaymentWindow(unit.id, async () => { throw new Error("must not be called"); }), null);
+process.env.SUPABASE_SERVICE_ROLE_KEY = "test";
+assert.equal(await fetchPaymentWindow("x' or 1=1", async () => { throw new Error("must not be called"); }), null);
+assert.equal(await fetchPaymentWindow(unit.id, async () => { throw new Error("down"); }), null);
+assert.equal((await fetchPaymentWindow(unit.id, async () => new Response(JSON.stringify(raw))))!.offers.length, 1);
+
+// the MCP: the confirmed payment replaces the older texts that say something else
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async () => new Response(JSON.stringify({ ...raw, offers: [{ ...raw.offers[0], valid_until: "2099-12-31" }] }))) as typeof fetch;
+const { withConfirmedPayment } = await import("../netlify/functions/_payment-details.js");
+const entry = { unit_id: "unit_1", payment_details: { project_plan: { down_payment: "10%", installments: "16 years", delivery: "4 years", description: "x" }, latest_updates: [{ type: "payment_plan", details: "10% / 16 years" }, { type: "delivery", details: "d" }], notice: "n" } };
+const said = await withConfirmedPayment(entry, unit);
+const details = said.payment_details;
+assert.deepEqual(details.confirmed_payment.base, [raw.base[0].spoken]);
+assert.equal(details.confirmed_payment.offers[0].valid_until, "2099-12-31");
+assert.equal(details.confirmed_payment.only_for, "Sarai · Apartment", "the plan says whose it is: phases differ");
+assert.ok(!JSON.stringify(details).includes("16 years") && details.project_plan.delivery === "4 years");
+// what Sara's plan_conflict() reads: the newest payment_plan update is the confirmed plan, with every payment in its text
+assert.deepEqual(details.latest_updates.map((u: { type: string }) => u.type), ["payment_plan", "delivery"]);
+assert.equal(details.latest_updates[0].installments, "12 years");
+assert.equal(details.latest_updates[0].down_payment, "1.5%");
+assert.match(details.latest_updates[0].date, /^\d{4}-\d{2}-\d{2}$/);
+assert.ok(details.latest_updates[0].details.includes("بعد شهر"));
+assert.match(details.latest_updates[0].details, /further/, "a plan not stated as equal payments stops the instalment check");
+// an applied offer stays when the window has no offer of its own
+globalThis.fetch = (async () => new Response(JSON.stringify({ ...raw, offers: [] }))) as typeof fetch;
+const withOffer = await withConfirmedPayment({ ...entry, payment_details: { latest_updates: [{ type: "offer", details: "cash back" }] } }, unit);
+assert.deepEqual(withOffer.payment_details.latest_updates.map((u: { type: string }) => u.type), ["payment_plan", "offer"]);
+globalThis.fetch = (async () => new Response("{}", { status: 500 })) as typeof fetch;
+assert.equal(await withConfirmedPayment(entry, unit), entry, "window down: the answer is what it was");
+// one failed call is asked again; two = null
+let calls = 0;
+const flaky = (async () => { calls += 1; if (calls === 1) throw new DOMException("slow", "TimeoutError"); return new Response(JSON.stringify(raw)); }) as typeof fetch;
+assert.equal((await fetchPaymentWindow(unit.id, flaky))?.base.length, 1);
+assert.equal(calls, 2);
+// the site build asks only about units whose project has a confirmed plan
+const asked: string[] = [];
+const buildFetch = (async (url: string, init?: RequestInit) => {
+  if (url.includes("project_payment_plans")) return new Response(JSON.stringify([{ project_id: "p1" }]));
+  asked.push(JSON.parse(String(init?.body)).p_unit);
+  return new Response(JSON.stringify(raw));
+}) as typeof fetch;
+const other = "22222222-2222-4222-8222-222222222222";
+const windows = await fetchPaymentWindows([{ id: unit.id, project_id: "p1" }, { id: other, project_id: "p2" }], buildFetch);
+assert.deepEqual([[...windows.keys()], asked], [[unit.id], [unit.id]]);
+globalThis.fetch = realFetch;
+process.env = env;
+console.log("payment window: all checks passed");
