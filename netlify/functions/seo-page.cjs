@@ -34,7 +34,8 @@ const { attachPublishedGuides, isProjectGuideArticle } = require("./_localized-p
 const { projectForRemovedUnit, parseUnitParam } = require("./_unit-url.cjs");
 const { mergedArticleTarget, withoutMergedArticles } = require("./_merged-articles.cjs");
 const { renderTool, renderToolsIndex } = require("./_tools.cjs");
-const { MARKET_SLUG, renderMarketReport, renderDelivery2027 } = require("./_market-pages.cjs");
+const { MARKET_SLUG, FORECAST_SLUG, renderMarketReport, renderDelivery2027 } = require("./_market-pages.cjs");
+const { renderForecast2027 } = require("./_forecast-2027.cjs");
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const SUPABASE_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || "sb_publishable_6VFTijqKQB6RD7nIsSj_JQ_eEdoibGg";
@@ -207,7 +208,7 @@ exports.handler = async function handler(event) {
       }
       html = renderStaticPage(slug, live);
     }
-    if (type === "report") html = slug === MARKET_SLUG ? renderMarketReport(lang) : renderPriceReport(slug, lang);
+    if (type === "report") html = slug === MARKET_SLUG ? renderMarketReport(lang) : slug === FORECAST_SLUG ? renderForecast2027(lang) : renderPriceReport(slug, lang);
     if (type === "guides") {
       const [articles, projectsForGuides, unitsForGuides] = await Promise.all([
         fetchRest("published_editorial_articles", { select: "title,slug,language,excerpt,published_at,project_id,target_type,body_markdown", language: `eq.${lang}`, order: "published_at.desc", limit: "300" }),

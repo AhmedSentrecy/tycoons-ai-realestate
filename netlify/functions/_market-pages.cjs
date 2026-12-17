@@ -16,13 +16,14 @@ const MARKET = require("../../content/egypt-market-2026.json");
 const { escapeHtml, SITE_URL, WHATSAPP_NUMBER } = u;
 const MARKET_SLUG = MARKET.slug;
 const DELIVERY_PATH = "/delivery-2027";
+const FORECAST_SLUG = "egypt-property-prices-2027";
 const fmt = (value) => new Intl.NumberFormat("en-US").format(Math.round(value));
 const num = (value) => Number(String(value ?? "").replace(/[^0-9.]/g, "")) || 0;
 const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 const EN_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const dateText = (iso, ar) => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${(ar ? AR_MONTHS : EN_MONTHS)[m - 1]} ${y}`; };
 
-const CSS = ".pi-ans{margin:22px 0 0;padding:18px 20px;border-radius:16px;background:#fffaf1;border:1px solid var(--line);color:#14352a}.dmain td small{display:block;color:var(--muted)}.dmain .table+.table{margin-top:18px}.dmain .table.fit table{min-width:0;width:100%}.dmain .table.fit th,.dmain .table.fit td{white-space:normal;padding:10px 12px}@media(max-width:600px){.dmain .table.fit{font-size:14px}}";
+const CSS = ".pi-ans{margin:22px 0 0;padding:18px 20px;border-radius:16px;background:#fffaf1;border:1px solid var(--line);color:#14352a}.dmain td small{display:block;color:var(--muted)}.band .wa span{display:inline!important}.band .wa svg{width:18px;height:18px}.dmain .table+.table{margin-top:18px}.dmain .table.fit table{min-width:0;width:100%}.dmain .table.fit th,.dmain .table.fit td{white-space:normal;padding:10px 12px}@media(max-width:600px){.dmain .table.fit{font-size:14px}}";
 const table = (head, rows) => `<div class="table${head.length <= 3 ? " fit" : ""}"><table><thead><tr>${head.map((cell) => `<th>${escapeHtml(cell)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 const h2 = (id, text) => `<h2 id="${id}">${escapeHtml(text)}</h2>`;
 const p = (text) => `<p>${text}</p>`;
@@ -37,7 +38,7 @@ function page({ ar, title, h1, eyebrow, description, updated, updatedLabel, path
 <h1>${escapeHtml(h1)}</h1><p class="lead">${escapeHtml(description)}</p>${updated ? `<p class="updated">${escapeHtml(updatedLabel)} <time datetime="${escapeHtml(updated.slice(0, 10))}">${escapeHtml(dateText(updated.slice(0, 10), ar))}</time></p>` : ""}</div></section>
 <main class="dmain"><div class="prose"><p class="pi-ans"><strong>${escapeHtml(answer)}</strong></p>${sections}
 ${h2("faq", ar ? "أسئلة شائعة" : "Frequently asked questions")}${faqHtml(faq)}</div></main>
-<div class="band"><div class="dwrap"><div><h2>${ar ? "عايز ترشيح على قد ميزانيتك؟" : "Want a shortlist for your budget?"}</h2><p>${ar ? "ابعتلنا المنطقة والميزانية وميعاد الاستلام اللي يناسبك." : "Send us the area, budget and delivery date that suit you."}</p></div><a class="wa" href="https://wa.me/${WHATSAPP_NUMBER}" rel="noopener"><span>${ar ? "كلمنا على واتساب" : "Chat on WhatsApp"}</span></a></div></div>`;
+<div class="band"><div class="dwrap"><div><h2>${ar ? "عايز ترشيح على قد ميزانيتك؟" : "Want a shortlist for your budget?"}</h2><p>${ar ? "ابعتلنا المنطقة والميزانية وميعاد الاستلام اللي يناسبك." : "Send us the area, budget and delivery date that suit you."}</p></div><a class="wa" href="https://wa.me/${WHATSAPP_NUMBER}" rel="noopener">${u.WA_ICON}<span>${ar ? "كلمنا على واتساب" : "Chat on WhatsApp"}</span></a></div></div>`;
   return u.renderPage({
     lang, title, description, path: `/${lang}${path}`, alternatePath: `/${ar ? "en" : "ar"}${path}`, body: u.withMainToc(body, lang), ...(robots ? { robots } : {}),
     schemas: [
@@ -85,14 +86,14 @@ function renderMarketReport(lang = "ar") {
     ["أسعار بيع البيوت في القاهرة الجديدة و6 أكتوبر", `زادت ${pctText(m.salesGrowth)} في سنة`, "JLL، الربع التالت 2026"],
     ["الإيجارات السنوية", `زادت ${pctText(m.rentNewCairo)} في القاهرة الجديدة و${pctText(m.rentOctober)} في 6 أكتوبر`, "JLL، الربع التالت 2026"],
     ["تكلفة البناء", `زادت ${pctText(m.buildCost)} في سنة`, "JLL، لحد سبتمبر 2026"],
-    ["التضخم السنوي", pctText(m.inflation), "الجهاز المركزي للتعبئة العامة والإحصاء، نوفمبر 2026"],
+    ["التضخم السنوي (إجمالي الجمهورية)", pctText(m.inflation), "الجهاز المركزي للتعبئة العامة والإحصاء، نوفمبر 2026"],
     ["مبيعات أكبر 10 مطورين", `${m.top10Sales} تريليون جنيه، بزيادة ${pctText(m.top10Growth)}`, "The Board Consulting، أول 9 شهور من 2026"],
     ["الوحدات اللي باعوها", `حوالي ${fmt(m.top10Units)} وحدة`, "The Board Consulting، أول 9 شهور من 2026"],
   ] : [
     ["Home sale prices in New Cairo and 6th of October", `Up ${pctText(m.salesGrowth)} in a year`, "JLL, Q3 2026"],
     ["Annual rents", `Up ${pctText(m.rentNewCairo)} in New Cairo and ${pctText(m.rentOctober)} in 6th of October`, "JLL, Q3 2026"],
     ["Construction costs", `Up ${pctText(m.buildCost)} in a year`, "JLL, to September 2026"],
-    ["Annual inflation", pctText(m.inflation), "CAPMAS, November 2026"],
+    ["Annual inflation (nationwide)", pctText(m.inflation), "CAPMAS, November 2026"],
     ["Sales of the 10 largest developers", `EGP ${m.top10Sales} trillion, up ${pctText(m.top10Growth)}`, "The Board Consulting, first 9 months of 2026"],
     ["Homes they sold", `About ${fmt(m.top10Units)}`, "The Board Consulting, first 9 months of 2026"],
   ];
@@ -132,7 +133,7 @@ function renderMarketReport(lang = "ar") {
     table(["أقرب استلام في المشروع", "المشاريع", "النسبة"], share(d.delivery)),
     p(`شوف <a href="/ar${DELIVERY_PATH}">المشاريع اللي استلامها في 2027</a> بأسعارها.`),
     h2("rates", "سعر الفايدة في 2026: البنك المركزي عمل إيه؟"),
-    p(`البنك المركزي المصري خفض الفايدة 1% في فبراير، وثبتها 5 اجتماعات ورا بعض، ورجع رفعها 1% في أكتوبر. فوصلت ${last[2]}% للإيداع و${last[3]}% للإقراض. والاجتماع الأخير في السنة يوم ${dateText(d.rateNextMeeting, true)}.`),
+    p(`البنك المركزي المصري خفض الفايدة 1% في فبراير، وثبتها 5 اجتماعات ورا بعض، ورجع رفعها 1% في أكتوبر. وفي آخر اجتماع في السنة، يوم ${dateText(last[0], true)}، ثبتها عند ${last[2]}% للإيداع و${last[3]}% للإقراض. وأول اجتماع في 2027 ميعاده ${dateText(d.rateNextMeeting, true)}.`),
     table(["تاريخ الاجتماع", "القرار", "الإيداع لليلة واحدة", "الإقراض لليلة واحدة"], rateRows),
     p("لما الفايدة تعلى، الشهادات بتبقى منافس أقوى للعقار، وتكلفة التمويل بتزيد على المطور والمشتري. علشان كده قارن الشقة بالبديل اللي فلوسك فيه دلوقتي، مش بشقة تانية بس. المصدر: بيانات لجنة السياسة النقدية في البنك المركزي المصري."),
     h2("goals", "الأرقام دي تفيدك في إيه؟"),
@@ -141,6 +142,7 @@ function renderMarketReport(lang = "ar") {
       "<strong>لو للإيجار:</strong> الاستلام القريب أهم من القسط الصغير، لأن الوحدة مبتجيبش إيجار قبل ما تستلمها. واحسب شهور فاضية كل سنة.",
       "<strong>لو ناوي تبيع بعد فترة:</strong> اسأل عن شروط التنازل ومصاريفه قبل ما تمضي. واحسبها على أسوأ الظروف: إن البيع ياخد وقت أطول، أو بسعر أقل من اللي متوقعه.",
     ]),
+    p(`وعايز تعرف إيه المتوقع بعد كده؟ اقرا <a href="/ar/reports/${FORECAST_SLUG}">توقعات أسعار العقارات 2027: أشتري ولا أستنى؟</a>`),
     h2("method", "حسبنا الأرقام إزاي؟"),
     list([
       `أرقام Tycoons من الوحدات السكنية المتاحة عندنا يوم ${snapshot}، في ${projectsAr(d.homeProjects)}. المكاتب والمحلات والعيادات مش داخلة.`,
@@ -181,7 +183,7 @@ function renderMarketReport(lang = "ar") {
     table(["Earliest delivery in the project", "Projects", "Share"], share(d.delivery)),
     p(`See the <a href="/en${DELIVERY_PATH}">projects delivering in 2027</a> with their prices.`),
     h2("rates", "Interest rates in 2026"),
-    p(`The Central Bank of Egypt cut rates by one point in February, held them for five meetings, then raised them by one point in October to ${last[2]}% for deposits and ${last[3]}% for lending. The last meeting of the year is on ${dateText(d.rateNextMeeting, false)}.`),
+    p(`The Central Bank of Egypt cut rates by one point in February, held them for five meetings, then raised them by one point in October. At the last meeting of the year, on ${dateText(last[0], false)}, it held them at ${last[2]}% for deposits and ${last[3]}% for lending. The first 2027 meeting is due on ${dateText(d.rateNextMeeting, false)}.`),
     table(["Meeting", "Decision", "Overnight deposit", "Overnight lending"], rateRows),
     p("Higher rates make bank certificates a stronger alternative to property, and raise financing costs for developers and buyers. Compare a home with what your money earns today, not only with another home. Source: Central Bank of Egypt Monetary Policy Committee statements."),
     h2("goals", "How to use these numbers"),
@@ -190,6 +192,7 @@ function renderMarketReport(lang = "ar") {
       "<strong>Buying to rent out:</strong> early delivery matters more than a small installment, because a home earns no rent before handover. Allow for empty months each year.",
       "<strong>Planning to resell:</strong> ask about the transfer terms and fees before you sign, and plan for a slower sale or a lower price than you expect.",
     ]),
+    p(`For what may come next, read <a href="/en/reports/${FORECAST_SLUG}">Egypt property prices in 2027: buy now or wait?</a>`),
     h2("method", "How we calculated the figures"),
     list([
       `Tycoons figures come from the homes we had available on ${snapshot} in ${d.homeProjects} projects. Offices, shops and clinics are excluded.`,
@@ -220,7 +223,7 @@ function renderMarketReport(lang = "ar") {
     eyebrow: ar ? "تقرير السنة" : "Year in review", crumb: ar ? "سوق العقارات 2026" : "Market 2026",
     updated: d.snapshotDate, updatedLabel: ar ? "الأسعار بتاريخ:" : "Prices as of:",
     schema: [
-      { "@context": "https://schema.org", "@type": "Report", headline: title, description, inLanguage: ar ? "ar-EG" : "en", datePublished: d.published, dateModified: d.published, author: { "@id": `${SITE_URL}/#organization` }, publisher: { "@id": `${SITE_URL}/#organization` }, mainEntityOfPage: { "@type": "WebPage", "@id": url } },
+      { "@context": "https://schema.org", "@type": "Report", headline: title, description, inLanguage: ar ? "ar-EG" : "en", datePublished: d.published, dateModified: d.updated, author: { "@id": `${SITE_URL}/#organization` }, publisher: { "@id": `${SITE_URL}/#organization` }, mainEntityOfPage: { "@type": "WebPage", "@id": url } },
       { "@context": "https://schema.org", "@type": "Dataset", name: title, description, url, inLanguage: ar ? "ar-EG" : "en", creator: { "@id": `${SITE_URL}/#organization` }, temporalCoverage: d.snapshotDate, spatialCoverage: { "@type": "Place", name: "Egypt" }, isAccessibleForFree: true, license: "https://creativecommons.org/licenses/by/4.0/" },
     ],
   });
@@ -348,7 +351,7 @@ function renderDelivery2027(projects, lang = "ar") {
     ]),
     p('احسب القسط على <a href="/ar/tools/installment-calculator">حاسبة الأقساط</a>، والمصاريف اللي فوق السعر على <a href="/ar/tools/purchase-costs-calculator">حاسبة تكاليف الشراء</a>.'),
     h2("more", "صفحات قريبة"),
-    p(`<a href="/ar/reports/${MARKET_SLUG}">سوق العقارات في 2026 بالأرقام</a> · <a href="/ar/price-index">مؤشر أسعار الشقق</a> · <a href="/guides/off-plan-buying-checklist/">قايمة المراجعة قبل الشراء تحت الإنشاء</a>`),
+    p(`<a href="/ar/reports/${FORECAST_SLUG}">توقعات أسعار العقارات 2027</a> · <a href="/ar/reports/${MARKET_SLUG}">سوق العقارات في 2026 بالأرقام</a> · <a href="/ar/price-index">مؤشر أسعار الشقق</a> · <a href="/guides/off-plan-buying-checklist/">قايمة المراجعة قبل الشراء تحت الإنشاء</a>`),
   ] : [
     h2("caution", "Before you choose: an announced date is not a guarantee"),
     p("These are the dates developers have announced, and they can slip. If you pay rent now, keep 6 to 12 extra months of it aside."),
@@ -373,7 +376,7 @@ function renderDelivery2027(projects, lang = "ar") {
       "Add up everything you will pay until handover, not only the down payment.",
     ]),
     h2("more", "Related pages"),
-    p(`<a href="/en/reports/${MARKET_SLUG}">Egypt’s property market in 2026</a> · <a href="/en/price-index">Apartment price index</a> · <a href="/en/guides/off-plan-buying-checklist/">Off-plan buying checklist</a>`),
+    p(`<a href="/en/reports/${FORECAST_SLUG}">Egypt property prices in 2027: forecasts</a> · <a href="/en/reports/${MARKET_SLUG}">Egypt’s property market in 2026</a> · <a href="/en/price-index">Apartment price index</a> · <a href="/en/guides/off-plan-buying-checklist/">Off-plan buying checklist</a>`),
   ]).join("\n");
   const faq = ar ? [
     ["إيه أرخص مشروع استلام 2027؟", `من المشاريع اللي عندنا: ${projectName(cheapest)}، والسعر بيبدأ من ${fmt(cheapest.from)} جنيه، والاستلام ${whenText(cheapest, true)}.`],
@@ -395,4 +398,4 @@ function renderDelivery2027(projects, lang = "ar") {
   });
 }
 
-module.exports = { MARKET, MARKET_SLUG, DELIVERY_PATH, renderMarketReport, renderDelivery2027, deliveryRows, delivery2027, deliveryPoint };
+module.exports = { page, table, h2, p, list, fmt, dateText, MARKET, MARKET_SLUG, FORECAST_SLUG, DELIVERY_PATH, renderMarketReport, renderDelivery2027, deliveryRows, delivery2027, deliveryPoint };

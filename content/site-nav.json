@@ -118,6 +118,10 @@
             "href": "/ar/price-index"
           },
           {
+            "label": "توقعات أسعار العقارات 2027",
+            "href": "/ar/reports/egypt-property-prices-2027"
+          },
+          {
             "label": "سوق العقارات 2026 بالأرقام",
             "href": "/ar/reports/egypt-real-estate-2026"
           },
@@ -266,6 +270,10 @@
           {
             "label": "Egypt apartment price index",
             "href": "/en/price-index"
+          },
+          {
+            "label": "Property prices 2027 forecast",
+            "href": "/en/reports/egypt-property-prices-2027"
           },
           {
             "label": "Egypt property market 2026",

@@ -129,7 +129,10 @@ exports.handler = async function handler() {
     const latest = require("../../content/new-cairo-prices-2026-11-23.json");
     const market = require("../../content/egypt-market-2026.json");
     for (const lang of ["ar","en"]) urls.set(`${SITE_URL}/${lang}/reports/${latest.slug}`, latest.date);
-    for (const lang of ["ar", "en"]) urls.set(`${SITE_URL}/${lang}/reports/${market.slug}`, market.published);
+    for (const lang of ["ar", "en"]) {
+      urls.set(`${SITE_URL}/${lang}/reports/${market.slug}`, market.updated);
+      urls.set(`${SITE_URL}/${lang}/reports/egypt-property-prices-2027`, market.updated);
+    }
     for (const report of Object.values(PRICE_REPORTS)) {
       urls.set(`${SITE_URL}/en/reports/${report.slug}`, report.published);
       urls.set(`${SITE_URL}/ar/reports/${report.slug}`, report.published);

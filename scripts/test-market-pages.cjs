@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const u = require("../netlify/functions/_seo-utils.cjs");
 const m = require("../netlify/functions/_market-pages.cjs");
+const f27 = require("../netlify/functions/_forecast-2027.cjs");
 
 let checks = 0;
 const check = (ok, message) => { assert.ok(ok, message); checks += 1; };
@@ -47,11 +48,13 @@ check(m.renderDelivery2027(u.groupProjects([U("a", "Apartment", 4000000, "2027")
 for (const [name, html, url] of [
   ["delivery ar", ar, "/ar/delivery-2027"], ["delivery en", m.renderDelivery2027(grouped, "en"), "/en/delivery-2027"],
   ["report ar", m.renderMarketReport("ar"), "/ar/reports/egypt-real-estate-2026"], ["report en", m.renderMarketReport("en"), "/en/reports/egypt-real-estate-2026"],
+  ["forecast ar", f27.renderForecast2027("ar"), "/ar/reports/egypt-property-prices-2027"], ["forecast en", f27.renderForecast2027("en"), "/en/reports/egypt-property-prices-2027"],
 ]) {
   check(html.includes(`<link rel="canonical" href="https://tycoons-inv.com${url}">`), `${name}: canonical`);
   check(titleOf(html).length <= 60 && /202[67]/.test(titleOf(html)), `${name}: title fits (${titleOf(html)})`);
   check(descOf(html).length >= 100 && descOf(html).length <= 170, `${name}: description length ${descOf(html).length}`);
   check((html.match(/<h1/g) || []).length === 1 && (html.match(/"@type":"FAQPage"/g) || []).length === 1, `${name}: one H1 and one FAQPage`);
+  check(/class="wa"[^>]*><svg/.test(html), `${name}: WhatsApp button has its icon`);
   check(!/undefined|NaN|\{\{/.test(visible(html)), `${name}: no broken value`);
   const links = [...html.matchAll(/<a [^>]*href="(https?:[^"]+)"/g)].map((match) => match[1]);
   check(links.every((link) => link.startsWith("https://tycoons-inv.com") || link.startsWith("https://wa.me/")), `${name}: no outside link`);
@@ -64,6 +67,13 @@ check(!/Varnda|KW Egypt|Keller|كولدويل|Nawy/i.test(text + visible(m.rende
 check(!/عائد مضمون|فرصة متتعوضش|الأسعار هتزيد/.test(text + visible(ar)), "no hype and no forecast");
 
 check(!/\d,\d{4,}/.test(m.renderMarketReport("ar").replace(/<[^>]+>/g, "")), "figures in one cell never run together for a crawler");
+
+// The 2027 forecast: attributed, dated, no promise; the year report carries the last decision.
+const forecast = visible(f27.renderForecast2027("ar"));
+check(f27.FORECASTS.every((row) => forecast.includes(row[0]) && /^2026-1[12]-\d\d$/.test(row[4])), "every forecast has a name and a date");
+check(forecast.includes("مش بنوعد بعائد") && !/عائد مضمون|هتكسب|الحق/.test(forecast), "no promised return and no pressure");
+check(Math.round(f27.example(10).price) === 5500000 && Math.round(f27.example(0).monthly) === 46875, "worked example adds up");
+check(text.includes("17 ديسمبر 2026") && text.includes("28 يناير 2027") && !/اللي بعده يوم 17 ديسمبر/.test(text), "year report carries the December decision");
 
 // 4. Routing and sitemap.
 const toml = fs.readFileSync(path.join(__dirname, "..", "netlify.toml"), "utf8");

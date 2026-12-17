@@ -3569,6 +3569,7 @@ module.exports = {
   renderDevelopersIndex,
   embeddedGuidePaths,
   arabicProjectName,
+  WA_ICON,
   directoryStyles,
   OTHER_AREA_AR,
   unitCategories,

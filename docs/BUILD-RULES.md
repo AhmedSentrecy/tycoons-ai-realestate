@@ -33,6 +33,8 @@ Rules:
 `/reports/egypt-real-estate-2026` gathers market figures like a magazine report, so it may name its
 sources (Aqarmap, JLL, The Board Consulting, CAPMAS, the Central Bank) with a date and no link. Never
 blend sources into one figure, and never name another brokerage. No other page names another website.
+`/reports/egypt-property-prices-2027` attributes each forecast to the person who made it, with its date.
+It never gives a forecast of our own.
 
 ## 3. Unit pages (indexing) — `netlify/functions/_unit-indexing.cjs`
 - A home unit is indexable only with: project, type, size, price, a payment plan (down
