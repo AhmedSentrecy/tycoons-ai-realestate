@@ -119,8 +119,9 @@ async function confirmedPaymentFor(unit) {
   return {
     win,
     said: {
-      // A caller may keep one payment text for a whole project, and phases have different plans: the text says whose it is.
-      only_for: [unit.project_name, unit.unit_type].map((value) => clean(value, 120)).filter(Boolean).join(" · "),
+      // A caller may keep one payment text for a whole project, and phases have different plans: the text says whose it is,
+      // from the unit's own phase: the name a unit is shown with can be another phase's.
+      only_for: [win.place || unit.project_name, unit.unit_type].map((value) => clean(value, 120)).filter(Boolean).join(" · "),
       base: win.base.map((plan) => plan.text),
       // Money ready to say, with the price it was worked out from: another unit has another amount.
       ...(win.base[0].first_payment ? { first_payment_amount: win.base[0].first_payment } : {}),

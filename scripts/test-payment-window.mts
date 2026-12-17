@@ -65,6 +65,8 @@ const details = said.payment_details;
 assert.deepEqual(details.confirmed_payment.base, [raw.base[0].spoken]);
 assert.equal(details.confirmed_payment.first_payment_amount, raw.base[0].first_payment_spoken);
 assert.equal(details.confirmed_payment.offers[0].valid_until, "2099-12-31");
+globalThis.fetch = (async () => new Response(JSON.stringify({ ...raw, place: "Sarai - Royal Residence" }))) as typeof fetch;
+assert.equal((await withConfirmedPayment(entry, { ...unit, project_name: "Sarai - Elm Tree Park" })).payment_details.confirmed_payment.only_for, "Sarai - Royal Residence · Apartment");
 assert.equal(details.confirmed_payment.only_for, "Sarai · Apartment", "the plan says whose it is: phases differ");
 assert.ok(!JSON.stringify(details).includes("16 years") && details.project_plan.delivery === "4 years");
 // what Sara's plan_conflict() reads: the newest payment_plan update is the confirmed plan, with every payment in its text
