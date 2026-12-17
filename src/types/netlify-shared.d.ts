@@ -94,8 +94,8 @@ declare module "*netlify/functions/_payment-plans.cjs" {
 }
 
 declare module "*netlify/functions/_payment-window.cjs" {
-  export interface PaymentLine { method: "installments" | "cash"; years: number; discount_pct: number; down_payment_pct: number; text: string; valid_until?: string }
-  export interface PaymentWindow { base: PaymentLine[]; offers: PaymentLine[] }
+  export interface PaymentLine { method: "installments" | "cash"; years: number; discount_pct: number; down_payment_pct: number; text: string; first_payment?: string; valid_until?: string }
+  export interface PaymentWindow { place?: string; base: PaymentLine[]; offers: PaymentLine[] }
   export function publicWindow(raw: unknown): PaymentWindow | null;
   /** Base plans, and the offers still running today (Cairo). */
   export function windowLines(win: PaymentWindow | null | undefined, now?: Date): PaymentWindow;

@@ -19,19 +19,21 @@ function publicWindow(raw) {
     discount_pct: number(item.discount_pct),
     down_payment_pct: number(item.down_payment_pct),
     text: clean(item.spoken),
+    ...(clean(item.first_payment_spoken) ? { first_payment: clean(item.first_payment_spoken, 160) } : {}),
     ...(item.valid_until ? { valid_until: String(item.valid_until).slice(0, 10) } : {}),
   });
   const list = (items) => (Array.isArray(items) ? items : []).filter((item) => item && clean(item.spoken)).map(plan);
   const base = list(raw.base);
   if (!base.length) return null;
-  return { base, offers: list(raw.offers).filter((offer) => /^\d{4}-\d{2}-\d{2}$/.test(offer.valid_until || "")) };
+  const place = clean(raw.place, 160);
+  return { ...(place ? { place } : {}), base, offers: list(raw.offers).filter((offer) => /^\d{4}-\d{2}-\d{2}$/.test(offer.valid_until || "")) };
 }
 
 /** The window's lines that are true today: an offer disappears the day after its last day, even from a cached answer. */
 function windowLines(win, now = new Date()) {
   if (!win || !Array.isArray(win.base) || !win.base.length) return { base: [], offers: [] };
   const today = cairoDay(now);
-  return { base: win.base, offers: (win.offers || []).filter((offer) => offer.valid_until >= today) };
+  return { ...(win.place ? { place: win.place } : {}), base: win.base, offers: (win.offers || []).filter((offer) => offer.valid_until >= today) };
 }
 
 /** The unit's own list without the plans the window already says (same years and discount), so nothing is shown twice. */
