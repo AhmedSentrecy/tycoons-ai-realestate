@@ -157,8 +157,11 @@ export async function withConfirmedPayment(entry, unit, projectDetails = entry.p
     }
     // A failed check must not expose a competing plan from an offer, expert
     // card, free text or cached unit terms. Keep the unit visible in search.
-    const { down_payment, installments, description, project_expert, ...listing } = entry;
-    return { ...listing, payment_details: { rough_monthly, notice } };
+    // The failed RPC could also be hiding a repricing or withdrawal. Preserve
+    // the unit's identity, without asserting the cached price or availability.
+    const { unit_id, project, developer, location, unit_type, bedrooms, area_sqm, match } = entry;
+    return { unit_id, project, developer, location, unit_type, bedrooms, area_sqm, match,
+      payment_details: { rough_monthly, notice } };
   }
   const rough_monthly = current.estimate;
   const payment = confirmedPaymentFor(unit, current.win);

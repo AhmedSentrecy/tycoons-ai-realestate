@@ -4,6 +4,7 @@
 // Never fails a page: no key, a timeout or any error = null, and the page shows its old payment fields.
 
 const { publicWindow } = require("./_payment-window.cjs");
+const { publicUnit } = require("./_inventory-facts.cjs");
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -50,6 +51,18 @@ async function fetchMcpPayment(unit, fetchImpl = fetch) {
   if (raw.reason === "unit_unavailable") return { win: null, estimate: blocked("unit_unavailable") };
   if ((win || raw.status === "ok" || raw.inputs) && raw.inputs?.price !== unit.starting_price) {
     return { win: null, estimate: blocked("inventory_changed") };
+  }
+  // The RPC can also report a deleted term or a replacement plan without an
+  // estimate. Compare visible cached fields before returning either outcome.
+  // Respect inventory normalization (e.g. 8y -> 8 years) and price-only RPCs.
+  if (raw.status !== "ok" && raw.inputs) {
+    const terms = publicUnit({ installments_text: raw.inputs.installments });
+    const changed = (key, cached, current) =>
+      cached && Object.hasOwn(raw.inputs, key) && cached !== String(current ?? "").trim();
+    if (changed("installments", unit.installments_text, terms.installments_text)
+        || changed("down_payment", unit.down_payment_text, raw.inputs.down_payment)) {
+      return { win: null, estimate: blocked("inventory_changed") };
+    }
   }
   if (win) return { win, estimate: blocked("confirmed_payment") };
   if (raw.status !== "ok") {

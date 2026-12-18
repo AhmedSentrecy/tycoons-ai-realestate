@@ -358,7 +358,23 @@ async function searchProperties(args) {
     })),
   ].slice(0, limit);
   const enriched = await withPaymentDetails(matches, byId);
-  const withPayments = enriched.filter(entry => !stalePaymentSnapshot(entry));
+  // Ranking precedes the payment RPC. A cached comparison can repeat terms
+  // or a computed monthly gap even when the fresh check disallows estimates.
+  const { installmentsYearsMin, downPaymentMax, downPaymentCashMax, monthlyInstallmentMax } = result.criteria;
+  const comparesPayment = [installmentsYearsMin, downPaymentMax, downPaymentCashMax, monthlyInstallmentMax]
+    .some(value => value !== null);
+  const withPayments = enriched.filter(entry => !stalePaymentSnapshot(entry)).map(entry => {
+    if (!comparesPayment) return entry;
+    const estimate = entry.payment_details?.rough_monthly;
+    if (estimate?.status !== "ok") return { ...entry, reasons: [], differences: [] };
+    // A successful lookup authorizes the server figure only. The ranking
+    // heuristic can use a different deposit and must not quote a second amount.
+    if (monthlyInstallmentMax !== null) {
+      const notMonthly = line => !/القسط الشهري|خطة السداد/.test(line);
+      return { ...entry, reasons: entry.reasons.filter(notMonthly), differences: entry.differences.filter(notMonthly) };
+    }
+    return entry;
+  });
   const stale = enriched.filter(stalePaymentSnapshot);
 
   return {
@@ -411,6 +427,9 @@ async function getPropertyDetails(args) {
       property: { unit_id: id, payment_details: { rough_monthly: property.payment_details.rough_monthly } },
       notice: "This unit changed or is unavailable. Do not quote it. Run search_properties again after the inventory refresh.",
     };
+  }
+  if (property.payment_details?.rough_monthly?.reason === "payment_unavailable") {
+    return { property, notice: property.payment_details.notice };
   }
   return {
     property,
