@@ -340,6 +340,13 @@ async function searchProperties(args) {
   const limit = boundedInteger(input.limit, 5, 1, MAX_TOOL_RESULTS);
   const { units, byId } = await inventoryWithIds();
   const result = searchInventory(units, query);
+  if (result.criteria.clarification) {
+    return {
+      query, interpreted: result.interpreted, clarification: result.criteria.clarification.question,
+      exact_count: 0, alternative_count: 0, returned_count: 0, results: [],
+      notice: "Ask the clarification question before quoting any option.",
+    };
+  }
   const matches = [
     ...result.exact.map((item) => ({
       match: "exact",

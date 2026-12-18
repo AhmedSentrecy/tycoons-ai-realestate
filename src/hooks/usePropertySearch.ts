@@ -82,7 +82,9 @@ export function voicePayload(result: SearchOutput): Record<string, unknown> {
     exact_count: result.totalExact,
     alternative_count: result.totalAlternatives,
     options,
-    instruction: options.length
+    instruction: result.criteria.clarification
+      ? `Ask only this clarification, with no quote: ${result.criteria.clarification.question}`
+      : options.length
       ? "Mention only these options and clearly distinguish exact matches from alternatives."
       : "No close result was found. Ask the client to continue on WhatsApp.",
   };

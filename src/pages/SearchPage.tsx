@@ -55,12 +55,17 @@ export default function SearchPage() {
   const units = inventory.units;
   useEffect(() => {
     if (!q || !units.length) return;
+    const original = runSearch(units, q).criteria;
+    if (original.clarification) return;
     let active = true;
     void understandQuery(q).then((value) => {
       if (!active) return;
       const cleaned = value?.search_query?.trim() ?? "";
       let used = q;
-      if (cleaned && cleaned !== q && runSearch(units, cleaned).totalExact > 0) {
+      const revised = cleaned && cleaned !== q ? runSearch(units, cleaned) : null;
+      const keepsArea = (original.areaMin === null && original.areaMax === null) ||
+        (original.areaMin === revised?.criteria.areaMin && original.areaMax === revised?.criteria.areaMax);
+      if (revised && revised.totalExact > 0 && keepsArea) {
         used = cleaned;
         void searchFresh(cleaned);
       }
@@ -72,6 +77,7 @@ export default function SearchPage() {
   const exactGroups = useMemo(() => groupByProject(results.exact), [results]);
   const altGroups = useMemo(() => groupByProject(results.alternatives), [results]);
   const total = results.totalExact + results.totalAlternatives;
+  const clarification = results.criteria.clarification;
   const ai = understood?.q === q ? understood : null;
   const answer = useMemo(() => {
     if (!q) return null;
@@ -129,6 +135,13 @@ export default function SearchPage() {
                 <p className="text-xs font-bold text-[#9a640f]">طلب البحث</p>
                 <h2 className="mt-1 text-xl font-extrabold text-[#0a1628] sm:text-2xl">{q}</h2>
                 {results.interpreted && <p className="mt-2 text-sm font-semibold text-[#92733f]">{results.interpreted}</p>}
+                {clarification && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {[[clarification.areaQuery, `${clarification.amount} متر`], [clarification.budgetQuery, `${clarification.amount} مليون جنيه`]].map(([query, label]) => (
+                      <Link key={query} to={`/search?q=${encodeURIComponent(query)}`} className="rounded-full border border-[#d8ccb4] px-4 py-2 text-sm font-bold text-[#5e5139] hover:bg-[#f4efe2]">{label}</Link>
+                    ))}
+                  </div>
+                )}
                 {ai && ai.used !== q && <p className="mt-1 text-xs font-semibold text-[#6b7585]">دوّرنا على: {ai.used}</p>}
               </div>
               {!inventory.loading && total > 0 && (
@@ -191,7 +204,7 @@ export default function SearchPage() {
           </div>
         )}
 
-        {!inventory.loading && q && !exactGroups.length && !altGroups.length && (
+        {!inventory.loading && q && !clarification && !exactGroups.length && !altGroups.length && (
           <div className="rounded-3xl border border-[#dde4ee] bg-white px-6 py-14 text-center">
             <p className="text-base font-extrabold">ملقيناش نتيجة قريبة كفاية</p>
             <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#6b7585]">

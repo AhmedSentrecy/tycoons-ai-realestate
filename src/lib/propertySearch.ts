@@ -10,6 +10,8 @@ export interface SearchCriteria {
   bedrooms: number | null;
   areaMin: number | null;
   areaMax: number | null;
+  areaTarget?: number;
+  clarification?: { question: string; areaQuery: string; budgetQuery: string; amount: string };
   immediateDelivery: boolean;
   deliveryYearsMax: number | null;
   installmentsYearsMin: number | null;
@@ -267,7 +269,14 @@ export function normalizeText(value: string): string {
 }
 
 function normalizeSearchQuery(value: string): string {
-  let normalized = ` ${normalizeText(value)} `;
+  // Capture square metres before generic normalization drops the superscript.
+  // Leave project names, IDs and every other normalizeText consumer untouched.
+  const measured = value.replace(/[٠-٩]/g, arabicDigitToLatin)
+    .replace(/(\d)٫(?=\d)/g, "$1.")
+    .replace(/(\d),(?=\d{1,2}\s*(?:m\b|million|مليون))/gi, "$1.")
+    .replace(/(\d)[,٬](?=\d{3}(?:[,٬]\d{3})*(?!\d))/g, "$1")
+    .replace(/(\d)\s*(?:[mم][²2]|sq\.?\s*m|square\s+met(?:er|re)s?|متر(?:\s+مربع)?|م)(?![\p{L}\p{N}])/giu, "$1 sqm");
+  let normalized = ` ${normalizeText(measured)} `;
   const replacements = QUERY_ALIAS_GROUPS.flatMap((group) =>
     group.aliases.map((alias) => ({
       alias: normalizeText(alias),
@@ -282,7 +291,20 @@ function normalizeSearchQuery(value: string): string {
     }
   }
 
-  return normalized.replace(/\s+/g, " ").trim();
+  // Monetary shorthand stays monetary with an explicit money cue. A bare
+  // 2–4 digit "m" can also be a floor area, so ask before showing prices.
+  return normalized.replace(/(\d+(?:\.\d+)?)\s*m\b/g, (match: string, amount: string, at: number, text: string) => {
+    const before = text.slice(0, at);
+    const after = text.slice(at + match.length);
+    if (/(?:\barea|\bbua|مساحه)\s*$/.test(before)) return amount + " sqm";
+    const cash = /(?:\b(?:budget|price|egp|under|below|max|maximum|over|above|payment|monthly|cash)|ميزانيه|تحت|اقل من|مقدم|قسط|سعر|جنيه)\s*$/.test(before)
+      || /^\s*(?:egp\b|جنيه)/.test(after);
+    if (cash || !/^[1-9]\d{1,3}$/.test(amount)) return amount + " million";
+    if (/^\s+(?:under|below|budget|max|تحت|ميزانيه)\s+\d+(?:\.\d+)?\s*(?:m\b|million|مليون|egp\b|جنيه)/.test(after)) {
+      return amount + " sqm";
+    }
+    return amount + "m";
+  }).replace(/\s+/g, " ").trim();
 }
 
 // Compare the consonant shape of Arabic and English names. Developers often
@@ -391,6 +413,10 @@ function parseBudget(normalized: string): number | null {
     if (!/(?:مقدم|down payment|قسط|monthly)/.test(prefix)) return parseNumber(million[1]) * 1_000_000;
   }
 
+  const explicit = normalized.match(/(?:budget|price|egp|ميزانيه|سعر)\s*(\d{6,})\b|(\d{6,})\s*(?:egp\b|جنيه)/);
+  if (explicit && !/(?:مقدم|down payment|قسط|monthly)/.test(normalized.slice(0, explicit.index))) {
+    return Number(explicit[1] || explicit[2]);
+  }
   const raw = normalized.match(/(?:تحت|اقل من|اقل|حتى|max|maximum|under|below)\s*(\d[\d,]{5,})/);
   if (raw) return Number(raw[1].replace(/,/g, ""));
 
@@ -437,7 +463,7 @@ function parseBedrooms(normalized: string): number | null {
   return words.find(([, aliases]) => includesAny(normalized, aliases))?.[0] ?? null;
 }
 
-function parseArea(normalized: string): { min: number | null; max: number | null } {
+function parseArea(normalized: string): { min: number | null; max: number | null; target?: number } {
   const range = normalized.match(/(\d{2,4})\s*(?:-|ل|الى|إلى|to)\s*(\d{2,4})\s*(?:متر|sqm|m2|م²)?/);
   if (range) {
     const first = Number(range[1]);
@@ -454,7 +480,7 @@ function parseArea(normalized: string): { min: number | null; max: number | null
   const exact = normalized.match(/(\d{2,4})\s*(?:متر|sqm|m2|م²)/);
   if (exact) {
     const area = Number(exact[1]);
-    return { min: Math.max(0, area - 10), max: area + 10 };
+    return { min: Math.max(0, area - 10), max: area + 10, target: area };
   }
 
   return { min: null, max: null };
@@ -496,6 +522,14 @@ export function parseSearchQuery(query: string): SearchCriteria {
   const region = REGION_GROUPS.find((group) => includesAny(normalized, group.aliases));
   const unitType = TYPE_GROUPS.find((group) => includesAny(normalized, group.aliases));
   const area = parseArea(normalized);
+  const bare = normalized.match(/(?:^|\s)([1-9]\d{1,3})m\b/);
+  const amount = bare?.[1];
+  const clarification = amount ? {
+    amount,
+    question: `تقصد مساحة ${amount} متر ولا ميزانية ${amount} مليون؟`,
+    areaQuery: normalized.replace(bare[0], ` ${amount} متر`).trim(),
+    budgetQuery: normalized.replace(bare[0], ` ${amount} مليون`).trim(),
+  } : undefined;
   const finishing = includesAny(normalized, ["fully finished", "finished", "متشطب", "تشطيب كامل", "كامل التشطيب"])
     ? "finished"
     : includesAny(normalized, ["core shell", "core & shell", "نصف تشطيب", "بدون تشطيب"])
@@ -513,20 +547,23 @@ export function parseSearchQuery(query: string): SearchCriteria {
     "core shell",
     "نصف تشطيب",
   ].map(normalizeText);
-  const freeTokens = meaningfulTokens(normalized).filter(
-    (token) => !structuredAliases.some((alias) => alias.split(" ").includes(token)),
-  );
+  const freeTokens = meaningfulTokens(normalized).filter((token) => {
+    if ((area.min !== null || area.max !== null) && ["area", "مساحه", "مساحتها", "مساحته", "بمساحه", "bua", "hotel", "فندقي", "فندقيه"].includes(token)) return false;
+    return !structuredAliases.some((alias) => alias.split(" ").includes(token));
+  });
 
   return {
     regionLabel: region?.label ?? "",
     regionTerms: region?.aliases.map(normalizeText) ?? [],
     unitType: unitType?.label ?? "",
     typeAliases: unitType?.aliases.map(normalizeText) ?? [],
-    budgetMax: parseBudget(normalized),
+    ...(clarification ? { clarification } : {}),
+    budgetMax: clarification ? null : parseBudget(normalized),
     budgetMode: parseBudgetMode(normalized),
     bedrooms: parseBedrooms(normalized),
     areaMin: area.min,
     areaMax: area.max,
+    ...(area.target ? { areaTarget: area.target } : {}),
     immediateDelivery: includesAny(normalized, ["استلام فوري", "فوري", "ready to move", "ready now", "immediate delivery"]),
     deliveryYearsMax: parseYears(normalized, ["استلام", "delivery", "تسليم"]),
     installmentsYearsMin: parseYears(normalized, ["تقسيط", "installments", "payment plan", "قسط"]),
@@ -603,10 +640,12 @@ function formatMoney(value: number): string {
   return `${new Intl.NumberFormat("en-EG", { maximumFractionDigits: 0 }).format(value)} EGP`;
 }
 
-function dedupeUnits(units: InventoryUnit[]): InventoryUnit[] {
+function dedupeUnits(units: InventoryUnit[], byArea: boolean): InventoryUnit[] {
   const grouped = new Map<string, InventoryUnit>();
   for (const unit of units) {
-    const key = normalizeText([unit.project_name, unit.unit_type, unit.bedrooms_text].join("|"));
+    const group = normalizeText([unit.project_name, unit.unit_type, unit.bedrooms_text].join("|"));
+    // With an area filter a cheaper layout must not hide the one requested.
+    const key = byArea ? `${group}|${unit.area_sqm}` : group;
     const current = grouped.get(key);
     if (!current || unit.starting_price < current.starting_price) grouped.set(key, unit);
   }
@@ -719,7 +758,11 @@ function rankUnit(unit: InventoryUnit, criteria: SearchCriteria, normalizedQuery
       (criteria.areaMax === null || area <= criteria.areaMax);
     if (inRange) {
       score += 25;
-      matchReasons.push("المساحة مناسبة");
+      if (criteria.areaTarget && area !== criteria.areaTarget) {
+        differences.push(`المساحة ${area} م² بدل ${criteria.areaTarget} م²`);
+      } else {
+        matchReasons.push("المساحة مناسبة");
+      }
     } else {
       differences.push(area ? `المساحة ${area} م²` : "المساحة غير محددة");
     }
@@ -829,7 +872,8 @@ function rankUnit(unit: InventoryUnit, criteria: SearchCriteria, normalizedQuery
     developerNameMatch ||
     developerPhoneticMatch ||
     (criteria.freeTokens.length >= 2 && tokenCoverage === 1);
-  if (criteria.freeTokens.length && !hasStructuredCriteria && !freeTextExact) {
+  const areaWithoutNameMatch = (criteria.areaMin !== null || criteria.areaMax !== null) && tokenCoverage === 0;
+  if (criteria.freeTokens.length && (!hasStructuredCriteria || areaWithoutNameMatch) && !freeTextExact) {
     differences.push("الاسم أو الوصف مش مطابق بشكل كافي");
   }
   const exact =
@@ -874,10 +918,10 @@ function criteriaSummary(criteria: SearchCriteria): string {
 function searchInventoryUncached(units: InventoryUnit[], query: string): SearchOutput {
   const normalizedQuery = normalizeSearchQuery(query);
   const criteria = parseSearchQuery(query);
-  if (!normalizedQuery) {
+  if (!normalizedQuery || criteria.clarification) {
     return {
       query,
-      interpreted: "",
+      interpreted: criteria.clarification?.question || "",
       exact: [],
       alternatives: [],
       totalExact: 0,
@@ -906,7 +950,21 @@ function searchInventoryUncached(units: InventoryUnit[], query: string): SearchO
     return (typeMismatch ? 100 : 0) + (regionMismatch ? 30 : 0) + result.differences.length;
   };
 
-  const ranked = dedupeUnits(units)
+  const byArea = criteria.areaMin !== null || criteria.areaMax !== null;
+  let candidates = dedupeUnits(units, byArea);
+  if ((byArea || criteria.budgetMax !== null) && criteria.freeTokens.length) {
+    // An explicit full project name takes precedence over a shared type,
+    // neighbouring project in a description, or a closer budget elsewhere.
+    const words = ` ${normalizedQuery} `;
+    const named = candidates.filter(unit => {
+      const name = normalizeText(unit.project_name);
+      return name.length >= 3 && words.includes(` ${name} `) &&
+        name.split(" ").some(token => criteria.freeTokens.includes(token));
+    });
+    if (named.length) candidates = named;
+  }
+
+  const ranked = candidates
     .map((unit) => rankUnit(unit, criteria, normalizedQuery))
     .filter((result) => result.score > 0 || result.exact)
     .sort((a, b) => b.score - a.score || budgetDistance(a) - budgetDistance(b));
@@ -935,7 +993,7 @@ function searchInventoryUncached(units: InventoryUnit[], query: string): SearchO
   };
 }
 
-const SEARCH_ALGORITHM_VERSION = "2026-10-08.1";
+const SEARCH_ALGORITHM_VERSION = "2026-12-18.1";
 const SEARCH_CACHE_MAX = 100;
 const resultCache = new WeakMap<InventoryUnit[], Map<string, { expiresAt: number; output: SearchOutput }>>();
 

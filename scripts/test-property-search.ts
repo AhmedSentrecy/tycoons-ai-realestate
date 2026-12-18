@@ -52,6 +52,46 @@ async function run() {
   assert.equal(parsed.installmentsYearsMin, 8);
   assert.ok(parsed.regionTerms.length > 0);
 
+  // A project name plus a layout must not be turned into a budget.
+  const glee = fixture({ project_name: "Glee", unit_type: "Hotel Apartment", bedrooms_text: "Studio", area_sqm: 38, starting_price: 3_311_700 });
+  const smaller = { ...glee, area_sqm: 29, starting_price: 2_885_198 };
+  const other = { ...glee, project_name: "Another Resort", description: "Opposite Glee", starting_price: 3_500_000 };
+  const listings = [smaller, other, glee, fixture({ project_name: "Elsewhere", starting_price: 38_000_000 })];
+  for (const size of ["38m²", "38 m²", "38 m2", "38sqm", "38 sq m", "٣٨م٢", "٣٨ م²", "38 متر", "٣٨متر", "38 متر مربع"]) {
+    const area = parseSearchQuery("Glee " + size);
+    assert.deepEqual([area.areaMin, area.areaMax, area.areaTarget, area.budgetMax], [28, 48, 38, null], size);
+    const matches = searchInventory(listings, "Glee hotel apartment " + size + " under 3.5m");
+    assert.equal(matches.criteria.budgetMax, 3_500_000);
+    assert.deepEqual(matches.exact.map(item => item.unit), [glee]);
+    assert.ok(matches.alternatives.every(item => item.unit.project_name === "Glee"));
+  }
+  assert.equal(searchInventory(listings, "Glee").exact[0].unit, smaller);
+  assert.equal(searchInventory(listings, "Glee 38m²").exact[0].unit, glee);
+  for (const text of ["Glee 38m", "Glee 38 m", "Glee ٣٨M"]) {
+    const pending = searchInventory(listings, text);
+    assert.equal(pending.totalExact + pending.totalAlternatives, 0);
+    assert.equal(pending.criteria.budgetMax, null);
+    const choice = pending.criteria.clarification!;
+    assert.equal(choice.question, "تقصد مساحة 38 متر ولا ميزانية 38 مليون؟");
+    assert.equal(parseSearchQuery(choice.areaQuery).areaTarget, 38);
+    assert.equal(parseSearchQuery(choice.budgetQuery).budgetMax, 38_000_000);
+    const byBudget = searchInventory(listings, choice.budgetQuery);
+    assert.ok(byBudget.alternatives.every(row => row.unit.project_name === "Glee"));
+    assert.ok(byBudget.exact.every(row => row.unit.project_name === "Glee"));
+  }
+  for (const text of ["budget 38m", "38m EGP", "under 38M", "38 مليون", "38 million"]) {
+    const money = parseSearchQuery(text);
+    assert.deepEqual([money.budgetMax, money.areaMin, money.clarification], [38_000_000, null, undefined]);
+  }
+  assert.equal(parseSearchQuery("Glee 38m² budget 3,500,000 EGP").budgetMax, 3_500_000);
+  assert.equal(parseSearchQuery("Glee 38m² تحت ٣٫٥ مليون").budgetMax, 3_500_000);
+  assert.equal(parseSearchQuery("Glee 38m² مقدم 1m").budgetMax, null);
+  assert.equal(parseSearchQuery("Glee 38m² مقدم 1m").downPaymentCashMax, 1_000_000);
+  assert.equal(parseSearchQuery("Glee under 38m²").areaMax, 38);
+  assert.equal(parseSearchQuery("Glee 38-42m²").areaMin, 38);
+  assert.equal(parseSearchQuery("Glee 38-42m²").areaMax, 42);
+  assert.equal(parseSearchQuery("Glee 38m under 3.5m").areaTarget, 38);
+
   const controlled = searchInventory(
     [
       fixture({ starting_price: 9_000_000, delivery_text: "Immediate delivery" }),
