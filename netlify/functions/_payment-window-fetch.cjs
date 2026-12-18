@@ -45,6 +45,12 @@ async function fetchMcpPayment(unit, fetchImpl = fetch) {
   if (!raw) return null;
   const win = publicWindow(raw.payment_window);
   const blocked = (reason) => ({ status: "no_estimate", reason, monthly_egp: null, spoken: null });
+  // The first payment in confirmed speech also depends on today's price.
+  // A cached listing must never carry a figure computed on a different price.
+  if (raw.reason === "unit_unavailable") return { win: null, estimate: blocked("unit_unavailable") };
+  if ((win || raw.status === "ok" || raw.inputs) && raw.inputs?.price !== unit.starting_price) {
+    return { win: null, estimate: blocked("inventory_changed") };
+  }
   if (win) return { win, estimate: blocked("confirmed_payment") };
   if (raw.status !== "ok") {
     const reason = typeof raw.reason === "string" && /^[a-z_]{1,50}$/.test(raw.reason) ? raw.reason : "invalid_result";
@@ -53,7 +59,7 @@ async function fetchMcpPayment(unit, fetchImpl = fetch) {
   // Inventory can be cached for five minutes. Never attach a fresh figure to
   // an old price or to payment terms suppressed by the inventory reader.
   const { inputs, monthly_egp, spoken, payment_window: source } = raw;
-  if (!inputs || inputs.price !== unit.starting_price || inputs.down_payment !== unit.down_payment_text
+  if (!inputs || inputs.down_payment !== unit.down_payment_text
       || inputs.installments !== unit.installments_text) {
     return { win: null, estimate: blocked("inventory_changed") };
   }

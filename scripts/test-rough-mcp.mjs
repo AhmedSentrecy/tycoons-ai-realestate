@@ -97,6 +97,26 @@ try {
   assert.deepEqual((await details(iCity)).rough_monthly, blocked("inventory_changed"));
   await db.query("update public.units set starting_price = $1 where id = $2", [iCity.starting_price, iCity.id]);
 
+  // A confirmed plan is also price-specific. A cached listing must not reuse it.
+  await db.query("update public.units set starting_price = starting_price + 100000 where id = $1", [illume.id]);
+  const previousPrice = await tool("get_property_details", { unit_id: inventoryUnitId(illume) });
+  assert.deepEqual(previousPrice.property.payment_details.rough_monthly, blocked("inventory_changed"));
+  assert.equal(previousPrice.property.payment_details.confirmed_payment, undefined);
+  assert.equal(previousPrice.property.starting_price_egp, undefined);
+  assert.equal(previousPrice.property.down_payment, undefined);
+  assert.match(previousPrice.notice, /search_properties/);
+  const pending = await tool("search_properties", { query: "Illume Residence studio", limit: 5 });
+  assert.ok(!pending.results.some(item => item.unit_id === inventoryUnitId(illume)));
+  await db.query("update public.units set starting_price = $1 where id = $2", [illume.starting_price, illume.id]);
+  assert.deepEqual(await details(illume), confirmed);
+  await db.query("update public.units set availability_status = 'withdrawn' where id = $1", [illume.id]);
+  const withdrawn = await tool("get_property_details", { unit_id: inventoryUnitId(illume) });
+  assert.deepEqual(withdrawn.property.payment_details.rough_monthly, blocked("unit_unavailable"));
+  assert.equal(withdrawn.property.starting_price_egp, undefined);
+  assert.equal(withdrawn.property.payment_details.confirmed_payment, undefined);
+  await db.query("update public.units set availability_status = 'available' where id = $1", [illume.id]);
+  console.log("MCP: cached confirmed price change + withdrawal blocked, matching snapshot restored");
+
   // A cash option listed first must not supply the installment plan's years or deposit.
   const cash = { method: "cash", down_payment_pct: 100, spoken: "دفع كاش", first_payment_spoken: "cash deposit" };
   const deposit = "أول دفعة حوالي 134 ألف جنيه على سعر الوحدة";

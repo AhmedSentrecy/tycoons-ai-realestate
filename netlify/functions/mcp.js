@@ -332,6 +332,11 @@ function resolveUnits(ids, byId) {
   return ids.map((id) => byId.get(id));
 }
 
+function stalePaymentSnapshot(entry) {
+  const reason = entry.payment_details?.rough_monthly?.reason;
+  return reason === "inventory_changed" || reason === "unit_unavailable";
+}
+
 async function searchProperties(args) {
   const input = requireObject(args);
   const query = cleanText(input.query);
@@ -354,13 +359,15 @@ async function searchProperties(args) {
       differences: item.differences,
     })),
   ].slice(0, limit);
-  const withPayments = await withPaymentDetails(matches, byId);
+  const enriched = await withPaymentDetails(matches, byId);
+  const withPayments = enriched.filter(entry => !stalePaymentSnapshot(entry));
+  const stale = enriched.filter(stalePaymentSnapshot);
 
   return {
     query,
     interpreted: result.interpreted,
-    exact_count: result.totalExact,
-    alternative_count: result.totalAlternatives,
+    exact_count: result.totalExact - stale.filter(entry => entry.match === "exact").length,
+    alternative_count: result.totalAlternatives - stale.filter(entry => entry.match === "alternative").length,
     returned_count: withPayments.length,
     results: withPayments,
     notice:
@@ -383,12 +390,20 @@ async function getPropertyDetails(args) {
 
   const paymentDetails = await paymentDetailsFor(unit);
   const projectExpert = projectExpertFor(unit);
+  const property = await withConfirmedPayment({
+    ...publicUnit(unit, true),
+    ...(paymentDetails ? { payment_details: paymentDetails } : {}),
+    ...(projectExpert ? { project_expert: projectExpert } : {}),
+  }, unit);
+  if (stalePaymentSnapshot(property)) {
+    // Suppress the cached listing, including older offers, descriptions and media.
+    return {
+      property: { unit_id: id, payment_details: { rough_monthly: property.payment_details.rough_monthly } },
+      notice: "This unit changed or is unavailable. Do not quote it. Run search_properties again after the inventory refresh.",
+    };
+  }
   return {
-    property: await withConfirmedPayment({
-      ...publicUnit(unit, true),
-      ...(paymentDetails ? { payment_details: paymentDetails } : {}),
-      ...(projectExpert ? { project_expert: projectExpert } : {}),
-    }, unit),
+    property,
     notice:
       "This is the latest public inventory record. Reconfirm availability and all commercial terms before making a decision.",
   };
