@@ -64,6 +64,8 @@ async function fetchMcpPayment(unit, fetchImpl = fetch) {
       return { win: null, estimate: blocked("inventory_changed") };
     }
   }
+  // A malformed confirmation must not fall through to a project-wide plan.
+  if (!win && (raw.reason === "confirmed_payment" || (raw.status === "ok" && raw.payment_window?.base?.length))) return null;
   if (win) return { win, estimate: blocked("confirmed_payment") };
   if (raw.status !== "ok") {
     const reason = typeof raw.reason === "string" && /^[a-z_]{1,50}$/.test(raw.reason) ? raw.reason : "invalid_result";

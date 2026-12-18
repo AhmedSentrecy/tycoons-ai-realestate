@@ -10,6 +10,22 @@ const cairoDay = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZo
 const escape = (value) => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const number = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
 
+// Do not shorten an amount by slicing the answer. In a staged schedule
+// a monthly figure without its annual amount is unsafe even when the source
+// marked the whole plan as confirmed. Only the source can supply that amount.
+function completePlan(item) {
+  if (typeof item?.spoken !== "string") return false;
+  const line = item.spoken.replace(/\s+/g, " ").trim();
+  if (!line || line.length > 600) return false;
+  if (!(item.stages?.big_payments > 0) || !/شهر[يى]|في الشهر|monthly|per month/i.test(line)) return true;
+  return /(?:كل سن[ةه]|سنوي[ةهًا]*|annual(?:ly)?|yearly|per year)[^٠-٩0-9،,.;]{0,30}[0-9٠-٩]/i.test(line);
+}
+
+function validDay(text) {
+  const n = Date.parse(text);
+  return Number.isFinite(n) && new Date(n).toISOString().slice(0, 10) === text;
+}
+
 /** Only what a page may show: no ids, notes or sources. null when nothing is confirmed. */
 function publicWindow(raw) {
   if (!raw || typeof raw !== "object" || raw.price_settled === false || raw.phase_unknown === true) return null;
@@ -23,11 +39,11 @@ function publicWindow(raw) {
     ...(item.stages && item.stages.big_payments > 0 ? { yearly: [number(item.stages.big_from), number(item.stages.big_to)] } : {}),
     ...(item.valid_until ? { valid_until: String(item.valid_until).slice(0, 10) } : {}),
   });
-  const list = (items) => (Array.isArray(items) ? items : []).filter((item) => item && clean(item.spoken)).map(plan);
+  const list = (items) => (Array.isArray(items) ? items : []).filter(completePlan).map(plan);
   const base = list(raw.base);
-  if (!base.length) return null;
+  if (!base.length || base.length !== raw.base.length) return null;
   const place = clean(raw.place, 160);
-  return { ...(place ? { place } : {}), base, offers: list(raw.offers).filter((offer) => /^\d{4}-\d{2}-\d{2}$/.test(offer.valid_until || "")) };
+  return { ...(place ? { place } : {}), base, offers: list(raw.offers).filter((offer) => validDay(offer.valid_until)) };
 }
 
 /** The window's lines that are true today: an offer disappears the day after its last day, even from a cached answer. */

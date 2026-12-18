@@ -101,6 +101,21 @@ const garage = staged([210425, 342318]);
 garage!.offers[0].text = garage!.offers[0].text.replace("وكاش باك 100 ألف", "وجراج مجاني");
 assert.ok(offersSpoken(garage, during).endsWith("لـ 12 ألف، وجراج مجاني."), "any extra of the offer stays");
 assert.ok(windowHtml(staged([210425, 342318]), during).split("دفعة كبيرة كل سنة").length === 3, "the page still writes both in full");
+// A clipped annual amount is not a valid standalone monthly quote.
+const incomplete = { ...raw.base[0], stages: { big_payments: 8, big_from: 210455, big_to: 342368 },
+  spoken: "المقدم 5%، والباقي على 8 سنين، والقسط الشهري حوالي 7300 جنيه" };
+for (const spoken of [incomplete.spoken, incomplete.spoken + "، ومعاه دفعة كبيرة كل سنة",
+  incomplete.spoken + " ".repeat(2) + "x".repeat(601) + " كل سنة 210 ألف", "monthly 7300", "٧٣٠٠ في الشهر"]) {
+  const source = { ...raw, base: [{ ...incomplete, spoken }] };
+  assert.equal(publicWindow(source), null);
+  globalThis.fetch = async () => new Response(mcpWindow(source));
+  const guarded = await withConfirmedPayment({ ...entry, down_payment: "5%", installments: "8 years" }, unit);
+  assert.equal(guarded.payment_details.rough_monthly.reason, "payment_unavailable");
+  assert.doesNotMatch(JSON.stringify(guarded), /7300|٧٣٠٠|confirmed_payment|project_plan/);
+}
+assert.ok(publicWindow({ ...raw, base: [{ ...incomplete, spoken: "Monthly 7300, annual payment 210000" }] }));
+assert.equal(publicWindow({ ...raw, offers: [{ ...incomplete, valid_until: "2099-12-31" }] })!.offers.length, 0);
+assert.equal(publicWindow({ ...raw, offers: [{ ...raw.offers[0], valid_until: "2099-02-30" }] })!.offers.length, 0);
 globalThis.fetch = (async () => new Response("{}", { status: 500 })) as typeof fetch;
 const failedPayment = await withConfirmedPayment({
   ...entry, description: "15% for 10 years", project_expert: { payment_plans: ["15%"] },
