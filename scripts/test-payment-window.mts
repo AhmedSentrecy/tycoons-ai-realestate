@@ -57,7 +57,8 @@ assert.equal((await fetchPaymentWindow(unit.id, async () => new Response(JSON.st
 
 // the MCP: the confirmed payment replaces the older texts that say something else
 const realFetch = globalThis.fetch;
-globalThis.fetch = (async () => new Response(JSON.stringify({ ...raw, offers: [{ ...raw.offers[0], valid_until: "2099-12-31" }] }))) as typeof fetch;
+const mcpWindow = (payment_window: unknown) => JSON.stringify({ payment_window, status: "no_estimate", reason: "confirmed_payment" });
+globalThis.fetch = (async () => new Response(mcpWindow({ ...raw, offers: [{ ...raw.offers[0], valid_until: "2099-12-31" }] }))) as typeof fetch;
 const { withConfirmedPayment } = await import("../netlify/functions/_payment-details.js");
 const entry = { unit_id: "unit_1", payment_details: { project_plan: { down_payment: "10%", installments: "16 years", delivery: "4 years", description: "x" }, latest_updates: [{ type: "payment_plan", details: "10% / 16 years" }, { type: "delivery", details: "d" }], notice: "n" } };
 const said = await withConfirmedPayment(entry, unit);
@@ -65,7 +66,7 @@ const details = said.payment_details;
 assert.deepEqual(details.confirmed_payment.base, [raw.base[0].spoken]);
 assert.equal(details.confirmed_payment.first_payment_amount, raw.base[0].first_payment_spoken);
 assert.equal(details.confirmed_payment.offers[0].valid_until, "2099-12-31");
-globalThis.fetch = (async () => new Response(JSON.stringify({ ...raw, place: "Sarai - Royal Residence" }))) as typeof fetch;
+globalThis.fetch = (async () => new Response(mcpWindow({ ...raw, place: "Sarai - Royal Residence" }))) as typeof fetch;
 assert.equal((await withConfirmedPayment(entry, { ...unit, project_name: "Sarai - Elm Tree Park" })).payment_details.confirmed_payment.only_for, "Sarai - Royal Residence · Apartment");
 assert.equal(details.confirmed_payment.only_for, "Sarai · Apartment", "the plan says whose it is: phases differ");
 assert.ok(!JSON.stringify(details).includes("16 years") && details.project_plan.delivery === "4 years");
@@ -77,7 +78,7 @@ assert.match(details.latest_updates[0].date, /^\d{4}-\d{2}-\d{2}$/);
 assert.ok(details.latest_updates[0].details.includes("بعد شهر"));
 assert.match(details.latest_updates[0].details, /further/, "a plan not stated as equal payments stops the instalment check");
 // one voice: a confirmed phase without an offer is not given the project's or another phase's offer
-globalThis.fetch = (async () => new Response(JSON.stringify({ ...raw, offers: [] }))) as typeof fetch;
+globalThis.fetch = (async () => new Response(mcpWindow({ ...raw, offers: [] }))) as typeof fetch;
 const noOffer = await withConfirmedPayment({ ...entry, payment_details: { current_offer: { title: "Rai Valleys 9 years" }, latest_updates: [{ type: "offer", installments: "9 years", details: "extra year" }, { type: "launch", installments: "13 years", details: "new units" }] } }, unit);
 assert.deepEqual(noOffer.payment_details.latest_updates.map((u: { type: string }) => u.type), ["payment_plan", "launch"]);
 assert.ok(!JSON.stringify(noOffer).includes("9 years") && !JSON.stringify(noOffer).includes("13 years") && !noOffer.payment_details.current_offer);
