@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Mic, PhoneOff, Volume2, X } from "lucide-react";
 import { useNavigate } from "react-router";
@@ -24,17 +24,22 @@ export function VoiceSessionProvider({ children, onSearchNavigate }: { children:
   const navigate = useNavigate();
   const [confirmEnd, setConfirmEnd] = useState(false);
 
+  const searchRef = useRef<AbortController | null>(null);
+  useEffect(() => () => searchRef.current?.abort(), []);
+
   const onSearchQuery = useCallback(async (text: string) => {
     const startedAt = performance.now();
     const clean = text.trim();
     if (!clean) throw new Error("missing query");
+    searchRef.current?.abort();
+    const controller = new AbortController();
+    searchRef.current = controller;
     if (onSearchNavigate) onSearchNavigate(clean);
     else navigate(`/search?q=${encodeURIComponent(clean)}`);
     const units = await loadInventory(false);
     const inventoryReadyAt = performance.now();
-    // Confirmed offers live in content/project-showcase.json, not on the units; load them only for voice.
-    const { withVoiceOffers } = await import("@/lib/voiceOffers");
-    const search = withVoiceOffers(searchInventoryForVoice(units, clean));
+    const search = await searchInventoryForVoice(units, clean, controller.signal);
+    controller.signal.throwIfAborted();
     const completedAt = performance.now();
     console.debug("[voice-timing] search", {
       inventory_ms: Math.round(inventoryReadyAt - startedAt),
@@ -51,6 +56,7 @@ export function VoiceSessionProvider({ children, onSearchNavigate }: { children:
   const voice = useRealtimeVoice({ onSearchQuery });
   const active = ["connecting", "connected", "listening", "speaking"].includes(voice.state);
   const endSession = useCallback(() => {
+    searchRef.current?.abort();
     voice.disconnect();
     setConfirmEnd(false);
   }, [voice]);

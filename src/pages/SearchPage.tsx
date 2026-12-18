@@ -57,7 +57,9 @@ export default function SearchPage() {
     if (!q || !units.length) return;
     const initial = runSearch(units, q);
     const original = initial.criteria;
-    if (original.clarification) return;
+    // A rewritten search must never drop the buyer's payment limits.
+    if (original.clarification || [original.monthlyInstallmentMax, original.downPaymentMax,
+      original.downPaymentCashMax, original.installmentsYearsMin].some(value => value !== null)) return;
     let active = true;
     void understandQuery(q).then((value) => {
       if (!active) return;
@@ -144,6 +146,9 @@ export default function SearchPage() {
                       <Link key={query} to={`/search?q=${encodeURIComponent(query)}`} className="rounded-full border border-[#d8ccb4] px-4 py-2 text-sm font-bold text-[#5e5139] hover:bg-[#f4efe2]">{label}</Link>
                     ))}
                   </div>
+                )}
+                {results.criteria.monthlyInstallmentMax !== null && !clarification && (
+                  <p className="mt-1 text-xs leading-5 text-[#53685f]">بنفحص أقرب ٨ اختيارات. المطابق قسطه التقريبي في حدود طلبك، والبدائل ممكن تحتاج تأكيد أو تكون أعلى.</p>
                 )}
                 {ai && ai.used !== q && <p className="mt-1 text-xs font-semibold text-[#6b7585]">دوّرنا على: {ai.used}</p>}
               </div>

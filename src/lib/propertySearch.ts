@@ -32,9 +32,6 @@ export interface RankedInventoryUnit {
 }
 
 export interface PaymentEstimate {
-  downPaymentValue: number;
-  downPaymentPercent: number;
-  installmentYears: number;
   monthlyInstallment: number;
 }
 
@@ -505,8 +502,18 @@ function parseDownPaymentCash(normalized: string): number | null {
   return parseCashAfter(normalized, ["مقدم", "down payment", "cash down"]);
 }
 
-function parseMonthlyInstallment(normalized: string): number | null {
-  return parseCashAfter(normalized, ["قسط شهري", "قسط بالشهر", "شهريا", "شهري", "monthly installment", "monthly payment", "per month"]);
+// Consume the monthly clause once. Its "under" or "EGP" must not become
+// a second, much smaller, constraint on the total price of the property.
+function monthlyClause(text: string) {
+  const amount = "(\\d+(?:\\.\\d+)?\\s*(?:مليون|million|mn|الف|thousand|k\\b)?)(?:\\s*(?:جنيه|egp\\b))?";
+  const cap = "(?:(?:في حدود|اقل من|حد اقصي|تحت|حتي|under|below|max|up to)\\s+)?";
+  const period = "(?:شهريا?|بالشهر|في الشهر|monthly(?: instal{1,2}ment| payment)?|per month)";
+  const start = "(?:^|\\s)(?:و?قسط\\s+)?";
+  const before = new RegExp(start + period + "\\s+" + cap + amount + "(?![\\d%]|\\s*(?:%|years?|سنين|سنه|sqm|غرف|bedrooms?))");
+  const after = new RegExp(start + cap + amount + "\\s+" + period + "(?=$|\\s)");
+  const found = text.match(before) || text.match(after);
+  if (!found) return { monthly: null, remaining: text };
+  return { monthly: parseMoneyValue(found[1]), remaining: text.replace(found[0], " ").trim() };
 }
 
 function meaningfulTokens(normalized: string): string[] {
@@ -519,7 +526,7 @@ function meaningfulTokens(normalized: string): string[] {
 }
 
 export function parseSearchQuery(query: string): SearchCriteria {
-  const normalized = normalizeSearchQuery(query);
+  const { monthly, remaining: normalized } = monthlyClause(normalizeSearchQuery(query));
   const region = REGION_GROUPS.find((group) => includesAny(normalized, group.aliases));
   const unitType = TYPE_GROUPS.find((group) => includesAny(normalized, group.aliases));
   const area = parseArea(normalized);
@@ -549,6 +556,7 @@ export function parseSearchQuery(query: string): SearchCriteria {
     "نصف تشطيب",
   ].map(normalizeText);
   const freeTokens = meaningfulTokens(normalized).filter((token) => {
+    if (monthly !== null && (/^و\d+$/.test(token) || ["تقسيط", "وتقسيط", "and", "و", "down"].includes(token))) return false;
     if ((area.min !== null || area.max !== null) && ["area", "مساحه", "مساحتها", "مساحته", "بمساحه", "bua", "hotel", "فندقي", "فندقيه"].includes(token)) return false;
     return !structuredAliases.some((alias) => alias.split(" ").includes(token));
   });
@@ -570,7 +578,7 @@ export function parseSearchQuery(query: string): SearchCriteria {
     installmentsYearsMin: parseYears(normalized, ["تقسيط", "installments", "payment plan", "قسط"]),
     downPaymentMax: parseDownPayment(normalized),
     downPaymentCashMax: parseDownPaymentCash(normalized),
-    monthlyInstallmentMax: parseMonthlyInstallment(normalized),
+    monthlyInstallmentMax: monthly,
     finishing,
     freeTokens,
   };
@@ -612,53 +620,33 @@ function paymentPercent(value: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
-function installmentYears(value: string): number | null {
-  const normalized = normalizeText(value);
-  const matches = [...normalized.matchAll(/(\d+(?:\.\d+)?)\s*(?:سنه|سنين|عام|year|years)\b/g)]
-    .map((match) => Number(match[1]))
-    .filter((years) => Number.isFinite(years) && years > 0);
-  return matches.length ? Math.max(...matches) : null;
-}
-
-export function calculatePaymentEstimate(unit: InventoryUnit, cashDown?: number | null): PaymentEstimate | null {
-  const downPaymentPercent = paymentPercent(unit.down_payment_text);
-  const years = installmentYears(unit.installments_text);
-  if (downPaymentPercent === null || years === null) return null;
-  const requiredDownPayment = unit.starting_price * (downPaymentPercent / 100);
-  const downPaymentValue = Math.min(
-    unit.starting_price,
-    cashDown === null || cashDown === undefined ? requiredDownPayment : Math.max(requiredDownPayment, cashDown),
-  );
-  return {
-    downPaymentValue,
-    downPaymentPercent,
-    installmentYears: years,
-    monthlyInstallment: Math.max(0, unit.starting_price - downPaymentValue) / (years * 12),
-  };
-}
-
 function formatMoney(value: number): string {
   return `${new Intl.NumberFormat("en-EG", { maximumFractionDigits: 0 }).format(value)} EGP`;
 }
 
-function dedupeUnits(units: InventoryUnit[], byArea: boolean): InventoryUnit[] {
+function dedupeUnits(units: InventoryUnit[], byArea: boolean, monthly: boolean): InventoryUnit[] {
   const grouped = new Map<string, InventoryUnit>();
   for (const unit of units) {
     const group = normalizeText([unit.project_name, unit.unit_type, unit.bedrooms_text].join("|"));
     // Keep distinct layouts for area filters and budgets within a named project.
-    const key = byArea ? `${group}|${unit.area_sqm}` : group;
+    // A cheaper unit can have a higher monthly payment. Do not discard a
+    // different payment schedule before the shortlist reaches the server.
+    const layout = byArea ? `${group}|${unit.area_sqm}` : group;
+    const key = monthly ? JSON.stringify([layout, "phase" in unit ? unit.phase : null, unit.down_payment_text, unit.installments_text]) : layout;
     const current = grouped.get(key);
     if (!current || unit.starting_price < current.starting_price) grouped.set(key, unit);
   }
   return [...grouped.values()];
 }
 
-function rankUnit(unit: InventoryUnit, criteria: SearchCriteria, normalizedQuery: string): RankedInventoryUnit {
+function rankUnit(unit: InventoryUnit, criteria: SearchCriteria, normalizedQuery: string, monthly?: number): RankedInventoryUnit {
   const haystack = searchableText(unit);
   const matchReasons: string[] = [];
   const differences: string[] = [];
   let score = 0;
-  const paymentEstimate = calculatePaymentEstimate(unit, criteria.downPaymentCashMax);
+  // A maximum deposit is a constraint, never an instruction to refinance the unit.
+  const paymentEstimate = monthly !== undefined && Number.isSafeInteger(monthly) && monthly > 0
+    ? { monthlyInstallment: monthly } : null;
 
   const normalizedProject = normalizeText(unit.project_name);
   const normalizedDeveloper = normalizeText(unit.developer);
@@ -824,15 +812,15 @@ function rankUnit(unit: InventoryUnit, criteria: SearchCriteria, normalizedQuery
   }
 
   if (criteria.monthlyInstallmentMax !== null) {
-    if (paymentEstimate && paymentEstimate.monthlyInstallment <= criteria.monthlyInstallmentMax) {
+    if (!paymentEstimate) {
+      differences.push("القسط الشهري محتاج تأكيد");
+      // Keep candidates for a monthly-only search without claiming a match.
+      if (criteria.freeTokens.length === 0) score += 1;
+    } else if (paymentEstimate.monthlyInstallment <= criteria.monthlyInstallmentMax) {
       score += 28;
-      matchReasons.push("القسط الشهري التقريبي مناسب");
+      matchReasons.push("القسط الشهري التقريبي في حدود المطلوب");
     } else {
-      differences.push(
-        paymentEstimate
-          ? `القسط الشهري التقريبي أعلى بـ ${formatMoney(paymentEstimate.monthlyInstallment - criteria.monthlyInstallmentMax)}`
-          : "خطة السداد غير مكتملة لحساب القسط",
-      );
+      differences.push("القسط الشهري التقريبي أعلى من المطلوب");
     }
   }
 
@@ -932,9 +920,6 @@ function searchInventoryUncached(units: InventoryUnit[], query: string): SearchO
   }
 
   const budgetDistance = (result: RankedInventoryUnit) => {
-    if (criteria.monthlyInstallmentMax !== null && result.paymentEstimate) {
-      return Math.abs(result.paymentEstimate.monthlyInstallment - criteria.monthlyInstallmentMax) / criteria.monthlyInstallmentMax;
-    }
     if (criteria.budgetMax !== null) {
       return Math.abs(result.unit.starting_price - criteria.budgetMax) / criteria.budgetMax;
     }
@@ -954,7 +939,7 @@ function searchInventoryUncached(units: InventoryUnit[], query: string): SearchO
   const byArea = criteria.areaMin !== null || criteria.areaMax !== null;
   let candidates = units;
   let projectScoped = false;
-  if ((byArea || criteria.budgetMax !== null) && criteria.freeTokens.length) {
+  if ((byArea || criteria.budgetMax !== null || criteria.monthlyInstallmentMax !== null) && criteria.freeTokens.length) {
     // An explicit full project name takes precedence over a shared type,
     // neighbouring project in a description, or a closer budget elsewhere.
     const words = ` ${normalizedQuery} `;
@@ -969,7 +954,7 @@ function searchInventoryUncached(units: InventoryUnit[], query: string): SearchO
     }
   }
 
-  const ranked = dedupeUnits(candidates, byArea || projectScoped)
+  const ranked = dedupeUnits(candidates, byArea || projectScoped, criteria.monthlyInstallmentMax !== null)
     .map((unit) => rankUnit(unit, criteria, normalizedQuery))
     .filter((result) => result.score > 0 || result.exact)
     .sort((a, b) => b.score - a.score || budgetDistance(a) - budgetDistance(b));
@@ -999,7 +984,25 @@ function searchInventoryUncached(units: InventoryUnit[], query: string): SearchO
   };
 }
 
-const SEARCH_ALGORITHM_VERSION = "2026-12-18.2";
+// Only the bounded shortlist has been checked. Never count the entire inventory
+// as affordable or reuse a checked amount for another object, query or revision.
+export function applyMonthlyChecks(
+  result: SearchOutput, amounts: ReadonlyMap<InventoryUnit, number>, removed?: ReadonlySet<InventoryUnit>,
+): SearchOutput {
+  const limit = result.criteria.monthlyInstallmentMax;
+  if (limit === null || result.criteria.clarification) return result;
+  const normalized = normalizeSearchQuery(result.query);
+  const checked = [...result.exact, ...result.alternatives]
+    .filter(({ unit }) => !removed?.has(unit))
+    .map(({ unit }) => rankUnit(unit, result.criteria, normalized, amounts.get(unit)));
+  const exact = checked.filter(item => item.exact)
+    .sort((a, b) => b.score - a.score ||
+      (a.paymentEstimate?.monthlyInstallment ?? Infinity) - (b.paymentEstimate?.monthlyInstallment ?? Infinity));
+  const alternatives = checked.filter(item => !item.exact);
+  return { ...result, exact, alternatives, totalExact: exact.length, totalAlternatives: alternatives.length };
+}
+
+const SEARCH_ALGORITHM_VERSION = "2026-12-18.3";
 const SEARCH_CACHE_MAX = 100;
 const resultCache = new WeakMap<InventoryUnit[], Map<string, { expiresAt: number; output: SearchOutput }>>();
 

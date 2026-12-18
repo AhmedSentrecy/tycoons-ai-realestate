@@ -1,7 +1,9 @@
+import { useEffect, useRef, useState } from "react";
 import { sizedImageProps } from "@/lib/images";
 import { Link } from "react-router";
 import { MessageCircle } from "lucide-react";
-import { fallbackImageFor } from "@/lib/inventory";
+import { fallbackImageFor, inventoryUnitId, type InventoryUnit } from "@/lib/inventory";
+import { mentionsPayment, resolveUnitPayment, type UnitPaymentQuote } from "@/lib/unitPaymentQuote";
 import type { GroupedResult } from "@/lib/searchDisplay";
 import {
   arabicBeds,
@@ -26,25 +28,62 @@ interface Props {
   query: string;
 }
 
+function PaymentCheck({ unit }: { unit: InventoryUnit }) {
+  const [state, setState] = useState<"idle" | "checking" | "failed" | UnitPaymentQuote>("idle");
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => {
+    if (typeof state === "string") return;
+    const timer = setTimeout(() => setState("idle"), 60_000);
+    return () => clearTimeout(timer);
+  }, [state]);
+
+  async function check() {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setState("checking");
+    const answer = await resolveUnitPayment(unit, controller.signal);
+    if (!controller.signal.aborted) setState(answer ?? "failed");
+    pending.current = null;
+  }
+
+  return (
+    <div className="mt-2.5 rounded-xl border border-[#cfe6d8] bg-[#edf8f1] px-3 py-2 text-xs leading-5 text-[#24583d]">
+      <div role="status">
+        {typeof state !== "string" && (
+          <p><b>{state.kind === "confirmed" ? "خطة السداد المؤكدة" : "القسط الشهري التقريبي"}</b><br />{state.spoken}</p>
+        )}
+        {state === "failed" && <p>مش متاح نأكد قسط الوحدة دي دلوقتي. جرّب تاني أو حدّث البحث.</p>}
+      </div>
+      <button type="button" onClick={check} disabled={state === "checking"} className="w-full py-1 font-extrabold underline underline-offset-4 disabled:no-underline">
+        {state === "checking" ? "بنراجع خطة السداد…" : state === "idle" ? "راجع قسط الوحدة دي" : "راجع خطة السداد تاني"}
+      </button>
+    </div>
+  );
+}
+
 export default function ProjectResultCard({ group, query }: Props) {
   const unit = group.best.unit;
   const offers = useProjectOffers(unit.project_id);
   const criteria = parseSearchQuery(query);
-  const showPaymentEstimate = Boolean(criteria.monthlyInstallmentMax || criteria.downPaymentCashMax);
-  const payment = group.best.paymentEstimate;
+  const paymentQuery = mentionsPayment(query) || [criteria.monthlyInstallmentMax, criteria.downPaymentCashMax,
+    criteria.downPaymentMax, criteria.installmentsYearsMin].some(value => value !== null);
   const image = group.image || fallbackImageFor(unit);
   const facts: string[] = [];
   const types = typesSummary(group);
   if (types) facts.push(types);
   if (group.bedsRange) facts.push(group.bedsRange);
-  const dp = arabicDownPayment(unit.down_payment_text);
-  if (dp) facts.push(dp);
-  const inst = arabicInstallments(unit.installments_text);
-  if (inst) facts.push(inst);
+  if (!paymentQuery) {
+    const dp = arabicDownPayment(unit.down_payment_text);
+    if (dp) facts.push(dp);
+    const inst = arabicInstallments(unit.installments_text);
+    if (inst) facts.push(inst);
+  }
   const delivery = arabicDelivery(unit.delivery_text);
   if (delivery && facts.length < 4) facts.push(delivery);
 
-  const diff = !group.best.exact && group.best.differences[0];
+  const diff = !paymentQuery && !group.best.exact && group.best.differences.find(text => !mentionsPayment(text));
   const bestLabel = [arabicType(unit.unit_type), unit.area_sqm ? `${unit.area_sqm} م²` : "", arabicBeds(unit.bedrooms_text)]
     .filter(Boolean)
     .join(" · ");
@@ -72,7 +111,7 @@ export default function ProjectResultCard({ group, query }: Props) {
           <span className="mr-1 text-[11px] font-semibold text-[#6b7585]"> جنيه{group.maxPrice <= group.minPrice ? " · يبدأ من" : ""}</span>
         </div>
         <h3 className="mt-0.5 text-[15px] font-extrabold text-[#0a1628]">{group.projectName}</h3>
-        <ProjectOfferBadge offers={offers} />
+        {!paymentQuery && <ProjectOfferBadge offers={offers} />}
         <p className="text-xs text-[#6b7585]">
           {group.developer} · {group.location}
         </p>
@@ -100,16 +139,12 @@ export default function ProjectResultCard({ group, query }: Props) {
           )
         )}
 
-        {showPaymentEstimate && payment && (
-          <div className="mt-2.5 rounded-xl border border-[#cfe6d8] bg-[#edf8f1] px-3 py-2 text-[#24583d]">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-semibold">القسط الشهري التقريبي</span>
-              <b className="text-sm text-[#123c29]">{new Intl.NumberFormat("en-EG", { maximumFractionDigits: 0 }).format(payment.monthlyInstallment)} جنيه</b>
-            </div>
-            <p className="mt-1 text-[10.5px] text-[#557263]">
-              على {payment.installmentYears} سنين · مقدم محسوب {new Intl.NumberFormat("en-EG", { maximumFractionDigits: 0 }).format(payment.downPaymentValue)} جنيه · بدون دفعات أو مصاريف إضافية
-            </p>
-          </div>
+        {paymentQuery && (
+          <PaymentCheck
+            key={JSON.stringify([query, unit.id, inventoryUnitId(unit), unit.location, unit.down_payment_text,
+              unit.installments_text, unit.delivery_text, unit.availability_status, unit.last_updated_at])}
+            unit={unit}
+          />
         )}
 
         <div className="mt-3 flex gap-2">

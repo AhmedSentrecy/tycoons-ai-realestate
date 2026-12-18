@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { inventoryCacheIsFresh, inventoryPageIsComplete, inventoryRequestIsCurrent, inventoryStats, loadInventory, type InventoryUnit } from "../src/lib/inventory.ts";
 import {
+  applyMonthlyChecks,
   parseSearchQuery,
   searchInventory,
   type RankedInventoryUnit,
@@ -143,6 +144,29 @@ async function run() {
   assert.match(projectMessage, /Project: Mountain View Aliva/);
   assert.match(projectMessage, /Tracking ID: wa_/);
 
+  // Verify both sides of the budget boundary on two different unit snapshots.
+  // The offered cash limit must not silently replace either listed deposit.
+  const staged = fixture({ project_name: "Harbour", starting_price: 10_550_000, down_payment_text: "5% + 5% after 3 months" });
+  const single = fixture({ project_name: "Island", starting_price: 10_542_560, down_payment_text: "5%" });
+  const annual = fixture({ project_name: "Other", installments_text: "8 years + annual payment" });
+  const shortlist = searchInventory([single, annual, staged], "شاليه قسط شهري 100 ألف ومقدم 700 ألف");
+  assert.equal(shortlist.exact.length, 0);
+  assert.equal(shortlist.alternatives.length, 3);
+  const checked = applyMonthlyChecks(shortlist, new Map([[single, 104000], [staged, 99000]]));
+  assert.deepEqual(checked.exact.map(row => row.unit), [staged]);
+  assert.equal(checked.exact[0].paymentEstimate?.monthlyInstallment, 99000);
+  assert.equal(checked.alternatives.find(item => item.unit === annual)?.paymentEstimate, null);
+  assert.equal(shortlist.totalExact, 0, "do not mutate the cached shortlist");
+  for (const invalid of [0, -10000, NaN, Infinity, 1000.2, 100001]) {
+    assert.equal(applyMonthlyChecks(shortlist, new Map([[staged, invalid]])).totalExact, 0);
+  }
+  assert.equal(applyMonthlyChecks(shortlist, new Map([[{ ...staged }, 99000]])).totalExact, 0);
+  assert.equal(applyMonthlyChecks(shortlist, new Map([[staged, 100000]])).totalExact, 1);
+  assert.equal(applyMonthlyChecks(shortlist, new Map([[staged, 99000]]), new Set([staged])).totalExact, 0);
+  const lowCash = searchInventory([staged], "شاليه قسط شهري 100 ألف ومقدم 500 ألف");
+  assert.equal(applyMonthlyChecks(lowCash, new Map([[staged, 99000]])).totalExact, 0);
+  assert.equal(searchInventory([staged], "قسط شهري 100 ألف").alternatives.length, 1);
+
   const units = await loadInventory(true);
   const stats = inventoryStats(units);
   assert.ok(stats.units > 100, `Expected live inventory, received ${stats.units}`);
@@ -265,8 +289,11 @@ async function run() {
   assert.equal(monthly.criteria.monthlyInstallmentMax, 100_000);
   assert.equal(monthly.criteria.downPaymentCashMax, 500_000);
   assert.equal(monthly.criteria.budgetMax, null, "Cash down must not be parsed as the total property budget");
-  assert.ok(monthly.exact.length > 0, "Monthly-installment search should return affordable exact results");
-  assert.ok(monthly.exact.every((result) => (result.paymentEstimate?.monthlyInstallment ?? Infinity) <= 100_000));
+  assert.equal(monthly.totalExact, 0, "Unverified results cannot be exact");
+  assert.ok(monthly.alternatives.length > 0, "The live inventory should supply candidates for verification");
+  const verified = applyMonthlyChecks(monthly, new Map(monthly.alternatives.map(({ unit }) => [unit, 100_000])));
+  assert.ok(verified.exact.length > 0, "A verified amount at the limit must pass when all other criteria match");
+  assert.ok(verified.exact.every((result) => (result.paymentEstimate?.monthlyInstallment ?? Infinity) <= 100_000));
 
   console.log(
     `Property search tests passed: ${stats.units} units, ${stats.projects} projects, ${stats.developers} developers`,
