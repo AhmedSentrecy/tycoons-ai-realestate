@@ -1,3 +1,4 @@
+import { containsContact, voiceSearchOutput } from "@/lib/voiceSearch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { beginVoiceRecording } from "@/lib/voiceRecording";
 import type { VoiceDraft } from "@/lib/voiceRecording";
@@ -247,14 +248,17 @@ export function useRealtimeVoice({ onSearchQuery }: RealtimeOptions) {
               return;
             }
 
+            if (containsContact(query)) {
+              sendFunctionOutput(dc, callId, {
+                ok: false, error: "contact_in_query",
+                instruction: "أعيدي البحث بمعايير العقار فقط من غير بيانات التواصل.",
+              });
+              return;
+            }
             try {
               const payload = await onSearchQuery(query);
               if (!isCurrent() || dc !== dcRef.current) return;
-              sendFunctionOutput(dc, callId, {
-                ok: true,
-                note: "النتائج الحقيقية من المخزون ظهرت على الشاشة وموجودة في options أدناه. اقرأ للعميل أنسب اختيارين، مع السعر والمساحة والمقدم والتقسيط، وميّز البدائل بوضوح.",
-                ...payload,
-              });
+              sendFunctionOutput(dc, callId, voiceSearchOutput(payload));
             } catch {
               if (!isCurrent() || dc !== dcRef.current) return;
               sendFunctionOutput(dc, callId, {

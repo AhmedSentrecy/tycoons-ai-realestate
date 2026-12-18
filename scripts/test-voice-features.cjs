@@ -49,3 +49,28 @@ assert.match(connect,/project_offers/,'the assistant is told about confirmed off
 assert.match(connect,/Call prepare_lead_summary as soon as the client states or corrects a first name or phone number/);
 assert.match(voiceContext,/withVoiceOffers\(searchInventoryForVoice\(units, clean\)\)/);assert.match(propertyHook,/project_slug: item\.unit\.project_slug/);
 console.log('Voice recording mocks, locale and timeout configuration checks passed');
+
+const guard = { exports: {} };
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/lib/voiceSearch.ts','utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, guard);
+const { containsContact, voiceSearchOutput } = guard.exports;
+const gate = hook.indexOf('if (containsContact(query))');
+assert.ok(gate >= 0 && gate < hook.indexOf('await onSearchQuery(query)'));
+assert.match(hook, /sendFunctionOutput\(dc, callId, voiceSearchOutput\(payload\)\)/);
+assert.doesNotMatch(hook, /أنسب اختيارين/);
+let calls = 0;
+for (const query of ['٠١٠ ٠٠٠٠ ٠٠٠٠ فيلا', 'flat +20 (10) 0000-0000', 'x@example.invalid', '012\u200b00000000', 'wa.me/123']) {
+  if (!containsContact(query)) calls++;
+}
+assert.equal(calls, 0, 'never invoke a search or navigation callback with contact details');
+for (const query of ['شقة 150 متر بحدود 10550000 جنيه', '2 bedrooms 10,550,000', 'قسط شهري ٩٩ ألف']) assert.equal(containsContact(query), false);
+const choice = { payment: { kind: 'estimate', spoken: 'approved text' }, down_payment: 'old', installments: 'old', estimated_monthly_installment_egp: 104000 };
+const safe = voiceSearchOutput({ options: [choice], note: 'old' });
+assert.doesNotMatch(JSON.stringify(safe), /old|104000/);
+assert.match(safe.note, /اختيار واحد/);
+assert.equal(safe.options[0].payment.spoken, choice.payment.spoken);
+assert.equal(choice.down_payment, 'old');
+const clarification = voiceSearchOutput({ options: [], instruction: 'clarify', note: 'obsolete' });
+assert.equal(clarification.note, undefined);
+assert.equal(clarification.instruction, 'clarify');
