@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import buildRevision from "../site-revision.cjs";
 
 import {
   inventoryUnitId,
@@ -876,6 +877,7 @@ async function handleRpc(request, body, context) {
       return {
         status: 200,
         body: jsonRpcResult(body.id, toolResult(result)),
+        tool: name,
         protocolVersion,
       };
     } catch (error) {
@@ -886,6 +888,7 @@ async function handleRpc(request, body, context) {
       return {
         status: 200,
         body: jsonRpcResult(body.id, toolError(error)),
+        tool: name,
         protocolVersion,
       };
     }
@@ -986,9 +989,15 @@ export default async function mcp(request, context) {
   }
 
   const result = await handleRpc(request, body, context);
+  const headers = responseHeaders(request, result.protocolVersion);
+  const revision = buildRevision || process.env.COMMIT_REF;
+  if ((result.tool === "search_properties" || result.tool === "get_property_details") &&
+      /^(?!0{40}$)[0-9a-f]{40}$/.test(revision)) {
+    headers["X-Tycoons-Site-Revision"] = revision;
+  }
   return new Response(result.body === null ? null : JSON.stringify(result.body), {
     status: result.status,
-    headers: responseHeaders(request, result.protocolVersion),
+    headers,
   });
 }
 
