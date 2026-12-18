@@ -83,7 +83,7 @@ export default function SearchPage() {
     const slugs = [...new Set(results.exact.map((item) => item.unit.project_slug).filter(Boolean))];
     // Only for a project the buyer named, so a general search like "شقة في التجمع" shows no project box.
     for (const slug of slugs.filter((item) => namesProject(item, q) || namesProject(item, ai?.used ?? ""))) {
-      const found = expertAnswer(slug, question, bedrooms, ai?.value?.furnished ?? null);
+      const found = expertAnswer(slug, question, bedrooms, ai?.value?.furnished ?? null, q);
       if (found) return found;
     }
     return null;

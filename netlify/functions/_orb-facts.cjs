@@ -13,9 +13,25 @@ let SHOWCASE = {};
 try { SHOWCASE = require("../../content/project-showcase.json").projects || {}; } catch { SHOWCASE = {}; }
 let DEVELOPER_ARTICLES = [];
 try { DEVELOPER_ARTICLES = require("../../content/developer-articles.source.json").articles || []; } catch { DEVELOPER_ARTICLES = []; }
+const { developerArabic } = require("./_developer-names.cjs");
 
 const TOPICS = ["offer", "payment", "price", "units", "delivery", "location", "developer", "general"];
 const MAX_FACTS = 24;
+
+// A page guide has no selected unit or complete annual schedule. Only structured,
+// date-checked showcase facts may describe offers, never a monthly payment.
+const monthly = /شهر[يى]|بالشهر|في الشهر|كل شهر|قسط(?![اي])|\bmonthly\b|per month|\/mo(?:nth)?\b|each month/i;
+const terms = /عرض|عروض|أوفر|اوفر|خصم|مقدم|تقسيط|أقساط|اقساط|دفع[ةه]|دفعات|السداد|[%٪]|\boffers?\b|\bpromo|\bdiscount|down[ -]?payment|instal{1,2}ments?|payment plan|first payment/i;
+function guideTerms(text) {
+  return String(text).normalize("NFKC").replace(/[\u0640\u064B-\u065F\u200B-\u200F]/g, "");
+}
+function allowedClaim(text, topic, sources) {
+  const clean = guideTerms(text);
+  if (monthly.test(clean)) return false;
+  if (topic !== "offer" && topic !== "payment" && !terms.test(clean)) return true;
+  return sources.length > 0 && sources.every((fact) => fact?.source === "offer" &&
+    (fact.topic === "offer" || (topic !== "offer" && !/عرض|خصم|offer|discount/i.test(clean))));
+}
 
 // Topic of a piece of text (a fact, or the part of the page the reader is looking at).
 const TOPIC_RULES = [
@@ -89,6 +105,47 @@ function pageName(html) {
   return h1 ? textOf(h1[1]).split(/\s+[—–|]\s+/)[0].trim() : "";
 }
 
+// Only the page's own named entities may appear in English in an Arabic line.
+// A slug, an arbitrary English word in the prose or an unrelated link is not a name.
+function pageNames(body, page) {
+  if (page.en) return [];
+  const names = [];
+  const add = (ar, en) => {
+    if (en && en.length <= 90 && /[A-Za-z]/.test(en) && /^[A-Za-z0-9 &.,:’'()–-]+$/.test(en)) {
+      names.push({ ar, en });
+    }
+  };
+  const project = page.type === "projects" && SHOWCASE[page.slug];
+  if (project) add(project.name_ar, project.name_en);
+  const crumbs = body.match(/<p class="crumbs">([\s\S]*?)<\/p>/i)?.[1] || "";
+  for (const link of crumbs.matchAll(/<a href="\/(?:ar\/)?(developers|projects)\/[^"]+">([^<]+)<\/a>/gi)) {
+    const en = textOf(link[2]);
+    if (link[1] === "developers") add(developerArabic(en), en);
+    else if (!project) {
+      const heading = textOf(body.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || "");
+      const [ar, label] = heading.split(/\s+[—–|]\s+/);
+      add(label === en && /[ء-ي]/.test(ar) ? ar : "", en);
+    }
+  }
+  return names;
+}
+
+function exactName(name) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "gu");
+}
+
+function withNames(fact, names) {
+  let text = fact.text;
+  const used = [];
+  for (const { ar, en } of names) {
+    if (ar && text.includes(ar)) text = text.replace(exactName(ar), en);
+    if (exactName(en).test(text)) used.push({ ar, en });
+  }
+  // Updating presentation must not invalidate every page's paid rewrite.
+  return used.length ? { ...fact, text, sourceText: fact.text, names: used } : fact;
+}
+
 /** "label → value" stat boxes: <small>يبدأ من</small><strong>11,500,000 جنيه</strong> (either order). */
 function statPairs(html) {
   const pairs = [];
@@ -116,12 +173,12 @@ function statFact(pair, name, en) {
 }
 
 /** Unit types and delivery years from the page's tables (one fact each, not one per row). */
-function tableFacts(html, en) {
+function tableFacts(html, en, safeText) {
   const types = new Set();
   const years = new Set();
   for (const row of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
     const cells = [...row[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((c) => textOf(c[1]));
-    if (cells.length < 2) continue;
+    if (cells.length < 2 || !safeText(cells.join(" "))) continue;
     if (cells[0] && cells[0].length < 40 && !/\d{4,}/.test(cells[0])) types.add(cells[0]);
     for (const cell of cells) {
       const y = latinDigits(cell).match(/\b(20[2-4]\d)\b/);
@@ -147,29 +204,34 @@ function proseFacts(html, keepWords = false) {
   return out.map((s, i) => ({ s, i, k: score(s) })).filter((x) => x.k >= 2).sort((a, b) => b.k - a.k || a.i - b.i).map((x) => x.s);
 }
 
-function liveOffer(offer, now) {
-  if (!offer || !Array.isArray(offer.plans) || !offer.plans.length) return null;
-  if (!offer.hide_after) return offer;
-  const end = Date.parse(`${offer.hide_after}T23:59:59+02:00`);
-  return !Number.isFinite(end) || now <= end ? offer : null;
+function currentTerms(record, now, temporary) {
+  if (!record || !Number.isFinite(now)) return false;
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Cairo" }).format(now);
+  const validDate = (s) => typeof s === "string" && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
+  const limits = [record.valid_until, record.hide_after].filter((d) => d != null);
+  return validDate(record.confirmed) && record.confirmed <= today && (!temporary || limits.length > 0) &&
+    limits.every((d) => validDate(d) && d >= today);
 }
 
 /** Facts from the confirmed offer or fixed plan in content/project-showcase.json (Arabic pages). */
-function showcaseFacts(slug, name, en, now) {
+function showcaseFacts(slug, name, en, now, restrict) {
   const config = SHOWCASE[slug];
   if (!config || en) return [];
   const out = [];
-  const offer = liveOffer(config.offer, now);
+  const offer = currentTerms(config.offer, now, true) && Array.isArray(config.offer.plans) &&
+    config.offer.plans.length ? config.offer : null;
+  if (config.offer && !offer) restrict();
   const label = name || "المشروع";
   if (offer) {
     if (offer.years) out.push({ text: `فيه عرض جديد في ${label} بتقسيط لحد ${offer.years} سنة.`, topic: "offer" });
     if (offer.first_payment_percent) out.push({ text: `تقدر تحجز في ${label} بأول دفعة ${offer.first_payment_percent}% بس.`, topic: "offer" });
     for (const plan of offer.plans) {
-      const items = (plan.items || []).filter((item) => !/للملاك الحاليين بس/.test(item));
-      const monthly = items.find((item) => /قسط شهري/.test(item));
-      if (monthly && !out.some((f) => f.text.includes(monthly))) out.push({ text: `في العرض ده ${monthly}.`, topic: "payment" });
+      const items = (plan.items || []).filter((item) => {
+        if (monthly.test(guideTerms(item))) { restrict(); return false; }
+        return !/للملاك الحاليين بس/.test(item);
+      });
       if (/خصم/.test(plan.big_label || "") && plan.big) {
-        const rest = items.filter((item) => !/قسط شهري/.test(item)).slice(0, 2).join("، ");
+        const rest = items.slice(0, 2).join("، ");
         const owners = /ملاك|عندك وحدة/.test(`${plan.tag} ${plan.title}`);
         out.push({
           text: owners
@@ -180,6 +242,7 @@ function showcaseFacts(slug, name, en, now) {
       }
     }
   } else if (config.plan?.down_payment && config.plan?.years) {
+    if (!currentTerms(config.plan, now, false)) { restrict(); return []; }
     out.push({ text: `نظام السداد في ${label}: مقدم ${config.plan.down_payment} وتقسيط على ${config.plan.years} سنين.`, topic: "payment" });
   }
   return out;
@@ -234,21 +297,40 @@ function parsePath(rawPath) {
 function extractFacts(html, page, { now = Date.now() } = {}) {
   const en = Boolean(page?.en);
   const body = readableHtml(html);
-  const name = pageName(body);
+  let restricted = false;
+  const restrict = () => { restricted = true; };
+  const safeText = (text, topic) => {
+    if (allowedClaim(text, topic, [])) return true;
+    restrict();
+    return false;
+  };
+  const heading = pageName(body);
+  const name = safeText(heading) ? heading : "";
   const facts = [];
   const seen = new Set();
 
   const developer = page?.type === "developers" ? page.slug : page?.type === "projects" ? String(page.slug).split("--")[1] : "";
-  if (page?.type === "projects") for (const f of showcaseFacts(page.slug, name, en, now)) addFact(facts, seen, f.text, f.topic, "offer");
+  if (page?.type === "projects") for (const f of showcaseFacts(page.slug, name, en, now, restrict)) {
+    if (monthly.test(guideTerms(f.text))) { restrict(); continue; }
+    addFact(facts, seen, f.text, f.topic, "offer");
+  }
   // A developer's own page opens with what the developer is known for.
-  if (page?.type === "developers") for (const f of developerFacts(developer, en, 6)) addFact(facts, seen, f.text, f.topic, "developer");
-  for (const pair of statPairs(body)) { const f = statFact(pair, name, en); addFact(facts, seen, f.text, f.topic, "page"); }
-  for (const f of tableFacts(body, en)) addFact(facts, seen, f.text, f.topic, "page");
-  for (const s of proseFacts(body)) { if (facts.length >= MAX_FACTS - 4) break; addFact(facts, seen, s, undefined, "page"); }
+  if (page?.type === "developers") for (const f of developerFacts(developer, en, 6)) if (safeText(f.text)) addFact(facts, seen, f.text, f.topic, "developer");
+  for (const pair of statPairs(body)) {
+    if (!safeText(`${pair.label} ${pair.value}`)) continue;
+    const f = statFact(pair, name, en);
+    if (safeText(f.text, f.topic)) addFact(facts, seen, f.text, f.topic, "page");
+  }
+  for (const f of tableFacts(body, en, safeText)) addFact(facts, seen, f.text, f.topic, "page");
+  for (const s of proseFacts(body)) {
+    if (facts.length >= MAX_FACTS - 4) break;
+    if (safeText(s, topicOf(s))) addFact(facts, seen, s, undefined, "page");
+  }
 
-  if (page?.type === "projects" && developer) for (const f of developerFacts(developer, en, 3)) addFact(facts, seen, f.text, f.topic, "developer");
+  if (page?.type === "projects" && developer) for (const f of developerFacts(developer, en, 3)) if (safeText(f.text)) addFact(facts, seen, f.text, f.topic, "developer");
 
-  return { name, facts: facts.slice(0, MAX_FACTS) };
+  const names = pageNames(body, page || {});
+  return { name, restricted, facts: facts.slice(0, MAX_FACTS).map((fact) => withNames(fact, names)) };
 }
 
 const LEADS = {
@@ -309,4 +391,4 @@ function checkLine(text, factTexts) {
   return numberTokens(line).every((t) => (t.unit ? withUnit.has(`${t.value}|${t.unit}`) : plain.has(t.value)));
 }
 
-module.exports = { TOPICS, topicOf, numbersIn, parsePath, extractFacts, fallbackLines, checkLine, developerFacts, statPairs };
+module.exports = { TOPICS, topicOf, numbersIn, parsePath, extractFacts, fallbackLines, checkLine, developerFacts, statPairs, withNames, exactName, allowedClaim };

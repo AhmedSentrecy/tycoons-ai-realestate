@@ -7,13 +7,15 @@ import { projectExpertForVoice, type ProjectExpertVoice } from "./projectExperts
 type Plan = { tag?: string; title?: string; big?: string; big_label?: string; items?: string[] };
 type Offer = {
   hide_after?: string;
+  valid_until?: string;
+  intro?: string;
   title?: string;
   years?: number;
   down_payment_parts?: Array<[string, number]>;
   plans?: Plan[];
   note?: string;
 };
-type Config = { name_ar?: string; offer?: Offer; plan?: { down_payment?: string; years?: number } };
+type Config = { name_en?: string; name_ar?: string; offer?: Offer; plan?: { down_payment?: string; years?: number } };
 
 const PROJECTS = ((showcase as unknown as { projects?: Record<string, Config> }).projects || {}) as Record<string, Config>;
 
@@ -33,14 +35,20 @@ function spokenText(text: string): string {
 
 function offerIsLive(offer: Offer | undefined, now: number): offer is Offer {
   if (!offer || !Array.isArray(offer.plans) || !offer.plans.length) return false;
-  if (!offer.hide_after) return true;
-  const end = Date.parse(`${offer.hide_after}T23:59:59+02:00`);
-  return !Number.isFinite(end) || now <= end;
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Cairo" }).format(now);
+  // A display cutoff can suppress an offer but cannot establish its developer deadline.
+  return [offer.hide_after, offer.valid_until].every((date) => {
+    if (date == null) return true;
+    const day = Date.parse(date);
+    return Number.isFinite(day) && new Date(day).toISOString().slice(0, 10) === date && date >= today;
+  });
 }
 
 function planLine(plan: Plan): string {
   const head = [plan.title, plan.big && plan.big_label ? `${plan.big_label} ${plan.big}` : ""].filter(Boolean).join(": ");
-  return [head, ...(plan.items || [])].filter(Boolean).join("، ");
+  // Project advertising can list a monthly amount without the associated annual instalments.
+  const terms = (plan.items || []).filter((item) => !/شهري|monthly/i.test(item));
+  return [head, ...terms].filter(Boolean).join("، ");
 }
 
 export type VoiceOffer = {
@@ -48,6 +56,7 @@ export type VoiceOffer = {
   project: string;
   title: string;
   plans: string[];
+  valid_until?: string;
   down_payment_breakdown?: string;
   spoken: string;
   note: string;
@@ -56,26 +65,23 @@ export type VoiceOffer = {
 export function voiceOfferFor(slug: string | null | undefined, now = Date.now()): VoiceOffer | null {
   const config = PROJECTS[String(slug || "").trim()];
   if (!config) return null;
-  const project = config.name_ar || String(slug);
+  const project = config.name_en || config.name_ar || String(slug);
   const offer = config.offer;
   if (offerIsLive(offer, now)) {
     const plans = (offer.plans || []).map(planLine);
     const parts = offer.down_payment_parts || [];
-    const total = parts.reduce((sum, [, value]) => sum + Number(value || 0), 0);
     const breakdown = parts.length > 1
-      ? `المقدم ${total}% مقسّم على ${parts.length} دفعات: ${parts.map(([label, value]) => `${value}% ${label}`).join("، ")}`
+      ? parts.map(([label, value]) => `${value}% ${label}`).join("، ")
       : undefined;
-    const spokenBreakdown = parts.length > 1
-      ? `المقدم ${spokenPercent(total)} على ${parts.length === 3 ? "تلات" : parts.length} دفعات: ${parts.map(([label, value]) => `${spokenPercent(Number(value))} ${label}`).join("، ")}`
-      : "";
     return {
       kind: "confirmed_offer",
       project,
-      title: offer.title || `عرض ${project}`,
+      title: `عرض ${project}`,
       plans,
+      ...(offer.valid_until ? { valid_until: offer.valid_until } : {}),
       down_payment_breakdown: breakdown,
-      spoken: [spokenBreakdown, ...plans.map(spokenText)].filter(Boolean).join(". "),
-      note: "عرض المطور الساري دلوقتي ومؤكد. ده بيكسب على نص المقدم والتقسيط المكتوب على الوحدة. متذكرش تاريخ انتهاء العرض. الأرقام النهائية بتتأكد وقت الحجز.",
+      spoken: spokenText(plans[0]),
+      note: [offer.intro, "عرض عام للمشروع. اذكري نظام واحد بشروطه، وتأكدي من سداد الوحدة نفسها قبل ذكر أي قسط."].filter(Boolean).join(" "),
     };
   }
   if (config.plan?.down_payment && config.plan?.years) {
@@ -86,7 +92,7 @@ export function voiceOfferFor(slug: string | null | undefined, now = Date.now())
       title: `نظام السداد في ${project}`,
       plans: [line],
       spoken: spokenText(line),
-      note: "نظام السداد المؤكد للمشروع، وبيكسب على نص المقدم والتقسيط المكتوب على الوحدة.",
+      note: "نظام عام للمشروع. سداد كل وحدة من بياناتها فقط.",
     };
   }
   return null;
@@ -104,13 +110,25 @@ export function withVoiceOffers<T extends Record<string, unknown>>(payload: T, n
     const slug = typeof option.project_slug === "string" ? option.project_slug : "";
     const offer = voiceOfferFor(slug, now);
     // Phases of one project (Sarai, Taj City…) share one card: keep it once, keyed by the project.
-    const expert = projectExpertForVoice(slug);
-    let next = option;
+    const expert = projectExpertForVoice(slug, {
+      ...option,
+      query: typeof payload.search_request === "string" ? payload.search_request : "",
+    });
+    // Keep the search ranking intact without offering its local affordability estimates as quotes.
+    let next = { ...option };
+    delete next.estimated_monthly_installment_egp;
+    delete next.estimated_down_payment_egp;
+    for (const key of ["reasons", "differences"]) {
+      if (Array.isArray(next[key])) next[key] = next[key].filter((line) => !/القسط الشهري التقريبي|المقدم (?:النقدي مناسب|المطلوب أعلى)/.test(line));
+    }
     if (offer) {
       seen.set(slug, offer);
       next = { ...next, current_offer: offer.kind, current_offer_project: offer.project };
     }
     if (expert) {
+      // A deduplicated card must be safe for every result it accompanies.
+      const prior = experts.get(expert.project);
+      if (prior && !prior.yield_spoken) expert.yield_spoken = undefined;
       experts.set(expert.project, expert);
       next = { ...next, has_project_expert: true };
     }
@@ -123,14 +141,14 @@ export function withVoiceOffers<T extends Record<string, unknown>>(payload: T, n
       ? {
           project_offers: [...seen.values()],
           offer_instruction:
-            "فيه عرض أو نظام سداد مؤكد في project_offers للمشاريع اللي عليها current_offer. قدّمه للعميل كأنظمة السداد الحالية للمشروع، ومتقولش أبدًا إن مفيش عروض. اقرأ النسب زي ما هي في spoken.",
+            "اعرضي نظام واحد من المشروع المطابق حسب السؤال. تاريخ نهاية العرض من valid_until بس. ما تجمعيش الدفعات أو تنقلي شروط مشروع لوحدة.",
         }
       : {}),
     ...(experts.size
       ? {
           project_experts: [...experts.values()],
           expert_instruction:
-            "فيه كارت خبير للمشروع في project_experts. استخدم أرقامه لما العميل يسأل عن الإيجار أو العائد أو أنظمة السداد أو الاستلام. الإيجار قوله متوسط ومعاه سعر تحت وسعر فوق، والعائد على سعر الوحدة كامل؛ نسبة الإيجار للمدفوع لحد الاستلام مش عائد ومتتقالش إلا لو العميل سأل. العيب وask_only_if_client_asks متقولش منهم حاجة إلا لو العميل سأل عن نفس الموضوع.",
+            "الإيجار متوسط ومعاه أقل وأعلى رقم. العائد على المدفوع لحد الاستلام من yield_spoken بس كمثال للوحدة المذكورة. لو مش موجود ما تقوليش نسبة. المعلومات المقيّدة في الكارت ما تتقالش إلا لو العميل سأل عن نفس الموضوع.",
         }
       : {}),
   };
