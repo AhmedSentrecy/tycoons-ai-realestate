@@ -5,7 +5,7 @@ import {
   inventoryStats,
   loadInventory,
 } from "../../src/lib/inventory.ts";
-import { searchInventory } from "../../src/lib/propertySearch.ts";
+import { applyMonthlyChecks, parseSearchQuery, searchInventory } from "../../src/lib/propertySearch.ts";
 import { agentResultCount, recordAgentToolCall } from "../../src/lib/agentUsage.ts";
 import { paymentDetailsFor, projectExpertFor, withConfirmedPayment, withPaymentDetails } from "./_payment-details.js";
 
@@ -340,6 +340,44 @@ async function searchProperties(args) {
   const limit = boundedInteger(input.limit, 5, 1, MAX_TOOL_RESULTS);
   const { units, byId } = await inventoryWithIds();
   const result = searchInventory(units, query);
+  if (result.criteria.clarification) {
+    return {
+      query, interpreted: result.interpreted, clarification: result.criteria.clarification.question,
+      exact_count: 0, alternative_count: 0, returned_count: 0, results: [],
+      notice: "Ask the clarification question before quoting any option.",
+    };
+  }
+  if (result.criteria.monthlyInstallmentMax !== null) {
+    // Validate the shortlist once, before applying the response limit. No price
+    // arithmetic here and no second fetch for an amount already on the result.
+    const candidates = result.alternatives.filter(({ unit }) => byId.get(unitId(unit)) === unit);
+    const rows = await withPaymentDetails(candidates.map(({ unit }) => publicUnit(unit)), byId);
+    const checked = new Map();
+    const amounts = new Map();
+    for (const row of rows) {
+      const unit = byId.get(row.unit_id);
+      if (!unit) continue;
+      const rough = row.payment_details?.rough_monthly;
+      if (["inventory_changed", "unit_unavailable", "ambiguous_unit_id"].includes(rough?.reason)) continue;
+      checked.set(unit, row);
+      if (row.availability === "available" && row.starting_price_egp === unit.starting_price
+          && !row.payment_details?.confirmed_payment && rough?.status === "ok" && rough.reason === null
+          && typeof rough.spoken === "string" && rough.spoken.trim()) amounts.set(unit, rough.monthly_egp);
+    }
+    const verified = applyMonthlyChecks({ ...result, alternatives: candidates }, amounts,
+      new Set(candidates.map(item => item.unit).filter(unit => !checked.has(unit))));
+    const results = [...verified.exact, ...verified.alternatives].slice(0, limit).map(item => ({
+      ...checked.get(item.unit),
+      match: item.exact ? "exact" : "alternative",
+      reasons: item.paymentEstimate ? item.matchReasons.filter(line => !/القسط الشهري/.test(line)) : [],
+      differences: item.paymentEstimate ? item.differences.filter(line => !/القسط الشهري/.test(line)) : [],
+    }));
+    return {
+      query, interpreted: result.interpreted, exact_count: verified.totalExact,
+      alternative_count: verified.totalAlternatives, returned_count: results.length, results,
+      notice: "Only this shortlist was checked. A monthly match is approximate. Quote only this unit's approved spoken text. Do not derive a monthly amount from other fields.",
+    };
+  }
   const matches = [
     ...result.exact.map((item) => ({
       match: "exact",
@@ -836,7 +874,10 @@ async function handleRpc(request, body) {
     const usage = {
       channel: "mcp",
       tool: name,
-      query: toolArgs?.query ?? toolArgs?.request,
+      // The browser may request a budget check. Do not record its search text.
+      query: name === "search_properties" && typeof toolArgs?.query === "string"
+        && parseSearchQuery(cleanText(toolArgs.query)).monthlyInstallmentMax !== null
+        ? undefined : toolArgs?.query ?? toolArgs?.request,
       client: request.headers.get("user-agent"),
       pagePath: "/mcp",
     };

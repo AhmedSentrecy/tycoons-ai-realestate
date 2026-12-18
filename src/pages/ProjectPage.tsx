@@ -32,9 +32,8 @@ import {
   type ProjectPageContent,
   type ProjectContentSegment,
 } from "@/lib/projectPages";
-import { arabicField, downPaymentAr, yearsAr } from "@/lib/arabicFields";
+import { arabicField, downPaymentAr } from "@/lib/arabicFields";
 import { priceBoxPlan } from "../../netlify/functions/_payment-plans.cjs";
-import { exactUnitPlan, monthlyUnitEstimate } from "../../netlify/functions/_unit-financing.cjs";
 import { bookingLabel } from "@/lib/booking";
 import { areaFor } from "@/lib/unitContent";
 
@@ -80,55 +79,17 @@ function isVillaLike(unit: InventoryUnit) {
   return /villa|townhouse|town\s*house|townhome|twin\s*house|twinhome|standalone|فيلا|تاون\s*هاوس|توين\s*هاوس/i.test(value);
 }
 
-function FinancingDetails({
-  price,
-  downText,
-  installmentsText,
-  startsFrom = false,
-}: {
-  price: number;
-  downText: string;
-  installmentsText: string;
-  startsFrom?: boolean;
-}) {
-  const plan = startsFrom ? null : exactUnitPlan(downText, installmentsText);
-  const estimate = monthlyUnitEstimate(price, plan);
-
-  if (!plan || !estimate) {
-    return (
-      <div className="grid gap-3 border-t border-[#e8decd] bg-[#faf7f1] p-5 sm:grid-cols-2">
-        <div>
-          <p className="text-xs text-[#7b877f]">المقدم الموجود في الصفحة</p>
-          <p className="mt-1 font-extrabold text-[#0b1b30]">{arabicField(downText, "يُحدد حسب الوحدة")}</p>
-        </div>
-        <div>
-          <p className="text-xs text-[#7b877f]">خطة التقسيط</p>
-          <p className="mt-1 font-extrabold text-[#9a640f]">{arabicField(installmentsText, "تُحدد حسب الوحدة")}</p>
-          <p className="mt-2 text-xs text-[#7b877f]">القسط الشهري يحتاج خطة محددة للوحدة وأقساط متساوية.</p>
-        </div>
-      </div>
-    );
-  }
-
-  const { down: downAmount, monthly: monthlyInstallment } = estimate;
+// Summary fields cannot tell us whether the unit also has annual payments.
+function FinancingDetails({ downText, installmentsText }: { downText: string; installmentsText: string }) {
   return (
-    <div className="grid gap-3 border-t border-[#e8decd] bg-[#faf7f1] p-5 sm:grid-cols-3">
+    <div className="grid gap-3 border-t border-[#e8decd] bg-[#faf7f1] p-5 sm:grid-cols-2">
       <div>
-        <p className="text-xs text-[#7b877f]">خطة المقدم</p>
-        <p className="mt-1 font-extrabold text-[#0b1b30]">{arabicField(downText)}</p>
+        <p className="text-xs text-[#7b877f]">المقدم</p>
+        <p className="mt-1 font-extrabold text-[#0b1b30]">{arabicField(downText, "يُحدد حسب الوحدة")}</p>
       </div>
       <div>
-        <p className="text-xs text-[#7b877f]">إجمالي المقدم {plan.downPercent}%</p>
-        <p className="mt-1 font-extrabold text-[#0b1b30]">
-          {formatPrice(downAmount)} جنيه
-        </p>
-      </div>
-      <div>
-        <p className="text-xs text-[#7b877f]">القسط الشهري على {yearsAr(String(plan.years))}</p>
-        <p className="mt-1 font-extrabold text-[#9a640f]">
-          {formatPrice(monthlyInstallment)} جنيه تقريبًا
-        </p>
-        <p className="mt-2 text-xs text-[#7b877f]">بافتراض أقساط متساوية وبدون رسوم إضافية.</p>
+        <p className="text-xs text-[#7b877f]">خطة التقسيط</p>
+        <p className="mt-1 font-extrabold text-[#9a640f]">{arabicField(installmentsText, "تُحدد حسب الوحدة")}</p>
       </div>
     </div>
   );
@@ -830,7 +791,7 @@ export default function ProjectPage() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="text-sm font-semibold text-[#b47c17]">كل اختيارات الطرح الحالي</p>
-              <h2 id="project-unit-options" className="mt-2 text-3xl font-extrabold">اختار وحدتك واحسب القسط</h2>
+              <h2 id="project-unit-options" className="mt-2 text-3xl font-extrabold">اختار وحدتك واعرف خطة السداد</h2>
             </div>
             <span className="text-sm text-[#556070]">{totalOptionCount === 1 ? "اختيار واحد" : totalOptionCount === 2 ? "اختيارين" : totalOptionCount <= 10 ? `${totalOptionCount} اختيارات` : `${totalOptionCount} اختيار`}</span>
           </div>
@@ -845,7 +806,7 @@ export default function ProjectPage() {
                   </p>
                   <h3 id="villa-options" className="mt-2 text-2xl font-extrabold">فلل وتاون هاوس</h3>
                 </div>
-                <p className="text-sm text-white/60">اضغط على الوحدة لعرض المقدم والقسط الشهري</p>
+                <p className="text-sm text-white/60">اضغط على الوحدة لعرض خطة السداد</p>
               </div>
               <div className="mt-7 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {priceRanges.map((range) => (
@@ -866,15 +827,13 @@ export default function ProjectPage() {
                         {formatPrice(range.min_price / 1_000_000)}–{formatPrice(range.max_price / 1_000_000)} مليون جنيه
                       </p>
                       <span className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#9a640f]">
-                        اعرض المقدم والقسط
+                        اعرض المقدم وخطة التقسيط
                         <ChevronDown className="h-4 w-4 transition group-open:rotate-180" />
                       </span>
                     </summary>
                     <FinancingDetails
-                      price={range.min_price}
                       downText={project.down_payment_text}
                       installmentsText={project.installments_text}
-                      startsFrom
                     />
                   </details>
                 ))}
@@ -902,12 +861,11 @@ export default function ProjectPage() {
                       {unit.down_payment_text ? <p className="mt-2 text-sm text-[#556070]">{downPaymentAr(unit.down_payment_text)}</p> : null}
                       {bookingLabel(unit.starting_price, unit.down_payment_text) ? <p className="mt-1 text-sm font-bold text-[#14733c]">{bookingLabel(unit.starting_price, unit.down_payment_text)}</p> : null}
                       <span className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#9a640f]">
-                        اعرض المقدم والقسط
+                        اعرض المقدم وخطة التقسيط
                         <ChevronDown className="h-4 w-4 transition group-open:rotate-180" />
                       </span>
                     </summary>
                     <FinancingDetails
-                      price={unit.starting_price}
                       downText={unit.down_payment_text}
                       installmentsText={unit.installments_text}
                     />
@@ -924,7 +882,7 @@ export default function ProjectPage() {
                 ))}
               </div>
               <p className="mt-5 text-sm leading-relaxed text-white/55">
-                الحسابات التقريبية بتظهر فقط عند وجود نسبة مقدم ومدة تقسيط محددين في بيانات الصفحة، والأسعار والتوافر بيتأكدوا وقت الحجز.
+                جدول الدفعات ممكن يختلف من وحدة للتانية. اتأكد من السعر والتوافر وخطة السداد قبل الحجز.
               </p>
             </section>
           )}
@@ -937,7 +895,7 @@ export default function ProjectPage() {
                   {villaUnits.length || priceRanges.length ? "شقق ووحدات أخرى" : otherUnits.length === 1 ? "الوحدة المتاحة" : "الوحدات المتاحة"}
                 </h3>
               </div>
-              <p className="text-sm text-[#556070]">اضغط على الوحدة لعرض المقدم والقسط الشهري</p>
+              <p className="text-sm text-[#556070]">اضغط على الوحدة لعرض خطة السداد</p>
             </div>
             <div className="mt-7 grid gap-5 md:grid-cols-2">
             {otherUnits.map((unit) => (
@@ -974,13 +932,12 @@ export default function ProjectPage() {
                   <p className="mt-2 text-sm text-[#556070]">{downPaymentAr(unit.down_payment_text)}</p>
                   {bookingLabel(unit.starting_price, unit.down_payment_text) ? <p className="mt-1 text-sm font-bold text-[#14733c]">{bookingLabel(unit.starting_price, unit.down_payment_text)}</p> : null}
                     <span className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-[#9a640f]">
-                      اعرض المقدم والقسط
+                      اعرض المقدم وخطة التقسيط
                       <ChevronDown className="h-4 w-4 transition group-open:rotate-180" />
                     </span>
                   </div>
                 </summary>
                 <FinancingDetails
-                  price={unit.starting_price}
                   downText={unit.down_payment_text}
                   installmentsText={unit.installments_text}
                 />

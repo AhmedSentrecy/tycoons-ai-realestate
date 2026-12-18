@@ -33,9 +33,9 @@ assert.match(hook,/if \(!isCurrent\(\) \|\| dc !== dcRef\.current\) return;/, 'l
 assert.match(hook,/if \(!isCurrent\(\) \|\| pc !== pcRef\.current\) return;/, 'late peer-connection events must not tear down a newer session');
 assert.match(hook,/dc\.onclose = \(\) => \{ if \(isCurrent\(\) && dc === dcRef\.current\)/, 'late data-channel close events must be ignored');
 assert.match(hook,/if \(generation !== generationRef\.current\) return false;\s*cleanup\(\);/, 'an aborted old startup must not clean up its replacement');
-const voiceContext=fs.readFileSync('src/contexts/VoiceSessionContext.tsx','utf8');assert.match(voiceContext,/searchInventoryForVoice\(units, clean\)/);
+const voiceContext=fs.readFileSync('src/contexts/VoiceSessionContext.tsx','utf8');assert.match(voiceContext,/await searchInventoryForVoice\(units, clean, controller\.signal\)/);
 assert.match(voiceContext,/performance\.now\(\)/);assert.match(voiceContext,/\[voice-timing\] search/);
-const propertyHook=fs.readFileSync('src/hooks/usePropertySearch.ts','utf8');assert.match(propertyHook,/down_payment: item\.unit\.down_payment_text/);assert.match(propertyHook,/installments: item\.unit\.installments_text/);
+const propertyHook=fs.readFileSync('src/hooks/usePropertySearch.ts','utf8');assert.doesNotMatch(propertyHook,/down_payment: item\.unit|installments: item\.unit|estimated_monthly_installment_egp|estimated_down_payment_egp/);assert.match(propertyHook,/payment: verifiedPayment\(item\)/);
 assert.match(propertyHook,/inventoryFreshness\(units\)/);
 const inventory=fs.readFileSync('src/lib/inventory.ts','utf8');assert.match(inventory,/if \(inventoryPageIsComplete\(page\.rawCount\)\) break/);assert.doesNotMatch(inventory,/if \(page\.length < PAGE_SIZE\) break/);
 let fallbackDraft; const fallback=recContext.exports.beginVoiceRecording({},d=>{fallbackDraft=d;});
@@ -47,5 +47,5 @@ assert.equal(keptDraft.phone,'01198765432','the confirmed number from the assist
 const connect=fs.readFileSync('netlify/functions/openai-realtime-connect.js','utf8');
 assert.match(connect,/project_offers/,'the assistant is told about confirmed offers');assert.match(connect,/project_experts/,'the assistant is told about expert cards');assert.match(connect,/Never volunteer the disadvantage/);assert.match(connect,/leave out question words such as rent, yield, price/,'the assistant searches with property criteria only');assert.match(connect,/never 'correct' the client with the same figure/);
 assert.match(connect,/Call prepare_lead_summary as soon as the client states or corrects a first name or phone number/);
-assert.match(voiceContext,/withVoiceOffers\(searchInventoryForVoice\(units, clean\)\)/);assert.match(propertyHook,/project_slug: item\.unit\.project_slug/);
+assert.match(propertyHook,/withVoiceOffers\(payload\)/);assert.match(propertyHook,/project_slug: item\.unit\.project_slug/);
 console.log('Voice recording mocks, locale and timeout configuration checks passed');
