@@ -4,34 +4,85 @@
 // Never fails a page: no key, a timeout or any error = null, and the page shows its old payment fields.
 
 const { publicWindow } = require("./_payment-window.cjs");
+const { publicUnit } = require("./_inventory-facts.cjs");
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function askWindow(id, key, fetchImpl, ms) {
-  const response = await fetchImpl(`${SUPABASE_URL}/rest/v1/rpc/unit_payment_now`, {
+async function askWindow(id, key, fetchImpl, ms, rpc) {
+  const response = await fetchImpl(`${SUPABASE_URL}/rest/v1/rpc/${rpc}`, {
     method: "POST",
     headers: { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ p_unit: id }),
     signal: AbortSignal.timeout(ms),
   });
   if (!response.ok) throw new Error(`status ${response.status}`);
-  return publicWindow(await response.json());
+  return response.json();
 }
 
 /** The answer takes about 15 ms; the first call of a function that just started can fail, so a failed call is asked once more. */
-async function fetchPaymentWindow(unitId, fetchImpl = fetch) {
+async function readWindow(unitId, fetchImpl, rpc) {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const id = String(unitId || "").trim();
   if (!key || !UUID.test(id)) return null;
   for (const ms of [1500, 2000]) {
     try {
-      return await askWindow(id, key, fetchImpl, ms);
+      return await askWindow(id, key, fetchImpl, ms, rpc);
     } catch (error) {
-      console.warn(`[payment-window] ${id.slice(0, 8)}: ${error.name === "Error" ? error.message : error.name}`);
+      console.warn(`[payment-window] ${id.slice(0, 8)}: ${error?.name || "Error"}`);
     }
   }
   return null;
+}
+
+async function fetchPaymentWindow(unitId, fetchImpl = fetch) {
+  return publicWindow(await readWindow(unitId, fetchImpl, "unit_payment_now"));
+}
+
+// The server RPC reuses unit_payment_now in the same snapshot. Never return
+// its raw window, internal IDs or consistency fields to a public caller.
+async function fetchMcpPayment(unit, fetchImpl = fetch) {
+  const raw = await readWindow(unit?.id, fetchImpl, "unit_rough_monthly");
+  if (!raw) return null;
+  const win = publicWindow(raw.payment_window);
+  const blocked = (reason) => ({ status: "no_estimate", reason, monthly_egp: null, spoken: null });
+  // The first payment in confirmed speech also depends on today's price.
+  // A cached listing must never carry a figure computed on a different price.
+  if (raw.reason === "unit_unavailable") return { win: null, estimate: blocked("unit_unavailable") };
+  if ((win || raw.status === "ok" || raw.inputs) && raw.inputs?.price !== unit.starting_price) {
+    return { win: null, estimate: blocked("inventory_changed") };
+  }
+  // The RPC can also report a deleted term or a replacement plan without an
+  // estimate. Compare visible cached fields before returning either outcome.
+  // Respect inventory normalization (e.g. 8y -> 8 years) and price-only RPCs.
+  if (raw.status !== "ok" && raw.inputs) {
+    const terms = publicUnit({ installments_text: raw.inputs.installments });
+    const changed = (key, cached, current) =>
+      cached && Object.hasOwn(raw.inputs, key) && cached !== String(current ?? "").trim();
+    if (changed("installments", unit.installments_text, terms.installments_text)
+        || changed("down_payment", unit.down_payment_text, raw.inputs.down_payment)) {
+      return { win: null, estimate: blocked("inventory_changed") };
+    }
+  }
+  // A malformed confirmation must not fall through to a project-wide plan.
+  if (!win && (raw.reason === "confirmed_payment" || (raw.status === "ok" && raw.payment_window?.base?.length))) return null;
+  if (win) return { win, estimate: blocked("confirmed_payment") };
+  if (raw.status !== "ok") {
+    const reason = typeof raw.reason === "string" && /^[a-z_]{1,50}$/.test(raw.reason) ? raw.reason : "invalid_result";
+    return { win: null, estimate: blocked(reason) };
+  }
+  // Inventory can be cached for five minutes. Never attach a fresh figure to
+  // an old price or to payment terms suppressed by the inventory reader.
+  const { inputs, monthly_egp, spoken, payment_window: source } = raw;
+  if (!inputs || inputs.down_payment !== unit.down_payment_text
+      || inputs.installments !== unit.installments_text) {
+    return { win: null, estimate: blocked("inventory_changed") };
+  }
+  if (source?.price_settled !== true || source.phase_unknown !== false || !Array.isArray(source.base) || source.base.length
+      || !Number.isSafeInteger(monthly_egp) || monthly_egp <= 0 || typeof spoken !== "string" || !spoken.trim()) {
+    return { win: null, estimate: blocked("invalid_result") };
+  }
+  return { win: null, estimate: { status: "ok", reason: null, monthly_egp, spoken } };
 }
 
 /**
@@ -58,4 +109,4 @@ async function fetchPaymentWindows(units, fetchImpl = fetch, parallel = 12) {
   return windows;
 }
 
-module.exports = { fetchPaymentWindow, fetchPaymentWindows, UUID };
+module.exports = { fetchMcpPayment, fetchPaymentWindow, fetchPaymentWindows, UUID };

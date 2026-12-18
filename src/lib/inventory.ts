@@ -28,6 +28,7 @@ export interface InventoryUnit {
   id: string;
   project_id: string;
   project_slug: string;
+  phase?: string;
   project_name: string;
   developer: string;
   location: string;
@@ -61,6 +62,7 @@ export interface InventoryStats {
 
 interface InventoryCache {
   units: InventoryUnit[];
+  mcp?: McpInventory;
   fetchedAt: number;
   expiresAt: number;
   revision: string;
@@ -104,6 +106,7 @@ function normalizeUnit(row: Record<string, unknown>): InventoryUnit | null {
     id: text(row.id),
     project_id: text(row.project_id),
     project_slug: "",
+    phase: text(row.phase),
     project_name: projectName,
     developer: text(row.developer),
     location: text(row.location),
@@ -154,6 +157,56 @@ export function inventoryUnitId(unit: InventoryUnit): string {
     .padStart(8, "0")}`;
 }
 
+interface McpInventory {
+  units: InventoryUnit[];
+  byId: ReadonlyMap<string, InventoryUnit>;
+  ambiguous: ReadonlyMap<string, string>;
+}
+
+// Do not echo row text in tool instructions. Ask only about a field that
+// actually distinguishes every candidate, and never resolve by row order.
+function ambiguityNotice(rows: InventoryUnit[]): string {
+  const distinguishes = (field: "delivery_text" | "phase") => {
+    const values = rows.map(row => row[field]?.trim().toLowerCase());
+    return rows.length > 1 && values.every(Boolean) && new Set(values).size === rows.length;
+  };
+  const hint = distinguishes("delivery_text") ? "Ask once for the delivery date if unknown. "
+    : distinguishes("phase") ? "Ask once for the project phase if unknown. " : "";
+  return "Ambiguous unit_id. Do not quote or calculate. " + hint +
+    "Run search_properties again. Require a unique ID before using any terms.";
+}
+
+// Build this once per full inventory snapshot, before search groups the
+// cheapest units. Never rejoin a search result to a different source row.
+export async function loadMcpInventory(): Promise<McpInventory> {
+  const all = await loadInventory();
+  const current = cache?.units === all ? cache : null;
+  if (current?.mcp) return current.mcp;
+
+  const byId = new Map<string, InventoryUnit>();
+  const conflicts = new Map<string, InventoryUnit[]>();
+  for (const row of all) {
+    const key = inventoryUnitId(row);
+    const group = conflicts.get(key);
+    if (group) {
+      if (!row.id || !group.some(other => other.id === row.id)) group.push(row);
+      continue;
+    }
+    const first = byId.get(key);
+    if (!row.id || (first && first.id !== row.id)) {
+      byId.delete(key);
+      conflicts.set(key, first ? [first, row] : [row]);
+    } else if (!first) {
+      byId.set(key, row);
+    }
+  }
+  const ambiguous = new Map<string, string>();
+  for (const [key, rows] of conflicts) ambiguous.set(key, ambiguityNotice(rows));
+  const index = { units: byId.size === all.length ? all : [...byId.values()], byId, ambiguous };
+  if (current) current.mcp = index;
+  return index;
+}
+
 export function fallbackImageFor(unit: InventoryUnit): string {
   const type = `${unit.unit_type} ${unit.location}`.toLowerCase();
   if (/chalet|cabin|شاليه|north coast|sahel|sokhna/.test(type)) return "/images/project-chalet.webp";
@@ -176,12 +229,50 @@ export function inventoryStats(units: InventoryUnit[]): InventoryStats {
 interface InventoryPage {
   units: InventoryUnit[];
   rawCount: number;
+  lastId: string;
 }
 
-async function fetchPage(offset: number): Promise<InventoryPage> {
+// Keep the server's whole sequential read inside the CRM's 10s request window.
+// Browser connections keep their existing behavior. A failed page may use the
+// one spare GET for this snapshot, without restarting earlier pages.
+const INVENTORY_TIMEOUT_MS = 8_000;
+interface ReadBudget {
+  deadline: number;
+  signal: AbortSignal;
+  retried: boolean;
+}
+
+async function readUnitRows(url: string, budget?: ReadBudget): Promise<Record<string, unknown>[]> {
+  for (;;) {
+    let response: Response | undefined;
+    try {
+      response = await fetch(url, {
+        headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Accept: "application/json" },
+        signal: budget?.signal,
+      });
+      if (!response.ok) throw new Error(`inventory ${response.status}`);
+      return await response.json();
+    } catch (error) {
+      // Fetch rejects with TypeError on transport failures. Never retry invalid
+      // JSON, a throttled response, or an abort from the shared deadline.
+      const transient = response && !response.ok
+        ? [408, 500, 502, 503, 504].includes(response.status) && !response.headers?.has("Retry-After")
+        : error instanceof TypeError;
+      if (!budget || budget.retried || !transient || budget.signal.aborted || budget.deadline - Date.now() < 1_000) {
+        throw error;
+      }
+      budget.retried = true;
+      await response?.body?.cancel().catch(() => undefined);
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+  }
+}
+
+async function fetchPage(offset: number, budget?: ReadBudget): Promise<InventoryPage> {
   const columns = [
     "id",
     "project_id",
+    "phase",
     "project_name",
     "developer",
     "location",
@@ -210,21 +301,11 @@ async function fetchPage(offset: number): Promise<InventoryPage> {
     offset: String(offset),
   });
 
-  const response = await fetch(`${SUPABASE_URL}/rest/v1/units?${params.toString()}`, {
-    headers: {
-      apikey: SUPABASE_PUBLISHABLE_KEY,
-      Accept: "application/json",
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error(`inventory ${response.status}`);
-  }
-
-  const rows = (await response.json()) as Record<string, unknown>[];
+  const rows = await readUnitRows(`${SUPABASE_URL}/rest/v1/units?${params.toString()}`, budget);
   return {
     units: rows.map(publicUnit).map(normalizeUnit).filter((unit): unit is InventoryUnit => Boolean(unit)),
     rawCount: rows.length,
+    lastId: text(rows.at(-1)?.id),
   };
 }
 
@@ -233,7 +314,7 @@ interface ProjectMediaRef {
   images: string[];
 }
 
-async function fetchProjectSlugs(): Promise<Map<string, ProjectMediaRef>> {
+async function fetchProjectSlugs(signal?: AbortSignal): Promise<Map<string, ProjectMediaRef>> {
   const map = new Map<string, ProjectMediaRef>();
   try {
     for (let offset = 0; offset < 2000; offset += PAGE_SIZE) {
@@ -244,6 +325,7 @@ async function fetchProjectSlugs(): Promise<Map<string, ProjectMediaRef>> {
         offset: String(offset),
       });
       const response = await fetch(`${SUPABASE_URL}/rest/v1/projects?${params.toString()}`, {
+        signal,
         headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Accept: "application/json" },
       });
       if (!response.ok) return map;
@@ -266,15 +348,29 @@ export async function loadInventory(force = false): Promise<InventoryUnit[]> {
   if (!force && pending) return pending.promise;
 
   const generation = ++loadGeneration;
+  const server = typeof window === "undefined";
+  const budget = server ? {
+    signal: AbortSignal.timeout(INVENTORY_TIMEOUT_MS),
+    deadline: Date.now() + INVENTORY_TIMEOUT_MS,
+    retried: false,
+  } : undefined;
+  // Optional links and photos must not block a complete unit snapshot.
+  const projects = server ? new AbortController() : undefined;
+  const projectTimer = projects && setTimeout(() => projects.abort(), 3_000);
   const promise = (async () => {
-    const slugsPromise = fetchProjectSlugs();
+    const slugsPromise = fetchProjectSlugs(projects?.signal);
     const units: InventoryUnit[] = [];
-    for (let offset = 0; offset < 5000; offset += PAGE_SIZE) {
-      const page = await fetchPage(offset);
+    // A fixed row cutoff can split a set of equal-price units with the same
+    // public ID. Never index a partial page sequence as a unique inventory.
+    let previousEnd = "";
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const page = await fetchPage(offset, budget);
       units.push(...page.units);
       // Pagination is determined by the raw server page, not by rows rejected
       // during normalization. Otherwise one malformed row can hide later pages.
       if (inventoryPageIsComplete(page.rawCount)) break;
+      if (!page.lastId || page.lastId === previousEnd) throw new Error("Inventory pagination stalled");
+      previousEnd = page.lastId;
     }
     const slugMap = await slugsPromise;
     for (const unit of units) {
@@ -289,6 +385,8 @@ export async function loadInventory(force = false): Promise<InventoryUnit[]> {
     if (inventoryRequestIsCurrent(generation, loadGeneration)) cache = { units, fetchedAt, expiresAt: fetchedAt + CACHE_TTL_MS, revision, sourceLastUpdatedAt };
     return units;
   })().finally(() => {
+    clearTimeout(projectTimer);
+    projects?.abort();
     if (pending?.generation === generation) pending = null;
   });
   pending = { generation, promise };
@@ -297,7 +395,7 @@ export async function loadInventory(force = false): Promise<InventoryUnit[]> {
 }
 
 export function inventoryFreshness(units: InventoryUnit[] = cache?.units ?? []) {
-  const current = cache?.units === units ? cache : null;
+  const current = cache?.units === units || cache?.mcp?.units === units ? cache : null;
   const now = Date.now();
   return {
     fetched_at: current ? new Date(current.fetchedAt).toISOString() : null,

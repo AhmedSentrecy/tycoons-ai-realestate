@@ -1,9 +1,11 @@
 import { randomBytes } from "node:crypto";
+import buildRevision from "../site-revision.cjs";
 
 import {
   inventoryUnitId,
   inventoryStats,
   loadInventory,
+  loadMcpInventory,
 } from "../../src/lib/inventory.ts";
 import { searchInventory } from "../../src/lib/propertySearch.ts";
 import { agentResultCount, recordAgentToolCall } from "../../src/lib/agentUsage.ts";
@@ -76,7 +78,7 @@ const TOOL_DEFINITIONS = [
     name: "get_property_details",
     title: "Get property details",
     description:
-      "Get the current public details for one Tycoons inventory unit using the stable unit_id returned by search_properties, including payment_details (confirmed_payment = the confirmed base plan and running offer of this very unit, which beats every other payment text, and then older offers and plans of the project are left out; otherwise live developer offer, project payment plan, reviewed updates) and the full project_expert card (payment plans, available units, rent ranges, yield on amount paid until handover, resale, developer facts) when available.",
+      "Get the current public details for one Tycoons inventory unit using a current unit_id from search_properties. If the ID is ambiguous, follow the clarification notice and never quote terms. Includes payment_details (confirmed_payment = the confirmed base plan and running offer of this very unit, which beats every other payment text, and then older offers and plans of the project are left out; otherwise live developer offer, project payment plan, reviewed updates). Only if asked for an estimate without confirmed terms or a written instalment, use payment_details.rough_monthly.spoken verbatim when status is ok. Never calculate a missing estimate. Also includes the full project_expert card (payment plans, available units, rent ranges, yield on amount paid until handover, resale, developer facts) when available.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -292,14 +294,6 @@ function publicUnit(unit, includeMedia = false) {
   return output;
 }
 
-async function inventoryWithIds() {
-  const units = await loadInventory();
-  return {
-    units,
-    byId: new Map(units.map((unit) => [unitId(unit), unit])),
-  };
-}
-
 function requireObject(value, label = "arguments") {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new ToolInputError(`${label} must be an object`);
@@ -322,7 +316,11 @@ function requireUnitIds(value, minimum, maximum) {
   return ids;
 }
 
-function resolveUnits(ids, byId) {
+async function resolveUnits(ids) {
+  const { byId, ambiguous } = await loadMcpInventory();
+  for (const id of ids) {
+    if (ambiguous.has(id)) throw new ToolInputError(ambiguous.get(id));
+  }
   const missing = ids.filter((id) => !byId.has(id));
   if (missing.length) {
     throw new ToolInputError(
@@ -332,13 +330,18 @@ function resolveUnits(ids, byId) {
   return ids.map((id) => byId.get(id));
 }
 
+function stalePaymentSnapshot(entry) {
+  const reason = entry.payment_details?.rough_monthly?.reason;
+  return reason === "inventory_changed" || reason === "unit_unavailable";
+}
+
 async function searchProperties(args) {
   const input = requireObject(args);
   const query = cleanText(input.query);
   if (query.length < 2) throw new ToolInputError("query must contain at least 2 characters");
 
   const limit = boundedInteger(input.limit, 5, 1, MAX_TOOL_RESULTS);
-  const { units, byId } = await inventoryWithIds();
+  const { units, byId } = await loadMcpInventory();
   const result = searchInventory(units, query);
   const matches = [
     ...result.exact.map((item) => ({
@@ -354,13 +357,31 @@ async function searchProperties(args) {
       differences: item.differences,
     })),
   ].slice(0, limit);
-  const withPayments = await withPaymentDetails(matches, byId);
+  const enriched = await withPaymentDetails(matches, byId);
+  // Ranking precedes the payment RPC. A cached comparison can repeat terms
+  // or a computed monthly gap even when the fresh check disallows estimates.
+  const { installmentsYearsMin, downPaymentMax, downPaymentCashMax, monthlyInstallmentMax } = result.criteria;
+  const comparesPayment = [installmentsYearsMin, downPaymentMax, downPaymentCashMax, monthlyInstallmentMax]
+    .some(value => value !== null);
+  const withPayments = enriched.filter(entry => !stalePaymentSnapshot(entry)).map(entry => {
+    if (!comparesPayment) return entry;
+    const estimate = entry.payment_details?.rough_monthly;
+    if (estimate?.status !== "ok") return { ...entry, reasons: [], differences: [] };
+    // A successful lookup authorizes the server figure only. The ranking
+    // heuristic can use a different deposit and must not quote a second amount.
+    if (monthlyInstallmentMax !== null) {
+      const notMonthly = line => !/القسط الشهري|خطة السداد/.test(line);
+      return { ...entry, reasons: entry.reasons.filter(notMonthly), differences: entry.differences.filter(notMonthly) };
+    }
+    return entry;
+  });
+  const stale = enriched.filter(stalePaymentSnapshot);
 
   return {
     query,
     interpreted: result.interpreted,
-    exact_count: result.totalExact,
-    alternative_count: result.totalAlternatives,
+    exact_count: result.totalExact - stale.filter(entry => entry.match === "exact").length,
+    alternative_count: result.totalAlternatives - stale.filter(entry => entry.match === "alternative").length,
     returned_count: withPayments.length,
     results: withPayments,
     notice:
@@ -375,20 +396,43 @@ async function getPropertyDetails(args) {
     throw new ToolInputError("unit_id is invalid");
   }
 
-  const { byId } = await inventoryWithIds();
+  const { byId, ambiguous } = await loadMcpInventory();
+  if (ambiguous.has(id)) {
+    // The CRM maps a generic tool error to a network failure. Keep the reason
+    // and the clarification, without exposing either candidate or any offer.
+    return {
+      property: {
+        unit_id: id,
+        payment_details: {
+          rough_monthly: { status: "no_estimate", reason: "ambiguous_unit_id", monthly_egp: null, spoken: null },
+        },
+      },
+      notice: ambiguous.get(id),
+    };
+  }
   const unit = byId.get(id);
   if (!unit) {
     throw new ToolInputError("Unknown or outdated unit_id. Run search_properties again.");
   }
 
-  const paymentDetails = await paymentDetailsFor(unit);
+  const paymentDetails = paymentDetailsFor(unit);
   const projectExpert = projectExpertFor(unit);
+  const property = await withConfirmedPayment({
+    ...publicUnit(unit, true),
+    ...(projectExpert ? { project_expert: projectExpert } : {}),
+  }, unit, paymentDetails);
+  if (stalePaymentSnapshot(property)) {
+    // Suppress the cached listing, including older offers, descriptions and media.
+    return {
+      property: { unit_id: id, payment_details: { rough_monthly: property.payment_details.rough_monthly } },
+      notice: "This unit changed or is unavailable. Do not quote it. Run search_properties again after the inventory refresh.",
+    };
+  }
+  if (property.payment_details?.rough_monthly?.reason === "payment_unavailable") {
+    return { property, notice: property.payment_details.notice };
+  }
   return {
-    property: await withConfirmedPayment({
-      ...publicUnit(unit, true),
-      ...(paymentDetails ? { payment_details: paymentDetails } : {}),
-      ...(projectExpert ? { project_expert: projectExpert } : {}),
-    }, unit),
+    property,
     notice:
       "This is the latest public inventory record. Reconfirm availability and all commercial terms before making a decision.",
   };
@@ -411,8 +455,7 @@ async function getInventorySummary() {
 async function compareProperties(args) {
   const input = requireObject(args);
   const ids = requireUnitIds(input.unit_ids, 2, 5);
-  const { byId } = await inventoryWithIds();
-  const units = resolveUnits(ids, byId);
+  const units = await resolveUnits(ids);
   const rows = units.map((unit) => ({
     ...publicUnit(unit),
     price_per_sqm_egp:
@@ -458,11 +501,7 @@ async function calculatePaymentPlan(args) {
     if (!/^unit_[a-f0-9]{16}$/.test(suppliedId)) {
       throw new ToolInputError("unit_id is invalid");
     }
-    const { byId } = await inventoryWithIds();
-    unit = byId.get(suppliedId);
-    if (!unit) {
-      throw new ToolInputError("Unknown or outdated unit_id. Run search_properties again.");
-    }
+    [unit] = await resolveUnits([suppliedId]);
     price = unit.starting_price;
   }
 
@@ -582,11 +621,7 @@ async function createWhatsAppInquiry(args) {
     throw new ToolInputError("Provide at least one unit_id or a request");
   }
 
-  let selected = [];
-  if (ids.length) {
-    const { byId } = await inventoryWithIds();
-    selected = resolveUnits(ids, byId);
-  }
+  const selected = ids.length ? await resolveUnits(ids) : [];
 
   const trackingId = `wa_mcp_${randomBytes(5).toString("hex")}`;
   const lines =
@@ -737,7 +772,22 @@ function protocolVersionFor(request, body) {
   return header;
 }
 
-async function handleRpc(request, body) {
+// Netlify keeps background work alive after returning the tool result.
+// In runtimes without that guarantee, finish the same write before returning.
+async function logToolCall(context, usage) {
+  const pending = recordAgentToolCall(usage);
+  if (typeof context?.waitUntil === "function") {
+    try {
+      context.waitUntil(pending);
+      return;
+    } catch {
+      // The runtime declined the background task. Do not log twice.
+    }
+  }
+  await pending;
+}
+
+async function handleRpc(request, body, context) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return {
       status: 400,
@@ -842,20 +892,22 @@ async function handleRpc(request, body) {
     };
     try {
       const result = await handler(toolArgs);
-      await recordAgentToolCall({ ...usage, ok: true, resultCount: agentResultCount(result) });
+      await logToolCall(context, { ...usage, ok: true, resultCount: agentResultCount(result) });
       return {
         status: 200,
         body: jsonRpcResult(body.id, toolResult(result)),
+        tool: name,
         protocolVersion,
       };
     } catch (error) {
       if (!(error instanceof ToolInputError)) {
         console.error(`[Tycoons MCP] ${name} failed`, error);
       }
-      await recordAgentToolCall({ ...usage, ok: false });
+      await logToolCall(context, { ...usage, ok: false });
       return {
         status: 200,
         body: jsonRpcResult(body.id, toolError(error)),
+        tool: name,
         protocolVersion,
       };
     }
@@ -872,7 +924,7 @@ async function handleRpc(request, body) {
   };
 }
 
-export default async function mcp(request) {
+export default async function mcp(request, context) {
   const origin = validateOrigin(request);
   if (!origin.ok) {
     return new Response(
@@ -955,10 +1007,16 @@ export default async function mcp(request) {
     );
   }
 
-  const result = await handleRpc(request, body);
+  const result = await handleRpc(request, body, context);
+  const headers = responseHeaders(request, result.protocolVersion);
+  const revision = buildRevision || process.env.COMMIT_REF;
+  if ((result.tool === "search_properties" || result.tool === "get_property_details") &&
+      /^(?!0{40}$)[0-9a-f]{40}$/.test(revision)) {
+    headers["X-Tycoons-Site-Revision"] = revision;
+  }
   return new Response(result.body === null ? null : JSON.stringify(result.body), {
     status: result.status,
-    headers: responseHeaders(request, result.protocolVersion),
+    headers,
   });
 }
 

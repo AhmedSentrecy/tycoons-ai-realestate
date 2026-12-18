@@ -25,6 +25,7 @@ function clean(value, max = 600) {
 
 async function rest(path, key) {
   const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    signal: AbortSignal.timeout(2000),
     headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: "application/json" },
   });
   if (!response.ok) throw new Error(`supabase ${response.status}`);
@@ -113,11 +114,12 @@ export async function paymentDetailsFor(unit, now = Date.now()) {
  * The unit's confirmed payment from the one window, ready to say: the base plan, and the running offer named as an offer.
  * null when nothing is confirmed: the caller then keeps the older fields.
  */
-async function confirmedPaymentFor(unit) {
-  const win = windowText.windowLines(await windowFetch.fetchPaymentWindow(unit?.id));
+function confirmedPaymentFor(unit, paymentWindow) {
+  const win = windowText.windowLines(paymentWindow);
   if (!win.base.length) return null;
+  const base = win.base.find((item) => item.method === "installments") || win.base[0];
   return {
-    win,
+    base,
     said: {
       // A caller may keep one payment text for a whole project, and phases have different plans: the text says whose it is,
       // from the unit's own phase: the name a unit is shown with can be another phase's.
@@ -127,7 +129,7 @@ async function confirmedPaymentFor(unit) {
       ...(win.offers.length ? { offer_spoken: windowText.offersSpoken(win) } : {}),
       base: win.base.map((plan) => plan.text),
       // Money ready to say, with the price it was worked out from: another unit has another amount.
-      ...(win.base[0].first_payment ? { first_payment_amount: win.base[0].first_payment } : {}),
+      ...(base.first_payment ? { first_payment_amount: base.first_payment } : {}),
       offers: win.offers.map((offer) => ({ text: offer.text, valid_until: offer.valid_until })),
       ...(win.offers.length ? {} : { no_offer: "No offer that changes this plan is running on this phase and unit type: an extra instalment year or other years belong to other phases." }),
       notice: "Confirmed by Tycoons, for the phase and unit type in only_for: other units of the project have their own plan. A question about the payment plan or the down payment is answered with spoken, whole and as written; a question about offers only, after the plan was said, with offer_spoken. The base plan and the offer are two separate things: give every payment on its own and never add the down payments together. first_payment_amount belongs only to the price written in it. Do not work out any amount or monthly instalment that is not written here.",
@@ -142,20 +144,39 @@ async function confirmedPaymentFor(unit) {
  * as the newest payment_plan update: Sara's instalment check compares with that list, so she never works out an instalment this
  * plan does not support.
  */
-export async function withConfirmedPayment(entry, unit) {
-  const payment = unit ? await confirmedPaymentFor(unit) : null;
-  if (!payment) return entry;
-  const { win, said } = payment;
-  const { project_plan: plan, latest_updates: updates, current_offer: _offer, ...kept } = entry.payment_details || {};
+export async function withConfirmedPayment(entry, unit, projectDetails = entry.payment_details) {
+  // Start the fresh unit check without waiting for any project's metadata.
+  const [current, project] = await Promise.all([unit ? windowFetch.fetchMcpPayment(unit) : null, projectDetails]);
+  const { confirmed_payment: _previous, rough_monthly: _oldEstimate, ...details } = project || {};
+  if (!current) {
+    const rough_monthly = { status: "no_estimate", reason: "payment_unavailable", monthly_egp: null, spoken: null };
+    const notice = "Unit payment unavailable. Do not quote or calculate a payment from project terms or previous results. Retry get_property_details.";
+    if (unit && !process.env.SUPABASE_SERVICE_ROLE_KEY && !_previous && !_oldEstimate) {
+      // Public-only installations still show general project information.
+      return { ...entry, payment_details: { ...details, rough_monthly, notice: notice + " Any project offer is general information only. Please do not convert it into equal installments." } };
+    }
+    // A failed check must not expose a competing plan from an offer, expert
+    // card, free text or cached unit terms. Keep the unit visible in search.
+    // The failed RPC could also be hiding a repricing or withdrawal. Preserve
+    // the unit's identity, without asserting the cached price or availability.
+    const { unit_id, project, developer, location, unit_type, bedrooms, area_sqm, match } = entry;
+    return { unit_id, project, developer, location, unit_type, bedrooms, area_sqm, match,
+      payment_details: { rough_monthly, notice } };
+  }
+  const rough_monthly = current.estimate;
+  const payment = confirmedPaymentFor(unit, current.win);
+  if (!payment) return { ...entry, payment_details: { ...details, rough_monthly } };
+  const { base, said } = payment;
+  const { project_plan: plan, latest_updates: updates, current_offer: _offer, ...kept } = details;
   const place = plan ? Object.fromEntries(Object.entries(plan).filter(([key]) => !["down_payment", "installments", "description"].includes(key))) : {};
   const older = (updates || []).filter((update) => update.type !== "payment_plan" && update.type !== "offer")
     .map(({ down_payment: _down, installments: _years, ...update }) => update);
-  const base = win.base.find((item) => item.method === "installments") || win.base[0];
   return {
     ...entry,
     payment_details: {
-      confirmed_payment: said,
       ...kept,
+      confirmed_payment: said,
+      rough_monthly,
       ...(Object.keys(place).length ? { project_plan: place } : {}),
       latest_updates: [
         { type: "payment_plan", date: windowText.cairoDay(), down_payment: `${base.down_payment_pct}%`, ...(base.years ? { installments: `${base.years} years` } : {}), details: base.text.includes("أقساط متساوية") ? base.text : `${base.text} (not stated as equal payments: no further monthly figure)` },
@@ -179,16 +200,13 @@ export async function withPaymentDetails(entries, unitsById) {
     const key = unit.project_id || unit.project_slug || unit.project_name;
     if (!byProject.has(key)) byProject.set(key, paymentDetailsFor(unit));
   }
-  const resolved = new Map();
-  await Promise.all([...byProject.entries()].map(async ([key, promise]) => resolved.set(key, await promise)));
   return Promise.all(entries.map((entry) => {
     const unit = unitsById.get(entry.unit_id);
-    const details = unit ? resolved.get(unit.project_id || unit.project_slug || unit.project_name) : null;
+    const details = unit ? byProject.get(unit.project_id || unit.project_slug || unit.project_name) : null;
     const expert = unit ? projectExpertSummary(unit.project_slug) : null;
     return withConfirmedPayment({
       ...entry,
-      ...(details ? { payment_details: details } : {}),
       ...(expert ? { project_expert: expert } : {}),
-    }, unit);
+    }, unit, details);
   }));
 }
