@@ -45,6 +45,7 @@ export interface SearchOutput {
   alternatives: RankedInventoryUnit[];
   totalExact: number;
   totalAlternatives: number;
+  projectScoped?: boolean;
   criteria: SearchCriteria;
 }
 
@@ -644,7 +645,7 @@ function dedupeUnits(units: InventoryUnit[], byArea: boolean): InventoryUnit[] {
   const grouped = new Map<string, InventoryUnit>();
   for (const unit of units) {
     const group = normalizeText([unit.project_name, unit.unit_type, unit.bedrooms_text].join("|"));
-    // With an area filter a cheaper layout must not hide the one requested.
+    // Keep distinct layouts for area filters and budgets within a named project.
     const key = byArea ? `${group}|${unit.area_sqm}` : group;
     const current = grouped.get(key);
     if (!current || unit.starting_price < current.starting_price) grouped.set(key, unit);
@@ -951,7 +952,8 @@ function searchInventoryUncached(units: InventoryUnit[], query: string): SearchO
   };
 
   const byArea = criteria.areaMin !== null || criteria.areaMax !== null;
-  let candidates = dedupeUnits(units, byArea);
+  let candidates = units;
+  let projectScoped = false;
   if ((byArea || criteria.budgetMax !== null) && criteria.freeTokens.length) {
     // An explicit full project name takes precedence over a shared type,
     // neighbouring project in a description, or a closer budget elsewhere.
@@ -961,10 +963,13 @@ function searchInventoryUncached(units: InventoryUnit[], query: string): SearchO
       return name.length >= 3 && words.includes(` ${name} `) &&
         name.split(" ").some(token => criteria.freeTokens.includes(token));
     });
-    if (named.length) candidates = named;
+    if (named.length) {
+      candidates = named;
+      projectScoped = true;
+    }
   }
 
-  const ranked = candidates
+  const ranked = dedupeUnits(candidates, byArea || projectScoped)
     .map((unit) => rankUnit(unit, criteria, normalizedQuery))
     .filter((result) => result.score > 0 || result.exact)
     .sort((a, b) => b.score - a.score || budgetDistance(a) - budgetDistance(b));
@@ -989,11 +994,12 @@ function searchInventoryUncached(units: InventoryUnit[], query: string): SearchO
     alternatives: alternativesAll.slice(0, 8),
     totalExact: exactAll.length,
     totalAlternatives: alternativesAll.length,
+    ...(projectScoped ? { projectScoped } : {}),
     criteria,
   };
 }
 
-const SEARCH_ALGORITHM_VERSION = "2026-12-18.1";
+const SEARCH_ALGORITHM_VERSION = "2026-12-18.2";
 const SEARCH_CACHE_MAX = 100;
 const resultCache = new WeakMap<InventoryUnit[], Map<string, { expiresAt: number; output: SearchOutput }>>();
 

@@ -56,13 +56,15 @@ async function run() {
   const glee = fixture({ project_name: "Glee", unit_type: "Hotel Apartment", bedrooms_text: "Studio", area_sqm: 38, starting_price: 3_311_700 });
   const smaller = { ...glee, area_sqm: 29, starting_price: 2_885_198 };
   const other = { ...glee, project_name: "Another Resort", description: "Opposite Glee", starting_price: 3_500_000 };
-  const listings = [smaller, other, glee, fixture({ project_name: "Elsewhere", starting_price: 38_000_000 })];
+  const larger = { ...glee, area_sqm: 100, starting_price: 38_000_000 };
+  const listings = [smaller, other, glee, larger, fixture({ project_name: "Elsewhere", starting_price: 38_000_000 })];
   for (const size of ["38m²", "38 m²", "38 m2", "38sqm", "38 sq m", "٣٨م٢", "٣٨ م²", "38 متر", "٣٨متر", "38 متر مربع"]) {
     const area = parseSearchQuery("Glee " + size);
     assert.deepEqual([area.areaMin, area.areaMax, area.areaTarget, area.budgetMax], [28, 48, 38, null], size);
     const matches = searchInventory(listings, "Glee hotel apartment " + size + " under 3.5m");
     assert.equal(matches.criteria.budgetMax, 3_500_000);
     assert.deepEqual(matches.exact.map(item => item.unit), [glee]);
+    assert.equal(matches.projectScoped, true);
     assert.ok(matches.alternatives.every(item => item.unit.project_name === "Glee"));
   }
   assert.equal(searchInventory(listings, "Glee").exact[0].unit, smaller);
@@ -76,6 +78,8 @@ async function run() {
     assert.equal(parseSearchQuery(choice.areaQuery).areaTarget, 38);
     assert.equal(parseSearchQuery(choice.budgetQuery).budgetMax, 38_000_000);
     const byBudget = searchInventory(listings, choice.budgetQuery);
+    assert.equal(byBudget.projectScoped, true);
+    assert.equal(byBudget.exact[0].unit, larger);
     assert.ok(byBudget.alternatives.every(row => row.unit.project_name === "Glee"));
     assert.ok(byBudget.exact.every(row => row.unit.project_name === "Glee"));
   }

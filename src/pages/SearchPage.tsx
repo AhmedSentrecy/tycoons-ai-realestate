@@ -55,17 +55,20 @@ export default function SearchPage() {
   const units = inventory.units;
   useEffect(() => {
     if (!q || !units.length) return;
-    const original = runSearch(units, q).criteria;
+    const initial = runSearch(units, q);
+    const original = initial.criteria;
     if (original.clarification) return;
     let active = true;
     void understandQuery(q).then((value) => {
       if (!active) return;
       const cleaned = value?.search_query?.trim() ?? "";
       let used = q;
-      const revised = cleaned && cleaned !== q ? runSearch(units, cleaned) : null;
+      // Keep a named project with an explicit area or price. Still use the question classification.
+      const revised = !initial.projectScoped && cleaned && cleaned !== q ? runSearch(units, cleaned) : null;
+      const keepsBudget = original.budgetMax === null || original.budgetMax === revised?.criteria.budgetMax;
       const keepsArea = (original.areaMin === null && original.areaMax === null) ||
         (original.areaMin === revised?.criteria.areaMin && original.areaMax === revised?.criteria.areaMax);
-      if (revised && revised.totalExact > 0 && keepsArea) {
+      if (revised && revised.totalExact > 0 && keepsArea && keepsBudget) {
         used = cleaned;
         void searchFresh(cleaned);
       }
