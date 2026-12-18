@@ -398,13 +398,12 @@ async function getPropertyDetails(args) {
     throw new ToolInputError("Unknown or outdated unit_id. Run search_properties again.");
   }
 
-  const paymentDetails = await paymentDetailsFor(unit);
+  const paymentDetails = paymentDetailsFor(unit);
   const projectExpert = projectExpertFor(unit);
   const property = await withConfirmedPayment({
     ...publicUnit(unit, true),
-    ...(paymentDetails ? { payment_details: paymentDetails } : {}),
     ...(projectExpert ? { project_expert: projectExpert } : {}),
-  }, unit);
+  }, unit, paymentDetails);
   if (stalePaymentSnapshot(property)) {
     // Suppress the cached listing, including older offers, descriptions and media.
     return {
@@ -753,7 +752,22 @@ function protocolVersionFor(request, body) {
   return header;
 }
 
-async function handleRpc(request, body) {
+// Netlify keeps background work alive after returning the tool result.
+// In runtimes without that guarantee, finish the same write before returning.
+async function logToolCall(context, usage) {
+  const pending = recordAgentToolCall(usage);
+  if (typeof context?.waitUntil === "function") {
+    try {
+      context.waitUntil(pending);
+      return;
+    } catch {
+      // The runtime declined the background task. Do not log twice.
+    }
+  }
+  await pending;
+}
+
+async function handleRpc(request, body, context) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return {
       status: 400,
@@ -858,7 +872,7 @@ async function handleRpc(request, body) {
     };
     try {
       const result = await handler(toolArgs);
-      await recordAgentToolCall({ ...usage, ok: true, resultCount: agentResultCount(result) });
+      await logToolCall(context, { ...usage, ok: true, resultCount: agentResultCount(result) });
       return {
         status: 200,
         body: jsonRpcResult(body.id, toolResult(result)),
@@ -868,7 +882,7 @@ async function handleRpc(request, body) {
       if (!(error instanceof ToolInputError)) {
         console.error(`[Tycoons MCP] ${name} failed`, error);
       }
-      await recordAgentToolCall({ ...usage, ok: false });
+      await logToolCall(context, { ...usage, ok: false });
       return {
         status: 200,
         body: jsonRpcResult(body.id, toolError(error)),
@@ -888,7 +902,7 @@ async function handleRpc(request, body) {
   };
 }
 
-export default async function mcp(request) {
+export default async function mcp(request, context) {
   const origin = validateOrigin(request);
   if (!origin.ok) {
     return new Response(
@@ -971,7 +985,7 @@ export default async function mcp(request) {
     );
   }
 
-  const result = await handleRpc(request, body);
+  const result = await handleRpc(request, body, context);
   return new Response(result.body === null ? null : JSON.stringify(result.body), {
     status: result.status,
     headers: responseHeaders(request, result.protocolVersion),

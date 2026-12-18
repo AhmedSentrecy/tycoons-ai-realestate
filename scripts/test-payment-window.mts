@@ -59,7 +59,7 @@ assert.equal((await fetchPaymentWindow(unit.id, async () => new Response(JSON.st
 const realFetch = globalThis.fetch;
 const mcpWindow = (payment_window: unknown) => JSON.stringify({ payment_window, inputs: { price: unit.starting_price }, status: "no_estimate", reason: "confirmed_payment" });
 globalThis.fetch = (async () => new Response(mcpWindow({ ...raw, offers: [{ ...raw.offers[0], valid_until: "2099-12-31" }] }))) as typeof fetch;
-const { withConfirmedPayment } = await import("../netlify/functions/_payment-details.js");
+const { withConfirmedPayment, withPaymentDetails } = await import("../netlify/functions/_payment-details.js");
 const entry = { unit_id: "unit_1", payment_details: { project_plan: { down_payment: "10%", installments: "16 years", delivery: "4 years", description: "x" }, latest_updates: [{ type: "payment_plan", details: "10% / 16 years" }, { type: "delivery", details: "d" }], notice: "n" } };
 const said = await withConfirmedPayment(entry, unit);
 const details = said.payment_details;
@@ -102,7 +102,47 @@ garage!.offers[0].text = garage!.offers[0].text.replace("وكاش باك 100 أ�
 assert.ok(offersSpoken(garage, during).endsWith("لـ 12 ألف، وجراج مجاني."), "any extra of the offer stays");
 assert.ok(windowHtml(staged([210425, 342318]), during).split("دفعة كبيرة كل سنة").length === 3, "the page still writes both in full");
 globalThis.fetch = (async () => new Response("{}", { status: 500 })) as typeof fetch;
-assert.equal(await withConfirmedPayment(entry, unit), entry, "window down: the answer is what it was");
+const failedPayment = await withConfirmedPayment({
+  ...entry, description: "15% for 10 years", project_expert: { payment_plans: ["15%"] },
+  down_payment: "5%", installments: "8 years",
+  payment_details: { ...entry.payment_details, confirmed_payment: details.confirmed_payment,
+    rough_monthly: { status: "ok", monthly_egp: 99000 }, current_offer: { title: "15%" } },
+}, unit);
+assert.deepEqual(failedPayment.payment_details.rough_monthly,
+  { status: "no_estimate", reason: "payment_unavailable", monthly_egp: null, spoken: null });
+assert.equal(failedPayment.unit_id, entry.unit_id);
+assert.doesNotMatch(JSON.stringify(failedPayment), /%|years|99000|confirmed_payment|project_expert|current_offer|latest_updates/);
+globalThis.fetch = (async () => new Response(mcpWindow({ ...raw, offers: [] }))) as typeof fetch;
+assert.equal((await withConfirmedPayment(failedPayment, unit)).payment_details.confirmed_payment.spoken, noOffer.payment_details.confirmed_payment.spoken);
+// A cold search starts both unit checks before the shared project request finishes.
+let projectCalls = 0;
+let earlyChecks = 0;
+let projectReady = false;
+globalThis.fetch = (async (url: string) => {
+  if (url.includes("/projects?")) {
+    projectCalls++;
+    await new Promise(resolve => setImmediate(resolve));
+    projectReady = true;
+    return Response.json([{ down_payment_text: "15%" }]);
+  }
+  if (url.includes("/rpc/unit_rough_monthly")) {
+    if (!projectReady) earlyChecks++;
+    return new Response(mcpWindow({ ...raw, offers: [] }));
+  }
+  return Response.json([]);
+}) as typeof fetch;
+const second = { ...unit, id: "33333333-3333-4333-8333-333333333333" };
+const search = await withPaymentDetails([entry, { unit_id: "unit_2" }],
+  new Map([[entry.unit_id, unit], ["unit_2", second]]));
+assert.equal(projectCalls, 1);
+assert.equal(earlyChecks, 2);
+assert.equal(search[1].payment_details.confirmed_payment.spoken, noOffer.payment_details.confirmed_payment.spoken);
+delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+const publicOnly = await withConfirmedPayment(said, unit);
+assert.equal(publicOnly.payment_details.rough_monthly.reason, "payment_unavailable");
+assert.equal(publicOnly.payment_details.confirmed_payment, undefined);
+assert.doesNotMatch(publicOnly.payment_details.notice, /Quote it as written/);
+process.env.SUPABASE_SERVICE_ROLE_KEY = "test";
 // one failed call is asked again; two = null
 let calls = 0;
 const flaky = (async () => { calls += 1; if (calls === 1) throw new DOMException("slow", "TimeoutError"); return new Response(JSON.stringify(raw)); }) as typeof fetch;

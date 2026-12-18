@@ -31,6 +31,8 @@ const realFetch = globalThis.fetch;
 const unexpected = [];
 let slowId;
 let timeouts = 0;
+const pendingProjects = new Set();
+const concurrentUnits = new Set();
 try {
   for (const unit of inventory) {
     await db.query(
@@ -46,12 +48,20 @@ try {
   globalThis.fetch = async (input, init = {}) => {
     const { pathname } = new URL(input);
     if (pathname === "/rest/v1/units") return Response.json(inventory);
-    if (pathname === "/rest/v1/projects" || pathname === "/rest/v1/wa_project_updates") return Response.json([]);
+    if (pathname === "/rest/v1/projects") {
+      const project = new URL(input).searchParams.get("id").slice(3);
+      pendingProjects.add(project);
+      await new Promise(resolve => setImmediate(resolve));
+      pendingProjects.delete(project);
+      return Response.json([{ down_payment_text: "15%", installments_text: "16 years" }]);
+    }
+    if (pathname === "/rest/v1/wa_project_updates") return Response.json([]);
     if (pathname !== "/rest/v1/rpc/unit_rough_monthly" || init.method !== "POST") {
       unexpected.push(pathname);
       throw new Error("Unexpected HTTP request in offline test");
     }
     const { p_unit } = JSON.parse(init.body);
+    if (pendingProjects.has(inventory.find(row => row.id === p_unit)?.project_id)) concurrentUnits.add(p_unit);
     if (p_unit === slowId) {
       return new Promise((_, reject) => {
         init.signal.addEventListener("abort", () => {
@@ -150,11 +160,17 @@ try {
     const find = (unit) => results.find((result) => result.unit_id === inventoryUnitId(unit));
     assert.equal(timeouts, 2, "the slow unit must time out on the initial request and retry");
     assert.ok(find(single), "the slow unit stays in the search results");
-    assert.equal(find(single).payment_details?.rough_monthly?.monthly_egp ?? null, null);
+    assert.deepEqual(find(single).payment_details.rough_monthly, blocked("payment_unavailable"));
+    assert.equal(find(single).payment_details.project_plan, undefined);
+    assert.equal(find(single).down_payment, undefined);
+    assert.equal(find(single).installments, undefined);
     assert.deepEqual(find(iCity).payment_details.rough_monthly, expected);
   } finally {
     clearTimeout(timer);
   }
+  slowId = undefined;
+  assert.equal((await details(single)).rough_monthly.monthly_egp, 104000, "next lookup must use fresh terms");
+  assert.ok(concurrentUnits.has(iCity.id), "unit lookup must start before project metadata resolves");
   assert.deepEqual(unexpected, []);
   console.log("search_properties: slow unit timed out twice, independent iCity estimate = 99000");
 } finally {

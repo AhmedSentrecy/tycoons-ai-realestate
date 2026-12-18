@@ -54,13 +54,13 @@ assert.equal(failed, false);
 
 // 4) The public MCP server logs a successful tool call and a failed one.
 const { default: mcp } = await import("../netlify/functions/mcp.js");
-async function rpc(body: Record<string, unknown>) {
+async function rpc(body: Record<string, unknown>, context?: { waitUntil(task: Promise<unknown>): void }) {
   return mcp(
     new Request("https://tycoons-inv.com/mcp", {
       method: "POST",
       headers: { "content-type": "application/json", "user-agent": "TestAgent/1.0" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, ...body }),
-    }),
+    }), context,
   );
 }
 sent.length = 0;
@@ -77,6 +77,37 @@ await rpc({ method: "tools/call", params: { name: "get_property_details", argume
 const failLog = sent.find((item) => item.body.tool === "get_property_details");
 assert.ok(failLog, "MCP failure was not logged");
 assert.equal(failLog.body.ok, false);
+
+// A slow usage write must not hold the MCP response open on Netlify.
+const originalStub = globalThis.fetch;
+for (const name of ["get_inventory_summary", "get_property_details"]) {
+  const deferred: Promise<unknown>[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  globalThis.fetch = async (input, init) => {
+    if (String(input).includes("/agent_tool_calls")) await gate;
+    return originalStub(input, init);
+  };
+  sent.length = 0;
+  const response = rpc({ method: "tools/call", params: { name, arguments: {} } },
+    { waitUntil(task) { deferred.push(task); } });
+  try {
+    const first = await Promise.race([response, new Promise<null>(resolve => setImmediate(() => resolve(null)))]);
+    assert.equal(first?.status, 200, "response waited for telemetry");
+    assert.equal(deferred.length, 1);
+    assert.equal(sent.length, 0);
+  } finally {
+    release();
+    await Promise.all(deferred);
+    globalThis.fetch = originalStub;
+  }
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].body.ok, name === "get_inventory_summary");
+}
+sent.length = 0;
+await rpc({ method: "tools/call", params: { name: "get_inventory_summary", arguments: {} } },
+  { waitUntil() { throw new Error("no background context"); } });
+assert.equal(sent.length, 1, "fallback must not duplicate telemetry");
 
 // 5) WebMCP wrapper logs calls and passes results and errors through unchanged.
 (globalThis as Record<string, unknown>).window = { location: { pathname: "/search", href: "https://tycoons-inv.com/search" } };

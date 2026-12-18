@@ -144,12 +144,21 @@ function confirmedPaymentFor(unit, paymentWindow) {
  * as the newest payment_plan update: Sara's instalment check compares with that list, so she never works out an instalment this
  * plan does not support.
  */
-export async function withConfirmedPayment(entry, unit) {
-  const { confirmed_payment: previous, rough_monthly: oldEstimate, ...details } = entry.payment_details || {};
-  const current = unit ? await windowFetch.fetchMcpPayment(unit) : null;
+export async function withConfirmedPayment(entry, unit, projectDetails = entry.payment_details) {
+  // Start the fresh unit check without waiting for any project's metadata.
+  const [current, project] = await Promise.all([unit ? windowFetch.fetchMcpPayment(unit) : null, projectDetails]);
+  const { confirmed_payment: _previous, rough_monthly: _oldEstimate, ...details } = project || {};
   if (!current) {
-    // On an outage strip any stale result (including a previously enriched entry).
-    return previous || oldEstimate ? { ...entry, payment_details: details } : entry;
+    const rough_monthly = { status: "no_estimate", reason: "payment_unavailable", monthly_egp: null, spoken: null };
+    const notice = "Unit payment unavailable. Do not quote or calculate a payment from project terms or previous results. Retry get_property_details.";
+    if (unit && !process.env.SUPABASE_SERVICE_ROLE_KEY && !_previous && !_oldEstimate) {
+      // Public-only installations still show general project information.
+      return { ...entry, payment_details: { ...details, rough_monthly, notice: notice + " Any project offer is general information only. Please do not convert it into equal installments." } };
+    }
+    // A failed check must not expose a competing plan from an offer, expert
+    // card, free text or cached unit terms. Keep the unit visible in search.
+    const { down_payment, installments, description, project_expert, ...listing } = entry;
+    return { ...listing, payment_details: { rough_monthly, notice } };
   }
   const rough_monthly = current.estimate;
   const payment = confirmedPaymentFor(unit, current.win);
@@ -188,16 +197,13 @@ export async function withPaymentDetails(entries, unitsById) {
     const key = unit.project_id || unit.project_slug || unit.project_name;
     if (!byProject.has(key)) byProject.set(key, paymentDetailsFor(unit));
   }
-  const resolved = new Map();
-  await Promise.all([...byProject.entries()].map(async ([key, promise]) => resolved.set(key, await promise)));
   return Promise.all(entries.map((entry) => {
     const unit = unitsById.get(entry.unit_id);
-    const details = unit ? resolved.get(unit.project_id || unit.project_slug || unit.project_name) : null;
+    const details = unit ? byProject.get(unit.project_id || unit.project_slug || unit.project_name) : null;
     const expert = unit ? projectExpertSummary(unit.project_slug) : null;
     return withConfirmedPayment({
       ...entry,
-      ...(details ? { payment_details: details } : {}),
       ...(expert ? { project_expert: expert } : {}),
-    }, unit);
+    }, unit, details);
   }));
 }
