@@ -108,6 +108,9 @@ exports.handler = async function handler() {
       [`${SITE_URL}/en/developers`, null],
       [`${SITE_URL}/ar/price-index`, null],
       [`${SITE_URL}/en/price-index`, null],
+      // Projects delivering in 2027 (live list, Dec 2026).
+      [`${SITE_URL}/ar/delivery-2027`, null],
+      [`${SITE_URL}/en/delivery-2027`, null],
       [`${SITE_URL}/ar/tools`, null],
       [`${SITE_URL}/ar/authors/ahmed-mahmoud`, null],
       [`${SITE_URL}/ar/tools/installment-calculator`, null],
@@ -124,7 +127,12 @@ exports.handler = async function handler() {
 
     // Dated price reports (frozen snapshots).
     const latest = require("../../content/new-cairo-prices-2026-11-23.json");
+    const market = require("../../content/egypt-market-2026.json");
     for (const lang of ["ar","en"]) urls.set(`${SITE_URL}/${lang}/reports/${latest.slug}`, latest.date);
+    for (const lang of ["ar", "en"]) {
+      urls.set(`${SITE_URL}/${lang}/reports/${market.slug}`, market.updated);
+      urls.set(`${SITE_URL}/${lang}/reports/egypt-property-prices-2027`, market.updated);
+    }
     for (const report of Object.values(PRICE_REPORTS)) {
       urls.set(`${SITE_URL}/en/reports/${report.slug}`, report.published);
       urls.set(`${SITE_URL}/ar/reports/${report.slug}`, report.published);
