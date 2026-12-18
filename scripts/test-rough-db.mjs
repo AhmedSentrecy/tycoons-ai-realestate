@@ -57,7 +57,35 @@ async function checks(db) {
   assert.equal((await db.query('select public.unit_rough_monthly($1) as v',[id])).rows[0].v.reason, 'unit_unavailable');
   await db.exec('reset role');
   console.log('iCity (two deposits):', (await check({},99000)).spoken);
-  await check({price: 10542560, dp: '5%'},'unsupported_down_payment');
+  const single = {price:10542560, dp:'5%'};
+  console.log('iCity (one deposit):', (await check(single,104000)).spoken);
+  for (const [dp,amount] of [['10%',90000],['1.5%',99000],['2.50%',98000],['0%',100000],['05%',95000],['21.73%',78000]]) {
+    await check({price:12000000, term:'10 years', dp},amount);
+  }
+  const selected = {kind:'installment',down_payment_pct:5,years:8,price:10542560,discount_pct:0,later:''};
+  const alt = {...selected,years:5,discount_pct:20,price:8434048};
+  await check({...single,plans:[alt,selected]},104000);
+  await check({...single,plans:[selected,alt,{kind:'cash'}]},104000);
+  await check({...single,plans:[{...selected,down_payment_pct:'5.00',price:'10542560.00'}]},104000);
+  for (const later of ['Equal installments','Equal installments over 8 years','Remaining balance in equal installments over 8 years','Remaining 10,015,432 EGP over 8 years']) {
+    await check({...single,plans:[{...selected,later},alt]},104000);
+  }
+  for (const later of ['5% after 3 months','5% on delivery','end-of-year payments','Special offer','Equal installments over 9 years','Remaining 10,015,431 EGP over 8 years','Remaining 10,015,432 EGP over 7 years','Remaining 10,01,5432 EGP over 8 years']) {
+    await check({...single,plans:[{...selected,later}]},'unclear_schedule');
+  }
+  for (const plans of [[alt],[selected,selected],[selected,{...selected,later:'5% on delivery'}],
+    [{...selected,price:10542561}],[{...selected,discount_pct:1}],[{...selected,price:null}],
+    [{...selected,years:'unknown'}],[{...selected,down_payment_pct:null}]]) {
+    await check({...single,plans},'unclear_schedule');
+  }
+  for (const later of ['Q: 140,765','Q= 476,000','355,266 every 3 months']) {
+    await check({...single,plans:[{...selected,later}]},'developer_installment');
+  }
+  await check({...single,plans:[{kind:'cash'}]},'cash_only');
+  await check({...single,plans:[null]},'invalid_plans');
+  await check({...single,term:null},'missing_years');
+  await check({...single,price:null},'missing_price');
+  await check({...single,win:{...clear,base:[{spoken:'مؤكد'}]}},'confirmed_payment');
   await check({price: 12000000, term: '10 years', dp: '1.5% + 1.5% after 1 month'},97000);
   await check({price: 12000000, term: '10 years', dp: '2.5% + 5% after 6 months + 5% on delivery'},88000);
   for (const dp of ['10% + 10% on delivery','10% + 10% after 3 months']) {
@@ -65,7 +93,7 @@ async function checks(db) {
   }
   const confirmed = await check({price: 2679110,term:'10 years',win:{ ...clear, base: [{ spoken:'المقدم 5%، وبعد 3 شهور 5%، والباقي أقساط متساوية على 10 سنين، والقسط حوالي 20 ألف في الشهر' }]}}, 'confirmed_payment');
   console.log('Illume:',confirmed.status,confirmed.reason);
-  for (const dp of ['5%','5% + 95% after 3 months','110%','2,5%','٢٫٥٪','5% أو 10%',null, standard.dp+' ']) {
+  for (const dp of ['5',' 5%','5% ','1.555%','100%','5% + 95% after 3 months','110%','2,5%','٢٫٥٪','5% أو 10%',null, standard.dp+' ']) {
     await check({dp}, 'unsupported_down_payment');
   }
   for (const price of [null,0,-1]) await check({price},'missing_price');

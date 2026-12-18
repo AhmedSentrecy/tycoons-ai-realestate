@@ -9,7 +9,7 @@ const iCity = {
   developer: "Mountain View", location: "New Cairo", unit_type: "Apartment", bedrooms_text: "2", area_sqm: 120,
   availability_status: "available", starting_price: 10550000, down_payment_text: "5% + 5% after 3 months", installments_text: "8 years",
 };
-const single = { ...iCity, id: "22222222-2222-4222-8222-222222222222", bedrooms_text: "3", starting_price: 10542560, down_payment_text: "5%" };
+const single = { ...iCity, id: "22222222-2222-4222-8222-222222222222", bedrooms_text: "2 bedrooms", starting_price: 10542560, down_payment_text: "5%" };
 const missing = { ...iCity, id: "33333333-3333-4333-8333-333333333333", bedrooms_text: "1", installments_text: null };
 const illume = {
   ...iCity, id: "44444444-4444-4444-8444-444444444444", project_id: "illume", project_name: "Illume Residence",
@@ -85,12 +85,15 @@ try {
   }
 
   assert.deepEqual((await details(iCity)).rough_monthly, expected);
-  assert.deepEqual((await details(single)).rough_monthly, blocked("unsupported_down_payment"));
+  assert.deepEqual((await details(single)).rough_monthly, {
+    status: "ok", reason: null, monthly_egp: 104000,
+    spoken: "حوالي 104 ألف في الشهر تقريباً لو الأقساط متساوية، ودي هنظبطها مع بعض بالظبط في الميتنج",
+  });
   assert.deepEqual((await details(missing)).rough_monthly, blocked("missing_years"));
   const confirmed = await details(illume);
   assert.deepEqual(confirmed.rough_monthly, blocked("confirmed_payment"));
   assert.equal(confirmed.confirmed_payment.spoken, installment.spoken + ".");
-  console.log("get_property_details: iCity split = 99000 + exact text, single 5% and missing years blocked, Illume confirmed");
+  console.log("get_property_details: iCity two deposits = 99000, single 5% = 104000 (both exact text), missing years blocked, Illume confirmed");
 
   // A changed price in the database must not back the old cached inventory entry.
   await db.query("update public.units set starting_price = starting_price + 100000 where id = $1", [iCity.id]);
