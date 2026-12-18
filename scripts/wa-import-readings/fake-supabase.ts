@@ -70,7 +70,7 @@ class Builder implements PromiseLike<{ data: unknown; error: { message: string }
   not(col: string, op: string, v: unknown) { if (op === "is" && v === null) this.filters.push((r) => r[col] != null); return this; }
   gte(col: string, v: unknown) { this.filters.push((r) => String(r[col] ?? "") >= String(v)); return this; }
   gt(col: string, v: unknown) { this.filters.push((r) => String(r[col] ?? "") > String(v)); return this; }
-  lt(col: string, v: unknown) { this.filters.push((r) => String(r[col] ?? "") < String(v)); return this; }
+  lt(col: string, v: unknown) { this.filters.push((r) => r[col] != null && compare(r[col], v) < 0); return this; }
   lte(col: string, v: unknown) { this.filters.push((r) => String(r[col] ?? "") <= String(v)); return this; }
   /** Only the two forms the code uses: col.is.null and col.lt."value". Anything else stops the test. */
   or(expr: string) {

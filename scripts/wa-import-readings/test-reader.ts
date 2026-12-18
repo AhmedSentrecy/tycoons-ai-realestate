@@ -42,6 +42,8 @@ const intake: Row[] = [];
 let answers: Record<string, Row> = {};
 /** When set, Claude answers with this error status (the API is busy or the request is refused). */
 let apiDown = 0;
+let stopReason = "end_turn";
+let shortResponse = false;
 /** Claude takes longer than we wait. */
 let apiSlow = false;
 /** wa-inbox does not answer in time. */
@@ -52,11 +54,11 @@ globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
   if (url.startsWith("https://api.anthropic.com/")) {
     const body = JSON.parse(String(init?.body));
     const content = body.messages[0].content as Row[];
-    claude.push({ model: body.model, system: String(body.system[0].text).length, text: String(content[0].text), image: content.some((part) => part.type === "image") });
+    claude.push({ model: body.model, system: String(body.system[0].text).length, text: content.filter(part => part.type === "text").map(part => part.text).join("\n"), image: content.some((part) => part.type === "image") });
     if (apiSlow) return Promise.reject(new DOMException("Signal timed out.", "TimeoutError"));
     if (apiDown) return Promise.resolve(new Response(JSON.stringify({ error: { message: "fixture error" } }), { status: apiDown }));
-    const answer = answers[body.model] ?? { is_inventory: false, message_note: "not inventory", units: [] };
-    return Promise.resolve(new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(answer) }], stop_reason: "end_turn", usage: { input_tokens: 3000, output_tokens: 500 } }), { status: 200 }));
+    const answer = answers[body.model] ?? { is_inventory: false, message_note: "not inventory", units: [], updates: [] };
+    return Promise.resolve(new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(answer) }], stop_reason: stopReason, usage: { input_tokens: 3000, output_tokens: 500 } }), { status: 200 }));
   }
   if (url.endsWith("/functions/v1/wa-inbox")) {
     const form = Object.fromEntries(new URLSearchParams(String(init?.body)));
@@ -64,7 +66,7 @@ globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
     if (intakeDown) return Promise.reject(new Error("The operation was aborted due to timeout"));
     const units = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(form.units_b64), (c) => c.charCodeAt(0)))).units as Row[];
     intake.push({ message_id: form.message_id, units });
-    return Promise.resolve(new Response(JSON.stringify({ stored: units.length }), { status: 200 }));
+    return Promise.resolve(new Response(JSON.stringify({ units: units.length, stored: units.length, results: shortResponse && units.length === 1 ? [] : units.map((_, i) => ({ stored: true, id: 1 + i })) }), { status: 200 }));
   }
   if (files[url]) return Promise.resolve(new Response(files[url], { status: 200 }));
   return Promise.resolve(new Response("not found", { status: 404 }));
@@ -100,8 +102,8 @@ assertEquals([logOf(m1).status, logOf(m1).units_stored], ["stored", 1]);
 assertEquals(intake.length, 1);
 assertEquals(db.tables.ai_usage.map((row) => [row.source, row.model]), [["wa_reader_text", HAIKU]]);
 
-// ---------- 2) The same announcement in another group, signed by another agent: not read again ----------
-const m2 = await send("g-brokers@g.us", TEXT.replace("01000000001", "01222222222"), undefined, "Other agent");
+// ---------- 2) The same announcement in the same group: not read again ----------
+const m2 = await send("g-mar@g.us", TEXT);
 assertEquals([claude.length, logOf(m2).status], [1, "duplicate_content"]);
 assert(String(logOf(m2).error).includes("same text as message"));
 
@@ -124,8 +126,8 @@ assertEquals([logOf(m4).status, logOf(m4).units_found, logOf(m4).error], ["store
 assertEquals((intake.at(-1)!.units as Row[])[0].starting_price, 11_000_000, "the strong model's reading is the one kept");
 assertEquals(db.tables.ai_usage.at(-1)!.source, "wa_reader_image_check");
 
-// ---------- 5) The very same photo forwarded to another group: not read again. Same caption, other photo: read ----------
-const m5 = await send("g-brokers@g.us", "Updated availability", { url: "http://waha.invalid/files/table.jpg", mimetype: "image/jpeg", filename: "IMG-1.jpg" });
+// ---------- 5) The very same photo forwarded inside the group: not read again. Same caption, other photo: read ----------
+const m5 = await send("g-mar@g.us", "Updated availability", { url: "http://waha.invalid/files/table.jpg", mimetype: "image/jpeg", filename: "IMG-1.jpg" });
 assertEquals([claude.length, logOf(m5).status], [before + 2, "duplicate_content"]);
 files["http://waha.invalid/files/other.jpg"] = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9, 9]);
 answers = { [HAIKU]: reading([unit({ area_sqm: 164, bedrooms_text: "3", starting_price: 21_158_000 })]) };
@@ -293,5 +295,66 @@ assertEquals([mixed.details, mixed.summary_ar], ["New phase from EGP 5.5M 10% do
 for (const line of ["بدون عمولة إدارية للعميل", "الخطة المعمولة للمرحلة", "No commission for the buyer", "خصم 10% للمبيعات الكاش"]) assertEquals(projectUpdates([news({ headline_ar: line })]).length, 1, line);
 assertEquals(projectUpdates([news()]).length, 1);
 
-console.log(`WhatsApp reader, cost rules of 13 Dec 2026 (test data only): all checks passed — ${claude.length} Claude calls for ${n} messages`);
+// ---------- 15) A name is not a version. Reuse only completed results for the same context. ----------
+db.tables.media_admin_settings.splice(db.tables.media_admin_settings.findIndex((row: Row) => row.key === "wa_read_images"), 1);
+const shared = { url: "http://waha.invalid/files/test.csv", mimetype: "text/csv", filename: "Inventory.csv" };
+const csv = (text: string) => { files[shared.url] = new TextEncoder().encode(text); };
+const beforeSheets = claude.length;
+answers = { [HAIKU]: reading([unit()]) };
+csv("Area,Price\n105,12000000");
+const original = await send("g-mar@g.us", "List 1.5%", shared);
+csv("Area,Price\n105,13500000");
+const changed = await send("g-mar@g.us", "List 1.5%", shared);
+const renamed = await send("g-mar@g.us", "List 1.5%", { ...shared, filename: "December.csv" });
+assertEquals([original, changed, renamed].map(id => logOf(id).status), ["stored", "stored", "duplicate_content"]);
+assertEquals(claude.length - beforeSheets, 2);
+assert(claude.at(-1)!.text.includes("13500000"));
+const corrected = await send("g-mar@g.us", "List 15%", shared);
+const otherGroup = await send("g-brokers@g.us", "List 15%", shared);
+assertEquals([corrected, otherGroup].map(id => logOf(id).status), ["stored", "stored"]);
+assertEquals(claude.length - beforeSheets, 4);
+const otherText = await send("g-brokers@g.us", TEXT);
+assertEquals(logOf(otherText).status, "stored");
+const otherImage = await send("g-brokers@g.us", "Updated availability", { url: "http://waha.invalid/files/table.jpg", mimetype: "image/jpeg", filename: "table.jpg" });
+assertEquals(logOf(otherImage).status, "stored");
+
+// ---------- 16) No update or unit from a clipped response, even if its JSON parses. ----------
+const start16 = intake.length;
+csv("Area,Price\n110,14300000");
+stopReason = "max_tokens";
+answers = { [HAIKU]: reading([unit()], [news()]) };
+const cut = await send("g-mar@g.us", "New sheet", shared);
+assertEquals([logOf(cut).status, logOf(cut).error, intake.length, updatesOf(cut)], ["error", "reader_incomplete_response", start16, []]);
+stopReason = "end_turn";
+answers = { [HAIKU]: {} };
+const missingFields = await send("g-mar@g.us", "New sheet", shared);
+assertEquals([logOf(missingFields).status, intake.length], ["error", start16]);
+answers = { [HAIKU]: reading([unit()]) };
+assertEquals(logOf(await send("g-mar@g.us", "New sheet", shared)).status, "stored");
+const preLong = claude.length;
+csv("");
+const empty = await send("g-mar@g.us", "Empty sheet", shared);
+assertEquals([logOf(empty).status, logOf(empty).error, claude.length], ["error", "reader_empty_attachment", preLong]);
+csv("x".repeat(120001) + "\nFINAL TAB");
+const tooLarge = await send("g-mar@g.us", "Too large", shared);
+assertEquals([logOf(tooLarge).status, logOf(tooLarge).error, claude.length], ["error", "sheet_incomplete:needs_split", preLong]);
+
+// ---------- 17) The inbox cap applies to each request, not the entire file. ----------
+const longList = Array.from({ length: 101 }, (_, i) => unit({ area_sqm: 100 + i, starting_price: 10000000 + 100000 * i }));
+answers = { [HAIKU]: reading(longList, [news()]) };
+csv("List version 1");
+const longId = await send("g-mar@g.us", "Latest", shared);
+assertEquals([logOf(longId).status, logOf(longId).units_found, logOf(longId).units_stored], ["stored", 101, 101]);
+assertEquals(intake.filter(x => x.message_id === longId).map(x => (x.units as Row[]).length), [100, 1]);
+shortResponse = true;
+csv("List version 2");
+const lost = await send("g-mar@g.us", "Latest", shared);
+shortResponse = false;
+assertEquals([logOf(lost).status, updatesOf(lost)], ["error", []]);
+assert(String(logOf(lost).error).includes("offset=100"));
+const message = "DISTRICT 5 3 bedrooms available " + "a".repeat(4070) + " 15% after delivery";
+answers = { [HAIKU]: reading([unit()]) };
+assertEquals(logOf(await send("g-mar@g.us", message)).body, message);
+
+console.log(`WhatsApp reader, cost rules of 13 Dec 2026 (test data only): all checks passed — ${claude.length} simulated model calls for ${n} messages`);
 Deno.exit(0);
