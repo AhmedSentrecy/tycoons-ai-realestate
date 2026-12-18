@@ -84,4 +84,10 @@ check(/هليوبوليس الجديدة<\/a> <small[^>]*>\(عينة صغيرة\
 check(/عينة صغيرة» ومش بتدخل في أغلى وأرخص منطقة/.test(mixedHtml), "the method explains the mark");
 check(/أغلى منطقة في سعر متر الشقة دلوقتي الشيخ زايد \(120,000 جنيه للمتر\)/.test(html), "when every area is small, the table order still answers");
 
+// Owner decision (16 Dec 2026): «متوسط» in Arabic, and the page says how it is calculated.
+for (const [name, page] of [["price index", html], ["apartments", zayed], ["area", u.renderCollection(grouped, "area", "sheikh-zayed", "ar", [])], ["November report", u.renderPriceReport("new-cairo-prices-2026", "ar")]]) {
+  check(!/الوسيط|وسيط سعر/.test(page), `${name}: the word «وسيط» is not used for prices`);
+  check(/مش المتوسط الحسابي/.test(page), `${name}: says the average is the middle price, not the arithmetic mean`);
+}
+
 console.log(`Price index and area apartments pages: all checks passed (${checks}).`);
