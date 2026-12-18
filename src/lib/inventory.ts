@@ -232,7 +232,43 @@ interface InventoryPage {
   lastId: string;
 }
 
-async function fetchPage(offset: number): Promise<InventoryPage> {
+// Keep the server's whole sequential read inside the CRM's 10s request window.
+// Browser connections keep their existing behavior. A failed page may use the
+// one spare GET for this snapshot, without restarting earlier pages.
+const INVENTORY_TIMEOUT_MS = 8_000;
+interface ReadBudget {
+  deadline: number;
+  signal: AbortSignal;
+  retried: boolean;
+}
+
+async function readUnitRows(url: string, budget?: ReadBudget): Promise<Record<string, unknown>[]> {
+  for (;;) {
+    let response: Response | undefined;
+    try {
+      response = await fetch(url, {
+        headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Accept: "application/json" },
+        signal: budget?.signal,
+      });
+      if (!response.ok) throw new Error(`inventory ${response.status}`);
+      return await response.json();
+    } catch (error) {
+      // Fetch rejects with TypeError on transport failures. Never retry invalid
+      // JSON, a throttled response, or an abort from the shared deadline.
+      const transient = response && !response.ok
+        ? [408, 500, 502, 503, 504].includes(response.status) && !response.headers?.has("Retry-After")
+        : error instanceof TypeError;
+      if (!budget || budget.retried || !transient || budget.signal.aborted || budget.deadline - Date.now() < 1_000) {
+        throw error;
+      }
+      budget.retried = true;
+      await response?.body?.cancel().catch(() => undefined);
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+  }
+}
+
+async function fetchPage(offset: number, budget?: ReadBudget): Promise<InventoryPage> {
   const columns = [
     "id",
     "project_id",
@@ -265,18 +301,7 @@ async function fetchPage(offset: number): Promise<InventoryPage> {
     offset: String(offset),
   });
 
-  const response = await fetch(`${SUPABASE_URL}/rest/v1/units?${params.toString()}`, {
-    headers: {
-      apikey: SUPABASE_PUBLISHABLE_KEY,
-      Accept: "application/json",
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error(`inventory ${response.status}`);
-  }
-
-  const rows = (await response.json()) as Record<string, unknown>[];
+  const rows = await readUnitRows(`${SUPABASE_URL}/rest/v1/units?${params.toString()}`, budget);
   return {
     units: rows.map(publicUnit).map(normalizeUnit).filter((unit): unit is InventoryUnit => Boolean(unit)),
     rawCount: rows.length,
@@ -289,7 +314,7 @@ interface ProjectMediaRef {
   images: string[];
 }
 
-async function fetchProjectSlugs(): Promise<Map<string, ProjectMediaRef>> {
+async function fetchProjectSlugs(signal?: AbortSignal): Promise<Map<string, ProjectMediaRef>> {
   const map = new Map<string, ProjectMediaRef>();
   try {
     for (let offset = 0; offset < 2000; offset += PAGE_SIZE) {
@@ -300,6 +325,7 @@ async function fetchProjectSlugs(): Promise<Map<string, ProjectMediaRef>> {
         offset: String(offset),
       });
       const response = await fetch(`${SUPABASE_URL}/rest/v1/projects?${params.toString()}`, {
+        signal,
         headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Accept: "application/json" },
       });
       if (!response.ok) return map;
@@ -322,14 +348,23 @@ export async function loadInventory(force = false): Promise<InventoryUnit[]> {
   if (!force && pending) return pending.promise;
 
   const generation = ++loadGeneration;
+  const server = typeof window === "undefined";
+  const budget = server ? {
+    signal: AbortSignal.timeout(INVENTORY_TIMEOUT_MS),
+    deadline: Date.now() + INVENTORY_TIMEOUT_MS,
+    retried: false,
+  } : undefined;
+  // Optional links and photos must not block a complete unit snapshot.
+  const projects = server ? new AbortController() : undefined;
+  const projectTimer = projects && setTimeout(() => projects.abort(), 3_000);
   const promise = (async () => {
-    const slugsPromise = fetchProjectSlugs();
+    const slugsPromise = fetchProjectSlugs(projects?.signal);
     const units: InventoryUnit[] = [];
     // A fixed row cutoff can split a set of equal-price units with the same
     // public ID. Never index a partial page sequence as a unique inventory.
     let previousEnd = "";
     for (let offset = 0; ; offset += PAGE_SIZE) {
-      const page = await fetchPage(offset);
+      const page = await fetchPage(offset, budget);
       units.push(...page.units);
       // Pagination is determined by the raw server page, not by rows rejected
       // during normalization. Otherwise one malformed row can hide later pages.
@@ -350,6 +385,8 @@ export async function loadInventory(force = false): Promise<InventoryUnit[]> {
     if (inventoryRequestIsCurrent(generation, loadGeneration)) cache = { units, fetchedAt, expiresAt: fetchedAt + CACHE_TTL_MS, revision, sourceLastUpdatedAt };
     return units;
   })().finally(() => {
+    clearTimeout(projectTimer);
+    projects?.abort();
     if (pending?.generation === generation) pending = null;
   });
   pending = { generation, promise };
