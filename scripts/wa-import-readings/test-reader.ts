@@ -40,6 +40,8 @@ const claude: { model: string; system: number; text: string; image: boolean }[] 
 const intake: Row[] = [];
 /** What "Claude" answers, by model: the test sets it before each message. */
 let answers: Record<string, Row> = {};
+/** When set, the answer depends on the text that was sent. */
+let answerTo: ((text: string, model: string) => Row) | null = null;
 /** When set, Claude answers with this error status (the API is busy or the request is refused). */
 let apiDown = 0;
 /** Claude takes longer than we wait. */
@@ -55,7 +57,8 @@ globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
     claude.push({ model: body.model, system: String(body.system[0].text).length, text: String(content[0].text), image: content.some((part) => part.type === "image") });
     if (apiSlow) return Promise.reject(new DOMException("Signal timed out.", "TimeoutError"));
     if (apiDown) return Promise.resolve(new Response(JSON.stringify({ error: { message: "fixture error" } }), { status: apiDown }));
-    const answer = answers[body.model] ?? { is_inventory: false, message_note: "not inventory", units: [] };
+    const answer = answerTo?.(String(content[0].text), body.model) ?? answers[body.model] ?? { is_inventory: false, message_note: "not inventory", units: [] };
+    if (answer.busy) return Promise.resolve(new Response(JSON.stringify({ error: { message: "busy" } }), { status: 529 }));
     return Promise.resolve(new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(answer) }], stop_reason: "end_turn", usage: { input_tokens: 3000, output_tokens: 500 } }), { status: 200 }));
   }
   if (url.endsWith("/functions/v1/wa-inbox")) {
@@ -292,6 +295,46 @@ const mixed = projectUpdates([news({ update_type: "launch", headline_ar: "إطل
 assertEquals([mixed.details, mixed.summary_ar], ["New phase from EGP 5.5M 10% down.", "مرحلة جديدة بمقدم 10%"]);
 for (const line of ["بدون عمولة إدارية للعميل", "الخطة المعمولة للمرحلة", "No commission for the buyer", "خصم 10% للمبيعات الكاش"]) assertEquals(projectUpdates([news({ headline_ar: line })]).length, 1, line);
 assertEquals(projectUpdates([news()]).length, 1);
+
+// ---------- 15) A very long price list is read in parts, each with the whole text (17 Dec 2026) ----------
+const { listParts, partText, pricedLine } = await import("../../server/wa-direct/parts.ts");
+for (const line of ["• 2BR from 9,540,000", "* Standalone 175m: 25.5M", "• Clinics: Starting 7.5M", "apartments 1 bedrooms st 9 Million", "السعر 6.3 مليون", "Price 14216000"]) assert(pricedLine(line), line);
+for (const line of ["• 5% Down Payment", "Delivery: 3 Years", "Installments: 1.5% - 12 Years | Delivery: 2.5 Years", "Area: 120m", "* 120 m²", "Project 0 - Apartment 100m", "", "01115207578 call"]) assert(!pricedLine(line), line);
+const section = (name: string, n: number) => [`*${name}*`, "5% down over 8 years", ...Array.from({ length: n }, (_, i) => `• Type ${name}${i} ${100 + i}m: ${(5 + i / 10).toFixed(1)}M`), ""];
+const longList = ["Developer X all projects", "Delivery 3 years for all", "", ...section("A", 15), ...section("B", 15), ...section("C", 15), ...section("D", 11), "Call me"].join("\n");
+assertEquals(listParts(section("A", 30).join("\n")), [], "an ordinary list is read in one call, as before");
+const ranges = listParts(longList), lines = longList.split("\n");
+assertEquals([ranges[0][0], ranges.at(-1)![1]], [0, lines.length]);
+ranges.forEach((range, i) => { if (i) assertEquals(range[0], ranges[i - 1][1], "no line is lost and none is read twice"); });
+assert(ranges.every(([from, to]) => lines.slice(from, to).filter(pricedLine).length <= 20));
+assert(partText(longList, ranges[1], 1, ranges.length).includes("Delivery 3 years for all"), "each part sees the whole text");
+// Claude answers for the marked lines only.
+const readPart = (asked: string) => {
+  const part = asked.includes("<<<PART>>>") ? asked.split("\n<<<PART>>>\n")[1].split("\n<<<END PART>>>")[0] : asked;
+  const units = part.split("\n").filter(pricedLine).map((line) => { const m = line.match(/Type (\w+) (\d+)m: ([\d.]+)M/)!; return unit({ project_name: `P${m[1][0]}`, unit_type: "Apartment", area_sqm: Number(m[2]), starting_price: Math.round(Number(m[3]) * 1e6) }); });
+  return reading(units, part.includes("*C*") ? [news({ project_name: "PC" })] : []);
+};
+answerTo = readPart;
+let before15 = claude.length;
+const m15 = await send("g-mar@g.us", longList);
+assertEquals(claude.length - before15, ranges.length, "one call per part, and no second reading");
+assertEquals([logOf(m15).status, logOf(m15).units_found, updatesOf(m15).length], ["stored", 56, 1]);
+assertEquals(intake.slice(-2).map((one) => one.units.length), [50, 6], "every unit once, 50 at a time");
+assert(String(logOf(m15).error).startsWith(`read in ${ranges.length} parts`));
+// A price under its unit's name, with no blank lines: the name is never cut from its price.
+const blocks = Array.from({ length: 40 }, (_, i) => `Villa ${i}\nArea 250m\nPrice ${5_000_000 + i}`).join("\n"), blockLines = blocks.split("\n");
+assert(listParts(blocks).length > 1 && listParts(blocks).every(([from]) => blockLines[from].startsWith("Villa")));
+// One part is refused for a moment: asked once more, and the list enters whole.
+let busy = 1;
+answerTo = (asked) => asked.includes("this is part 2.") && busy-- > 0 ? { busy: true } : readPart(asked);
+const m15c = await send("g-mar@g.us", longList.replace("Call me", "Call him"));
+assertEquals([logOf(m15c).status, logOf(m15c).units_found], ["stored", 56]);
+// One part fails for good: nothing half-read enters, the message shows the error.
+answerTo = (asked) => asked.includes("this is part 2.") ? (() => { throw new Error("fixture part failure"); })() : readPart(asked);
+const intakes15 = intake.length;
+const m15b = await send("g-mar@g.us", longList.replace("Call me", "Call us"));
+assertEquals([logOf(m15b).status, intake.length], ["error", intakes15]);
+answerTo = null;
 
 console.log(`WhatsApp reader, cost rules of 13 Dec 2026 (test data only): all checks passed — ${claude.length} Claude calls for ${n} messages`);
 Deno.exit(0);
