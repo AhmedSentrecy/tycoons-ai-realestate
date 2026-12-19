@@ -12,6 +12,7 @@ import PageGuide from "@/components/home/PageGuide";
 import { useEffect } from "react";
 import { isEnglish, tr } from "@/lib/homeLanguage";
 import { ArrowLeft, ChevronDown } from "lucide-react";
+import { brainLinked } from "@/lib/brainLinked";
 import englishHomeSections from "@/content/english-home-sections.json";
 
 export default function Home() {
@@ -45,7 +46,7 @@ export default function Home() {
             <ChevronDown aria-hidden="true" className="h-6 w-6 shrink-0 text-[#0b1b30] transition-transform duration-300 group-open:rotate-180" />
           </summary>
           <div className="border-t border-[#dde4ee]">
-      {english && (
+      {english && !brainLinked && (
         // Same buyer sections as the crawlable /en/ HTML (prices per m², 13 project guides,
         // payment plans, who writes the guides), so they stay after JavaScript loads (audit SEO-01).
         <section

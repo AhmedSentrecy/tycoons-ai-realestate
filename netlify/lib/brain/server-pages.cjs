@@ -11,9 +11,7 @@ const checkedProject = project => reviewed.has(project) && project.units.every(c
 const checkedOffer = offer => reviewed.has(offer) && offer.kind === "offer";
 
 
-function linked() {
-  return Boolean(process.env.TYCOONS_BRAIN_URL || process.env.BRAIN_KEY_WEBSITE);
-}
+const { linked } = require("./enabled.cjs");
 
 async function reviewedRows(rows) {
   const { directoryRows } = await import("./channel.mjs");

@@ -422,7 +422,7 @@ function linkedIdentity(shell, canonical, title, developer, indexable) {
 }
 
 function renderProjectStatic(shell, project, projectUnits, guides = [], faqContext = {}) {
-  if (process.env.TYCOONS_BRAIN_URL) return linkedIdentity(shell, `${SITE_URL}/projects/${project.slug}`,
+  if (require("./linked-shell.cjs").linked()) return linkedIdentity(shell, `${SITE_URL}/projects/${project.slug}`,
     project.name, project.developer, projectUnits.length > 0 || hasIndexableContent(project, "ar"));
   const units = uniqueUnits(projectUnits);
   // No units but a full written guide: render the normal page (indexable) instead of the thin notice.
@@ -690,7 +690,7 @@ function unitTitle(unitType, bedroomsRaw, areaSqm, projectName, price) {
 
 function renderUnitStatic(shell, unit, project, siblings = [], { indexable = true, payment = null } = {}) {
   const canonical = `${SITE_URL}${unitPath({ ...unit, project_slug: project.slug })}`;
-  if (process.env.TYCOONS_BRAIN_URL) return linkedIdentity(shell, canonical,
+  if (require("./linked-shell.cjs").linked()) return linkedIdentity(shell, canonical,
     [arabicField(unit.unit_type), unit.project_name].filter(Boolean).join(" · "), project.developer, indexable);
   const projectUrl = `${SITE_URL}/projects/${project.slug}`;
   const unitType = arabicField(unit.unit_type);

@@ -36,14 +36,18 @@ const ENGLISH_CONTENT = `<div id="root"><main>
 </main></div>`;
 
 module.exports = function englishHome(shell) {
+  const { linked } = require("./linked-shell.cjs");
+  const description = linked() ? "Explore homes in Egypt and compare verified property details." : DESCRIPTION;
+  const title = linked() ? "Property search in Egypt | Tycoons Investments" : TITLE;
+  const content = linked() ? ENGLISH_CONTENT.replace(DESCRIPTION, description).replace(SECTIONS_HTML, "") : ENGLISH_CONTENT;
   return shell
     .replace('<html lang="ar" dir="rtl">', '<html lang="en" dir="ltr">')
-    .replace(/<title>[\s\S]*?<\/title>/, `<title>${TITLE}</title>`)
-    .replace(/(<meta\s+(?:name|property)="(?:description|og:description|twitter:description)"\s+content=")[^"]*("\s*\/?>)/g, `$1${DESCRIPTION}$2`)
-    .replace(/(<meta\s+(?:name|property)="(?:og:title|twitter:title)"\s+content=")[^"]*("\s*\/?>)/g, `$1${TITLE}$2`)
+    .replace(/<title>[\s\S]*?<\/title>/, `<title>${title}</title>`)
+    .replace(/(<meta\s+(?:name|property)="(?:description|og:description|twitter:description)"\s+content=")[^"]*("\s*\/?>)/g, `$1${description}$2`)
+    .replace(/(<meta\s+(?:name|property)="(?:og:title|twitter:title)"\s+content=")[^"]*("\s*\/?>)/g, `$1${title}$2`)
     .replace(/(<link rel="canonical" href=")[^"]+/, '$1https://tycoons-inv.com/en/')
     .replace(/(<meta property="og:url" content=")[^"]+/, '$1https://tycoons-inv.com/en/')
     .replace('content="ar_EG"', 'content="en_US"')
     .replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g, (full, json) => JSON.parse(json)["@type"] === "FAQPage" ? "" : full)
-    .replace(/<div id="root">[\s\S]*?<\/main>\s*<\/div>/, ENGLISH_CONTENT);
+    .replace(/<div id="root">[\s\S]*?<\/main>\s*<\/div>/, content);
 };
