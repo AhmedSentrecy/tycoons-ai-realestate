@@ -616,7 +616,8 @@ let developersCache = { rows: null, fetchedAt: 0 };
 // at the URL that redirects to it (audit SEO-04, Oct 2026).
 const DEVELOPER_PUBLIC_SLUGS = { "people-places": "people-and-places" };
 async function fetchDevelopers() {
-  if (!brainPages.linked() && developersCache.rows && Date.now() - developersCache.fetchedAt < 60 * 60 * 1000) return developersCache.rows;
+  if (brainPages.linked()) return []; // The Brain checks this exact project and its developer in the same snapshot.
+  if (developersCache.rows && Date.now() - developersCache.fetchedAt < 60 * 60 * 1000) return developersCache.rows;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6000);
   try {
@@ -633,21 +634,21 @@ async function fetchDevelopers() {
     const rows = await response.json();
     if (!Array.isArray(rows)) throw new Error("developers invalid");
     const publicRows = rows.map((row) => (DEVELOPER_PUBLIC_SLUGS[row.slug] ? { ...row, slug: DEVELOPER_PUBLIC_SLUGS[row.slug] } : row));
-    const visible = brainPages.linked() ? publicRows.map(row => ({
-      name: row.name, name_ar: row.name_ar, slug: row.slug, parent_slug: row.parent_slug, aliases: row.aliases,
-      logo_path: row.logo_path, logo_on_dark: row.logo_on_dark,
-    })) : publicRows;
-    developersCache = { rows: visible, fetchedAt: Date.now() };
-    return visible;
+    developersCache = { rows: publicRows, fetchedAt: Date.now() };
+    return publicRows;
   } catch {
-    if (brainPages.linked()) { developersCache = { rows: [], fetchedAt: 0 }; return []; }
     return developersCache.rows || [];
   } finally {
     clearTimeout(timer);
   }
 }
 
-function developerInfo(nameOrSlug) {
+function developerInfo(nameOrSlug, project) {
+  if (brainPages.linked()) {
+    const brand = brainPages.projectBrand(project);
+    if (!brand || brand.name !== project.developer) return null;
+    return { ...brand, slug: DEVELOPER_PUBLIC_SLUGS[brand.slug] || brand.slug };
+  }
   const rows = developersCache.rows || [];
   const key = String(nameOrSlug || "").trim().toLowerCase();
   if (!key) return null;
@@ -663,7 +664,7 @@ function brandLogoUrl(path) {
 // one company logo, never a different logo per project). Project-level logos stay in
 // Supabase (projects.logo_path) for other uses but are not rendered.
 function projectLogo(project) {
-  const developer = developerInfo(project?.developer);
+  const developer = developerInfo(project?.developer, project);
   if (developer?.logo_path) return { src: brandLogoUrl(developer.logo_path), dark: Boolean(developer.logo_on_dark), alt: `${developer.name} logo` };
   return null;
 }
@@ -736,7 +737,8 @@ function groupProjects(units, projectsMeta = []) {
   for (const unit of uniqueUnits(units)) {
     const meta = unit.project_id ? metaById.get(unit.project_id) : null;
     if (brainPages.linked() && (!meta || unit.project_id !== meta.id || unit.project_name !== meta.name ||
-        unit.developer !== meta.developer || grouped.get(meta.slug)?.id !== meta.id)) continue;
+        unit.developer !== meta.developer || grouped.get(meta.slug)?.id !== meta.id ||
+        !brainPages.matchesProject(unit, grouped.get(meta.slug)))) continue;
     if (meta) {
       grouped.get(meta.slug).units.push(unit);
       continue;
@@ -1047,13 +1049,17 @@ function deliveryTag(project, ar) {
 }
 
 // One key per company, whatever spelling the inventory uses ("City Edge" = "City Edge Developments").
-function developerKey(name) {
-  const info = developerInfo(name);
+function developerKey(name, project) {
+  const info = developerInfo(name, project);
+  // A missing link permits the exact inventory spelling only. Even common
+  // company suffixes can distinguish unrelated registered businesses.
+  if (brainPages.linked()) return info ? "@" + brainPages.projectBrand(project).slug : "=" + name;
   return info ? `@${info.slug}` : devGroupKey(name) || slugify(name);
 }
 
-function devDisplayName(name, lang) {
-  const info = developerInfo(name);
+function devDisplayName(name, lang, project) {
+  const info = developerInfo(name, project);
+  if (brainPages.linked()) return (lang === "ar" && info?.name_ar) || name;
   return lang === "ar" ? (info?.name_ar || developerArabic(name) || info?.name || name) : (info?.name || name);
 }
 
@@ -1061,7 +1067,7 @@ function devDisplayName(name, lang) {
 function developerGroups(projects) {
   const groups = new Map();
   for (const project of projects) {
-    const key = developerKey(project.developer);
+    const key = developerKey(project.developer, project);
     const entry = groups.get(key) || { key, names: new Map(), count: 0, projects: [] };
     entry.count += 1;
     entry.projects.push(project);
@@ -1070,7 +1076,7 @@ function developerGroups(projects) {
   }
   return [...groups.values()].map((entry) => {
     const name = [...entry.names.entries()].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0][0];
-    const info = developerInfo(name);
+    const info = developerInfo(name, entry.projects[0]);
     return { key: entry.key, name, slug: info?.slug || slugify(name), count: entry.count, projects: entry.projects };
   }).sort((a, b) => developerRank(a.name) - developerRank(b.name) || b.count - a.count || a.name.localeCompare(b.name));
 }
@@ -1089,8 +1095,8 @@ function interleaveByDeveloper(projects) {
 // Developer tile: the logo, or the company initials when there is no logo file yet.
 function developerTile(group, lang) {
   const ar = lang === "ar";
-  const info = developerInfo(group.name);
-  const label = devDisplayName(group.name, lang);
+  const info = developerInfo(group.name, group.projects[0]);
+  const label = devDisplayName(group.name, lang, group.projects[0]);
   const logo = info?.logo_path
     ? `<img src="${escapeHtml(brandLogoUrl(info.logo_path))}" alt="${escapeHtml(`${info.name} logo`)}" loading="lazy">`
     : `<i aria-hidden="true">${escapeHtml(devInitials(group.name))}</i>`;
@@ -1110,7 +1116,7 @@ function projectCardHtml(project, lang) {
   const message = encodeURIComponent(`${ar ? "أهلاً Tycoons، مهتم بمشروع" : "Hello Tycoons, I am interested in"} ${project.name}\n${SITE_URL}${href}`);
   return `<article class="pcard" data-area="${escapeHtml(area.slug)}" data-types="${cats.join(" ")}"${ready ? " data-ready" : ""}${min && min < 10000000 ? " data-u10" : ""}>
 <div class="pimg"><a href="${href}" tabindex="-1" aria-hidden="true"><img ${imgSrcAttrs(projectImage(project), 400)} alt="${escapeHtml(`${project.name} — ${ar ? area.ar : area.en}`)}" loading="lazy" decoding="async" width="400" height="190"></a>${tag ? `<span class="tag">${escapeHtml(tag)}</span>` : ""}${logoBadge(projectLogo(project), 28)}</div>
-<div class="pbody"><h3><a href="${href}">${escapeHtml((ar && arabicProjectName(project.slug)) || project.name)}</a></h3><p class="ploc">${escapeHtml(area.indexable ? (ar ? area.ar : area.en) : projectLocation(project))} · ${escapeHtml(devDisplayName(project.developer, lang))}</p>
+<div class="pbody"><h3><a href="${href}">${escapeHtml((ar && arabicProjectName(project.slug)) || project.name)}</a></h3><p class="ploc">${escapeHtml(area.indexable ? (ar ? area.ar : area.en) : projectLocation(project))} · ${escapeHtml(devDisplayName(project.developer, lang, project))}</p>
 <p class="pprice">${min ? `${ar ? "يبدأ من" : "From"} <b>${escapeHtml(new Intl.NumberFormat("en-EG").format(min))}</b> ${ar ? "ج.م" : "EGP"}` : (ar ? "السعر عند الطلب" : "Price on request")}</p>
 <div class="pmeta">${cats.slice(0, 3).map((cat) => `<span>${CATEGORY_LABEL[cat][ar ? 0 : 1]}</span>`).join("")}<span>${ar ? `${unitsAr(project.units.length)} ${availableAr(project.units.length)}` : `${project.units.length} ${project.units.length === 1 ? "unit" : "units"} available`}</span></div>
 <div class="pcta"><a class="go" href="${href}">${ar ? "الوحدات والأسعار" : "Units & prices"}</a><a class="w" href="https://wa.me/${WHATSAPP_NUMBER}?text=${message}" rel="noopener">${ar ? "واتساب" : "WhatsApp"}</a></div></div></article>`;
@@ -1162,8 +1168,8 @@ function directoryDevelopersGuide(devList, lang) {
   const top = devList.filter((group) => group.count >= 2).slice(0, 12);
   if (top.length < 3) return "";
   const items = top.map((group) => {
-    const arName = devDisplayName(group.name, "ar");
-    const enName = devDisplayName(group.name, "en");
+    const arName = devDisplayName(group.name, "ar", group.projects[0]);
+    const enName = devDisplayName(group.name, "en", group.projects[0]);
     const label = ar ? (arName && arName !== enName ? `${arName} (${enName})` : enName) : enName;
     const areas = [...new Set(group.projects.map((project) => {
       const area = areaFor(projectLocation(project));
@@ -1528,11 +1534,11 @@ function renderProject(projects, slug, lang, article = null) {
     : `${project.name} by ${project.developer} in ${location}. Compare available units, prices, payment plans and delivery.`);
   // The developer page is only published when one of its projects has units; a project shown
   // through its written guide alone must not link a developer page that 404s (audit SEO-05).
-  const developerHasPage = hasUnits || projects.some((item) => developerKey(item.developer) === developerKey(project.developer) && (item.units || []).length > 0);
+  const developerHasPage = hasUnits || projects.some((item) => developerKey(item.developer, item) === developerKey(project.developer, project) && (item.units || []).length > 0);
   const crumbs = [
     { name: ar ? "الرئيسية" : "Home", path: "/" },
     { name: ar ? area.ar : area.en, path: `/${lang}/areas/${area.slug}` },
-    ...(developerHasPage ? [{ name: project.developer, path: `/${lang}/developers/${slugify(project.developer)}` }] : []),
+    ...(developerHasPage ? [{ name: project.developer, path: `/${lang}/developers/${brainPages.linked() && developerInfo(project.developer, project)?.slug || slugify(project.developer)}` }] : []),
     { name: project.name, path },
   ];
   const message = encodeURIComponent(verified ? [project.name, SITE_URL+path].join("\n") :
@@ -1561,7 +1567,7 @@ function renderProject(projects, slug, lang, article = null) {
   <div class="fact"><small>${ar ? "آخر تحديث" : "Last updated"}</small><strong>${escapeHtml(formatDate(updated, lang))}</strong></div></div>
   <a class="cta" href="https://wa.me/${WHATSAPP_NUMBER}?text=${message}">${ar ? "اسأل عن المشروع" : "Ask about the project"}</a></section>${showcase ? `<div style="margin:28px 0 8px;border-radius:24px;overflow:clip">${showcase}</div><script src="/showcase.js" defer></script>` : ""}${extraSections}
   ${ownGuide && article && article.slug ? `<p><a href="${lang === "en" ? "/en" : ""}/guides/${escapeHtml(article.slug)}/">${escapeHtml(article.title)}</a></p>` : ""}${!ownGuide && article && article.body_markdown ? `<section id="article"><span class="eyebrow">${ar ? "دليل Tycoons — تمت مراجعته قبل النشر" : "Tycoons guide — reviewed before publication"}</span><h2>${escapeHtml(article.title)}</h2>${article.excerpt ? `<p class="lead">${escapeHtml(article.excerpt)}</p>` : ""}${priceDateNoteHtml({ markdown: article.body_markdown, reviewedAt: article.reviewed_at, ar, unitsHref: hasUnits ? "#units" : "" })}${renderSafeMarkdown(publicEditorialMarkdown(article.body_markdown, ar), { liveUnitIds: liveUnitIdsOf(projects) })}</section>` : ""}
-  ${(() => { const info = developerHasPage ? developerInfo(project.developer) : null; const about = info && (ar ? info.about_ar : info.about_en); if (verified || ownGuide) return info ? `<p><a href="/${lang}/developers/${escapeHtml(info.slug)}">${ar ? `كل مشاريع ${escapeHtml(info.name_ar || info.name)}` : `All projects by ${escapeHtml(info.name)}`}</a></p>` : ""; return about ? `<section><h2>${ar ? `عن المطور: ${escapeHtml(info.name_ar || info.name)}` : `About the developer: ${escapeHtml(info.name)}`}</h2><p>${escapeHtml(about)}</p><p><a href="/${lang}/developers/${escapeHtml(info.slug)}">${ar ? "كل مشاريع المطور" : "All projects by this developer"}</a></p></section>` : ""; })()}
+  ${(() => { const info = developerHasPage ? developerInfo(project.developer, project) : null; const about = info && (ar ? info.about_ar : info.about_en); if (verified || ownGuide) return info ? `<p><a href="/${lang}/developers/${escapeHtml(info.slug)}">${ar ? `كل مشاريع ${escapeHtml(info.name_ar || info.name)}` : `All projects by ${escapeHtml(info.name)}`}</a></p>` : ""; return about ? `<section><h2>${ar ? `عن المطور: ${escapeHtml(info.name_ar || info.name)}` : `About the developer: ${escapeHtml(info.name)}`}</h2><p>${escapeHtml(about)}</p><p><a href="/${lang}/developers/${escapeHtml(info.slug)}">${ar ? "كل مشاريع المطور" : "All projects by this developer"}</a></p></section>` : ""; })()}
   ${!hasUnits && ownGuide ? "" : `<h2 id="units">${ar ? "الوحدات المتاحة" : "Available units"}</h2>`}${
     hasUnits
       ? `<div class="table"><table><thead><tr><th>${ar ? "النوع" : "Type"}</th><th>${ar ? "الغرف / المساحة" : "Beds / area"}</th><th>${ar ? "السعر" : "Price"}</th><th>${ar ? "سعر المتر" : "Per m²"}</th><th>${ar ? "المقدم" : "Down payment"}</th><th>${ar ? "التقسيط" : "Installments"}</th><th>${ar ? "الاستلام" : "Delivery"}</th></tr></thead><tbody>
@@ -1798,7 +1804,7 @@ function renderUnit(projects, unitId, lang = "ar", plans = null, payment = null)
   const crumbs = [
     { name: ar ? "الرئيسية" : "Home", path: "/" },
     { name: ar ? area.ar : area.en, path: `/${lang}/areas/${area.slug}` },
-    { name: project.developer, path: `/${lang}/developers/${slugify(project.developer)}` },
+    { name: project.developer, path: `/${lang}/developers/${brainPages.linked() && developerInfo(project.developer, project)?.slug || slugify(project.developer)}` },
     { name: project.name, path: ar ? `/projects/${project.slug}` : `/en/projects/${project.slug}` },
     { name: unitTypeAr, path },
   ];
@@ -1833,7 +1839,7 @@ function renderUnit(projects, unitId, lang = "ar", plans = null, payment = null)
   <h2>أسئلة شائعة</h2>${faq.map(([q, a]) => `<section><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></section>`).join("")}
   <p class="note">الأسعار والتوفر وخطط السداد تتغير ويتم تأكيدها مع المطور وقت الطلب.</p></main>`;
 
-  const entityNavigation = `<nav class="crumbs" aria-label="Entity navigation"><a href="/${lang}/areas/${area.slug}">${escapeHtml(ar ? area.ar : area.en)}</a> / <a href="/${lang}/developers/${slugify(project.developer)}">${escapeHtml(project.developer)}</a> / <a href="${ar ? `/projects/${project.slug}` : `/en/projects/${project.slug}`}">${escapeHtml(project.name)}</a>${alternates.map((row) => ` / <a href="${escapeHtml(unitPath({ ...row, project_slug: project.slug }))}">${escapeHtml(clean(row.unit_type))}</a>`).join("")}</nav>`;
+  const entityNavigation = `<nav class="crumbs" aria-label="Entity navigation"><a href="/${lang}/areas/${area.slug}">${escapeHtml(ar ? area.ar : area.en)}</a> / <a href="/${lang}/developers/${brainPages.linked() && developerInfo(project.developer, project)?.slug || slugify(project.developer)}">${escapeHtml(project.developer)}</a> / <a href="${ar ? `/projects/${project.slug}` : `/en/projects/${project.slug}`}">${escapeHtml(project.name)}</a>${alternates.map((row) => ` / <a href="${escapeHtml(unitPath({ ...row, project_slug: project.slug }))}">${escapeHtml(clean(row.unit_type))}</a>`).join("")}</nav>`;
 
   return renderPage({
     lang,
@@ -2231,26 +2237,26 @@ function renderDevelopersIndex(projects, lang = "ar") {
   const areasOf = (group) => [...new Set(group.projects.map((project) => areaFor(projectLocation(project))).filter((area) => area.indexable).map((area) => (ar ? area.ar : area.en)))];
   const minOf = (group) => group.projects.map(projectMinPrice).filter(Boolean).sort((a, b) => a - b)[0] || 0;
   const top = groups.slice(0, 25);
-  const table = `<div class="table ix"><table><thead><tr><th>${ar ? "المطور" : "Developer"}</th><th>${ar ? "المشاريع" : "Projects"}</th><th>${ar ? "المناطق" : "Areas"}</th><th>${ar ? "يبدأ من" : "From"}</th></tr></thead><tbody>${top.map((group) => `<tr><td><a href="${href(group)}">${escapeHtml(devDisplayName(group.name, lang))}</a></td><td>${group.count}</td><td>${escapeHtml(areasOf(group).slice(0, 3).join(ar ? "، " : ", ") || "—")}</td><td>${minOf(group) ? escapeHtml(formatPrice(minOf(group), lang)) : "—"}</td></tr>`).join("")}</tbody></table></div>`;
+  const table = `<div class="table ix"><table><thead><tr><th>${ar ? "المطور" : "Developer"}</th><th>${ar ? "المشاريع" : "Projects"}</th><th>${ar ? "المناطق" : "Areas"}</th><th>${ar ? "يبدأ من" : "From"}</th></tr></thead><tbody>${top.map((group) => `<tr><td><a href="${href(group)}">${escapeHtml(devDisplayName(group.name, lang, group.projects[0]))}</a></td><td>${group.count}</td><td>${escapeHtml(areasOf(group).slice(0, 3).join(ar ? "، " : ", ") || "—")}</td><td>${minOf(group) ? escapeHtml(formatPrice(minOf(group), lang)) : "—"}</td></tr>`).join("")}</tbody></table></div>`;
   const html = `<div class="sh" id="top-developers"><div><h2>${ar ? `أشهر ${devsAr(top.length)}: المشاريع والمناطق وسعر البداية` : `Top ${top.length} developers: projects, areas and starting price`}</h2></div></div>${table}
 <div class="sh" id="all-developers"><div><h2>${ar ? `كل شركات التطوير العقاري (${groups.length})` : `All developers (${groups.length})`}</h2><p>${ar ? "مرتبين من الأشهر للأقل شهرة — اضغط على أي شركة تشوف كل مشاريعها" : "Best-known first — open any developer to see all its projects"}</p></div></div>
 <div class="devs">${groups.map((group) => developerTile(group, lang)).join("")}</div>`;
   const projectCount = listed.length;
   const faq = ar ? [
     ["كام شركة تطوير عقاري عندكم؟", `${devsAr(groups.length)} عندهم ${projectsAr(projectCount)} فيها وحدات متاحة دلوقتي، وكل مطور ليه صفحة فيها مشاريعه وأسعارها وأنظمة السداد.`],
-    ["مين أشهر شركات التطوير العقاري في مصر؟", `على حسب الترتيب عندنا: ${top.slice(0, 6).map((group) => devDisplayName(group.name, "ar")).join("، ")}. الشهرة مش كفاية، فقارن ميعاد التسليم وجودة التنفيذ في مشاريعهم اللي اتسلمت.`],
+    ["مين أشهر شركات التطوير العقاري في مصر؟", `على حسب الترتيب عندنا: ${top.slice(0, 6).map((group) => devDisplayName(group.name, "ar", group.projects[0])).join("، ")}. الشهرة مش كفاية، فقارن ميعاد التسليم وجودة التنفيذ في مشاريعهم اللي اتسلمت.`],
     ["أتأكد من المطور إزاي قبل ما أحجز؟", "شوف مشاريعه اللي اتسلمت فعلًا وزورها، واسأل عن نسبة التنفيذ في المرحلة اللي هتحجز فيها، واطلب العقد وراجعه مع محامي قبل أي دفع."],
   ] : [];
   const title = ar ? `شركات التطوير العقاري في مصر 2026 ومشاريعها | Tycoons` : `Real Estate Developers in Egypt 2026 & Projects | Tycoons`;
   const description = ar
-    ? `${countAr(groups.length, "شركة تطوير عقاري", "شركتين تطوير عقاري", "شركات تطوير عقاري")} و${projectsAr(projectCount)} متاحة: ${top.slice(0, 4).map((group) => devDisplayName(group.name, "ar")).join("، ")}. قارن المشاريع والمناطق وسعر البداية${lastUpdated ? ` — تحديث ${formatDate(lastUpdated, "ar")}` : ""}.`
-    : `${groups.length} developers and ${projectCount} available projects: ${top.slice(0, 4).map((group) => devDisplayName(group.name, "en")).join(", ")}. Compare projects, areas and starting prices${lastUpdated ? ` — updated ${formatDate(lastUpdated, "en")}` : ""}.`;
+    ? `${countAr(groups.length, "شركة تطوير عقاري", "شركتين تطوير عقاري", "شركات تطوير عقاري")} و${projectsAr(projectCount)} متاحة: ${top.slice(0, 4).map((group) => devDisplayName(group.name, "ar", group.projects[0])).join("، ")}. قارن المشاريع والمناطق وسعر البداية${lastUpdated ? ` — تحديث ${formatDate(lastUpdated, "ar")}` : ""}.`
+    : `${groups.length} developers and ${projectCount} available projects: ${top.slice(0, 4).map((group) => devDisplayName(group.name, "en", group.projects[0])).join(", ")}. Compare projects, areas and starting prices${lastUpdated ? ` — updated ${formatDate(lastUpdated, "en")}` : ""}.`;
   return indexPage({
     lang, kind: "developers", title, description, faq, lastUpdated,
     h1: ar ? "شركات التطوير العقاري في مصر ومشاريعها 2026" : "Real estate developers in Egypt 2026",
     lead: ar ? `${devsAr(groups.length)} و${projectsAr(projectCount)} فيها وحدات متاحة دلوقتي.` : `${groups.length} developers and ${projectCount} projects with units available now.`,
     html,
-    items: groups.map((group) => [devDisplayName(group.name, lang), href(group)]),
+    items: groups.map((group) => [devDisplayName(group.name, lang, group.projects[0]), href(group)]),
   });
 }
 
@@ -2260,6 +2266,15 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
     kind === "area"
       ? projects.filter((project) => hasAvailableUnits(project) && areaFor(projectLocation(project)).slug === slug)
       : (() => {
+          if (brainPages.linked()) {
+            const candidates = developerGroups(projects.filter(hasAvailableUnits)).filter(group => group.slug === slug);
+            // A legacy URL may be ambiguous even when the source identities
+            // are distinct. Never join the prices or select the first record.
+            if (candidates.length !== 1) return [];
+            const routes = [slug, ...Object.keys(DEVELOPER_PUBLIC_SLUGS).filter(key => DEVELOPER_PUBLIC_SLUGS[key] === slug)];
+            return routes.some(key => brainPages.brandConflict(candidates[0].projects[0], key))
+              ? [] : candidates[0].projects;
+          }
           const exact = projects.find((project) => slugify(project.developer) === slug);
           const wanted = developerKey(exact ? exact.developer : developerInfo(slug)?.name || slug.replace(/-/g, " "));
           return projects.filter((project) => hasAvailableUnits(project) && developerKey(project.developer) === wanted);
@@ -2272,7 +2287,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
   const areaFacts = rawAreaFacts && !ar
     ? { context: rawAreaFacts.contextEn || rawAreaFacts.context, buyerNote: rawAreaFacts.buyerNoteEn || rawAreaFacts.buyerNote, suitabilityEn: rawAreaFacts.suitabilityEn }
     : rawAreaFacts;
-  const devInfo = kind === "developer" ? developerInfo(slug) || developerInfo(matches[0].developer) : null;
+  const devInfo = kind === "developer" ? developerInfo(slug) || developerInfo(matches[0].developer, matches[0]) : null;
   const label = kind === "area" ? (ar ? area.ar : area.en) : (ar ? devInfo?.name_ar || devInfo?.name : devInfo?.name) || matches[0].developer;
   const plural = ar ? projectsAr(matches.length) : matches.length === 1 ? "1 project" : `${matches.length} projects`;
   const path = `/${lang}/${kind === "area" ? "areas" : "developers"}/${slug}`;
@@ -2365,7 +2380,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
     whatsapp: WHATSAPP_NUMBER,
     prices: (liveArea?.levels || []).map((level) => ({ name: ar ? level.ar : level.en, from: level.from, typical: level.typical, size: level.typicalArea, perM2: level.perM2 })),
     ready: liveArea?.ready || [],
-    developerName: (project) => (ar && developerInfo(slugify(project.developer))?.name_ar) || project.developer,
+    developerName: (project) => (ar && developerInfo(slugify(project.developer), project)?.name_ar) || project.developer,
   }) : null;
   const areaMap = kind === "area" ? searchContent?.map : null;
   const areaMapHtml = !areaMap ? "" : areaLayout?.mapHtml ? areaLayout.mapHtml(areaMap)
@@ -2410,8 +2425,8 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
   // grouped by area, each as a photo card that opens the project page with all its units.
   const branchHtml = kind === "area"
     ? `<div class="sh" id="developers"><div><h2>${escapeHtml(branchHeading)}</h2></div></div><div class="dchips">${branches.map((branch) => {
-        const info = developerInfo(branch.label);
-        const logo = info?.logo_path ? `<img class="${info.logo_on_dark ? "dk" : ""}" src="${escapeHtml(brandLogoUrl(info.logo_path))}" alt="${escapeHtml(`${ar ? "شعار" : "Logo of"} ${devDisplayName(branch.label, lang)}`)}" loading="lazy">` : "";
+        const info = developerInfo(branch.label, branch.projects[0]);
+        const logo = info?.logo_path ? `<img class="${info.logo_on_dark ? "dk" : ""}" src="${escapeHtml(brandLogoUrl(info.logo_path))}" alt="${escapeHtml(`${ar ? "شعار" : "Logo of"} ${devDisplayName(branch.label, lang, branch.projects[0])}`)}" loading="lazy">` : "";
         return `<a class="dchip" href="/${lang}/developers/${branch.slug}">${logo}${escapeHtml(devDisplayName(branch.label, lang))} <span>${ar ? projectsAr(branch.projects.length) : `${branch.projects.length} ${branch.projects.length === 1 ? "project" : "projects"}`}</span></a>`;
       }).join("")}</div>`
     : `<div class="sh" id="projects"><div><h2>${escapeHtml(branchHeading)}</h2><p>${ar ? "اضغط على أي مشروع تشوف كل وحداته وأسعارها وأنظمة السداد" : "Open any project to see all its units, prices and payment plans"}</p></div></div>${branches.map((branch) => `<section class="dgroup"><h3><a href="/${lang}/areas/${branch.slug}">${escapeHtml(branch.label)}</a> <span>· ${ar ? projectsAr(branch.projects.length) : `${branch.projects.length} ${branch.projects.length === 1 ? "project" : "projects"}`}</span></h3><div class="pgrid">${branch.projects.map((project) => projectCardHtml(project, lang)).join("")}</div></section>`).join("")}`;
@@ -2515,9 +2530,9 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
       chips.push(...others.map((entry) => [`/${lang}/areas/${entry.area.slug}`, ar ? entry.area.ar : entry.area.en, ar ? projectsAr(entry.projects.length) : `${entry.projects.length} projects`]));
       chips.push([`/${lang}/areas`, ar ? "كل المناطق" : "All areas", ""]);
     } else {
-      const self = developerKey(matches[0].developer);
+      const self = developerKey(matches[0].developer, matches[0]);
       const others = developerGroups(listed).filter((group) => group.key !== self).slice(0, 12);
-      chips.push(...others.map((group) => [`/${lang}/developers/${group.slug}`, devDisplayName(group.name, lang), ar ? projectsAr(group.count) : `${group.count} projects`]));
+      chips.push(...others.map((group) => [`/${lang}/developers/${group.slug}`, devDisplayName(group.name, lang, group.projects[0]), ar ? projectsAr(group.count) : `${group.count} projects`]));
       chips.push([`/${lang}/developers`, ar ? "كل المطورين" : "All developers", ""]);
     }
     const extra = [[`/${lang}/price-index`, ar ? "مؤشر أسعار الشقق في مصر" : "Egypt apartment price index"]];
@@ -2757,7 +2772,7 @@ function renderApartments(projects, areaSlug, lang = "ar", params = {}) {
     const inquiry = unitInquiry(unit, project.slug);
     return `<article class="pcard"${delivery === "استلام فوري" ? " data-ready" : ""}>
 <div class="pimg"><a href="${escapeHtml(href)}" tabindex="-1" aria-hidden="true"><img ${imgSrcAttrs(image, 400)} alt="${escapeHtml(`${label} — ${area.ar}`)}" loading="lazy" decoding="async" width="400" height="190"></a>${delivery ? `<span class="tag">${escapeHtml(delivery)}</span>` : ""}${logoBadge(projectLogo(project), 28)}</div>
-<div class="pbody"><h3><a href="${escapeHtml(href)}">${escapeHtml(label)}</a></h3><p class="ploc">${escapeHtml(area.ar)} · ${escapeHtml(devDisplayName(project.developer, "ar"))}</p>
+<div class="pbody"><h3><a href="${escapeHtml(href)}">${escapeHtml(label)}</a></h3><p class="ploc">${escapeHtml(area.ar)} · ${escapeHtml(devDisplayName(project.developer, "ar", project))}</p>
 <p class="pprice">يبدأ من <b>${escapeHtml(fmtNum(unit.starting_price))}</b> ج.م${pricePerSqm(unit) ? ` · ${escapeHtml(fmtNum(Math.round(pricePerSqm(unit))))} ج.م/م²` : ""}</p>
 <div class="pmeta">${down !== null && down > 0 ? `<span>مقدم ${escapeHtml(String(down))}%</span>` : ""}${yrs ? `<span>تقسيط ${escapeHtml(yearsAr(yrs))}</span>` : ""}<span><a href="/projects/${escapeHtml(project.slug)}">${escapeHtml(project.name)}</a></span></div>
 <div class="pcta"><a class="go" href="${escapeHtml(href)}">التفاصيل والسعر</a><a class="w" href="${escapeHtml(inquiry)}" rel="noopener">واتساب</a></div></div></article>`;
@@ -2786,14 +2801,14 @@ function renderApartments(projects, areaSlug, lang = "ar", params = {}) {
   // Filter links (crawlable, no JavaScript): developers with apartments here, and jumps inside the page.
   const devCounts = new Map();
   for (const row of rows) {
-    const key = developerKey(row.project.developer);
-    const entry = devCounts.get(key) || { name: row.project.developer, count: 0 };
+    const key = developerKey(row.project.developer, row.project);
+    const entry = devCounts.get(key) || { name: row.project.developer, project: row.project, count: 0 };
     entry.count += 1;
     devCounts.set(key, entry);
   }
   const devGroups = new Map(developerGroups(areaProjects).map((group) => [group.key, group.slug]));
   const devChips = [...devCounts.entries()].sort((a, b) => b[1].count - a[1].count).slice(0, 16)
-    .map(([key, entry]) => `<a class="dchip" href="/ar/developers/${escapeHtml(devGroups.get(key) || slugify(entry.name))}">${escapeHtml(devDisplayName(entry.name, "ar"))} <span>${escapeHtml(apartmentsAr(entry.count))}</span></a>`).join("");
+    .map(([key, entry]) => `<a class="dchip" href="/ar/developers/${escapeHtml(devGroups.get(key) || slugify(entry.name))}">${escapeHtml(devDisplayName(entry.name, "ar", entry.project))} <span>${escapeHtml(apartmentsAr(entry.count))}</span></a>`).join("");
   const jumpChips = [
     [basePath + "#units", `الشقق المتاحة (${fmtNum(rows.length)})`], ["#price-per-sqm", "سعر المتر لكل مشروع"], ["#budget", "حسب الميزانية"],
     [listPath(1, "ready") + "#units", `استلام فوري (${fmtNum(readyNumber)})`], [listPath(1, "installments") + "#units", "شقق بالتقسيط"], ["#faq", "أسئلة شائعة"],
@@ -3375,7 +3390,7 @@ function launchCardHtml(offer, project) {
 ${project ? `<a class="limg" href="${target}" tabindex="-1" aria-hidden="true"><img ${imgSrcAttrs(projectImage(project), 400)} alt="${escapeHtml(name)}" loading="lazy" decoding="async" width="400" height="200"></a>` : ""}
 <div class="lbody"><span class="lbadge${offer.kind === "launch" ? " new" : ""}">${escapeHtml(LAUNCH_LABELS[offer.kind] || LAUNCH_LABELS.other)}</span>
 <h3>${href ? `<a href="${target}">${escapeHtml(name)}</a>` : escapeHtml(name)}</h3>
-${project ? `<p class="lmeta">${escapeHtml(devDisplayName(project.developer, "ar"))}${area ? ` · ${escapeHtml(area.indexable ? area.ar : projectLocation(project))}` : ""}</p>` : ""}
+${project ? `<p class="lmeta">${escapeHtml(devDisplayName(project.developer, "ar", project))}${area ? ` · ${escapeHtml(area.indexable ? area.ar : projectLocation(project))}` : ""}</p>` : ""}
 <p class="ltitle">${escapeHtml(clean(offer.title_ar, ""))}</p>
 ${numbers}
 ${clean(offer.body_ar, "") && !d ? `<p class="ltext">${escapeHtml(clean(offer.body_ar, ""))}</p>` : ""}
@@ -3430,7 +3445,7 @@ function renderLaunches(projects, offerRows = [], today = new Date().toISOString
       ? [start ? `من ${moneyAr(start.price)} (${offerYearsAr(start.years)})` : "", d.down_payment_pct ? `مقدم ${d.down_payment_pct}%` : "", plans.length ? `لحد ${offerYearsAr(plans[0].years)}` : ""].filter(Boolean).join("، ")
       : clean(row.title_ar, "");
     const until = String(row.valid_until || "").slice(0, 10);
-    return `<tr><th scope="row"><a href="${escapeHtml(row.unit_path || `/projects/${project.slug}${d ? "#launch" : ""}`)}">${escapeHtml(name)}</a></th><td>${escapeHtml(devDisplayName(project.developer, "ar"))}</td><td>${escapeHtml(area.indexable ? area.ar : projectLocation(project))}</td><td>${escapeHtml(LAUNCH_LABELS[row.kind] || LAUNCH_LABELS.other)}</td><td>${escapeHtml(numbers)}</td><td>${/^\d{4}-\d{2}-\d{2}$/.test(until) ? escapeHtml(offerDateAr(until)) : row.kind === "launch" ? "الحجز مفتوح" : "لحد ما يتعلن انتهاؤه"}</td></tr>`;
+    return `<tr><th scope="row"><a href="${escapeHtml(row.unit_path || `/projects/${project.slug}${d ? "#launch" : ""}`)}">${escapeHtml(name)}</a></th><td>${escapeHtml(devDisplayName(project.developer, "ar", project))}</td><td>${escapeHtml(area.indexable ? area.ar : projectLocation(project))}</td><td>${escapeHtml(LAUNCH_LABELS[row.kind] || LAUNCH_LABELS.other)}</td><td>${escapeHtml(numbers)}</td><td>${/^\d{4}-\d{2}-\d{2}$/.test(until) ? escapeHtml(offerDateAr(until)) : row.kind === "launch" ? "الحجز مفتوح" : "لحد ما يتعلن انتهاؤه"}</td></tr>`;
   }).join("");
   const summary = live.length ? `<section id="summary"><h2>${verified ? "ملخص عروض السداد للوحدات" : "ملخص أحدث الطروحات وعروض المطورين الشهر ده"}</h2><div class="ltbl"><table><thead><tr><th>المشروع</th><th>المطور</th><th>المنطقة</th><th>النوع</th><th>الأرقام</th><th>لحد إمتى</th></tr></thead><tbody>${summaryRows}</tbody></table></div></section>` : "";
   const body = `<main><section class="hero"><p class="crumbs"><a href="/">الرئيسية</a> › عروض وطروحات</p>

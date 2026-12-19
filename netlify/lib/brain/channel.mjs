@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import fields from './fields.cjs'
 import {siteInputs} from './site-inputs.mjs'
 import {brainClient} from './client.mjs'
-import {directoryMark} from './directory-mark.mjs'
+import {directoryMark,directoryProject,directoryRoute,directoryReceipt} from './directory-mark.mjs'
 import {digest,selectionDigest} from './protocol.mjs'
 
 // A private symbol survives object spreads but never a JSON response.
@@ -217,17 +217,25 @@ export async function companyFaq() {
 
 // One request only. Raw rows stay on the existing inventory path.
 export async function directoryRows(rows) {
-  const {marks,offers,version,sequence}=await verify({action:'directory_proof'})
+  const proof=await verify({action:'directory_proof'})
+  const {marks,offers,version,sequence,identities,registry}=proof
   if(!Number.isSafeInteger(version)||!Number.isSafeInteger(sequence)||!Array.isArray(marks)||!Array.isArray(offers))
     throw Error('Directory verification unavailable')
-  observeContent("directory",marks)
-  const allowed=new Set(marks),candidates=new Set(offers)
+  if(!Array.isArray(registry)|| !identities || Array.isArray(identities) || typeof identities!=='object')throw Error('Directory identity unavailable')
+  observeContent("directory",directoryReceipt(proof))
+  const allowed=new Set(marks),candidates=new Set(offers),reserved=new Set(registry)
   return rows.flatMap(row=>{
     if(row.availability_status!=='available')return []
     const mark=directoryMark(row)
     if(!allowed.has(mark))return []
     allowed.delete(mark)
-    return [{row,offer:candidates.has(mark)}]
+    const current=identities[directoryProject(row.project_id,row.project_name,row.developer)]
+    if(!Array.isArray(current)||current.length!==5)return []
+    const [route,slug,name_ar,logo_path,logo_on_dark]=current
+    return [{row,offer:candidates.has(mark),
+      developer:slug?Object.freeze({name:row.developer,slug,name_ar,logo_path,logo_on_dark}):null,
+      conflicts:other=>other!==slug && reserved.has(digest(other)),
+      belongs:project=>directoryRoute(project.slug,project.location)===route}]
   })
 }
 

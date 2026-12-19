@@ -16,13 +16,29 @@ const { linked } = require("./enabled.cjs");
 async function reviewedRows(rows) {
   const { directoryRows } = await import("./channel.mjs");
   const items = await directoryRows(rows);
-  return items.map(({ row, offer }) => ({
+  return items.map(({ row, offer, belongs, developer, conflicts }) => ({
     ...publicUnit(row),
     // Only the existing MCP lookup may use the raw terms. Short columns
     // and old product descriptions are not payment or campaign evidence.
     down_payment_text: "", installments_text: "", payment_plans: [], description: "",
-    last_updated_at: row.price_source_date, [source]: { row: publicUnit(row), offer },
+    last_updated_at: row.price_source_date, [source]: { row: publicUnit(row), offer, belongs, developer, conflicts },
   }));
+}
+
+// Retain only the attested project association on the private unit proof.
+// A slug from another request or an inventory alias cannot supply a brand.
+function matchesProject(unit, project) {
+  return checkedUnit(unit) && unit[source].belongs(project);
+}
+
+function projectBrand(project) {
+  const unit = project?.units?.[0];
+  return matchesProject(unit, project) ? unit[source].developer : null;
+}
+
+function brandConflict(project, slug) {
+  const unit = project?.units?.[0];
+  return !matchesProject(unit, project) || unit[source].conflicts(slug);
 }
 
 function originalUnit(unit) {
@@ -82,4 +98,4 @@ function checkedAnswers(pairs) {
   return Array.isArray(pairs) && reviewed.has(pairs) ? pairs : [];
 }
 
-module.exports = { linked, publicAnswers, checkedAnswers, reviewedRows, originalUnit, reviewedFacts, reviewedOffers, checkedUnit, checkedProject, checkedOffer };
+module.exports = { linked, matchesProject, projectBrand, brandConflict, publicAnswers, checkedAnswers, reviewedRows, originalUnit, reviewedFacts, reviewedOffers, checkedUnit, checkedProject, checkedOffer };
