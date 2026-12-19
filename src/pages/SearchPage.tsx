@@ -10,6 +10,7 @@ import ProjectResultCard from "@/components/ProjectResultCard";
 import SmartSearchBar from "@/components/SmartSearchBar";
 import { runSearch, usePropertySearch } from "@/hooks/usePropertySearch";
 import { detectBedrooms, detectQuestion, expertAnswer, namesProject, understandQuery, type SearchUnderstanding } from "@/lib/searchUnderstanding";
+import { parseSearchQuery } from "@/lib/propertySearch";
 import { groupByProject } from "@/lib/searchDisplay";
 import { openSearchWhatsApp } from "@/lib/whatsapp";
 
@@ -26,7 +27,7 @@ export default function SearchPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const q = (params.get("q") ?? "").trim();
-  const { results, searchFresh, inventory } = usePropertySearch();
+  const { results, searchFresh, inventory, verifying } = usePropertySearch(brainLinked ? q : undefined);
   const [visible, setVisible] = useState(24);
   const [understood, setUnderstood] = useState<{ q: string; value: SearchUnderstanding | null; used: string } | null>(null);
 
@@ -49,7 +50,7 @@ export default function SearchPage() {
     // Reset pagination when the URL query changes.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setVisible(24);
-    if (q && inventory.units.length) void searchFresh(q);
+    if (!brainLinked && q && inventory.units.length) void searchFresh(q);
   }, [q, inventory.units.length, searchFresh]);
 
   // Smart search: OpenAI cleans the request (spelling, question words). The normal search runs first,
@@ -57,8 +58,10 @@ export default function SearchPage() {
   const units = inventory.units;
   useEffect(() => {
     if (!q || !units.length) return;
-    const initial = runSearch(units, q);
-    const original = initial.criteria;
+    // Classify the topic if possible. A model rewrite must never remove
+    // a project, developer, phase or commercial restriction in a linked search.
+    const initial = brainLinked ? null : runSearch(units, q);
+    const original = initial?.criteria ?? parseSearchQuery(q);
     // A rewritten search must never drop the buyer's payment limits.
     if (original.clarification || [original.monthlyInstallmentMax, original.downPaymentMax,
       original.downPaymentCashMax, original.installmentsYearsMin].some(value => value !== null)) return;
@@ -68,7 +71,7 @@ export default function SearchPage() {
       const cleaned = value?.search_query?.trim() ?? "";
       let used = q;
       // Keep a named project with an explicit area or price. Still use the question classification.
-      const revised = !initial.projectScoped && cleaned && cleaned !== q ? runSearch(units, cleaned) : null;
+      const revised = initial && !initial.projectScoped && cleaned && cleaned !== q ? runSearch(units, cleaned) : null;
       const keepsBudget = original.budgetMax === null || original.budgetMax === revised?.criteria.budgetMax;
       const keepsArea = (original.areaMin === null && original.areaMax === null) ||
         (original.areaMin === revised?.criteria.areaMin && original.areaMax === revised?.criteria.areaMax);
@@ -88,10 +91,10 @@ export default function SearchPage() {
   const ai = understood?.q === q ? understood : null;
   const selected = useMemo(() => {
     if (!brainLinked || !q) return undefined;
-    const named = results.exact.map(x => x.unit).filter(unit => unit.project_slug &&
-      (namesProject(unit.project_slug, q) || namesProject(unit.project_slug, ai?.used ?? "")));
+    if (!results.projectScoped) return undefined;
+    const named = results.exact.map(x => x.unit).filter(unit => unit.project_id && unit.project_slug);
     return new Set(named.map(unit => unit.project_id)).size === 1 ? named[0] : undefined;
-  }, [q, ai, results]);
+  }, [q, results]);
   const report = useReviewedReport(selected);
   const answer = useMemo(() => {
     if (!q) return null;
@@ -228,7 +231,12 @@ export default function SearchPage() {
           </div>
         )}
 
-        {!inventory.loading && q && !clarification && !exactGroups.length && !altGroups.length && (
+        {brainLinked && !inventory.loading && q && (verifying || inventory.error || results.notice || !units.length) && (
+          <p role="status" className="rounded-2xl bg-white p-5 text-center text-sm font-semibold text-[#475466]">
+            {verifying ? "بنتأكد من الاختيارات..." : results.notice || inventory.error || "تعذّر التحقق من المخزون دلوقتي."}
+          </p>
+        )}
+        {!brainLinked && !inventory.loading && q && !clarification && !exactGroups.length && !altGroups.length && (
           <div className="rounded-3xl border border-[#dde4ee] bg-white px-6 py-14 text-center">
             <p className="text-base font-extrabold">ملقيناش نتيجة قريبة كفاية</p>
             <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#6b7585]">

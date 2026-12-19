@@ -59,7 +59,7 @@ export async function withPriceWordings(properties, byId, voice=false) {
       const {wording,unit_id:returned,fingerprint:stamp,project_spoken,developer_spoken,phase_spoken}=items[i]
       if(returned!==unit_id||fingerprint!==stamp||
           (wording!==null && (!wording?.price || !wording?.dated)))throw Error('Price or scope changed')
-      output[index]={...property,price_wording:wording??{requires_review:true},
+      output[index]={...property,listing_observation_sha256:stamp,price_wording:wording??{requires_review:true},
         ...(voice&&project_spoken?{project_spoken}:{}),...(voice&&developer_spoken?{developer_spoken}:{}),
         ...(voice&&phase_spoken?{phase_spoken}:{})}
     })

@@ -1,11 +1,14 @@
 import { inventoryUnitId, type InventoryUnit } from "@/lib/inventory";
 import { evidenceAvailable, evidenceGeneration } from "./evidenceRefresh";
-import { listingTermsDigest } from "@/lib/listingTerms";
+import { brainLinked } from './brainLinked';
+import { listingTermsDigest, observationDigest } from "@/lib/listingTerms";
 
 export type UnitPaymentQuote = { kind: "confirmed" | "estimate"; spoken: string };
 export type PriceWording = {price_spoken: string; price_date_spoken: string; project_spoken?: string; developer_spoken?: string; phase_spoken?: string};
 type Check = { quote: UnitPaymentQuote | null; monthly: number | null; wording?: PriceWording };
-type Payload = { property?: unknown; query?: string; results?: { unit_id?: string }[] };
+type Payload = { property?: unknown; query?: string; results?: { unit_id?: string }[];
+  exact_count?: number; alternative_count?: number; returned_count?: number;
+  project_match?: { name?: string; developer?: string }; interpreted?: string; clarification?: string };
 
 export function mentionsPayment(text: string): boolean {
   return /تقسيط|قسط|قساط|مقدم|سداد|دفع|شهري|instal{1,2}ment|monthly|payment|deposit/i.test(text.replace(/[\u064B-\u065F]/g, ""));
@@ -18,7 +21,7 @@ function eligible(unit: InventoryUnit) {
 }
 
 export async function paymentRequest(name: "search_properties" | "get_property_details",
-  args: { unit_id: string } | { query: string; limit: 8 }, signal?: AbortSignal, voice = false): Promise<Payload | null> {
+  args: { unit_id: string } | { query: string; limit: 8 | 10 }, signal?: AbortSignal, voice = false): Promise<Payload | null> {
   if (signal?.aborted || !evidenceAvailable()) return null;
   const generation = evidenceGeneration();
   try {
@@ -53,6 +56,18 @@ export async function checkUnitPayment(unit: InventoryUnit, row: unknown): Promi
     || property.unit_type !== unit.unit_type || property.bedrooms !== unit.bedrooms_text || property.area_sqm !== unit.area_sqm
     || property.starting_price_egp !== unit.starting_price || property.delivery !== unit.delivery_text) return null;
 
+  // The public link alone does not identify a phase, or two otherwise
+  // identical units. Compare the existing Brain observation, including the
+  // original database ID. This value is never used to find or create a unit.
+  if (brainLinked || Object.hasOwn(property, "listing_observation_sha256")) {
+    const proof = record(property.data_provenance);
+    try {
+      const stamp = await observationDigest([unit.id, property.unit_id, unit.starting_price, proof.source_type,
+        proof.source_date, proof.confirmed_at, proof.valid_until ?? null, unit.project_id, unit.unit_type,
+        unit.phase ?? "", unit.project_name, unit.developer]);
+      if (stamp !== property.listing_observation_sha256) return null;
+    } catch { return null; }
+  }
   const said = record(property.price_wording);
   const wording = typeof said.price === "string" && said.price.trim() && typeof said.dated === "string" &&
     said.dated.trim() && !said.requires_review ? {price_spoken:said.price, price_date_spoken:said.dated,
