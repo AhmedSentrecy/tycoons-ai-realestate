@@ -120,28 +120,106 @@ export function BrainRelease({view,lesson,reload}:Props) {
   </div>;
 }
 
-export function BrainRollback({batch,view,reload}:{batch:string;view:BrainView;reload:()=>void}){
+type Recovery = {
+  id:string;batch:string;rule:string;before:string;after:string|null;
+  impact:{channel:string;from:number;to:number;sequence:number;approvedBy:string;approvedAt:string}[];
+};
+type EventItem={
+  sequence:string;previous:number|null;version:number;rule:string|null;actor:string|null;
+  approvedAt:string|null;approvedBy:string|null;changedAt:string|null;fingerprint:string|null;
+  kind:"activate"|"rollback"|"first"|"switch";current:boolean;cases:number|null;
+};
+type EventPage={channel:string;entries:EventItem[];after:string|null};
+const kinds={activate:"تفعيل",rollback:"رجوع",first:"أول تفعيل",switch:"تغيير الإصدار"};
+function stamp(value:string) {
+  const date=new Date(value);
+  return Number.isFinite(date.getTime())
+    ? date.toLocaleString("ar-EG",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Cairo"}) : "تاريخ غير متاح";
+}
+
+export function BrainHistory({channel}:{channel:string}) {
+  const {token,isOwner}=useAdmin();
+  const [page,show]=useState<EventPage|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [failed,setFailed]=useState(false);
+  if(!isOwner||channel==="shared")return null;
+  const read=async(after:string|null)=>{
+    if(busy)return;
+    setBusy(true);setFailed(false);
+    try {
+      const result=await adminApi.brainReview<EventPage>(token,"release_history",{channel,after});
+      if(result.channel!==channel||!Array.isArray(result.entries))throw Error();
+      show({...result,entries:after&&page?[...page.entries,...result.entries]:result.entries});
+    }catch{show(null);setFailed(true);}
+    finally{setBusy(false);}
+  };
+  return <section aria-label="سجل التفعيل المحلي" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <button disabled={busy} className="font-bold text-teal-800" onClick={()=>read(null)}>
+        {busy?"جاري قراءة السجل…":page?"تحديث السجل":"سجل التفعيل والرجوع"}</button>
+      {page&&<button disabled={busy} onClick={()=>show(null)}>إخفاء</button>}
+    </div>
+    {failed&&<p role="alert">تعذّرت قراءة سجل التفعيل. حاول تاني.</p>}
+    {page&&<>
+      <p className="text-xs text-slate-600">السجل محلي. توقيت القاهرة. اعتماد النسخة ممكن يسبق آخر تفعيل ليها.</p>
+      {!page.entries.length&&<p>لا توجد تفعيلات للقناة.</p>}
+      {page.entries.map(e=><article key={e.sequence} className="break-words border-t border-slate-100 pt-3 text-sm leading-7">
+        <b>{kinds[e.kind]} {e.previous!==null?"من "+e.previous+" إلى ":"لإصدار "}{e.version}</b>
+        {e.current&&<span className="mx-2 rounded bg-emerald-50 px-2 text-emerald-800">الحالي</span>}
+        <p>تسلسل {e.sequence}{e.rule&&<> · القاعدة <bdi>{e.rule}</bdi></>}</p>
+        <details><summary className="cursor-pointer font-bold text-teal-800">دليل التفعيل</summary>
+          <p className="break-all">نفّذ التغيير <bdi>{e.actor||"غير مسجل"}</bdi>{e.changedAt&&" · "+stamp(e.changedAt)}</p>
+          <p className="break-all">اعتمد النسخة <bdi>{e.approvedBy||"غير مسجل"}</bdi>{e.approvedAt&&" · "+stamp(e.approvedAt)}</p>
+          {e.cases!==null&&<p>أمثلة منع التكرار في النسخة · {e.cases}</p>}
+          {e.fingerprint?<p>بصمة النسخة <bdi className="block break-all font-mono text-xs">{e.fingerprint}</bdi></p>:<p>بصمة غير متاحة</p>}
+        </details>
+      </article>)}
+      {page.after&&<button className={button} disabled={busy} onClick={()=>read(page.after)}>عرض تفعيلات أقدم</button>}
+    </>}
+  </section>;
+}
+
+export function BrainRollback({batch,names,reload}:{batch:string;names:Record<string,string>;reload:()=>void}){
   const {isOwner,token,notify}=useAdmin();
   const [open,show]=useState(false);
   const [busy,setBusy]=useState(false);
   const [failed,setFailed]=useState(false);
+  const [plan,setPlan]=useState<Recovery|null>(null);
   if(!isOwner)return null;
-  const undo=async()=>{
+  const inspect=async()=>{
     if(busy)return;
-    setBusy(true);
-    try {
-      await adminApi.brainReview(token,"rollback",{batch},{batch,approved:true});
-      notify("رجع الإصدار السابق لكل القنوات المتأثرة");reload();
+    setBusy(true);setPlan(null);setFailed(false);show(true);
+    try{
+      const result=await adminApi.brainReview<Recovery>(token,"rollback_trial",{batch});
+      if(result.batch!==batch||!result.id||!result.impact.length)throw Error();
+      setPlan(result);
     } catch {setFailed(true);}
     finally {setBusy(false);}
   };
+  const undo=async()=>{
+    if(busy||!plan||failed)return;
+    setBusy(true);
+    try {
+      await adminApi.brainReview(token,"rollback",{batch},{batch,id:plan.id,approved:true});
+      notify("رجع الإصدار السابق لكل القنوات المتأثرة");reload();
+    } catch {setFailed(true);setPlan(null);}
+    finally {setBusy(false);}
+  };
   return <>
-    <button className="font-bold text-teal-800" onClick={()=>show(true)}>مراجعة الرجوع</button>
+    <button className="font-bold text-teal-800" disabled={busy} onClick={inspect}>مراجعة الرجوع</button>
     {open&&<Modal title="الرجوع للإصدار السابق محليًا" onClose={()=>{if(!busy)show(false);}}>
-      <p>هيتم الرجوع عن تعديل القاعدة في الدفعة كلها مع الاحتفاظ بسجل الإصدارات.</p>
-      <p className="my-2">{view.versions.filter(v=>v.batch===batch).map(v=>v.channel+" "+v.version).join("، ")}</p>
-      {failed&&<p role="alert">تعذّر الرجوع. راجع آخر إصدار لكل قناة.</p>}
-      <button className={button} disabled={busy||failed} onClick={undo}>تأكيد الرجوع للدفعة كلها</button>
+      {busy&&<p role="status">جاري التحقق من كل القنوات…</p>}
+      {failed&&<p role="alert">تعذّر تأكيد الرجوع لكل القنوات. حدّث سجل التفعيل وراجع أحدث إصدار قبل المحاولة.</p>}
+      {plan&&<div className="space-y-3 break-words">
+        <p>تمت تجربة الرجوع محليًا من غير حفظ. هيتغيّر إصدار القاعدة <bdi>{plan.rule}</bdi> في القنوات دي سوا.</p>
+        <div className="rounded-xl bg-slate-50 p-3"><b>حاليًا</b><p>{plan.before}</p></div>
+        <div className="rounded-xl bg-teal-50 p-3"><b>بعد الرجوع</b><p>{plan.after??"القاعدة هترجع مسودة ومش هتدخل في الردود."}</p></div>
+        <ul>{plan.impact.map(i=><li key={i.channel} className="py-1">
+          {names[i.channel]} · من {i.from} إلى {i.to} · تسلسل {i.sequence}
+        </li>)}</ul>
+        <p className="text-sm text-slate-600">تصحيحات الأسعار والعروض والحقائق مش هتتغيّر برجوع القاعدة.</p>
+        <button className={button} disabled={busy||failed} onClick={undo}>تأكيد الرجوع للدفعة كلها</button>
+      </div>}
     </Modal>}
   </>;
 }

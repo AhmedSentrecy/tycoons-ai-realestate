@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { adminApi, AdminApiError, type BrainRule, type BrainView } from "../../lib/adminApi";
 import { useAdmin } from "./AdminContext";
-import { BrainRelease, BrainRollback } from "./BrainRelease";
+import { BrainRelease, BrainRollback, BrainHistory } from "./BrainRelease";
 import BrainCorrections from "./BrainCorrections";
 import BrainPerformanceTab from "./BrainPerformanceTab";
 import { matchRecordedReview, proposalDigest, screenBrainProposal } from "../../lib/brainTrainingReview";
@@ -125,10 +125,11 @@ export default function BrainTab(){
           : "لا توجد نتيجة محاكي مسجلة لنفس النص والقناة"}</p>
         {l.conflicts_with&&<p>تعارض محتمل مع {l.conflicts_with}</p>}
         {l.reviewed?<p>سبق اعتماده ضمن إصدار</p>:<BrainRelease key={token+l.id} view={view} lesson={l} reload={reload}/>}</div>)}</>}
-    {mode===2&&<>{!versions.length&&<EmptyState title="لا توجد إصدارات ظاهرة" text="القواعد المشتركة بتظهر ضمن إصدار القناة عند تجهيزه."/>}
+    {mode===2&&<><BrainHistory key={token+channel} channel={channel}/>
+      {!versions.length&&<EmptyState title="لا توجد إصدارات ظاهرة" text="القواعد المشتركة بتظهر ضمن إصدار القناة عند تجهيزه."/>}
       {versions.map(v=><div key={v.version} className={card}><b>الإصدار {v.version} · {v.rules_count} قاعدة</b>
         <p>{v.live?"شغّال":v.approved?"معتمد":"قيد المراجعة"} · {v.passed===true?"اختبار التوصيل ناجح":v.passed===false?"الاختبار فشل":"مفيش نتيجة اختبار مؤكدة"}</p>
-        {v.live&&v.batch&&<BrainRollback key={token+v.batch} batch={v.batch} view={view} reload={reload}/>}</div>)}</>}
+        {v.live&&v.batch&&<BrainRollback key={token+v.batch} batch={v.batch} names={names} reload={reload}/>}</div>)}</>}
     {mode===4&&<BrainCorrections key={token} reload={reload}/>}
     {dialog!==undefined&&<Review evaluations={evaluations} rule={dialog} channel={channel} rules={view.rules} close={()=>setDialog(undefined)} reload={reload}/>}
   </section>

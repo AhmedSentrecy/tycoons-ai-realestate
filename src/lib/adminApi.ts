@@ -436,7 +436,7 @@ export type BrainPerformance = {
   not_measured:string[];
 };
 export const adminApi = {
-  brainReview: <T,>(token:string, operation:"quality"|"gaps"|"choices"|"trial"|"release"|"rollback"|"inspect"|"apply",
+  brainReview: <T,>(token:string, operation:"quality"|"gaps"|"choices"|"trial"|"release"|"release_history"|"rollback_trial"|"rollback"|"inspect"|"apply",
     input:Record<string,unknown>, approval?:Record<string,unknown>) =>
     call<T>("brain_review",{command:{operation,input,approval}},token),
   brainPerformance: (token:string) => call<BrainPerformance>("brain_performance",{},token),
