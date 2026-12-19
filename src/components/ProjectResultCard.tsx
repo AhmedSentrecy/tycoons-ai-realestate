@@ -1,13 +1,14 @@
+import { useGroupPrices } from "@/lib/checkedListings";
+import PaymentCheck from "@/components/PaymentCheck";
 import { sizedImageProps } from "@/lib/images";
 import { Link } from "react-router";
 import { MessageCircle } from "lucide-react";
-import { fallbackImageFor } from "@/lib/inventory";
+import { fallbackImageFor, inventoryUnitId } from "@/lib/inventory";
+import { mentionsPayment } from "@/lib/unitPaymentQuote";
 import type { GroupedResult } from "@/lib/searchDisplay";
 import {
   arabicBeds,
   arabicDelivery,
-  arabicDownPayment,
-  arabicInstallments,
   arabicType,
   formatMillions,
   formatMillionsRange,
@@ -26,25 +27,25 @@ interface Props {
   query: string;
 }
 
+
+
 export default function ProjectResultCard({ group, query }: Props) {
   const unit = group.best.unit;
+  const prices = useGroupPrices(group);
   const offers = useProjectOffers(unit.project_id);
   const criteria = parseSearchQuery(query);
-  const showPaymentEstimate = Boolean(criteria.monthlyInstallmentMax || criteria.downPaymentCashMax);
-  const payment = group.best.paymentEstimate;
+  const paymentQuery = mentionsPayment(query) || [criteria.monthlyInstallmentMax, criteria.downPaymentCashMax,
+    criteria.downPaymentMax, criteria.installmentsYearsMin].some(value => value !== null);
   const image = group.image || fallbackImageFor(unit);
   const facts: string[] = [];
   const types = typesSummary(group);
   if (types) facts.push(types);
   if (group.bedsRange) facts.push(group.bedsRange);
-  const dp = arabicDownPayment(unit.down_payment_text);
-  if (dp) facts.push(dp);
-  const inst = arabicInstallments(unit.installments_text);
-  if (inst) facts.push(inst);
+
   const delivery = arabicDelivery(unit.delivery_text);
   if (delivery && facts.length < 4) facts.push(delivery);
 
-  const diff = !group.best.exact && group.best.differences[0];
+  const diff = prices.best && !paymentQuery && !group.best.exact && group.best.differences.find(text => !mentionsPayment(text));
   const bestLabel = [arabicType(unit.unit_type), unit.area_sqm ? `${unit.area_sqm} م²` : "", arabicBeds(unit.bedrooms_text)]
     .filter(Boolean)
     .join(" · ");
@@ -68,11 +69,13 @@ export default function ProjectResultCard({ group, query }: Props) {
       </div>
       <div className="p-3.5">
         <div className="text-lg font-black text-[#9b793f]">
+          {prices.range ? <>
           {formatMillionsRange(group.minPrice, group.maxPrice)}
           <span className="mr-1 text-[11px] font-semibold text-[#6b7585]"> جنيه{group.maxPrice <= group.minPrice ? " · يبدأ من" : ""}</span>
+          </> : prices.message}
         </div>
         <h3 className="mt-0.5 text-[15px] font-extrabold text-[#0a1628]">{group.projectName}</h3>
-        <ProjectOfferBadge offers={offers} />
+        {!paymentQuery && <ProjectOfferBadge offers={offers} />}
         <p className="text-xs text-[#6b7585]">
           {group.developer} · {group.location}
         </p>
@@ -94,23 +97,17 @@ export default function ProjectResultCard({ group, query }: Props) {
             <div className="mt-2.5 flex items-center justify-between border-t border-dashed border-[#e8dfcd] pt-2 text-xs text-[#536058]">
               <span>أقرب وحدة لطلبك:</span>
               <b className="text-[#0a1628]">
-                {bestLabel} · {formatMillions(unit.starting_price)}
+                {bestLabel}{prices.best && <> · {formatMillions(unit.starting_price)}</>}
               </b>
             </div>
           )
         )}
 
-        {showPaymentEstimate && payment && (
-          <div className="mt-2.5 rounded-xl border border-[#cfe6d8] bg-[#edf8f1] px-3 py-2 text-[#24583d]">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-semibold">القسط الشهري التقريبي</span>
-              <b className="text-sm text-[#123c29]">{new Intl.NumberFormat("en-EG", { maximumFractionDigits: 0 }).format(payment.monthlyInstallment)} جنيه</b>
-            </div>
-            <p className="mt-1 text-[10.5px] text-[#557263]">
-              على {payment.installmentYears} سنين · مقدم محسوب {new Intl.NumberFormat("en-EG", { maximumFractionDigits: 0 }).format(payment.downPaymentValue)} جنيه · بدون دفعات أو مصاريف إضافية
-            </p>
-          </div>
-        )}
+        {paymentQuery && <PaymentCheck
+            key={JSON.stringify([query, unit.id, inventoryUnitId(unit), unit.location, unit.down_payment_text,
+              unit.installments_text, unit.delivery_text, unit.availability_status, unit.last_updated_at])}
+            unit={unit}
+          />}
 
         <div className="mt-3 flex gap-2">
           {projectPath && (

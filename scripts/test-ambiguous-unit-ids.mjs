@@ -22,6 +22,7 @@ let rows = [];
 const requests = [];
 const unexpected = [];
 globalThis.fetch = async (input, init = {}) => {
+  if(input === "/mcp") return mcp(new Request("https://site.invalid/mcp", init), {});
   const { pathname, searchParams } = new URL(input);
   if (pathname === "/rest/v1/units") {
     const start = Number(searchParams.get("offset"));
@@ -35,8 +36,8 @@ globalThis.fetch = async (input, init = {}) => {
     requests.push(p_unit);
     const row = rows.find(r => r.id === p_unit);
     return Response.json({
-      status: "no_estimate", reason: "confirmed_payment", inputs: { price: row.starting_price },
-      payment_window: {
+      status: "no_estimate", reason: "confirmed_payment", monthly_egp: null, spoken: null, inputs: { price: row.starting_price },
+      price_evidence:{source_type:"developer",source_date:"2025-01-01",confirmed_at:"2025-01-02"}, payment_window: {
         price_settled: true, phase_unknown: false, offers: [],
         base: [{ method: "installments", spoken: row.phase + " only", years: 8, down_payment_pct: 5 }],
       },
@@ -101,9 +102,9 @@ for (const candidates of [[a, b], [b, a], [a, b, { ...a, id: randomUUID() }], [a
     assert.equal(result.isError, true);
     assert.match(result.content[0].text, /Ambiguous unit_id/);
     assert.doesNotMatch(result.content[0].text, /wa\.me|5%|10%|2028|2031/);
-    if (name !== "create_whatsapp_inquiry") await assert.rejects(browser.get(name)(args), /Ambiguous unit_id/);
+    await assert.rejects(browser.get(name)(args), /Could not verify/);
   }
-  await assert.rejects(browser.get("get_property_details")({ unit_id: id }), /Ambiguous unit_id/);
+  assert.deepEqual(await browser.get("get_property_details")({ unit_id: id }), blocked);
   assert.deepEqual(requests, []);
   // Filtering after the cheapest-per-type selection would also hide the safe row.
   for (const result of [
@@ -114,7 +115,7 @@ for (const candidates of [[a, b], [b, a], [a, b, { ...a, id: randomUUID() }], [a
     assert.deepEqual(result.results.map(row => row.unit_id), [key(safe)]);
     assert.equal(result.exact_count + result.alternative_count, 1);
   }
-  assert.deepEqual(requests, [safe.id]);
+  assert.deepEqual(requests, [safe.id, safe.id, safe.id]);
 }
 
 // The last member can be past the previous five-page cutoff.

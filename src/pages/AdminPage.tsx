@@ -14,6 +14,7 @@ import {
   type WaAutoApprove,
 } from "../lib/adminApi";
 import { AdminContext } from "../components/admin/AdminContext";
+import BrainTab from "../components/admin/BrainTab";
 import AgentUsageTab from "../components/admin/AgentUsageTab";
 import WhatsAppClicksTab from "../components/admin/WhatsAppClicksTab";
 import AutomationTab, { AutomationStatusBar } from "../components/admin/AutomationTab";
@@ -234,7 +235,7 @@ function LoginScreen({ onLogin }: { onLogin: (token: string, user: AdminUser) =>
   );
 }
 
-type Tab = "projects" | "media" | "units" | "developers" | "launches" | "articles" | "faq" | "approvals" | "users" | "agents" | "whatsapp" | "wainbox" | "waupdates" | "salesfacts" | "expertcards" | "developerinfo" | "adminmcp" | "phaselinks" | "wagate" | "wagroups" | "waapi";
+type Tab = "brain" | "projects" | "media" | "units" | "developers" | "launches" | "articles" | "faq" | "approvals" | "users" | "agents" | "whatsapp" | "wainbox" | "waupdates" | "salesfacts" | "expertcards" | "developerinfo" | "adminmcp" | "phaselinks" | "wagate" | "wagroups" | "waapi";
 
 /**
  * The admin tabs in 4 groups, so related pages sit next to each other and the bar never needs a
@@ -246,6 +247,7 @@ const NAV_GROUPS: { label: string; tabs: { tab: Tab; label: string; hint?: strin
     { tab: "projects", label: "المشاريع" },
     { tab: "developerinfo", label: "معلومات المطور", hint: "مرة واحدة لكل مطور: التأسيس والإدارة والمبيعات والتسليمات" },
     { tab: "expertcards", label: "تفاصيل المشروع", hint: "ثابتة لكل مشروع: السداد وسعر المتر والإيجار والعائد" },
+    { tab: "brain", label: "العقل", hint: "القواعد والدروس والإصدارات", ownerOnly: true },
     { tab: "salesfacts", label: "Offers and news", hint: "عروض وأخبار ليها ميعاد وبتخلص" },
     { tab: "launches", label: "أحدث العروض والطروحات" },
     { tab: "faq", label: "أسئلة المشاريع" },
@@ -553,6 +555,7 @@ function Dashboard({ token, user, onSignOut }: { token: string; user: AdminUser;
           {tab === "waupdates" && <ProjectUpdatesTab projects={projects} onChanged={refresh} />}
           {tab === "expertcards" && <ExpertCardsTab />}
           {tab === "developerinfo" && <DeveloperInfoTab />}
+          {tab === "brain" && isOwner && <BrainTab />}
           {tab === "salesfacts" && <SalesFactsTab projects={projects} />}
           {tab === "adminmcp" && isOwner && <AdminMcpTab />}
           {tab === "phaselinks" && <PhaseLinksTab />}

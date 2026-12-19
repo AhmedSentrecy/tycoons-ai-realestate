@@ -19,6 +19,9 @@ export async function openLocalDb() {
       $$ select win from public.units where id = $1 $$;
     grant select on public.units to service_role;
   `);
+  await db.exec(await readFile(new URL('../supabase/sql/unit_price_evidence.sql',import.meta.url),'utf8'));
+  // Only the local fixture owner supplies evidence. The migration sets no defaults.
+  await db.exec("alter table units alter column price_source_type set default 'owner', alter column price_source_date set default '2025-01-01', alter column price_confirmed_at set default clock_timestamp()");
   await db.exec(await readFile(new URL('../supabase/sql/unit_rough_monthly.sql',import.meta.url),'utf8'));
   return db;
 }
@@ -33,7 +36,7 @@ async function checks(db) {
     await db.query(`insert into units values ($1,'available',$2,$3,$4,$5,$6)
       on conflict (id) do update set starting_price=excluded.starting_price,
       down_payment_text=excluded.down_payment_text, installments_text=excluded.installments_text,
-      payment_plans=excluded.payment_plans, win=excluded.win`, [id, price, dp, term, JSON.stringify(plans), JSON.stringify(win)]);
+      payment_plans=excluded.payment_plans, win=excluded.win, price_confirmed_at=clock_timestamp()`, [id, price, dp, term, JSON.stringify(plans), JSON.stringify(win)]);
     const { rows: [{ v }] } = await db.query('select public.unit_rough_monthly($1) as v',[id]);
     if (typeof expected === 'number') {
       assert.equal(v.status, 'ok');

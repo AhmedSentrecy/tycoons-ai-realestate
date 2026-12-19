@@ -271,13 +271,28 @@ export function findRaises(items: RaiseInput[], groupsWithNotice: Set<string> = 
 export function matchPhase(raw: unknown, phases: string[]): string {
   const key = norm(raw);
   if (!key) return "";
-  for (const phase of phases) if (norm(phase) === key) return phase;
-  // "ESSE" == "ESSE Residences", "Sarai - Sheya" contains "Sheya" (names of 3+ letters only).
-  for (const phase of [...phases].sort((a, b) => norm(b).length - norm(a).length)) {
-    const name = norm(phase);
-    if (name.length >= 3 && key.length >= 3 && (key.includes(name) || name.includes(key))) return phase;
-  }
-  return "";
+  const names = [...new Set(phases)];
+  const exact = names.filter((name) => norm(name) === key);
+  if (exact.length) return exact.length === 1 ? exact[0] : "";
+  if (key.length < 3) return "";
+  // A partial spelling must identify one phase, irrespective of input order.
+  // Compare whole words so "Phase 1" cannot select "Phase 10".
+  const words = (value: unknown) => " " + text(value).toLowerCase().normalize("NFKD")
+    .replace(/\p{M}/gu, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+  const needle = words(raw);
+  const matches = names.filter((phase) => {
+    const name = words(phase);
+    return norm(phase).length >= 3 && (needle.includes(name) || name.includes(needle));
+  });
+  return matches.length === 1 ? matches[0] : "";
+}
+
+// Keep the raw name for the reviewer. An unmatched name in a project
+// with a known phase list must not become an implicit exact match.
+export function uncertainPhase(raw: unknown, spellings?: ReadonlyMap<string, string>): boolean {
+  if (!text(raw) || !spellings?.size) return false;
+  const matched = matchPhase(raw, [...spellings.keys()]);
+  return !matched || !spellings.get(matched);
 }
 
 // ---------- launches and offers (Dec 2026): top priority, not the unit rules ----------

@@ -73,19 +73,36 @@ assert.match(projectHtml, /اختار وحدتك واعرف خطة السداد/
 assert.doesNotMatch(projectHtml, /قارن المشاريع والوحدات العقارية/);
 assert.match(projectHtml, /<script type="module" src="\/assets\/app\.js"><\/script>/);
 
-// A 7.5-year term is 90 months, not the last integer before the word "years".
+// Project cards have the summary terms, not the unit's verified monthly and annual schedule.
 const clinicPlan = { ...unit, starting_price: 7100000, down_payment_text: "10%", installments_text: "7.5 years" };
 const clinicHtml = renderProjectStatic(shell, project, [clinicPlan]);
-assert.match(clinicHtml, /القسط الشهري التقريبي 71,000 جنيه/);
-assert.doesNotMatch(clinicHtml, /106,500 جنيه/);
+assert.match(clinicHtml, /مقدم 10% · 7\.5 سنوات/);
+assert.doesNotMatch(clinicHtml, /71,000 جنيه|106,500 جنيه|القسط الشهري/);
 for (const term of ["5–7 years", "up to 7.5 years", "cash", "7.5 years with annual bulk payments"]) {
   const unresolved = renderProjectStatic(shell, project, [{ ...clinicPlan, installments_text: term }]);
-  assert.doesNotMatch(unresolved, /القسط الشهري التقريبي/, term);
+  assert.doesNotMatch(unresolved, /القسط الشهري/, term);
 }
+const plain = { ...unit, id: "22222222-2222-4222-8222-222222222222", starting_price: 10542560, down_payment_text: "5%" };
+const facts = (html) => html.match(/<dl\b[^>]*>[\s\S]*?<\/dl>/)?.[0];
+const summary = facts(renderProjectStatic(shell, project, [plain]));
+assert.match(summary, /10,542,560 جنيه/);
+assert.match(summary, /datetime="2026-08-03"/);
+for (const [down, expected] of [["5%", "مقدم 5% · 8 سنوات"], ["5% + 5% after 3 months", "5% + 5% بعد 3 شهور · 8 سنوات"], ["", ""]]) {
+  const html = renderProjectStatic(shell, project, [{ ...plain, down_payment_text: down, installments_text: down ? "8 years" : "" }]);
+  assert.equal(facts(html), summary);
+  const card = html.split('id="units"')[1].split("</details>")[0];
+  assert.match(card, /120 م² · 10,542,560 جنيه/);
+  assert.match(card, /href="\/units\/22222222-apartment-2-bedrooms-project-alpha"/);
+  assert.match(card, /data-wa-source="project-unit"/);
+  if (expected) assert.ok(card.includes(expected));
+  else assert.doesNotMatch(card, /% ·|8 سنوات/);
+  assert.doesNotMatch(card, /104,327|القسط الشهري|أقساط متساوية/);
+}
+const projectReact = require("node:fs").readFileSync(require.resolve("../src/pages/ProjectPage.tsx"), "utf8");
+assert.doesNotMatch(projectReact, /monthlyUnitEstimate|monthlyInstallment|احسب القسط|اعرض المقدم والقسط/);
 const { showcaseHtml } = require("../netlify/functions/_project-showcase.cjs");
 const englishPlan = showcaseHtml({ slug: "the-ark-west--the-ark-development", units: [{ ...clinicPlan, installments_text: "٧٫٥ سنوات" }], lang: "en" });
-assert.match(englishPlan, /data-term="7.5 years"/);
-assert.doesNotMatch(englishPlan, /data-term="5 years"/);
+assert.doesNotMatch(englishPlan, /data-term=|data-tsc-totalpct|data-tsc-cta/, "no plan calculators from marketing data");
 
 const localizedHtml = renderProjectStatic(shell, {
   ...project,
@@ -158,15 +175,31 @@ assert.doesNotMatch(
 );
 
 // The confirmed plan and running offer reach the built page too (17 Dec 2026): it is what crawlers and the first paint read.
-const paidHtml = renderUnitStatic(shell, unit, project, [sibling], { payment: {
+const paidUnit = () => renderUnitStatic(shell, unit, project, [sibling], { payment: {
   base: [{ method: "installments", years: 12, discount_pct: 0, down_payment_pct: 1.5, text: "المقدم 1.5%، وبعد شهر 1.5%، والباقي على 12 سنة" }],
   offers: [{ method: "installments", years: 13, discount_pct: 0, down_payment_pct: 1.5, valid_until: "2099-12-31", text: "عرض لحد 31 ديسمبر (13 سنة بدل 12 سنة): المقدم 1.5%، والباقي على 13 سنة" }],
 } });
+const paidHtml = paidUnit();
 assert.match(paidHtml, /id="payment-now"/);
 assert.match(paidHtml, /عرض لحد 31 ديسمبر \(13 سنة بدل 12 سنة\)<\/strong>/);
 assert.equal((paidHtml.match(/إيه خطة السداد المتاحة؟/g) || []).length, 2, "one payment question, on the page and in its schema");
 assert.match(paidHtml, /"text":"المقدم 1\.5%، وبعد شهر 1\.5%، والباقي على 12 سنة\. وفيه عرض/);
 assert.doesNotMatch(unitHtml, /payment-now/);
+
+const previousMode = process.env.TYCOONS_BRAIN_URL;
+try {
+  process.env.TYCOONS_BRAIN_URL = "http://127.0.0.1:1/offline";
+  const linkedProject = renderProjectStatic(shell, { ...project, offers: [{ title_ar: "عرض ثابت", active:true }] }, [unit]);
+  for (const linked of [paidUnit(), linkedProject]) {
+    assert.match(linked, /Project Alpha/);
+    assert.match(linked, /assets\/app\.js/);
+    assert.doesNotMatch(linked, /عرض ثابت|عرض لحد 31 ديسمبر|1\.5%|payment-now|InStock|"price"|"offers"/);
+    assert.ok(!linked.includes(String(unit.starting_price)));
+  }
+} finally {
+  if (previousMode === undefined) delete process.env.TYCOONS_BRAIN_URL;
+  else process.env.TYCOONS_BRAIN_URL = previousMode;
+}
 
 const unitHtmlNoSiblings = renderUnitStatic(shell, unit, project, []);
 assert.doesNotMatch(unitHtmlNoSiblings, /بدائل قريبة/);

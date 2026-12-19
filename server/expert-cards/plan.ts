@@ -16,10 +16,20 @@ export class PlanError extends Error {
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json => !!value && typeof value === "object" && !Array.isArray(value);
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim());
-const num = (value: unknown) => {
-  if (value === null || value === undefined || value === "") return null;
-  const n = typeof value === "number" ? value : Number(String(value).replace(/[^\d.\-]/g, ""));
+const blank = (value: unknown) => value == null || value === "";
+// Accept a single decimal, never concatenate digits from several deposits.
+const num = (value: unknown, percent = false) => {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string") return null;
+  let literal = value.trim().replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/٫/g, ".");
+  if (percent) literal = literal.replace(/[%٪]$/, "").trim();
+  if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(literal)) return null;
+  const n = Number(literal);
   return Number.isFinite(n) ? n : null;
+};
+const percentage = (value: unknown) => {
+  const n = num(value, true);
+  return n !== null && n >= 0 && n <= 100 ? n : null;
 };
 const round1 = (n: number) => Math.round(n * 10) / 10;
 export const FREQUENCIES = ["monthly", "quarterly", "semiannual", "annual"];
@@ -43,16 +53,20 @@ export interface PlanSummary {
 
 export function checkPlan(input: unknown): { plan: PaymentPlan; summary: PlanSummary } {
   if (!isObject(input)) throw new PlanError("plan_invalid");
-  const down = num(input.down_payment_pct);
+  const down = percentage(input.down_payment_pct);
   const handoverYears = num(input.handover_after_years);
-  const yearly = Array.isArray(input.yearly_pct) ? input.yearly_pct.map(num) : [];
-  const atHandover = num(input.handover_payment_pct) ?? 0;
-  if (down === null || down < 0 || down > 100) throw new PlanError("plan_down_payment");
+  const yearly = Array.isArray(input.yearly_pct) ? Array.from(input.yearly_pct, percentage) : [];
+  const atHandover = blank(input.handover_payment_pct) ? 0 : percentage(input.handover_payment_pct);
+  const discount = percentage(input.cash_discount_pct);
+  if (down === null) throw new PlanError("plan_down_payment");
   if (handoverYears === null || handoverYears < 0 || handoverYears > 15) throw new PlanError("plan_handover");
-  if (!yearly.length || yearly.some((x) => x === null || x < 0 || x > 100)) throw new PlanError("plan_yearly");
-  const years = yearly as number[];
-  const total = round1(down + years.reduce((a, b) => a + b, 0) + atHandover);
-  if (Math.abs(total - 100) > 1.5) throw new PlanError("plan_total_not_100", String(total));
+  if (atHandover === null) throw new PlanError("plan_handover_payment");
+  if (!blank(input.cash_discount_pct) && (discount === null || discount >= 100)) throw new PlanError("plan_cash_discount");
+  if (!yearly.length || !yearly.every((x): x is number => x !== null)) throw new PlanError("plan_yearly");
+  const years = yearly;
+  // Check the unrounded schedule. Only allow floating-point noise in percentage points.
+  const total = down + years.reduce((a, b) => a + b, 0) + atHandover;
+  if (Math.abs(total - 100) > 1e-9) throw new PlanError("plan_total_not_100", String(total));
   // Years before handover are paid in full; a part year counts in proportion.
   const whole = Math.floor(handoverYears);
   const part = handoverYears - whole;
@@ -66,11 +80,11 @@ export function checkPlan(input: unknown): { plan: PaymentPlan; summary: PlanSum
       handover_payment_pct: atHandover,
       frequency: FREQUENCIES.includes(text(input.frequency)) ? text(input.frequency) : "quarterly",
       backloaded: Boolean(input.backloaded),
-      cash_discount_pct: num(input.cash_discount_pct),
+      cash_discount_pct: discount,
       notes: text(input.notes).slice(0, 600),
     },
     summary: {
-      total_pct: total,
+      total_pct: round1(total),
       paid_until_handover_pct: round1(down + beforeHandover + atHandover),
       first_year_after_handover_pct: round1(firstAfter),
       years: years.length,

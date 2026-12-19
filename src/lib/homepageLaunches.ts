@@ -1,5 +1,7 @@
 // Homepage «طروحات عقارية جديدة» carousel: the projects the admin picked (projects.targeting.homepage_launch),
 // with live prices from available units. Falls back to the built-in list when nothing is picked.
+import { brainLinked } from "./brainLinked";
+import { checkedListings } from "./checkedListings";
 import type { Project } from "@/data/projects";
 import { arabicField } from "@/lib/arabicFields";
 import { deliveryYear } from "../../netlify/functions/_page-consistency.cjs";
@@ -71,7 +73,9 @@ function launchSpecs(details: unknown) {
 export async function loadHomepageLaunches(): Promise<Project[]> {
   // Live launches from the WhatsApp groups (project_offers, kind launch) come first, then the admin's picks.
   const today = new Date().toISOString().slice(0, 10);
-  const launchRows = await rest("project_offers", new URLSearchParams({
+  // A marketing row is neither current inventory nor proof of a launch.
+  // Linked cards use the admin pick for order and artwork only.
+  const launchRows = brainLinked ? [] : await rest("project_offers", new URLSearchParams({
     select: "project_id,details,valid_until,created_at",
     kind: "eq.launch",
     active: "eq.true",
@@ -96,19 +100,30 @@ export async function loadHomepageLaunches(): Promise<Project[]> {
   if (!projects.length) return [];
   const ids = projects.map((row) => text(row.id)).filter(Boolean);
   const units = await rest("units", new URLSearchParams({
-    select: "project_id,unit_type,bedrooms_text,area_sqm,starting_price,delivery_text",
+    select: "id,project_id,phase,unit_type,bedrooms_text,area_sqm,starting_price,delivery_text",
     availability_status: "eq.available",
     project_id: `in.(${ids.join(",")})`,
     limit: "1000",
   })).catch(() => [] as Row[]);
+  // Verify only the candidate minimum of each card. Drop an invalid minimum
+  // instead of promoting an unchecked launch estimate or a more expensive row.
+  const candidates = projects.flatMap(p => units.filter(u => u.project_id === p.id && num(u.starting_price) > 0)
+    .sort((a,b)=>num(a.starting_price)-num(b.starting_price)).slice(0,1)
+    .map(u => ({ id:text(u.id), starting_price:num(u.starting_price), project_id:text(p.id),
+      project_name:text(p.name), project_slug:text(p.slug), developer:text(p.developer),
+      unit_type:text(u.unit_type), phase:text(u.phase), bedrooms_text:text(u.bedrooms_text),
+      area_sqm:num(u.area_sqm), delivery_text:text(u.delivery_text) })));
+  const verified = new Map((brainLinked ? await checkedListings(candidates) : [])
+    .map(u => [u.project_id, u]));
   return projects
+    .filter(row => !brainLinked || verified.has(text(row.id)))
     .map((row) => {
       const launch = ((row.targeting as Row | null)?.homepage_launch ?? {}) as Row;
-      const own = units.filter((unit) => text(unit.project_id) === text(row.id));
+      const own: Row[] = brainLinked ? [verified.get(text(row.id))!] : units.filter((unit) => text(unit.project_id) === text(row.id));
       const launchRow = launchById.get(text(row.id));
       const prices = own.map((unit) => num(unit.starting_price)).filter((value) => value > 0);
       const launchMin = launchRow ? launchStartPrice(launchRow.details) : 0;
-      const min = launchMin || (prices.length ? Math.min(...prices) : 0);
+      const min = brainLinked ? verified.get(text(row.id))?.starting_price || 0 : launchMin || (prices.length ? Math.min(...prices) : 0);
       const location = text(row.location);
       const [, regionSlug, areaAr] = AREAS.find(([pattern]) => pattern.test(location)) ?? [null, "new-cairo", location];
       const types = own.map((unit) => text(unit.unit_type)).filter(Boolean);
@@ -118,14 +133,14 @@ export async function loadHomepageLaunches(): Promise<Project[]> {
         id: text(row.id),
         projectSlug: text(row.slug) || undefined,
         image: text(launch.image_url) || text(row.image_url) || gallery || "/images/project-apartment.webp",
-        badge: launchRow ? "طرح جديد" : text(launch.badge) || "جديد",
+        badge: brainLinked ? "مشروع" : launchRow ? "طرح جديد" : text(launch.badge) || "جديد",
         type: arabicField(commonType, commonType) || "وحدات",
         typeEn: commonType || "Units",
         developer: text(row.developer),
         title: text(row.name),
         location: areaAr,
         regionSlug,
-        price: min ? `${(Math.round((min / 1e6) * 10) / 10).toString()} مليون جنيه` : "السعر عند الطلب",
+        price: min ? `${brainLinked ? min / 1e6 : Math.round((min / 1e6) * 10) / 10} مليون جنيه` : "السعر عند الطلب",
         priceM: min / 1e6,
         beds: own.length || !launchRow ? range(own.map((unit) => num(String(unit.bedrooms_text ?? "").match(/\d+/)?.[0]))) : range(launchSpecs(launchRow.details).beds),
         area: own.length || !launchRow ? range(own.map((unit) => Math.round(num(unit.area_sqm))), " م²") : range(launchSpecs(launchRow.details).areas, " م²"),

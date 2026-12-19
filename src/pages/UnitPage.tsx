@@ -1,3 +1,5 @@
+import { watchEvidence, evidenceAvailable } from "@/lib/evidenceRefresh";
+import { brainLinked } from "@/lib/brainLinked";
 import { sizedImage } from "@/lib/images";
 import { G_VILLA_ROWS, gVillaDefinition, isGVilla } from "@/lib/gVilla";
 import { useSiteSky } from "@/lib/useSiteSky";
@@ -28,7 +30,7 @@ import { arabicField } from "@/lib/arabicFields";
 import { areaFor, areaFacts, computeUnitStats, rankClause, pick } from "@/lib/unitContent";
 import { unitTitle } from "../lib/unitTitle";
 import { fitTitle } from "@/lib/fitTitle";
-import ServerHtmlOr from "@/components/ServerHtmlOr";
+
 import PageStructuredData from "@/components/PageStructuredData";
 import { bookingLabel } from "@/lib/booking";
 
@@ -89,24 +91,49 @@ export default function UnitPage() {
   const [unit, setUnit] = useState<UnitPageData | null>(null);
   const [siblings, setSiblings] = useState<SiblingUnitRow[]>([]);
   const [loadedId, setLoadedId] = useState("");
+  const [unverified, setUnverified] = useState(false);
   const [imageIndex, setImageIndex] = useState(0);
 
   useEffect(() => {
-    let active = true;
-    void loadUnitPage(id)
-      .then(async (data) => {
-        if (!active) return;
+    let generation = 0;
+    const reload = async () => {
+      const turn = ++generation;
+      setLoadedId("");
+      setUnit(null);
+      setSiblings([]);
+      try {
+        const data = await loadUnitPage(id);
+        if (turn !== generation) return;
+        setUnverified(false);
         setUnit(data);
+        setLoadedId(id);
         if (data?.project_id) {
           const rows = await loadUnitSiblings(data.project_id, data.id).catch(() => []);
-          if (active) setSiblings(rows);
-        } else {
-          setSiblings([]);
+          if (turn === generation) setSiblings(rows);
         }
-      })
-      .catch(() => active && setUnit(null))
-      .finally(() => active && setLoadedId(id));
-    return () => { active = false; };
+      } catch {
+        if (turn !== generation) return;
+        setUnit(null);
+        setUnverified(true);
+        setLoadedId(id);
+      }
+    };
+    const focus = () => {
+      if (!evidenceAvailable() || navigator.onLine === false || document.hidden) {
+        generation++;
+        setUnit(null); setSiblings([]); setUnverified(true); setLoadedId(id);
+      } else void reload();
+    };
+    focus();
+    const unwatch = watchEvidence(focus);
+    for (const event of ["focus", "online", "offline", "pageshow"]) window.addEventListener(event, focus);
+    document.addEventListener("visibilitychange", focus);
+    return () => {
+      generation++;
+      unwatch();
+      for (const event of ["focus", "online", "offline", "pageshow"]) window.removeEventListener(event, focus);
+      document.removeEventListener("visibilitychange", focus);
+    };
   }, [id]);
 
   const loading = loadedId !== id;
@@ -132,8 +159,8 @@ export default function UnitPage() {
     // Legacy UUID links and outdated words: show the one readable URL in the address bar.
     if (window.location.pathname.replace(/\/+$/, "") !== canonicalPath) window.history.replaceState(window.history.state, "", canonicalPath + window.location.search + window.location.hash);
     const unitType = arabicField(unit.unit_type);
-    const title = fitTitle(unitTitle(unitType, unit.bedrooms_text, unit.area_sqm, unit.project_name, unit.starting_price));
-    const description = `${unitType} في ${unit.project_name} بسعر يبدأ من ${formatPrice(unit.starting_price)} جنيه. اعرف المساحة وخطة السداد والتشطيب.`;
+    const title = fitTitle(unitTitle(unitType, unit.bedrooms_text, unit.area_sqm, unit.project_name, brainLinked ? null : unit.starting_price));
+    const description = brainLinked ? `${unitType} في ${unit.project_name}. راجع تفاصيل الوحدة والسعر الحالي وخطة السداد.` : `${unitType} في ${unit.project_name} بسعر يبدأ من ${formatPrice(unit.starting_price)} جنيه. اعرف المساحة وخطة السداد والتشطيب.`;
     document.title = title;
     setMeta('meta[name="description"]', "content", description);
     setMeta('link[rel="canonical"]', "href", pageUrl);
@@ -142,13 +169,13 @@ export default function UnitPage() {
     setMeta('meta[property="og:url"]', "content", pageUrl);
   }, [unit]);
 
-  if (loading) return <ServerHtmlOr><main className="grid min-h-screen place-items-center bg-[#f4f6fa]"><p className="font-bold">جاري تحميل الوحدة…</p></main></ServerHtmlOr>;
-  if (!unit) return <main className="grid min-h-screen place-items-center bg-[#f4f6fa] px-5 text-center"><div><p className="text-xl font-bold">الوحدة غير متاحة</p><Link to="/" className="mt-4 inline-block text-[#b47c17] underline">ارجع للرئيسية</Link></div></main>;
+  if (loading) return <main className="grid min-h-screen place-items-center bg-[#f4f6fa]"><p className="font-bold">جاري تحميل الوحدة…</p></main>;
+  if (!unit) return <main className="grid min-h-screen place-items-center bg-[#f4f6fa] px-5 text-center"><div><p className="text-xl font-bold">{unverified ? "تعذّر تأكيد بيانات الوحدة دلوقتي. جرّب تاني." : "الوحدة غير متاحة"}</p><Link to="/" className="mt-4 inline-block text-[#b47c17] underline">ارجع للرئيسية</Link></div></main>;
 
   const pageUrl = `${SITE_URL}${unitPath(unit)}`;
   const unitTypeAr = arabicField(unit.unit_type);
   const projectUrl = unit.project_slug ? `${SITE_URL}/projects/${unit.project_slug}` : SITE_URL;
-  const inquiry = unitInquiry(unit, unit.project_slug);
+  const inquiry = unitInquiry(unit, unit.project_slug, "ar", brainLinked);
   const area = areaFor(unit.location);
   const facts = areaFacts(area.slug);
   const stats = computeUnitStats(unit.starting_price, unit.area_sqm, siblings);
@@ -174,13 +201,20 @@ export default function UnitPage() {
     delivery: arabicField(unit.delivery_text, "يتأكد مع المطور"),
     installments: arabicField(unit.installments_text, "تُحدَّد حسب المشروع"),
   };
-  const intro = pick(UNIT_INTRO_BANK, seed, "intro")(introVars) || unit.description;
+  const intro = brainLinked
+    ? [unit.project_name, unit.developer, area.ar, introVars.price,
+        unit.finishing && arabicField(unit.finishing, ""), unit.delivery_text && arabicField(unit.delivery_text, "")]
+      .filter(Boolean).join(" · ")
+    : pick(UNIT_INTRO_BANK, seed, "intro")(introVars) || unit.description;
   const alternates = [...siblings]
     .sort((a, b) => Math.abs(a.starting_price - unit.starting_price) - Math.abs(b.starting_price - unit.starting_price))
     .slice(0, 4);
-  const gVilla = isGVilla(unit.unit_type) ? gVillaDefinition(unit.project_slug, unit.project_name) : "";
+  const gVilla = !brainLinked && isGVilla(unit.unit_type) ? gVillaDefinition(unit.project_slug, unit.project_name) : "";
   const faqName = `${unitTypeAr} في ${unit.project_name}`;
-  const faq: Array<[string, string]> = [
+  const faq: Array<[string, string]> = brainLinked ? [
+    [`كام سعر ${faqName}؟`, [introVars.price, unit.last_updated_at].filter(Boolean).join(" · ")],
+    ...(payment.base.length ? [["إيه خطة السداد المؤكدة للوحدة؟", plansText] as [string, string]] : []),
+  ] : [
     ...(gVilla ? [["يعني إيه جي فيلا (G-Villa)؟", gVilla] as [string, string]] : []),
     [
       `كام سعر ${unitTypeAr} في ${unit.project_name}؟`,
@@ -191,7 +225,7 @@ export default function UnitPage() {
     ["امتى الاستلام؟", deliveryAnswerAr(faqName, unit.delivery_text ? arabicField(unit.delivery_text, "") : "")],
     [`هل ${area.ar} مكان مناسب للسكن أو الاستثمار؟`, facts.buyerNote],
   ];
-  if (siblings.length > 0) {
+  if (!brainLinked && siblings.length > 0) {
     faq.push([`فيه بدائل تانية في ${unit.project_name}؟`, `أيوه، عندنا ${siblings.length} وحدة تانية متاحة حاليًا في نفس المشروع بمساحات وأسعار مختلفة — شوف الجدول أسفل أو صفحة المشروع الكاملة.`]);
   }
   const structuredData = {
@@ -308,11 +342,21 @@ export default function UnitPage() {
         <p className="mt-3 text-sm text-[#7b877f]">قبل ما تحجز اسأل عن نموذج الجي فيلا بالتحديد: ليها جنينة خاصة ولا روف، ومدخلها مستقل ولا مشترك.</p>
       </section>}
 
-      <section className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">
-        <h2 className="text-2xl font-extrabold">عن المنطقة — {area.ar}</h2>
-        <p className="mt-4 font-light leading-loose text-[#556070]">{facts.context}</p>
-        <p className="mt-2 text-sm text-[#7b877f]">{facts.buyerNote}</p>
-      </section>
+      {brainLinked ? unit.reviewedFacts.map((row, i) => (
+        <section key={i} className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">
+          <h2 className="text-2xl font-extrabold">{row.scope === "phase" ? "مرحلة " + row.phase : "عن المشروع"}</h2>
+          <p className="mt-4 font-light leading-loose text-[#556070]">{row.statement}</p>
+          <p className="mt-2 text-sm text-[#556070]">
+            {row.evidence.sourceType === "whatsapp" ? "رسالة مطوّر راجعها المالك" : "تأكيد المالك"} · {row.evidence.confirmedAt}
+          </p>
+        </section>
+      )) : (
+        <section className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">
+          <h2 className="text-2xl font-extrabold">عن المنطقة — {area.ar}</h2>
+          <p className="mt-4 font-light leading-loose text-[#556070]">{facts.context}</p>
+          <p className="mt-2 text-sm text-[#7b877f]">{facts.buyerNote}</p>
+        </section>
+      )}
 
       {alternates.length > 0 && (
         <section className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">

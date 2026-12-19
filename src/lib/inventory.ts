@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { evidenceGeneration, watchEvidence, evidenceAvailable } from "./evidenceRefresh";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { publicUnit, canonicalProjectSlug } from "../../netlify/functions/_inventory-facts.cjs";
 
-const viteEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {};
+// Only public Supabase configuration. Never embed a server token in this module.
+const viteEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ??
+  (typeof window === "undefined" ? (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env : undefined) ?? {};
 
 const SUPABASE_URL =
   viteEnv.VITE_SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
@@ -70,7 +73,7 @@ interface InventoryCache {
 }
 
 let cache: InventoryCache | null = null;
-let pending: { generation: number; promise: Promise<InventoryUnit[]> } | null = null;
+let pending: { evidence: number; generation: number; promise: Promise<InventoryUnit[]> } | null = null;
 let loadGeneration = 0;
 
 function text(value: unknown): string {
@@ -125,7 +128,7 @@ function normalizeUnit(row: Record<string, unknown>): InventoryUnit | null {
     brochure_url: text(row.brochure_url),
     video_url: text(row.video_url),
     last_updated_at: text(row.last_updated_at),
-    source_type: "developer_data",
+    source_type: "inventory",
     images: parseImages(imageUrl, galleryUrls),
   };
 }
@@ -178,8 +181,14 @@ function ambiguityNotice(rows: InventoryUnit[]): string {
 
 // Build this once per full inventory snapshot, before search groups the
 // cheapest units. Never rejoin a search result to a different source row.
+// Share in-flight reads only. A completed list may contain an old price, a
+// removed listing or a now ambiguous ID. Re-read it for each new MCP request.
+export function currentInventory(): Promise<InventoryUnit[]> {
+  return pending?.evidence === evidenceGeneration() ? pending.promise : loadInventory(true);
+}
+
 export async function loadMcpInventory(): Promise<McpInventory> {
-  const all = await loadInventory();
+  const all = await currentInventory();
   const current = cache?.units === all ? cache : null;
   if (current?.mcp) return current.mcp;
 
@@ -248,7 +257,7 @@ async function readUnitRows(url: string, budget?: ReadBudget): Promise<Record<st
     try {
       response = await fetch(url, {
         headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Accept: "application/json" },
-        signal: budget?.signal,
+        cache: "no-store", signal: budget?.signal,
       });
       if (!response.ok) throw new Error(`inventory ${response.status}`);
       return await response.json();
@@ -325,7 +334,7 @@ async function fetchProjectSlugs(signal?: AbortSignal): Promise<Map<string, Proj
         offset: String(offset),
       });
       const response = await fetch(`${SUPABASE_URL}/rest/v1/projects?${params.toString()}`, {
-        signal,
+        cache: "no-store", signal,
         headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Accept: "application/json" },
       });
       if (!response.ok) return map;
@@ -344,8 +353,11 @@ async function fetchProjectSlugs(signal?: AbortSignal): Promise<Map<string, Proj
 }
 
 export async function loadInventory(force = false): Promise<InventoryUnit[]> {
-  if (!force && cache && inventoryCacheIsFresh(cache.expiresAt)) return cache.units;
-  if (!force && pending) return pending.promise;
+  // Share an in-flight request only. Freshness metadata is not permission
+  // to return stored commercial terms to a later user interaction.
+  const evidence = evidenceGeneration();
+  if (!evidenceAvailable()) throw Error("Review connection unavailable");
+  if (!force && pending?.evidence === evidence) return pending.promise;
 
   const generation = ++loadGeneration;
   const server = typeof window === "undefined";
@@ -382,6 +394,7 @@ export async function loadInventory(force = false): Promise<InventoryUnit[]> {
     const fetchedAt = Date.now();
     const sourceLastUpdatedAt = units.reduce((latest, unit) => unit.last_updated_at > latest ? unit.last_updated_at : latest, "");
     const revision = `${fetchedAt}:${units.length}:${sourceLastUpdatedAt}`;
+    if (evidence !== evidenceGeneration() || !evidenceAvailable()) throw Error("Inventory changed");
     if (inventoryRequestIsCurrent(generation, loadGeneration)) cache = { units, fetchedAt, expiresAt: fetchedAt + CACHE_TTL_MS, revision, sourceLastUpdatedAt };
     return units;
   })().finally(() => {
@@ -389,7 +402,7 @@ export async function loadInventory(force = false): Promise<InventoryUnit[]> {
     projects?.abort();
     if (pending?.generation === generation) pending = null;
   });
-  pending = { generation, promise };
+  pending = { evidence, generation, promise };
 
   return promise;
 }
@@ -407,52 +420,53 @@ export function inventoryFreshness(units: InventoryUnit[] = cache?.units ?? []) 
 }
 
 export function useInventory() {
-  const [units, setUnits] = useState<InventoryUnit[]>(cache?.units ?? []);
-  const [loading, setLoading] = useState(!cache);
+  const [units, setUnits] = useState<InventoryUnit[]>([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const version = useRef(0);
   const refresh = useCallback(async (force = false) => {
-    setLoading(true);
+    const request = ++version.current;
     setError("");
     try {
-      const next = await loadInventory(force);
+      const next = await (force ? loadInventory(true) : currentInventory());
+      if (request !== version.current) return [];
       setUnits(next);
+      return next;
     } catch {
-      setError("تعذّر تحميل المخزون العقاري دلوقتي");
+      if (request === version.current) {
+        setUnits([]);
+        setError("تعذّر تحميل المخزون العقاري دلوقتي");
+      }
+      return [];
     } finally {
-      setLoading(false);
+      if (request === version.current) setLoading(false);
     }
   }, []);
-  const ensureFresh = useCallback(async () => {
-    const next = await loadInventory(false);
-    setUnits(next);
-    return next;
-  }, []);
+  const ensureFresh = useCallback(() => refresh(), [refresh]);
 
   useEffect(() => {
-    let active = true;
-    void loadInventory(false)
-      .then((next) => {
-        if (!active) return;
-        setUnits(next);
-        setLoading(false);
-      })
-      .catch(() => {
-        if (!active) return;
-        setError("تعذّر تحميل المخزون العقاري دلوقتي");
-        setLoading(false);
-      });
+    const reload = () => { void refresh(); };
+    const unwatch = watchEvidence(() => {
+      setUnits([]);
+      setLoading(evidenceAvailable());
+      reload();
+    });
+    reload();
+    window.addEventListener("focus", reload);
     return () => {
-      active = false;
+      version.current++;
+      unwatch();
+      window.removeEventListener("focus", reload);
     };
-  }, []);
+  }, [refresh]);
 
   return {
     units,
     stats: inventoryStats(units),
     loading,
     error,
-    refresh: () => refresh(true),
+    refresh: async () => { setLoading(true); await refresh(true); },
     ensureFresh,
   };
 }

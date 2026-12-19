@@ -1,4 +1,5 @@
 "use strict";
+const brainPages = require("../lib/brain/server-pages.cjs");
 const { correctIcityGuide } = require("./_icity-guide.cjs");
 
 const {
@@ -15,8 +16,9 @@ const {
   renderDevelopersIndex,
   renderProject,
   renderUnit,
-  fetchUnitPlans,
+
   renderCollection,
+  matchedDeveloperProjects,
   renderApartments,
   renderPriceReport,
   guideUsesLive,
@@ -29,11 +31,12 @@ const {
   unitPath,
   findUnitByParam,
 } = require("./_seo-utils.cjs");
-const { fetchPaymentWindow } = require("./_payment-window-fetch.cjs");
+const { fetchMcpPayment } = require("./_payment-window-fetch.cjs");
 const { attachPublishedGuides, isProjectGuideArticle } = require("./_localized-project-content.cjs");
 const { projectForRemovedUnit, parseUnitParam } = require("./_unit-url.cjs");
 const { mergedArticleTarget, withoutMergedArticles } = require("./_merged-articles.cjs");
 const { renderTool, renderToolsIndex } = require("./_tools.cjs");
+const { serverPageUnits } = require("./_inventory-facts.cjs");
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const SUPABASE_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || "sb_publishable_6VFTijqKQB6RD7nIsSj_JQ_eEdoibGg";
@@ -103,6 +106,7 @@ async function fetchEditorialExtras(article) {
 
 // Live launches for the area / developer boxes (a failed read leaves the box out).
 function fetchLaunchOffers() {
+  if (brainPages.linked()) return Promise.resolve([]);
   return fetchRest("project_offers", { select: "project_id,kind,title_ar,valid_until,active,details", kind: "eq.launch", active: "eq.true", limit: "100" });
 }
 
@@ -172,7 +176,7 @@ exports.handler = async function handler(event) {
 
   const slug = decodeURIComponent(rawSlug.replace(/^\/+|\/+$/g, ""));
 
-  try {
+  async function render() {
     let html = null;
     if (type === "guide") {
       // An article merged into one strong page 301s there (netlify.toml catches it first; this
@@ -204,7 +208,7 @@ exports.handler = async function handler(event) {
         const [units, projectsMeta] = await Promise.all([fetchUnits(), fetchProjectsMeta().catch(() => [])]);
         live = groupProjects(units, projectsMeta);
       }
-      html = renderStaticPage(slug, live);
+      html = renderStaticPage(slug, live, brainPages.linked() && slug === "faq" ? await brainPages.publicAnswers() : []);
     }
     if (type === "report") html = renderPriceReport(slug, lang);
     if (type === "guides") {
@@ -218,36 +222,41 @@ exports.handler = async function handler(event) {
       html = renderGuidesIndex(lang, articles, projectsForGuides, projectIdsWithUnits);
     }
     if (!["guide", "guides", "static", "report"].includes(type)) {
-      const [units, projectsMeta] = await Promise.all([
+      const [fetchedUnits, projectsMeta] = await Promise.all([
         fetchUnits(),
         fetchProjectsMeta({ strict: type === "project" }),
         fetchDevelopers(),
       ]);
+      // Preserve the identity-only fallback for unproven rows. A unit
+      // page also requires its own fresh MCP payment check below.
+      const units = type === "unit" || fetchedUnits.every(brainPages.checkedUnit)
+        ? fetchedUnits : serverPageUnits(fetchedUnits, brainPages.linked());
       const projects = groupProjects(units, projectsMeta);
       setLiveApartmentAreas(projects);
       if (type === "home") {
-        const articles = await fetchRest("published_editorial_articles", { select: "title,slug,language,published_at,project_id", language: `eq.${lang}`, order: "published_at.desc", limit: "6" });
-        html = renderDirectory(projects, lang, articles);
+        const articles = brainPages.linked() ? [] : await fetchRest("published_editorial_articles", { select: "title,slug,language,published_at,project_id", language: `eq.${lang}`, order: "published_at.desc", limit: "6" });
+        html = renderDirectory(projects, lang, articles, brainPages.linked() && lang === "ar" ? await brainPages.publicAnswers() : []);
       }
       if (type === "areas-index") html = renderAreasIndex(projects, lang);
       if (type === "developers-index") html = renderDevelopersIndex(projects, lang);
       if (type === "price-index") html = renderPriceIndex(projects, lang);
       if (type === "author") html = renderAuthorPage(projects);
       if (type === "launches") {
-        const offers = await fetchRest("project_offers", { select: "project_id,kind,title_ar,body_ar,valid_until,created_at,updated_at,active,details", active: "eq.true", order: "created_at.desc", limit: "200" });
+        const offers = brainPages.linked() ? await brainPages.reviewedOffers(projects) : await fetchRest("project_offers", { select: "project_id,kind,title_ar,body_ar,valid_until,created_at,updated_at,active,details", active: "eq.true", order: "created_at.desc", limit: "200" });
         html = renderLaunches(projects, offers);
       }
       if (type === "project") {
         const hasCanonicalProject = projectsMeta.some((project) =>
           String(project.slug || "").trim() === slug);
         const projectRow = projectsMeta.find((project) => String(project.slug || "").trim() === slug);
-        const recent = projectRow?.id
+        const recent = !brainPages.linked() && projectRow?.id
           ? await fetchRest("published_editorial_articles", { select: "*", project_id: `eq.${projectRow.id}`, language: `eq.${lang}`, order: "published_at.desc", limit: "5" })
           : [];
         // A writing-tool project guide becomes this page's own guide (title, H1, sections, FAQ);
         // otherwise the newest article is embedded under the page as before.
         const project = projects.find((item) => item.slug === slug);
-        if (project) attachPublishedGuides([project], recent, project.units?.length ? new Set([String(project.id)]) : new Set());
+        if (project && brainPages.linked()) project.reviewed = await brainPages.reviewedFacts(project);
+        if (project && !brainPages.linked()) attachPublishedGuides([project], recent, project.units?.length ? new Set([String(project.id)]) : new Set());
         const article = recent.find((item) => !isProjectGuideArticle(item)) || null;
         // A project row saved without a slug still has live units grouped under a slug built from
         // its name. The directory links that slug, so render it instead of returning a 404.
@@ -262,8 +271,15 @@ exports.handler = async function handler(event) {
         if (canonical && `/units/${slug}` !== canonical) {
           return { statusCode: 301, headers: { ...CACHE_HEADERS, location: canonical }, body: "" };
         }
-        const [plans, payment] = unit ? await Promise.all([fetchUnitPlans(unit.id), fetchPaymentWindow(unit.id)]) : [null, null];
-        html = renderUnit(projects, slug, "ar", plans, payment);
+        const check = unit ? await fetchMcpPayment(brainPages.originalUnit(unit)) : null;
+        if (unit && !check?.listingVerified) throw new Error("Unit verification unavailable");
+        if (unit) {
+          if (brainPages.linked()) await brainPages.attachUnitFacts(unit, owner);
+          // Don't fall back to older project descriptions or old unit plans.
+          unit.down_payment_text = unit.installments_text = unit.description = "";
+          owner.down_payment_text = owner.installments_text = "";
+        }
+        html = renderUnit(projects, slug, "ar", [], check?.win ?? null);
         if (!unit && !html) {
           // Removed unit: 301 to its project when the old URL names a listed project; otherwise 410
           // so Google drops the URL instead of keeping it as a 404 (289 such URLs on 3 Dec 2026).
@@ -283,12 +299,13 @@ exports.handler = async function handler(event) {
       if (apartmentsRoute) {
         html = renderApartments(projects, apartmentsRoute[1], lang, { ...Object.fromEntries(new URLSearchParams((event.rawUrl || "").split("?")[1])), ...params });
       } else if (type === "area") {
-        const guides = await fetchRest("published_editorial_articles", { select: "title,slug,language,project_id,area_name,target_type,published_at", language: `eq.${lang}`, order: "published_at.desc", limit: "200" });
-        html = renderCollection(projects, "area", slug, lang, guides, await fetchLaunchOffers());
+        const guides = brainPages.linked() ? [] : await fetchRest("published_editorial_articles", { select: "title,slug,language,project_id,area_name,target_type,published_at", language: `eq.${lang}`, order: "published_at.desc", limit: "200" });
+        html = renderCollection(projects, "area", slug, lang, guides, process.env.TYCOONS_BRAIN_URL ? [] : await fetchLaunchOffers());
       }
       if (type === "developer") {
-        const guides = await fetchRest("published_editorial_articles", { select: "title,slug,language,project_id,area_name,target_type,published_at", language: `eq.${lang}`, order: "published_at.desc", limit: "200" });
-        html = renderCollection(projects, "developer", slug, lang, guides, await fetchLaunchOffers());
+        if (brainPages.linked() && lang === "ar") await brainPages.attachDeveloperFacts(matchedDeveloperProjects(projects, slug));
+        const guides = brainPages.linked() ? [] : await fetchRest("published_editorial_articles", { select: "title,slug,language,project_id,area_name,target_type,published_at", language: `eq.${lang}`, order: "published_at.desc", limit: "200" });
+        html = renderCollection(projects, "developer", slug, lang, guides, process.env.TYCOONS_BRAIN_URL ? [] : await fetchLaunchOffers());
       }
     }
     if (!html) {
@@ -306,21 +323,31 @@ exports.handler = async function handler(event) {
         body: notFound(lang),
       };
     }
+    // Every page that rendered verified inventory must clear both the
+    // price at the top and the result rows when the source changes.
+    if (brainPages.linked() && (["launches","unit","project","home","areas-index","developers-index",
+        "price-index","area","developer","author"].includes(type) || (type === "static" && ["faq","about"].includes(slug)))) {
+      html = html.replace("</head>", '<script type="module" src="/widget/verified-page.js"></script></head>');
+    }
     return {
       statusCode: 200,
       headers: {
         ...CACHE_HEADERS,
-        // A new launch must show the same day: this page is cached 10 minutes, not an hour.
-        ...(type === "launches" ? { "cache-control": "public, max-age=0, s-maxage=600", "netlify-cdn-cache-control": "public, durable, s-maxage=600, stale-while-revalidate=3600" } : {}),
-        // A page that names a running offer must lose it soon after its last day: no week-long stale copy.
-        ...(type === "unit" && html.includes('class="payment-offer"') ? { "cache-control": "public, max-age=0, s-maxage=3600, stale-while-revalidate=3600", "netlify-cdn-cache-control": "public, durable, s-maxage=3600, stale-while-revalidate=3600" } : {}),
+        // Never serve a commercial page after a price change or withdrawal.
+        "cache-control": "private, no-store",
+        "netlify-cdn-cache-control": "no-store",
         "content-language": lang,
         "content-type": "text/html; charset=utf-8",
       },
       body: html,
     };
+  }
+  try {
+    if (!brainPages.linked()) return await render();
+    const { reviewedPage } = await import("../lib/brain/channel.mjs");
+    return await reviewedPage(render);
   } catch (error) {
-    console.error("[seo-page]", error);
+    console.error("[seo-page]", brainPages.linked() ? "verified read unavailable" : error);
     return {
       statusCode: 503,
       headers: {

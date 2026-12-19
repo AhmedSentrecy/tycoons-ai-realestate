@@ -2,8 +2,7 @@
 
 const { fillPriceTokens } = require("../../netlify/functions/_price-tokens.cjs");
 const { localizedProjectContent, renderSections: renderLocalizedSections, hasIndexableContent } = require("../../netlify/functions/_localized-project-content.cjs");
-const { showcaseHtml, unitPlan } = require("../../netlify/functions/_project-showcase.cjs");
-const { monthlyUnitEstimate } = require("../../netlify/functions/_unit-financing.cjs");
+const { showcaseHtml } = require("../../netlify/functions/_project-showcase.cjs");
 // Buyer FAQ computed from the live units (shared with the React project page; needs `node --import tsx`).
 const { buildProjectFaq, isCuratedFaq, cleanPublicFaq } = require("../../src/lib/projectFaq.ts");
 const { stripInternalNotes, arabicDisplay, arabicProse, unitsAr, countAr, priceShortAr } = require("../../netlify/functions/_display-text.cjs");
@@ -18,7 +17,7 @@ const { projectAnswer, projectAnswerHtml } = require("../../netlify/functions/_p
 const { unitPath } = require("../../netlify/functions/_unit-url.cjs");
 const { windowHtml, windowSentence } = require("../../netlify/functions/_payment-window.cjs");
 const { offersSectionHtml, offerKeywords, launchFaqItems, liveOffers } = require("../../netlify/functions/_project-offers.cjs");
-const { numbersFaq, numbersFaqHtml, numbersFaqUpdated } = require("../../netlify/functions/_numbers-faq.cjs");
+const { numbersFaqReport, numbersFaqHtml } = require("../../netlify/functions/_numbers-faq.cjs");
 const { unitTypeAr, bedroomsAr, arabicHeroLine, defaultHeroLine, hasLatinWords, arabicKeywords } = require("../../netlify/functions/_unit-labels.cjs");
 const { renderSafeMarkdown, priceDateNoteHtml } = require("../../netlify/functions/_article-render.cjs");
 const { topicOf, dropCoveredSections, unlinkSelf, deliveryYear, durationMonths, durationAr, pageNumberConflicts, feddanOnly } = require("../../netlify/functions/_page-consistency.cjs");
@@ -331,12 +330,9 @@ const NEW_TAG = '<span class="ms-2 inline-block rounded-full bg-[#1faa59] px-2.5
 const { unitInquiry } = require("../../netlify/functions/_inventory-facts.cjs");
 
 function staticUnitCard(unit, projectSlug = "") {
-  const financing = monthlyUnitEstimate(unit.starting_price, unitPlan(unit));
-  const estimate = financing
-    ? `<p>المقدم ${formatPrice(financing.down)} جنيه · القسط الشهري التقريبي ${formatPrice(financing.monthly)} جنيه بافتراض أقساط متساوية وبدون رسوم إضافية.</p>`
-    : "";
+  // A deposit and term can also describe a plan with annual payments. Leave the full schedule to the unit page.
   const plan = [text(unit.down_payment_text).replace(/^(\d+(?:\.\d+)?\s*%)$/, "$1 مقدم"), text(unit.installments_text)].filter(Boolean).map(arabicField).join(" · ").replace(/(\d+(?:\.\d+)?\s*%) مقدم/, "مقدم $1");
-  return `<details class="overflow-hidden rounded-3xl border border-[#dde4ee] bg-white p-6"><summary class="cursor-pointer list-none"><h3 class="text-xl font-extrabold">${escapeHtml([unitTypeAr(unit.unit_type) || arabicField(unit.unit_type), bedroomsAr(unit.bedrooms_text)].filter(Boolean).join(" · "))}${isNewUnit(unit) ? NEW_TAG : ""}</h3>${arDate(unit.created_at) ? `<p class="mt-1 text-xs text-[#556070]">اتضافت ${escapeHtml(arDate(unit.created_at))}</p>` : ""}<p class="mt-3">${escapeHtml(unit.area_sqm)} م² · ${formatPrice(unit.starting_price)} جنيه${Number(unit.starting_price) > 0 && Number(unit.area_sqm) >= 20 ? ` · سعر المتر ${new Intl.NumberFormat("en-EG").format(Math.round(Number(unit.starting_price) / Number(unit.area_sqm)))} جنيه` : ""}</p><span class="mt-4 inline-block font-bold text-[#9a640f]">اعرض المقدم وخطة التقسيط</span></summary>${estimate}${plan ? `<p class="mt-5 border-t border-[#ecf0f6] pt-5 text-[#556070]">${escapeHtml(plan)}</p>` : ""}${unit.id ? `<a href="${escapeHtml(unitPath({ ...unit, project_slug: projectSlug }))}" class="mt-4 inline-block font-bold text-[#9a640f]">كل تفاصيل الوحدة</a> · <a data-wa-source="project-unit" data-unit-path="${escapeHtml(unitPath({ ...unit, project_slug: projectSlug }))}" href="${escapeHtml(unitInquiry(unit, projectSlug))}">اسأل عن الوحدة دي</a>` : ""}</details>`;
+  return `<details class="overflow-hidden rounded-3xl border border-[#dde4ee] bg-white p-6"><summary class="cursor-pointer list-none"><h3 class="text-xl font-extrabold">${escapeHtml([unitTypeAr(unit.unit_type) || arabicField(unit.unit_type), bedroomsAr(unit.bedrooms_text)].filter(Boolean).join(" · "))}${isNewUnit(unit) ? NEW_TAG : ""}</h3>${arDate(unit.created_at) ? `<p class="mt-1 text-xs text-[#556070]">اتضافت ${escapeHtml(arDate(unit.created_at))}</p>` : ""}<p class="mt-3">${escapeHtml(unit.area_sqm)} م² · ${formatPrice(unit.starting_price)} جنيه${Number(unit.starting_price) > 0 && Number(unit.area_sqm) >= 20 ? ` · سعر المتر ${new Intl.NumberFormat("en-EG").format(Math.round(Number(unit.starting_price) / Number(unit.area_sqm)))} جنيه` : ""}</p><span class="mt-4 inline-block font-bold text-[#9a640f]">اعرض المقدم وخطة التقسيط</span></summary>${plan ? `<p class="mt-5 border-t border-[#ecf0f6] pt-5 text-[#556070]">${escapeHtml(plan)}</p>` : ""}${unit.id ? `<a href="${escapeHtml(unitPath({ ...unit, project_slug: projectSlug }))}" class="mt-4 inline-block font-bold text-[#9a640f]">كل تفاصيل الوحدة</a> · <a data-wa-source="project-unit" data-unit-path="${escapeHtml(unitPath({ ...unit, project_slug: projectSlug }))}" href="${escapeHtml(unitInquiry(unit, projectSlug))}">اسأل عن الوحدة دي</a>` : ""}</details>`;
 }
 
 // Turn other projects' names inside already-escaped text into links to their pages
@@ -414,7 +410,20 @@ function withProjectToc(html) {
   return `${html.slice(0, start)}<div class="mx-auto max-w-7xl px-5">${toc}</div>${body}${html.slice(end)}`;
 }
 
+// A stored HTML document cannot prove current availability. Preserve the
+// canonical route, public identity and index policy, but let React check the
+// selected units before rendering amounts, promotions or structured offers.
+function linkedIdentity(shell, canonical, title, developer, indexable) {
+  const description = [title, developer, "بنتأكد من الأسعار والتوافر وقت عرض الصفحة."].filter(Boolean).join(" · ");
+  return pageShell(shell, { title, canonical, description, keywords: [], image: "",
+    body: `<main dir="rtl" class="mx-auto max-w-4xl p-8"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p></main>`,
+    robots: indexable ? "index,follow" : "noindex,follow",
+    schemas: [{ "@type": "WebPage", name: title, description, inLanguage: "ar-EG", url: canonical }] });
+}
+
 function renderProjectStatic(shell, project, projectUnits, guides = [], faqContext = {}) {
+  if (require("./linked-shell.cjs").linked()) return linkedIdentity(shell, `${SITE_URL}/projects/${project.slug}`,
+    project.name, project.developer, projectUnits.length > 0 || hasIndexableContent(project, "ar"));
   const units = uniqueUnits(projectUnits);
   // No units but a full written guide: render the normal page (indexable) instead of the thin notice.
   if (!units.length && !hasIndexableContent(project, "ar")) {
@@ -479,8 +488,9 @@ function renderProjectStatic(shell, project, projectUnits, guides = [], faqConte
       }]
     : baseFaq);
   // «أسئلة بالأرقام»: rent, yield, resale, plans, live offers and the developer's record, one sentence each.
-  const numbersItems = numbersFaq({ projectName: project.name, developer: text(project.developer), card: project.expert, facts: project.salesFacts });
-  const numbersUpdated = numbersFaqUpdated({ card: project.expert, facts: project.salesFacts || [] });
+  const { items: numbersItems, updated: numbersUpdated } = numbersFaqReport({
+    projectId: project.id || null, projectName: project.name, developer: text(project.developer), card: project.expert, facts: project.salesFacts,
+  });
   // Stored paragraphs read like the rest of the page (_article-text.cjs, 14 Dec 2026).
   const { articleParagraphAr } = require("../../netlify/functions/_article-text.cjs");
   const storedArticle = arrayValue(project.article_sections).map((section) => section && typeof section === "object" && Array.isArray(section.paragraphs)
@@ -680,6 +690,8 @@ function unitTitle(unitType, bedroomsRaw, areaSqm, projectName, price) {
 
 function renderUnitStatic(shell, unit, project, siblings = [], { indexable = true, payment = null } = {}) {
   const canonical = `${SITE_URL}${unitPath({ ...unit, project_slug: project.slug })}`;
+  if (require("./linked-shell.cjs").linked()) return linkedIdentity(shell, canonical,
+    [arabicField(unit.unit_type), unit.project_name].filter(Boolean).join(" · "), project.developer, indexable);
   const projectUrl = `${SITE_URL}/projects/${project.slug}`;
   const unitType = arabicField(unit.unit_type);
   const bedrooms = /office|admin|clinic|retail|shop|مكتب|عيادة|محل/i.test(unit.unit_type) ? "" : arabicField(unit.bedrooms_text);
@@ -788,7 +800,7 @@ function embeddedArticleHtml(guide, liveUnitIds, hasUnitList, coveredTopics = ne
   if (!guide || !guide.body_markdown || !guide.title) return "";
   const takeaways = (Array.isArray(guide.key_takeaways) ? guide.key_takeaways : []).map((item) => String(item || "").trim()).filter(Boolean).slice(0, 6);
   const reviewed = guide.reviewed_at ? new Intl.DateTimeFormat("ar-EG-u-nu-latn", { year: "numeric", month: "long", day: "numeric" }).format(new Date(guide.reviewed_at)) : "";
-  return `<section class="mt-14" id="article"><p class="text-sm font-bold text-[#b47c17]">دليل Tycoons — تمت مراجعته قبل النشر</p>${hasUnitList ? '<a href="#units">شوف الوحدات واحسب القسط</a>' : ""}<h2 class="mt-2 text-3xl font-extrabold">${escapeHtml(guide.title)}</h2>${guide.excerpt ? `<p class="mt-4 text-lg leading-loose text-[#556070]">${escapeHtml(guide.excerpt)}</p>` : ""}${takeaways.length ? `<div class="mt-6 rounded-2xl border border-[#e3e9f2] bg-[#f7f9fc] p-5"><h3 class="text-xl font-extrabold">الخلاصة</h3><ul class="mt-3 list-disc ps-6 leading-loose">${takeaways.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></div>` : ""}${priceDateNoteHtml({ markdown: guide.body_markdown, reviewedAt: guide.reviewed_at, ar: true, unitsHref: hasUnitList ? "#units" : "" }).replace('class="price-date-note"', 'class="price-date-note mt-6 rounded-2xl border border-[#e3e9f2] bg-[#f7f9fc] p-4 text-[#556070]"')}<div class="guide-body">${renderSafeMarkdown(dropCoveredSections(publicEditorialMarkdown(guide.body_markdown, true), coveredTopics), { liveUnitIds, unitPaths })}</div>${reviewed ? `<p class="mt-6 text-sm text-[#556070]">آخر مراجعة: ${escapeHtml(reviewed)}${guide.reviewed_by_name ? ` — ${escapeHtml(guide.reviewed_by_name)}` : ""}</p>` : ""}</section>`;
+  return `<section class="mt-14" id="article"><p class="text-sm font-bold text-[#b47c17]">دليل Tycoons — تمت مراجعته قبل النشر</p>${hasUnitList ? '<a href="#units">شوف الوحدات وخطط السداد</a>' : ""}<h2 class="mt-2 text-3xl font-extrabold">${escapeHtml(guide.title)}</h2>${guide.excerpt ? `<p class="mt-4 text-lg leading-loose text-[#556070]">${escapeHtml(guide.excerpt)}</p>` : ""}${takeaways.length ? `<div class="mt-6 rounded-2xl border border-[#e3e9f2] bg-[#f7f9fc] p-5"><h3 class="text-xl font-extrabold">الخلاصة</h3><ul class="mt-3 list-disc ps-6 leading-loose">${takeaways.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></div>` : ""}${priceDateNoteHtml({ markdown: guide.body_markdown, reviewedAt: guide.reviewed_at, ar: true, unitsHref: hasUnitList ? "#units" : "" }).replace('class="price-date-note"', 'class="price-date-note mt-6 rounded-2xl border border-[#e3e9f2] bg-[#f7f9fc] p-4 text-[#556070]"')}<div class="guide-body">${renderSafeMarkdown(dropCoveredSections(publicEditorialMarkdown(guide.body_markdown, true), coveredTopics), { liveUnitIds, unitPaths })}</div>${reviewed ? `<p class="mt-6 text-sm text-[#556070]">آخر مراجعة: ${escapeHtml(reviewed)}${guide.reviewed_by_name ? ` — ${escapeHtml(guide.reviewed_by_name)}` : ""}</p>` : ""}</section>`;
 }
 
 // Short developer introduction (Supabase developers.about_ar) with a link to all its projects.

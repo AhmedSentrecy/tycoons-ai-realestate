@@ -1,7 +1,8 @@
+import { containsContact } from "@/lib/voiceSearch";
 // Smart search on the client: asks /api/search-understand (OpenAI) for a clean query and the
 // buyer's question, and builds a short answer from the project's reviewed expert card.
 // Every number shown comes from the card or the inventory, never from the AI.
-import { projectExpertEvidence, projectExpertFull } from "@/lib/projectExperts";
+import { projectExpertEvidence, projectExpertForVoice, projectExpertFull, type ProjectExpertVoice } from "@/lib/projectExperts";
 import { normalizeText } from "@/lib/propertySearch";
 
 export type SearchQuestion = "rent" | "yield" | "price" | "payment" | "delivery" | "none";
@@ -17,26 +18,27 @@ const memo = new Map<string, Promise<SearchUnderstanding | null>>();
 
 export function understandQuery(query: string, fetchImpl: typeof fetch = fetch): Promise<SearchUnderstanding | null> {
   const key = query.trim().toLowerCase();
-  if (key.length < 2) return Promise.resolve(null);
+  if (key.length < 2 || containsContact(query)) return Promise.resolve(null);
   const existing = memo.get(key);
   if (existing) return existing;
   const request = fetchImpl("/api/search-understand", {
-    method: "POST",
+    method: "POST", cache: "no-store",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ query: query.trim() }),
     signal: AbortSignal.timeout(7000),
   })
     .then((response) => (response.ok ? response.json() : null))
     .then((data) => (data?.ok && typeof data.search_query === "string" ? (data as SearchUnderstanding) : null))
-    .catch(() => null);
+    .catch(() => null)
+    .finally(() => { if (memo.get(key) === request) memo.delete(key); });
   memo.set(key, request);
   return request;
 }
 
 const QUESTION_WORDS: Array<[SearchQuestion, RegExp]> = [
-  ["rent", /(ايجار|إيجار|الايجار|الإيجار|للايجار|بالايجار|\brent|\brental)/i],
   ["yield", /(عائد|العائد|\byield|\broi\b)/i],
-  ["payment", /(نظام السداد|انظمة السداد|أنظمة السداد|التقسيط|المقدم|payment plan|installments?)/i],
+  ["rent", /(ايجار|إيجار|الايجار|الإيجار|للايجار|بالايجار|\brent|\brental)/i],
+  ["payment", /(السداد|التقسيط|المقدم|القسط|الأقساط|الاقساط|أول دفعة|payment plan|down payment|instal{1,2}ments?)/i],
   ["delivery", /(الاستلام|التسليم|امتى الاستلام|handover|delivery date)/i],
 ];
 
@@ -47,18 +49,27 @@ export function detectQuestion(query: string): SearchQuestion {
 }
 
 export function detectBedrooms(query: string): number | null {
-  const match = query.match(/(\d)\s*(غرف|غرفة|اوض|أوض|bed|br)/i);
+  if (/غرفتين|[أا]وضتين/.test(query)) return 2;
+  if (/غرفة واحدة|[أا]وضة واحدة/.test(query)) return 1;
+  const match = query.replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))).match(/\b(\d)\s*-?\s*(غرف|اوض|أوض|bed|br)/i);
   const value = match ? Number(match[1]) : NaN;
   return value > 0 && value < 10 ? value : null;
 }
 
-type RentSegment = { bedrooms: number; furnished: boolean; low_egp: number; average_egp: number; high_egp: number };
-type Phase = { phase: string; down_payment: string; years: number; cash_discount?: string };
+type RentSegment = { bedrooms: number; furnished: boolean; unit_type?: "villa"; low_egp: number; average_egp: number; high_egp: number };
+
+function verifiedRents(card: ProjectExpertVoice): RentSegment[] {
+  const rent = card.rent as { segments?: RentSegment[] } | undefined;
+  if (!Array.isArray(rent?.segments)) return [];
+  return rent.segments.filter((s) => s && Number.isInteger(s.bedrooms) && s.bedrooms >= 0 && typeof s.furnished === "boolean" &&
+    [s.low_egp, s.average_egp, s.high_egp].every((price) => Number.isFinite(price) && price > 0) &&
+    s.low_egp <= s.average_egp && s.average_egp <= s.high_egp);
+}
 
 const egp = (value: number) => value.toLocaleString("en-US");
 
 function rentLine(segment: RentSegment): string {
-  return `${segment.bedrooms} غرف ${segment.furnished ? "مفروشة" : "مش مفروشة"}: المتوسط حوالي ${egp(segment.average_egp)} جنيه في الشهر، من ${egp(segment.low_egp)} لـ ${egp(segment.high_egp)}`;
+  return `${segment.unit_type === "villa" ? "فيلا أو تاون" : "شقة"} ${segment.bedrooms} غرف ${segment.furnished ? "مفروشة" : "مش مفروشة"}: المتوسط حوالي ${egp(segment.average_egp)} جنيه في الشهر، من ${egp(segment.low_egp)} لـ ${egp(segment.high_egp)}`;
 }
 
 export type ExpertAnswer = { project: string; title: string; lines: string[]; note: string };
@@ -125,27 +136,20 @@ export function namesProject(projectSlug: string | null | undefined, query: stri
   return projectTerms(card).some(({ term, needs }) => text.includes(` ${term} `) && needs.every((area) => text.includes(` ${area} `)));
 }
 
-/** "على 8 سنين" / "على 14 سنة". */
-const yearsAr = (years: number) => `${years} ${years > 10 ? "سنة" : "سنين"}`;
-
-/** Box shown when the buyer only names the project: payment plans, delivery, typical rent and the advantage. Never the disadvantage. */
-function projectOverview(card: ExpertCard): ExpertAnswer | null {
-  const project = card.project.name_ar;
+/** Keep the website's evidence while using the same filtered project facts as Sara. */
+function projectOverview(card: ProjectExpertVoice, slug: string, delivery?: string): ExpertAnswer | null {
+  const { project } = card;
   const lines: string[] = [];
-  const plans = card.payment_plans as { phases?: Phase[]; delivery?: string } | undefined;
-  for (const phase of (plans?.phases ?? []).slice(0, 3)) {
-    lines.push(`${phase.phase}: مقدم ${phase.down_payment} على ${yearsAr(phase.years)}`);
-  }
-  if (plans?.delivery) lines.push(`الاستلام: ${plans.delivery}`);
-  const rent = card.rent as { segments?: RentSegment[] } | undefined;
+  if (delivery) lines.push(`الاستلام: ${delivery}`);
   // The best-documented segment (most listings, from the website-only evidence) is the one shown.
-  const counts = projectExpertEvidence(card.project.slug)?.rent?.segments ?? [];
-  const listingsOf = (seg: RentSegment) => counts.find((e) => e.bedrooms === seg.bedrooms && e.furnished === seg.furnished)?.listings ?? 0;
-  const main = [...(rent?.segments ?? [])].sort((a, b) => listingsOf(b) - listingsOf(a))[0];
-  if (main) lines.push(`متوسط الإيجار المطلوب لشقة ${main.bedrooms} غرف ${main.furnished ? "مفروشة" : "مش مفروشة"}: حوالي ${egp(main.average_egp)} جنيه في الشهر`);
-  if (card.summary.advantage) lines.push(card.summary.advantage);
+  const counts = projectExpertEvidence(slug)?.rent?.segments ?? [];
+  const listingsOf = (seg: RentSegment) => counts.find((e) => e.bedrooms === seg.bedrooms && e.furnished === seg.furnished &&
+    (e.unit_type ?? "apt") === (seg.unit_type ?? "apt"))?.listings ?? 0;
+  const main = verifiedRents(card).sort((a, b) => listingsOf(b) - listingsOf(a))[0];
+  if (main) lines.push(`متوسط الإيجار المطلوب لـ${main.unit_type === "villa" ? "فيلا أو تاون" : "شقة"} ${main.bedrooms} غرف ${main.furnished ? "مفروشة" : "مش مفروشة"}: حوالي ${egp(main.average_egp)} جنيه في الشهر`);
+  if (card.advantage) lines.push(card.advantage);
   if (!lines.length) return null;
-  return { project, title: `معلومات عن ${project}`, lines, note: "الإيجار متوسط الأسعار المطلوبة في السوق. اتأكد من التفاصيل مع المستشار قبل الحجز." };
+  return { project, title: `معلومات عن ${project}`, lines, note: main ? "الإيجار متوسط الأسعار المطلوبة في السوق. اتأكد من التفاصيل مع المستشار قبل الحجز." : "اتأكد من تفاصيل الوحدة قبل الحجز." };
 }
 
 /** Short answer for the search page from the project's expert card, or null when there is nothing reviewed to say. */
@@ -154,48 +158,52 @@ export function expertAnswer(
   question: SearchQuestion,
   bedrooms: number | null = null,
   furnished: boolean | null = null,
+  query = "",
 ): ExpertAnswer | null {
-  const card = projectExpertFull(projectSlug);
+  const slug = projectSlug?.trim();
+  if (!slug) return null;
+  const card = projectExpertForVoice(slug, { bedrooms, furnished, query });
   if (!card) return null;
-  const project = card.project.name_ar;
-  if (question === "none" || question === "price") return projectOverview(card);
+  const { project } = card;
+  const delivery = (card.payment_plans as { delivery?: string } | undefined)?.delivery;
+  if (question === "none" || question === "price") return projectOverview(card, slug, delivery);
 
   if (question === "rent") {
-    const rent = card.rent as { basis?: string; segments?: RentSegment[] } | undefined;
-    const segments = rent?.segments ?? [];
-    if (!segments.length) return null;
-    const picked = segments.filter(
+    const picked = verifiedRents(card).filter(
       (segment) => (bedrooms == null || segment.bedrooms === bedrooms) && (furnished == null || segment.furnished === furnished),
     );
+    if (!picked.length) return null;
+    const basis = projectExpertEvidence(slug)?.rent?.basis;
     return {
       project,
       title: `الإيجار في ${project}`,
-      lines: (picked.length ? picked : segments).map(rentLine),
+      lines: picked.map(rentLine),
       // The search page is the website, so it keeps the collection note (evidence).
-      note: projectExpertEvidence(card.project.slug)?.rent?.basis ? `${projectExpertEvidence(card.project.slug)?.rent?.basis}.` : "متوسط أسعار الإيجار المطلوبة في السوق.",
+      note: basis ? `${basis}.` : "متوسط أسعار الإيجار المطلوبة في السوق.",
     };
   }
 
   if (question === "yield") {
-    const spoken = (card.yield_example as { spoken?: string } | undefined)?.spoken;
-    if (!spoken) return null;
-    return { project, title: `العائد في ${project}`, lines: [spoken], note: "العائد محسوب على سعر الوحدة كامل، وبمتوسط الإيجارات في السوق. مش وعد بعائد." };
-  }
-
-  const plans = card.payment_plans as { phases?: Phase[]; delivery?: string; source?: string } | undefined;
-  if (question === "payment") {
-    const phases = plans?.phases ?? [];
-    if (!phases.length) return null;
+    const spoken = card.yield_spoken;
     return {
-      project,
-      title: `أنظمة السداد في ${project}`,
-      lines: phases.map((phase) => `${phase.phase}: مقدم ${phase.down_payment} على ${yearsAr(phase.years)}${phase.cash_discount ? `، وخصم الكاش ${phase.cash_discount}` : ""}`),
-      note: plans?.source ? `المصدر: ${plans.source}. اتأكد من المستشار قبل الحجز.` : "اتأكد من المستشار قبل الحجز.",
+      project, title: `العائد في ${project}`,
+      lines: [spoken || "مفيش مثال موثّق للعائد على المدفوع لحد الاستلام بالمواصفات دي."],
+      note: spoken ? "النسبة تخص وحدة المثال فقط، والعائد الفعلي ممكن يختلف." : "محتاجين نراجع جدول السداد والإيجار لنفس الوحدة.",
     };
   }
 
-  if (question === "delivery" && plans?.delivery) {
-    return { project, title: `الاستلام في ${project}`, lines: [plans.delivery], note: "اتأكد من ميعاد الاستلام لكل وحدة مع المستشار." };
+  if (question === "payment") {
+    // This search box has no selected unit or confirmed_payment. A card can cover several phases.
+    return {
+      project,
+      title: `السداد في ${project}`,
+      lines: ["حدّد الوحدة والمرحلة عشان نراجع جدول الأقساط الخاص بيها."],
+      note: "المقدم ومدة التقسيط ممكن يختلفوا من وحدة للتانية.",
+    };
+  }
+
+  if (question === "delivery" && delivery) {
+    return { project, title: `الاستلام في ${project}`, lines: [delivery], note: "اتأكد من ميعاد الاستلام لكل وحدة مع المستشار." };
   }
   return null;
 }

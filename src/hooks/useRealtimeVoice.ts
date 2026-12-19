@@ -1,3 +1,6 @@
+import { brainLinked } from "@/lib/brainLinked";
+import { evidenceAvailable, localReviewStream, watchEvidence } from "@/lib/evidenceRefresh";
+import { containsContact, voiceSearchOutput } from "@/lib/voiceSearch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { beginVoiceRecording } from "@/lib/voiceRecording";
 import type { VoiceDraft } from "@/lib/voiceRecording";
@@ -85,6 +88,24 @@ export function useRealtimeVoice({ onSearchQuery }: RealtimeOptions) {
 
   useEffect(() => cleanup, [cleanup]);
 
+  // Loopback review only. The provider has already seen the previous
+  // instructions and possibly a price. An invalidated transport cannot be
+  // repaired by clearing the transcript. Close locally and never redial.
+  useEffect(() => {
+    if (!localReviewStream) return;
+    return watchEvidence(() => {
+      if (!connectingRef.current && !pcRef.current) return;
+      recordingRef.current?.stop(true);
+      recordingRef.current = null;
+      cleanup();
+      setTranscript("");
+      setState("unavailable");
+      setErrorMsg(evidenceAvailable()
+        ? "اتغيّرت بيانات المراجعة. ابدأ جلسة جديدة علشان تستخدم التحديث."
+        : "اتصال المراجعة انقطع. استنى رجوع التحقق قبل بدء جلسة جديدة.");
+    });
+  }, [cleanup]);
+
   const endImmediately = useCallback(() => {
     try {
       if (dcRef.current?.readyState === "open") dcRef.current.send(JSON.stringify({ type: "session.close", event_id: crypto.randomUUID() }));
@@ -128,6 +149,11 @@ export function useRealtimeVoice({ onSearchQuery }: RealtimeOptions) {
 
   const connect = useCallback(async (): Promise<boolean> => {
     if (connectingRef.current) return false;
+    if (localReviewStream && !evidenceAvailable()) {
+      setState("unavailable");
+      setErrorMsg("التحقق من بيانات المراجعة غير متاح.");
+      return false;
+    }
     if (typeof window === "undefined" || !window.isSecureContext) {
       setState("unavailable");
       setErrorMsg("المحادثة الصوتية محتاجة اتصال آمن HTTPS");
@@ -247,14 +273,17 @@ export function useRealtimeVoice({ onSearchQuery }: RealtimeOptions) {
               return;
             }
 
+            if (containsContact(query)) {
+              sendFunctionOutput(dc, callId, {
+                ok: false, error: "contact_in_query",
+                instruction: "أعيدي البحث بمعايير العقار فقط من غير بيانات التواصل.",
+              });
+              return;
+            }
             try {
               const payload = await onSearchQuery(query);
               if (!isCurrent() || dc !== dcRef.current) return;
-              sendFunctionOutput(dc, callId, {
-                ok: true,
-                note: "النتائج الحقيقية من المخزون ظهرت على الشاشة وموجودة في options أدناه. اقرأ للعميل أنسب اختيارين، مع السعر والمساحة والمقدم والتقسيط، وميّز البدائل بوضوح.",
-                ...payload,
-              });
+              sendFunctionOutput(dc, callId, voiceSearchOutput(payload));
             } catch {
               if (!isCurrent() || dc !== dcRef.current) return;
               sendFunctionOutput(dc, callId, {
@@ -362,6 +391,10 @@ export function useRealtimeVoice({ onSearchQuery }: RealtimeOptions) {
       const responseText = await response.text();
       if (!isCurrent()) return false;
       if (!response.ok) throw new Error(`connect ${response.status}: ${responseText.slice(0, 120)}`);
+      if (brainLinked && !["X-Brain-Version", "X-Brain-Sequence"].every(header => {
+        const value = response.headers.get(header);
+        return value && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
+      })) throw new Error("missing brain activation");
       const result = JSON.parse(responseText);
       const answerSdp = result?.transport?.sdp;
       if (typeof answerSdp !== "string" || !answerSdp.trimStart().startsWith("v=0")) {

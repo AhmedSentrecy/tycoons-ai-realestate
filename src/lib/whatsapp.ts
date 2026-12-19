@@ -1,15 +1,12 @@
 import type { InventoryUnit } from "@/lib/inventory";
 import { unitPath } from "./unitUrl";
+import { brainLinked } from "./brainLinked";
 import type { Project } from "@/data/projects";
 
 const WHATSAPP_NUMBER = "201110100025";
 
 function clean(value: string, fallback = "Not specified"): string {
   return value?.trim() || fallback;
-}
-
-function price(value: number): string {
-  return `${new Intl.NumberFormat("en-EG", { maximumFractionDigits: 0 }).format(value)} EGP`;
 }
 
 function trackingId(): string {
@@ -33,7 +30,7 @@ export function buildUnitWhatsAppMessage(
   const preferredUrl = unit.id ? "https://tycoons-inv.com" + unitPath(unit) : currentPageUrl;
   const lines = [
     "Hello Tycoons Investments,",
-    "I am interested in this available unit:",
+    brainLinked ? "Please confirm this unit's current details." : "I am interested in this available unit:",
     "",
     `Project: ${clean(unit.project_name)}`,
     `Developer: ${clean(unit.developer)}`,
@@ -42,15 +39,11 @@ export function buildUnitWhatsAppMessage(
     `Unit ID: ${unit.id}`,
     ...(/office|clinic|retail|admin|commercial|shop|مكتب|عيادة|محل/i.test(unit.unit_type) ? [] : [`Bedrooms: ${clean(unit.bedrooms_text)}`]),
     `Area: ${unit.area_sqm ? `${unit.area_sqm} sqm` : "Not specified"}`,
-    `Starting price: ${price(unit.starting_price)}`,
-    `Down payment: ${clean(unit.down_payment_text)}`,
-    `Installments: ${clean(unit.installments_text)}`,
-    `Delivery: ${clean(unit.delivery_text)}`,
-    `Finishing: ${clean(unit.finishing)}`,
+    ...(brainLinked ? [] : [`Delivery: ${clean(unit.delivery_text)}`, `Finishing: ${clean(unit.finishing)}`]),
     "",
     `Search request: ${clean(searchRequest)}`,
     `URL: ${preferredUrl}`,
-    ...(unit.brochure_url ? [`Brochure: ${unit.brochure_url}`] : []),
+    ...(!brainLinked && unit.brochure_url ? [`Brochure: ${unit.brochure_url}`] : []),
     "",
     "Please send me the latest availability and payment plan.",
     "",
@@ -94,8 +87,9 @@ export function buildProjectWhatsAppMessage(
     `Project: ${clean(project.title)}`,
     `Developer: ${clean(project.developer)}`,
     `Location: ${clean(project.location)}`,
-    `Starting price: ${clean(project.price)}`,
-    "Status: Available",
+    // A saved inquiry can outlive the observation used to render the card.
+    ...(brainLinked ? ["Please confirm the current price and availability."] :
+      [`Starting price: ${clean(project.price)}`, "Status: Available"]),
     "",
     `URL: ${currentPageUrl}`,
     "",

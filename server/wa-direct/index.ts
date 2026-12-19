@@ -4,14 +4,14 @@
 // For each group message that passes the light filter:
 //   1. answers WAHA at once (200) and keeps working in the background
 //   2. wa-inbox "track"  -> registers the group, stops if the group is switched off in the admin
-//   3. Excel/CSV: same sheet name (dates and numbers removed) from the same group is read once every 7 days
+//   3. compare the full caption and file contents against completed readings in the same group
 //   4. sends the text / image / PDF / sheet (as CSV) to Claude with the Tycoons rules (prompt.ts)
 //   5. wa-inbox "intake_batch" -> units wait in the admin page for approval
 //   6. the message's project news (offers, launches, price changes: updates.ts) -> wa_message_log.ai_updates, which
 //      wa-inbox copies to «تحديثات المشاريع»; nothing is published from here
 // Every message that passed the filter is logged in public.wa_message_log.
 // Reading cost (13 Dec 2026, after November's credit was spent in six days):
-//   - a text already read in another group in the last 7 days, or the very same file, is not read again;
+//   - reuse a completed read for 7 days only when both the input and its project context match;
 //   - reading stops for the day at the daily cap (setting wa_reader_daily_cap, US dollars, shared with the research
 //     in wa-inbox). A message that arrives after that waits (status "waiting_budget") and is read by the "drain"
 //     action (pg_cron) once there is room again, launches and offers first; after 3 days it is given up;
@@ -29,14 +29,17 @@ import * as XLSX from "npm:xlsx@0.18.5";
 import { SYSTEM_PROMPT, UNITS_SCHEMA, knownProjectsText } from "./prompt.ts";
 import { contentKey, firstModel, isHotMessage, mayReadNow, needsSecondRead, LIGHT_MODEL, STRONG_MODEL, type ReaderMode } from "./rules.ts";
 import { UPDATES_PROMPT, UPDATES_SCHEMA, projectUpdates } from "./updates.ts";
+import { readingKey, reusableReading, REPEAT_WINDOW_MS } from "./attachments.ts";
 import { isCommand, isOwner, runCommand, senderNumbers } from "./commands.ts";
+
+import { paginate, resume, jobKey, pageSchema, instructions, type Receipt } from "./sheet-pages.ts";
+import { completeReading, intakeAll } from "./completion.ts";
 
 type Json = Record<string, unknown>;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+if(Deno.env.get("BRAIN_LOCAL")==="1" && new URL(SUPABASE_URL).hostname!=="127.0.0.1")
+  throw Error("local Supabase required");
 const db = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-const SHEET_REPEAT_DAYS = 7;
-/** The same text or file read again within these days is a repeat. */
-const REPEAT_DAYS = 7;
 /** A message that waited this long for room in the daily cap is given up (its inventory is stale by then). */
 const WAIT_DAYS = 3;
 /** The drain stops starting new readings after this long (the function itself is stopped at 150 seconds). */
@@ -88,10 +91,6 @@ async function waSpentToday(): Promise<number> {
   if (error) throw new Error(`spend_unavailable:${error.message}`);
   return (data ?? []).reduce((sum, row) => sum + (Number(row.cost_usd) || 0), 0);
 }
-
-const sha256 = async (value: Uint8Array | string) =>
-  Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", (typeof value === "string" ? new TextEncoder().encode(value) : value) as BufferSource)))
-    .map((byte) => byte.toString(16).padStart(2, "0")).join("");
 
 /** The image type from the file itself (a waiting message is read later from its saved link, with no MIME type). */
 function imageType(bytes: Uint8Array) {
@@ -163,7 +162,7 @@ function passesFilter(event: Json): { ok: boolean; reason: string; kind: Kind } 
   }
   if (body.length >= 10 && /[0-9٠-٩]/.test(body)) return { ok: true, reason: "text_with_number", kind: "text" };
   if (body.length >= 40) return { ok: true, reason: "long_text", kind: "text" };
-  if (KEYWORDS.test(body) || /خصم|كاش ?باك|cash ?back|discount/i.test(body)) return { ok: true, reason: "keyword", kind: "text" };
+  if (KEYWORDS.test(body) || isHotMessage(body) || /خصم|كاش ?باك|cash ?back|discount/i.test(body)) return { ok: true, reason: "keyword", kind: "text" };
   return { ok: false, reason: "short_chat", kind: "text" };
 }
 
@@ -185,7 +184,13 @@ async function waInbox(fields: Record<string, string>) {
 
 async function downloadMedia(url: string): Promise<Uint8Array> {
   const s = await settings();
-  const response = await fetch(url, { headers: { "X-Api-Key": s.wa_waha_key || "" }, signal: AbortSignal.timeout(60_000) });
+  const target = new URL(url);
+  const waha = !!s.wa_waha_base_url && target.origin === new URL(s.wa_waha_base_url).origin;
+  const storage = target.origin === new URL(SUPABASE_URL).origin && target.pathname.startsWith("/storage/v1/object/");
+  if (target.username || target.password || (!storage && !waha) || !/^https?:$/.test(target.protocol)) throw Error("media_origin_unapproved");
+  const headers = new Headers();
+  if (waha && !storage && s.wa_waha_key) headers.set("X-Api-Key",s.wa_waha_key);
+  const response = await fetch(target.href, { headers, redirect:"error", signal: AbortSignal.timeout(60_000) });
   if (!response.ok) throw new Error(`media_download_failed:${response.status}`);
   return new Uint8Array(await response.arrayBuffer());
 }
@@ -196,14 +201,6 @@ function base64(bytes: Uint8Array) {
   return btoa(binary);
 }
 
-/** "Price List 3-11-2026 (2).xlsx" -> "pricelist" : the same sheet even when the date in the name changes. */
-function sheetKey(fileName: string) {
-  const key = fileName.toLowerCase().replace(/\.[a-z0-9]{2,5}$/, "").replace(/[0-9٠-٩]+/g, " ")
-    .replace(/(^|[^a-z؀-ۿ])(v|ver|version|final|updated|update|new|copy|نسخة|نسخه|جديد|جديدة|محدث|محدثة|تحديث)(?=$|[^a-z؀-ۿ])/g, " ")
-    .replace(/[^a-z؀-ۿ]+/g, "");
-  return key || "sheet";
-}
-
 function sheetToCsv(bytes: Uint8Array, fileName: string) {
   const book = fileName.toLowerCase().endsWith(".csv")
     ? XLSX.read(new TextDecoder().decode(bytes), { type: "string" })
@@ -212,9 +209,9 @@ function sheetToCsv(bytes: Uint8Array, fileName: string) {
   for (const name of book.SheetNames) {
     const csv = XLSX.utils.sheet_to_csv(book.Sheets[name], { blankrows: false }).trim();
     if (csv) out += `### Tab: ${name}\n${csv}\n\n`;
-    if (out.length > MAX_SHEET_CHARS) break;
+    if (out.length > MAX_SHEET_CHARS) throw new Error("sheet_incomplete:needs_split");
   }
-  return out.length > MAX_SHEET_CHARS ? `${out.slice(0, MAX_SHEET_CHARS)}\n[sheet cut here: too long]` : out;
+  return out;
 }
 
 // ---------- Claude spend log (Dec 2026): every Claude call here goes to public.ai_usage with its cost ----------
@@ -242,8 +239,21 @@ export async function logClaudeUsage(source: string, model: string, usage: unkno
  */
 const LONG_TEXT = 1500;
 
+// Local review uses the existing internal message-log reference. The
+// external message ID, attachment link and group never enter the cost log.
+function attachmentRef(source:string,model:string,usage:unknown,logId:number|null) {
+  if(Deno.env.get("BRAIN_LOCAL")!=="1"||!Number.isSafeInteger(logId)||!logId||logId<1||
+    !/^wa_reader_(image|sheet|pdf)(_check)?$/.test(source))return "";
+  const u=(usage??{}) as Json;
+  const valid=(value:unknown)=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=0;
+  const measured=Object.hasOwn(CLAUDE_PRICES,model)&&valid(u.input_tokens)&&valid(u.output_tokens)&&
+    [u.cache_read_input_tokens,u.cache_creation_input_tokens,(u.server_tool_use as Json|undefined)?.web_search_requests]
+      .every(v=>v===undefined||valid(v));
+  return "log:"+logId+(measured?"":":unmeasured");
+}
+
 /** `ask`: what is asked for. Default: units and project news; the backlog asks for the news only. */
-async function askClaude(content: unknown[], big: boolean, model: string, source: string, ask = { system: SYSTEM_PROMPT, schema: UNITS_SCHEMA as unknown, timeoutMs: 130_000 }): Promise<Json> {
+async function askClaude(content: unknown[], big: boolean, model: string, source: string, ask = { system: SYSTEM_PROMPT, schema: UNITS_SCHEMA as unknown, timeoutMs: 130_000 },logId:number|null=null): Promise<Json> {
   const s = await settings();
   const key = Deno.env.get("ANTHROPIC_API_KEY") || s.anthropic_api_key;
   if (!key) throw new Error("ANTHROPIC_API_KEY_missing");
@@ -267,16 +277,11 @@ async function askClaude(content: unknown[], big: boolean, model: string, source
     throw new Error(`claude_unreachable:${text((error as Error)?.message || error).slice(0, 300)}`);
   });
   const data = (await response.json().catch(() => ({}))) as Json;
-  if (response.ok) await logClaudeUsage(source, model, data.usage);
+  if (response.ok) await logClaudeUsage(source,model,data.usage,attachmentRef(source,model,data.usage,logId));
   // Safety net: if the API refuses the big-message settings, read it the normal way.
-  if (!response.ok && big && response.status === 400) return askClaude(content, false, model, source, ask);
+  if (!response.ok && big && response.status === 400) return askClaude(content, false, model, source, ask,logId);
   if (!response.ok) throw new Error(`claude_${response.status}:${text((data.error as Json | undefined)?.message).slice(0, 300)}`);
-  const block = ((data.content as Json[]) ?? []).find((item) => item.type === "text");
-  try {
-    return JSON.parse(text(block?.text) || "{}") as Json;
-  } catch {
-    throw new Error(`claude_bad_json:${text(data.stop_reason)}`);
-  }
+  return completeReading(data, ask.schema === UNITS_SCHEMA);
 }
 
 async function logUpdate(id: number | null, values: Json) {
@@ -494,9 +499,14 @@ async function processMessage(event: Json, kind: Kind) {
   const mediaUrl = text(media.url);
   const fileName = text(media.filename);
 
+  // Do not infer when the developer spoke from a retry or arrival time.
+  const stamp=payload.timestamp;
+  const sent=typeof stamp==="number" && Number.isSafeInteger(stamp) && stamp>0 && stamp*1000<=Date.now()
+    ? new Date(stamp*1000).toISOString() : null;
   // WAHA may retry a webhook: the unique message_id makes the second copy stop here.
   const { data: logRow, error: logError } = await db.from("wa_message_log")
-    .insert({ message_id: messageId || null, group_id: groupId, sender, kind, body: body.slice(0, 4000), media_url: mediaUrl || null, file_name: fileName || null })
+    .insert({ status: "received", message_id: messageId || null, group_id: groupId, sender, kind, body, media_url: mediaUrl || null, file_name: fileName || null,
+      ...(Deno.env.get("BRAIN_LOCAL")==="1"?{source_sent_at:sent}:{}) })
     .select("id").maybeSingle();
   if (logError) {
     if (logError.code === "23505") return; // already processed
@@ -519,16 +529,26 @@ async function processMessage(event: Json, kind: Kind) {
   }
 }
 
-/** Statuses of a message whose content was read (or waits to be): the same content again is a repeat. */
-const READ_STATUSES = ["stored", "not_inventory", "project_update", "waiting_budget", "reading", "chatgpt_read", "chatgpt_not_inventory", "chatgpt_project_update"];
+async function readingContext(m: Incoming) {
+  const setMode = await freshSetting("wa_reader_mode");
+  const mode: ReaderMode = setMode === "strong" || setMode === "light" ? setMode : "two_step";
+  return { mode, projects: await knownProjects(m.groupId, m.groupName) };
+}
 
-/** An earlier message of the last 7 days with the same text or the very same file, or null. */
-async function repeatOf(key: string, logId: number | null): Promise<number | null> {
-  const since = new Date(Date.now() - REPEAT_DAYS * 86_400_000).toISOString();
-  const { data } = await db.from("wa_message_log").select("id").eq("content_key", key).gte("created_at", since).in("status", READ_STATUSES)
-    .order("id", { ascending: true }).limit(5);
-  const twin = (data ?? []).find((row) => Number(row.id) !== logId);
-  return twin ? Number(twin.id) : null;
+async function repeatOf(m: Incoming, context: { mode: ReaderMode; projects: string }, bytes?: Uint8Array): Promise<number | null> {
+  const { logId } = m;
+  if (!logId || !Number.isSafeInteger(logId) || logId < 1) return null;
+  const key = await readingKey(m, context.projects, context.mode, bytes);
+  if (!key) return null;
+  const now = Date.now();
+  const { data, error } = await db.from("wa_message_log")
+    .select("id,status,created_at,updates_checked_at,units_found,units_stored,ai_updates")
+    .eq("content_key", key).eq("group_id", m.groupId).eq("kind", m.kind)
+    .lt("id", logId).gt("created_at", new Date(now - REPEAT_WINDOW_MS).toISOString())
+    .in("status", ["stored", "not_inventory", "project_update"])
+    .order("id", { ascending: false }).limit(1).maybeSingle();
+  await logUpdate(logId, { content_key: key });
+  return !error && data && reusableReading(data, logId, now) ? data.id : null;
 }
 
 /**
@@ -541,12 +561,10 @@ async function readMessage(m: Incoming) {
   // link) but costs nothing. It is not read later by itself.
   if (kind === "image" && await freshSetting("wa_read_images") === "off") return await logUpdate(logId, { status: "kind_off" });
   if (kind === "sheet" && await freshSetting("wa_read_sheets") === "off") return await logUpdate(logId, { status: "kind_off" });
-  // 1. The same text announcement in another group: read once.
-  const textKey = kind === "text" ? contentKey(body) : "";
-  if (textKey) {
-    const key = await sha256(textKey);
-    const twin = await repeatOf(key, logId);
-    await logUpdate(logId, { content_key: key });
+  // 1. Keep the short-text exclusion. The full message distinguishes changes such as 1.5% vs 15%.
+  const textContext = kind === "text" && contentKey(body) ? await readingContext(m) : null;
+  if (textContext) {
+    const twin = await repeatOf(m, textContext);
     if (twin) return await logUpdate(logId, { status: "duplicate_content", error: `same text as message ${twin}` });
   }
   // 2. The day's cap. Launches, offers and price changes are read first and may use the reserved part.
@@ -554,24 +572,17 @@ async function readMessage(m: Incoming) {
   const cap = await freshSetting("wa_reader_daily_cap");
   if (!mayReadNow(await waSpentToday(), cap, hot)) return await logUpdate(logId, { status: "waiting_budget" });
 
-  const header = `WhatsApp group: ${m.groupName}\nSender: ${m.sender || "unknown"}\nAttached file: ${m.fileName || "none"} (${m.mime || "none"})\n${await knownProjects(m.groupId, m.groupName)}\nMessage text:\n${body || "(no text)"}`;
+  const context = textContext ?? await readingContext(m);
+  const header = `WhatsApp group: ${m.groupName}\nSender: ${m.sender || "unknown"}\nAttached file: ${m.fileName || "none"} (${m.mime || "none"})\n${context.projects}\nMessage text:\n${body || "(no text)"}`;
   const content: unknown[] = [{ type: "text", text: header }];
-  let seenKey = "";
+  let paged: Awaited<ReturnType<typeof resume>> = null;
   let bytes: Uint8Array | null = null;
-
-  if (kind === "sheet" && m.mediaUrl) {
-    seenKey = sheetKey(m.fileName);
-    const { data: seen } = await db.from("wa_sheet_seen").select("last_processed").eq("group_id", m.groupId).eq("file_key", seenKey).maybeSingle();
-    if (seen && Date.now() - new Date(seen.last_processed).getTime() < SHEET_REPEAT_DAYS * 86_400_000) {
-      return await logUpdate(logId, { status: "duplicate_sheet", error: `same sheet (${seenKey}) already read on ${seen.last_processed}` });
-    }
-  }
-  if ((kind === "image" || kind === "pdf" || kind === "sheet") && m.mediaUrl) {
+  if (kind === "image" || kind === "pdf" || kind === "sheet") {
+    if (!m.mediaUrl) throw new Error("reader_missing_attachment");
+    // 3. A revised price list can keep its name. Always download before comparing.
     bytes = await downloadMedia(m.mediaUrl);
-    // 3. The very same file (a forward to another group): read once. Never matched by caption or file name.
-    const key = await sha256(bytes);
-    const twin = await repeatOf(key, logId);
-    await logUpdate(logId, { content_key: key });
+    if (!bytes.length) throw new Error("reader_empty_attachment");
+    const twin = await repeatOf(m, context, bytes);
     if (twin) return await logUpdate(logId, { status: "duplicate_content", error: `same file as message ${twin}` });
   }
   if (kind === "image" && bytes) {
@@ -583,51 +594,110 @@ async function readMessage(m: Incoming) {
     if (bytes.length > 30_000_000) throw new Error("pdf_too_large_for_claude");
     content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: base64(bytes) } });
   } else if (kind === "sheet" && bytes) {
-    const csv = sheetToCsv(bytes, m.fileName);
-    if (!csv) throw new Error("sheet_empty");
-    content.push({ type: "text", text: `Excel sheet "${m.fileName}" as CSV:\n\n${csv}` });
+    let csv = "";
+    try { csv = sheetToCsv(bytes, m.fileName); }
+    catch (err) {
+      if ((err as Error).message !== "sheet_incomplete:needs_split" ||
+          await freshSetting("wa_sheet_resume") !== "on" || !logId || !m.messageId || !m.groupId) throw err;
+      const book = /\.csv$/i.test(m.fileName)
+        ? XLSX.read(new TextDecoder().decode(bytes), { type:"string" })
+        : XLSX.read(bytes, { type:"array" });
+      const pages = paginate(book.SheetNames.map(tab => {
+        const ws = book.Sheets[tab];
+        const range = XLSX.utils.decode_range(ws["!ref"] || "A1");
+        if ((range.e.r-range.s.r+1)*(range.e.c-range.s.c+1)>2000000) throw Error("sheet_review_range");
+        return {tab,start:range.s.r+1,data:XLSX.utils.sheet_to_json<unknown[]>(ws,
+          {header:1,blankrows:true,raw:false,defval:null})};
+      }));
+      const first = firstModel(kind,context.mode);
+      const stableHeader = JSON.stringify({group:m.groupName,file:m.fileName,projects:context.projects,caption:body});
+      const job = await jobKey([logId,m.messageId,await readingKey(m,context.projects,context.mode,bytes),
+        stableHeader,SYSTEM_PROMPT,first,STRONG_MODEL,pages]);
+      // Persist only on this log row. A caption, workbook, mode or
+      // instructions change invalidates the entire prior receipt set.
+      const {data:log,error:lookupError}=await db.from("wa_message_log")
+        .select("updated_at,sheet_progress,status").eq("id",logId)
+        .eq("message_id",m.messageId).eq("group_id",m.groupId).single();
+      if(lookupError || !log?.updated_at || !["received","reading"].includes(log.status))
+        throw Error("sheet_checkpoint_read");
+      const progress=log.sheet_progress;
+      if(progress && (typeof progress.job!=="string" || !Array.isArray(progress.pages) ||
+           progress.pages.length>1000)) throw Error("sheet_bad_receipt");
+      const saved:Receipt[]=progress?.job===job ? progress.pages : [];
+      const done=await resume(pages,saved,
+        r=>context.mode==="two_step" && first!==STRONG_MODEL && r.is_inventory===true && !!needsSecondRead(r.units,kind),
+        (page,pass)=>askClaude([{type:"text",text:stableHeader},{type:"text",text:JSON.stringify(page)}],
+          true,pass===1?first:STRONG_MODEL,pass===1?"wa_reader_sheet":"wa_reader_sheet_check",
+          {system:SYSTEM_PROMPT+"\n"+instructions,schema:pageSchema,timeoutMs:85000},logId),
+        async receipt=>{
+          const next={job,pages:[...saved,receipt]};
+          if(new TextEncoder().encode(JSON.stringify(next)).byteLength>8_000_000)
+            throw Error("sheet_review_checkpoint_size");
+          const {data:written,error}=await db.from("wa_message_log")
+            .update({sheet_progress:next,updated_at:new Date().toISOString()})
+            .eq("id",logId).eq("message_id",m.messageId).eq("group_id",m.groupId)
+            .eq("status",log.status).eq("updated_at",log.updated_at).select("id").single();
+          if(error || !written || String(written.id)!==String(logId)) throw Error("sheet_checkpoint_write");
+        });
+      if (!done) return await logUpdate(logId,{status:"waiting_budget",error:"sheet_resume_pending"});
+      paged=done;
+    }
+    if (!paged && !csv) throw new Error("sheet_empty");
+    if (!paged) content.push({ type: "text", text: `Excel sheet "${m.fileName}" as CSV:\n\n${csv}` });
   }
 
   // 4. Two steps (wa_reader_mode, default two_step): the small model reads; the strong model re-reads only a reading
   //    that fails the checks (a plan that does not add up, an impossible price per m2, nothing read, a dense table).
-  const setMode = await freshSetting("wa_reader_mode");
-  const mode: ReaderMode = setMode === "strong" || setMode === "light" ? setMode : "two_step";
+  const { mode } = context;
   const big = kind === "sheet" || body.length > LONG_TEXT;
   const first = firstModel(kind, mode);
   // Every cost is labelled by what was read (wa_reader_image, wa_reader_sheet_check, ...): table ai_usage, view wa_usage_daily.
-  let result = await askClaude(content, big, first, `wa_reader_${kind}`);
-  let checked = "";
-  if (mode === "two_step" && first !== STRONG_MODEL && result.is_inventory === true) {
+  let result: Json = paged?.answer ?? await askClaude(content, big, first, `wa_reader_${kind}`,undefined,logId);
+  let checked = paged?.checked ? "sheet page" : "";
+  if (!paged && mode === "two_step" && first !== STRONG_MODEL && result.is_inventory === true) {
     const why = needsSecondRead(result.units, kind);
     if (why) {
       // No room left today for the second reading: the message waits whole, rather than going in half-checked.
       if (!mayReadNow(await waSpentToday(), cap, hot)) return await logUpdate(logId, { status: "waiting_budget", error: `second reading needed: ${why}` });
-      const news = result.updates;
-      result = await askClaude(content, big, STRONG_MODEL, `wa_reader_${kind}_check`);
-      if (!Array.isArray(result.updates)) result.updates = news;
+      result = await askClaude(content, big, STRONG_MODEL, `wa_reader_${kind}_check`,undefined,logId);
       checked = why;
     }
   }
   const units = Array.isArray(result.units) ? (result.units as Json[]) : [];
+  if (result.is_inventory === true && !units.length) throw new Error("reader_missing_inventory_rows");
   // The project news of the message waits in «تحديثات المشاريع» (wa-inbox copies it from here, once).
   const updates = projectUpdates(result.updates, result.is_inventory === true ? units : []);
-  await logUpdate(logId, { ai_updates: updates.length ? { updates, by: checked ? STRONG_MODEL : first } : null, updates_checked_at: new Date().toISOString() });
-  if (seenKey) {
-    await db.from("wa_sheet_seen").upsert({ group_id: m.groupId, file_key: seenKey, group_name: m.groupName, file_name: m.fileName, last_processed: new Date().toISOString() });
+  const news = { ai_updates: updates.length ? { updates, by: checked ? STRONG_MODEL : first } : null, updates_checked_at: new Date().toISOString() };
+  if (result.is_inventory !== true) {
+    return await logUpdate(logId, { ...news, status: updates.length ? "project_update" : "not_inventory", units_found: 0, error: text(result.message_note).slice(0, 500) || null });
   }
-  if (result.is_inventory !== true || !units.length) {
-    return await logUpdate(logId, { status: updates.length ? "project_update" : "not_inventory", units_found: 0, error: text(result.message_note).slice(0, 500) || null });
+  let stored: number;
+  try {
+    stored = await intakeAll(units, m.messageId, batch => waInbox({
+      action: "intake_batch",
+      units_b64: base64(new TextEncoder().encode(JSON.stringify({ units: batch }))),
+      source_group: m.groupName,
+      source_group_id: m.groupId,
+      sender: m.sender,
+      message_id: m.messageId,
+      image_url: m.mediaUrl,
+    }));
+  } catch (err) {
+    // Only a complete, validated model response reaches this point. Keep its
+    // independent project news available to reviewers, never a unit success.
+    if (!logId || !m.messageId || !updates.length) throw err;
+    const reason = text((err as Error)?.message).match(/^reader_incomplete_intake:offset=\d+,size=\d+$/)?.[0] ?? "inbox_unconfirmed";
+    const { data, error } = await db.from("wa_message_log").update({
+      ...news, ai_updates: { ...news.ai_updates, unit_intake_failed: true },
+      status: "error", units_found: units.length,
+      error: "reader_units_pending:" + reason,
+      updated_at: new Date().toISOString(),
+    }).eq("id", logId).eq("message_id", m.messageId).in("status", ["received", "reading"]).select("id").maybeSingle();
+    if (error) throw err;
+    if (data?.id !== logId) return; // A newer handler now owns this row.
+    return;
   }
-  const stored = await waInbox({
-    action: "intake_batch",
-    units_b64: base64(new TextEncoder().encode(JSON.stringify({ units }))),
-    source_group: m.groupName,
-    source_group_id: m.groupId,
-    sender: m.sender,
-    message_id: m.messageId,
-    image_url: m.mediaUrl,
-  });
-  await logUpdate(logId, { status: "stored", units_found: units.length, units_stored: Number(stored.stored ?? 0), error: checked ? `read twice: ${checked}` : null });
+  await logUpdate(logId, { ...news, status: "stored", units_found: units.length, units_stored: stored, error: checked ? `read twice: ${checked}` : null });
 }
 
 /**

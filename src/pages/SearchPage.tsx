@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { brainLinked } from "@/lib/brainLinked";
+import { useReviewedReport } from "@/lib/projectNumbers";
 import { useSiteSky } from "@/lib/useSiteSky";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { CheckCircle2, MessageCircle, Search, SlidersHorizontal, Sparkles } from "lucide-react";
@@ -8,6 +10,7 @@ import ProjectResultCard from "@/components/ProjectResultCard";
 import SmartSearchBar from "@/components/SmartSearchBar";
 import { runSearch, usePropertySearch } from "@/hooks/usePropertySearch";
 import { detectBedrooms, detectQuestion, expertAnswer, namesProject, understandQuery, type SearchUnderstanding } from "@/lib/searchUnderstanding";
+import { parseSearchQuery } from "@/lib/propertySearch";
 import { groupByProject } from "@/lib/searchDisplay";
 import { openSearchWhatsApp } from "@/lib/whatsapp";
 
@@ -24,7 +27,7 @@ export default function SearchPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const q = (params.get("q") ?? "").trim();
-  const { results, searchFresh, inventory } = usePropertySearch();
+  const { results, searchFresh, inventory, verifying } = usePropertySearch(brainLinked ? q : undefined);
   const [visible, setVisible] = useState(24);
   const [understood, setUnderstood] = useState<{ q: string; value: SearchUnderstanding | null; used: string } | null>(null);
 
@@ -47,7 +50,7 @@ export default function SearchPage() {
     // Reset pagination when the URL query changes.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setVisible(24);
-    if (q && inventory.units.length) void searchFresh(q);
+    if (!brainLinked && q && inventory.units.length) void searchFresh(q);
   }, [q, inventory.units.length, searchFresh]);
 
   // Smart search: OpenAI cleans the request (spelling, question words). The normal search runs first,
@@ -55,12 +58,24 @@ export default function SearchPage() {
   const units = inventory.units;
   useEffect(() => {
     if (!q || !units.length) return;
+    // Classify the topic if possible. A model rewrite must never remove
+    // a project, developer, phase or commercial restriction in a linked search.
+    const initial = brainLinked ? null : runSearch(units, q);
+    const original = initial?.criteria ?? parseSearchQuery(q);
+    // A rewritten search must never drop the buyer's payment limits.
+    if (original.clarification || [original.monthlyInstallmentMax, original.downPaymentMax,
+      original.downPaymentCashMax, original.installmentsYearsMin].some(value => value !== null)) return;
     let active = true;
     void understandQuery(q).then((value) => {
       if (!active) return;
       const cleaned = value?.search_query?.trim() ?? "";
       let used = q;
-      if (cleaned && cleaned !== q && runSearch(units, cleaned).totalExact > 0) {
+      // Keep a named project with an explicit area or price. Still use the question classification.
+      const revised = initial && !initial.projectScoped && cleaned && cleaned !== q ? runSearch(units, cleaned) : null;
+      const keepsBudget = original.budgetMax === null || original.budgetMax === revised?.criteria.budgetMax;
+      const keepsArea = (original.areaMin === null && original.areaMax === null) ||
+        (original.areaMin === revised?.criteria.areaMin && original.areaMax === revised?.criteria.areaMax);
+      if (revised && revised.totalExact > 0 && keepsArea && keepsBudget) {
         used = cleaned;
         void searchFresh(cleaned);
       }
@@ -72,22 +87,37 @@ export default function SearchPage() {
   const exactGroups = useMemo(() => groupByProject(results.exact), [results]);
   const altGroups = useMemo(() => groupByProject(results.alternatives), [results]);
   const total = results.totalExact + results.totalAlternatives;
+  const clarification = results.criteria.clarification;
   const ai = understood?.q === q ? understood : null;
+  const selected = useMemo(() => {
+    if (!brainLinked || !q) return undefined;
+    if (!results.projectScoped) return undefined;
+    const named = results.exact.map(x => x.unit).filter(unit => unit.project_id && unit.project_slug);
+    return new Set(named.map(unit => unit.project_id)).size === 1 ? named[0] : undefined;
+  }, [q, results]);
+  const report = useReviewedReport(selected);
   const answer = useMemo(() => {
     if (!q) return null;
     // Keywords win when they find a topic ("اسعار ايجار" is a rent question even if the AI says price).
     const keyword = detectQuestion(q);
     const question = keyword !== "none" ? keyword : ai?.value?.question ?? "none";
+    if (brainLinked) {
+      if (!selected) return null;
+      const selectedRows = report.items.filter(item => question === "rent" ? item.question.startsWith("إيجار ") :
+        question === "none" && item.question.startsWith("معلومات عن "));
+      return selectedRows.length ? {title:selected.project_name,
+        lines:[...new Set(selectedRows.map(x => x.answer))], note:"المعلومات المعتمدة للمشروع"} : null;
+    }
     const bedrooms = ai?.value?.bedrooms ?? detectBedrooms(q);
     // Use the first matching project that has an expert card, not only the top result.
     const slugs = [...new Set(results.exact.map((item) => item.unit.project_slug).filter(Boolean))];
     // Only for a project the buyer named, so a general search like "شقة في التجمع" shows no project box.
     for (const slug of slugs.filter((item) => namesProject(item, q) || namesProject(item, ai?.used ?? ""))) {
-      const found = expertAnswer(slug, question, bedrooms, ai?.value?.furnished ?? null);
+      const found = expertAnswer(slug, question, bedrooms, ai?.value?.furnished ?? null, q);
       if (found) return found;
     }
     return null;
-  }, [q, ai, results]);
+  }, [q, ai, results, report, selected]);
 
   return (
     <div data-sky-page dir="rtl" className="min-h-screen bg-[#f4f6fa] text-[#0f1724]">
@@ -129,6 +159,16 @@ export default function SearchPage() {
                 <p className="text-xs font-bold text-[#9a640f]">طلب البحث</p>
                 <h2 className="mt-1 text-xl font-extrabold text-[#0a1628] sm:text-2xl">{q}</h2>
                 {results.interpreted && <p className="mt-2 text-sm font-semibold text-[#92733f]">{results.interpreted}</p>}
+                {clarification && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {[[clarification.areaQuery, `${clarification.amount} متر`], [clarification.budgetQuery, `${clarification.amount} مليون جنيه`]].map(([query, label]) => (
+                      <Link key={query} to={`/search?q=${encodeURIComponent(query)}`} className="rounded-full border border-[#d8ccb4] px-4 py-2 text-sm font-bold text-[#5e5139] hover:bg-[#f4efe2]">{label}</Link>
+                    ))}
+                  </div>
+                )}
+                {results.criteria.monthlyInstallmentMax !== null && !clarification && (
+                  <p className="mt-1 text-xs leading-5 text-[#53685f]">بنفحص أقرب ٨ اختيارات. المطابق قسطه التقريبي في حدود طلبك، والبدائل ممكن تحتاج تأكيد أو تكون أعلى.</p>
+                )}
                 {ai && ai.used !== q && <p className="mt-1 text-xs font-semibold text-[#6b7585]">دوّرنا على: {ai.used}</p>}
               </div>
               {!inventory.loading && total > 0 && (
@@ -191,7 +231,12 @@ export default function SearchPage() {
           </div>
         )}
 
-        {!inventory.loading && q && !exactGroups.length && !altGroups.length && (
+        {brainLinked && !inventory.loading && q && (verifying || inventory.error || results.notice || !units.length) && (
+          <p role="status" className="rounded-2xl bg-white p-5 text-center text-sm font-semibold text-[#475466]">
+            {verifying ? "بنتأكد من الاختيارات..." : results.notice || inventory.error || "تعذّر التحقق من المخزون دلوقتي."}
+          </p>
+        )}
+        {!brainLinked && !inventory.loading && q && !clarification && !exactGroups.length && !altGroups.length && (
           <div className="rounded-3xl border border-[#dde4ee] bg-white px-6 py-14 text-center">
             <p className="text-base font-extrabold">ملقيناش نتيجة قريبة كفاية</p>
             <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#6b7585]">

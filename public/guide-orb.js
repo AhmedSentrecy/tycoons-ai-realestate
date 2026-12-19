@@ -2,9 +2,8 @@
 // scrolling, says one new thing about the part of the page they are looking at.
 // Plain script (no build step), loaded on every page like voice-cta.js.
 //
-// - The lines come from /.netlify/functions/orb-lines, which reads this page's own facts
-//   (offer, payment plan, prices, units, delivery, the developer's signature facts) and has an
-//   AI word them once per page. The orb never makes anything up on its own.
+// - In a connected build the server sends the Brain's reviewed project lines.
+//   The browser discards the text and its WhatsApp link as a single unit.
 // - It never says the same line twice in a visit, even across pages (sessionStorage).
 // - The homepage has its own guide (src/components/home/PageGuide.tsx); admin and the Sales
 //   War Room never show it.
@@ -286,7 +285,8 @@
     shownFirst = true;
     orb.nudge(1.2);
     typing();
-    setTimeout(function () { show(line); }, reduce ? 0 : 480);
+    var mine = request;
+    setTimeout(function () { if (mine === request) show(line); }, reduce ? 0 : 480);
   }
 
   function close() {
@@ -299,7 +299,8 @@
     if (!root || root.classList.contains("on") || !lines.length) return;
     root.classList.add("on");
     orb.draw();
-    if (!closed) setTimeout(function () { speak(false); }, 600);
+    var mine = request;
+    if (!closed) setTimeout(function () { if (mine === request) speak(false); }, 600);
   }
 
   function onScroll() {
@@ -324,9 +325,11 @@
     lines = [];
     loaded = false;
     shownFirst = false;
-    if (root) { root.classList.remove("on"); bubble.hidden = true; }
-    if (HIDDEN.test(location.pathname)) return;
+    current = null;
+    clearTimeout(scrollTimer);
+    if (root) { root.classList.remove("on"); bubble.hidden = true; bubble.textContent = ""; }
     path = location.pathname;
+    if (HIDDEN.test(path) || document.documentElement.hasAttribute("data-tycoons-evidence-hold")) return;
     var done = function (data) {
       if (mine !== request) return;
       lines = (data && Array.isArray(data.lines) ? data.lines : []).filter(function (line) { return line && typeof line.text === "string" && line.text.length > 4; });
@@ -341,7 +344,8 @@
       try { return AbortSignal.timeout(ms); } catch (error) { return undefined; }
     };
     var get = function () {
-      return fetch(ENDPOINT + encodeURIComponent(path), { credentials: "omit", signal: timeout(10000) })
+      if (mine !== request) return Promise.resolve(null);
+      return fetch(ENDPOINT + encodeURIComponent(path), { credentials: "omit", cache: "no-store", signal: timeout(10000) })
         .then(function (response) { return response.ok ? response.json() : null; });
     };
     get()
@@ -372,6 +376,7 @@
       speak(true);
     });
     window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("tycoons-evidence-refresh", load);
     document.addEventListener("visibilitychange", function () { if (!document.hidden && orb) orb.draw(); });
 
     // The React app changes pages without a reload: load the new page's lines.

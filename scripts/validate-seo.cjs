@@ -109,11 +109,9 @@ const icity = renderProject(icityProjects, "mountain-view-icity-october--mountai
   const icityEn = renderProject(withPhotos, "mountain-view-icity-october--mountain-view", "en");
   if (process.env.SHOWCASE_EN_OUT) fs.writeFileSync(process.env.SHOWCASE_EN_OUT, icityEn);
   assert.match(icityEn, /<div class="tsc" dir="ltr" lang="en" data-showcase>/, "The English project page carries the showcase block");
-  assert.match(icityEn, /Mountain View iCity October payment plans in the current offer/, "English page: the offer's payment plans are a heading in the page");
-  assert.match(icityEn, /How much is the down payment at Mountain View iCity October\?/, "English page: the down-payment question is a heading in the page");
-  assert.equal((icityEn.match(/<article class="tsc-plan/g) || []).length, 3, "English page: three payment plans");
+  assert.doesNotMatch(icityEn, /<article class="tsc-plan|data-tsc-calc|payment plans in the current offer/);
   assert.match(icityEn, /<script src="\/showcase\.js" defer><\/script>/, "English page loads the walk-through script from the site itself");
-  const block = icityEn.slice(icityEn.indexOf('data-showcase>'), icityEn.indexOf('id="down-payment"') + 3000);
+  const block = icityEn.slice(icityEn.indexOf('data-showcase>'), icityEn.indexOf('</div></div>', icityEn.indexOf('data-showcase>')));
   assert.doesNotMatch(block, /[؀-ۿ]/, "No Arabic text is left inside the English block");
   assert.doesNotMatch(icityEn, /31 December|end of the year|until the end/i, "English page: the offer's end date is never printed");
   assert.doesNotMatch(icity, /data-showcase/, "The server-rendered Arabic fallback does not repeat the block of the pre-rendered Arabic page");
@@ -423,11 +421,7 @@ assert.match(fs.readFileSync(path.join(root, "src/widget/searchWidget.tsx"), "ut
   const showcaseImages = Array.from({ length: 11 }, (_, index) => `https://coqnjymekrkoausiiytm.supabase.co/storage/v1/object/public/property-images/x/p${index}.webp`);
   const showcaseUnits = [{ unit_type: "I-Apartment", bedrooms_text: "2 bedrooms", area_sqm: 115, starting_price: 8507289 }, { unit_type: "Sky Loft", bedrooms_text: "4 bedrooms", area_sqm: 260, starting_price: 15637381 }];
   const live = showcaseHtml({ slug: showcaseSlug, images: showcaseImages, units: showcaseUnits, now: Date.parse("2026-11-16T12:00:00+02:00") });
-  assert.equal((live.match(/class="tsc-shot"/g) || []).length, 6, "The showcase walk-through shows its six photos");
-  assert.equal((live.match(/<article class="tsc-plan/g) || []).length, 3, "The showcase lists the three payment systems of the offer");
-  assert.match(live, /14<\/span> سنة/, "The 14-year plan is in the page text");
-  assert.match(live, /12<\/span> سنة/, "The 12-year plan of the 15% discount is in the page text");
-  assert.match(live, /170,146/, "The calculator is pre-filled with 2% of the cheapest home");
+  assert.doesNotMatch(live, /<article class="tsc-plan|data-tsc-calc|170,146|class="tsc-facts"/);
   assert.doesNotMatch(live + fs.readFileSync(path.join(root, "public/showcase.js"), "utf8"), /is-live/, "The walk-through gets its height from CSS, not from the script, so the page does not shift while it loads");
   assert.doesNotMatch(fs.readFileSync(path.join(root, "src/components/ProjectShowcase.tsx"), "utf8"), /dangerouslySetInnerHTML=/, "The showcase markup is written once per change, so a page re-render does not reset the walk-through");
   for (const pageFile of ["ProjectPage", "UnitPage", "GuidePage"]) {
@@ -436,41 +430,24 @@ assert.match(fs.readFileSync(path.join(root, "src/widget/searchWidget.tsx"), "ut
     assert.match(pageSource, /useScrollTopOnNavigation\(/, `${pageFile} starts at the top only after a move inside the site`);
   }
   assert.match(fs.readFileSync(path.join(root, "src/hooks/useScrollTopOnNavigation.ts"), "utf8"), /navigationType !== "POP"/, "A page opened directly is not scrolled to the top");
-  assert.match(live, /data-wa-source="project-showcase-calculator"/, "The showcase WhatsApp button is tracked");
+  assert.doesNotMatch(live, /data-wa-source="project-showcase-calculator"/);
   assert.doesNotMatch(live, /2026-12-31|31 ديسمبر|آخر السنة|نهاية السنة|ساري لحد|<script/, "The offer's end date is never printed, and the block carries no inline script");
   const expired = showcaseHtml({ slug: showcaseSlug, images: showcaseImages, units: showcaseUnits, now: Date.parse("2027-01-01T00:30:00+02:00") });
   assert.doesNotMatch(expired, /tsc-plan"|data-tsc-calc|tsc-facts"/, "After the offer ends, its terms and calculator are no longer shown");
   assert.match(expired, /class="tsc-shot"/, "The photo walk-through stays after the offer ends");
   assert.equal(showcaseHtml({ slug: "some-other-project", images: showcaseImages, units: showcaseUnits }), "", "Projects without a showcase get nothing");
-  // Projects without a confirmed offer: plans and calculator come from the live units' own payment data.
-  const unit = (type, price, down, term) => ({ unit_type: type, bedrooms_text: "3 bedrooms", area_sqm: 150, starting_price: price, down_payment_text: down, installments_text: term });
-  const vague = "المقدمات تبدأ من 3% في بعض المشاريع، حسب المشروع وموعد الاستلام.";
-  const ownUnits = [unit("Apartment", 6909058, "5% down payment", "Installments over 8 years"), unit("iVilla", 15000000, "5% down payment + 5% after 3 months", "6 years"), unit("Villa", 30000000, vague, "الأقساط قد تصل إلى 12 سنة، حسب المشروع وموعد الاستلام.")];
-  const own = showcaseHtml({ slug: "mountain-view-creek-view--mountain-view", images: Array.from({ length: 20 }, (_, index) => `https://coqnjymekrkoausiiytm.supabase.co/storage/v1/object/public/property-images/x/c${index}.webp`), units: ownUnits });
-  assert.match(own, /<h2 class="tsc-h">أنظمة السداد في ماونتن فيو كريك فيو<\/h2>/, "Inventory plans: the payment-plans heading carries the project's searched name");
-  assert.equal((own.match(/<article class="tsc-plan/g) || []).length, 2, "Inventory plans: one card per distinct plan on the live units");
-  assert.equal((own.match(/<option /g) || []).length, 2, "Inventory plans: a unit with a vague plan text is left out of the calculator");
-  assert.match(own, /345,453/, "Inventory plans: the calculator shows 5% of the cheapest home");
-  assert.match(own.replace(/<[^>]+>/g, ""), /المقدم على دفعتين: 5% \+ 5% بعد 3 شهور/, "Inventory plans: a split down payment is spelled out");
-  assert.doesNotMatch(own, /عرض المطور|خصم/, "Inventory plans: no offer or discount is claimed for a project without a confirmed offer");
-  const walkOnly = showcaseHtml({ slug: "mountain-view-kingsway--mountain-view", images: showcaseImages, units: [ownUnits[2]] });
-  assert.ok(/data-tsc-walk/.test(walkOnly) && !/class="tsc-plan|data-tsc-calc|class="tsc-facts"/.test(walkOnly), "Only vague plan texts: the photo walk-through shows, and no payment numbers");
-  const aliva = showcaseHtml({ slug: "mountain-view-aliva--mountain-view", images: showcaseImages, units: showcaseUnits, now: Date.parse("2026-11-17T12:00:00+02:00") });
-  assert.match(aliva, /أنظمة السداد في عرض ماونتن فيو أليفا/, "Aliva carries the offer's three systems");
-  assert.equal((aliva.match(/<article class="tsc-plan/g) || []).length, 3, "Aliva: three payment systems");
-  const lvls = showcaseHtml({ slug: "mountain-view-lvls--mountain-view", images: Array.from({ length: 20 }, (_, index) => `https://coqnjymekrkoausiiytm.supabase.co/storage/v1/object/public/property-images/x/l${index}.webp`), units: showcaseUnits, now: Date.parse("2026-11-17T12:00:00+02:00") }).replace(/<[^>]+>/g, " ");
-  assert.ok(/أنظمة السداد في عرض ماونتن فيو ليفلز/.test(lvls) && /15%\s+خصم[\s\S]*للملاك الحاليين بس/.test(lvls) && !/45%/.test(lvls), "LVLS: the offer's owner discount is 15%, not the 45% of Aliva and iCity October");
-  const chill = showcaseHtml({ slug: "mountain-view-chillout--mountain-view", images: Array.from({ length: 20 }, (_, index) => `https://coqnjymekrkoausiiytm.supabase.co/storage/v1/object/public/property-images/x/h${index}.webp`), units: [unit("One Villa", 16700000, "3%", "10 years"), unit("Townhouse", 21000000, "10% + 5% after 6 months", "7 years")] });
-  assert.equal((chill.match(/<article class="tsc-plan/g) || []).length, 3, "Chillout: the two plans on its live units plus the launch plan from the developer's announcement");
-  assert.match(chill.replace(/<[^>]+>/g, ""), /مقدم 10% وتقسيط 8 سنين/, "Chillout: the launch plan is on the page");
-  // A plan confirmed by Ahmed for the whole project replaces the text stored on its units.
-  const jirian = showcaseHtml({ slug: "mountain-view-jirian--mountain-view", images: Array.from({ length: 20 }, (_, index) => `https://coqnjymekrkoausiiytm.supabase.co/storage/v1/object/public/property-images/x/j${index}.webp`), units: [unit("Apartment", 8681153, "3% down payment", "Installments over 12 years"), unit("Villa", 30000000, vague, "x")] }).replace(/<style>[\s\S]*?<\/style>/, "");
-  assert.ok(/مقدم <span class="tsc-n">5%<\/span> وتقسيط <span class="tsc-n">8<\/span> سنين/.test(jirian) && (jirian.match(/<article class="tsc-plan/g) || []).length === 1, "Jirian: one plan, 5% over 8 years");
-  assert.ok(/434,058/.test(jirian) && (jirian.match(/<option /g) || []).length === 2 && !/>3%<|12<\/span> سنة/.test(jirian), "Jirian: the calculator uses 5% for every home, and the old 3% / 12 years is gone from the block");
+  // Historic marketing files and sample inventory terms must not become
+  // a competing offer or calculator, including before the advertised expiry.
+  for (const slug of ["creek-view","kingsway","aliva","lvls","chillout","jirian"]) {
+    const markup = showcaseHtml({slug:"mountain-view-"+slug+"--mountain-view", images:showcaseImages,
+      units:[{...showcaseUnits[0],down_payment_text:"5%",installments_text:"8 years"}],
+      now: Date.parse("2026-11-16T12:00:00+02:00")});
+    assert.doesNotMatch(markup, /data-tsc-calc|data-tsc-totalpct|<article class="tsc-plan|class="tsc-facts"/, slug);
+  }
   const config = require("../content/project-showcase.json").projects;
   for (const [slug, entry] of Object.entries(config)) {
     assert.ok(entry.name_ar && entry.name_en, `${slug}: the showcase needs an Arabic and an English name`);
-    // A project with too few photos gets no walk-through; its plans and calculator still show.
+    // Photos and captions can be maintained independently of live terms.
     if (entry.walk === undefined) continue;
     assert.ok(Array.isArray(entry.walk?.photos) && entry.walk.photos.length >= 5 && !entry.walk.photos.includes(0) && new Set(entry.walk.photos).size === entry.walk.photos.length, `${slug}: the walk-through needs at least five different photos, none of them the page's main photo`);
   }
@@ -511,6 +488,8 @@ assert.doesNotMatch(
 async function validateRouteRecovery() {
   const handler = require("../netlify/functions/seo-page.cjs").handler;
   const originalFetch = global.fetch;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "offline-only";
   global.fetch = async (url) => {
     if (String(url).includes("/projects?")) throw new Error("temporary projects metadata failure");
     return {
@@ -527,10 +506,16 @@ async function validateRouteRecovery() {
     assert.equal(upstreamFailureResponse.statusCode, 503);
     assert.equal(upstreamFailureResponse.headers["x-robots-tag"], "noindex, follow");
 
-    global.fetch = async (url) => ({
-    ok: true,
-      json: async () => String(url).includes("/projects?") ? projectsMeta : rows,
-    });
+    let paymentUp = true;
+    global.fetch = async (url) => {
+      if (String(url).includes("/rpc/unit_rough_monthly")) {
+        if (!paymentUp) return new Response(null, { status: 503 });
+        return Response.json({status:"no_estimate",reason:"confirmed_payment",monthly_egp:null,spoken:null,
+          inputs:{price:rows[0].starting_price}, price_evidence:{source_type:"developer",source_date:"2025-01-01",confirmed_at:"2025-01-02"}, payment_window:{price_settled:true,phase_unknown:false,
+          base:[{spoken:"approved schedule",method:"installments",years:8}],offers:[]}});
+      }
+      return Response.json(String(url).includes("/projects?") ? projectsMeta : rows);
+    };
     const projectResponse = await handler({
       path: `/en/projects/${projects[0].slug}`,
       rawUrl: `https://tycoons-inv.com/en/projects/${projects[0].slug}`,
@@ -590,6 +575,11 @@ async function validateRouteRecovery() {
     assert.match(englishGuideResponse.body, /How to Compare Property Payment Plans in Egypt/);
     assert.match(englishGuideResponse.body, /canonical" href="https:\/\/tycoons-inv\.com\/en\/guides\/payment-plan-comparison\//);
     assert.equal(unitResponse.statusCode, 200);
+    assert.match(unitResponse.headers["cache-control"], /no-store/);
+    paymentUp = false;
+    const rejected = await handler({ path: readableUnit, rawUrl:"https://tycoons-inv.com"+readableUnit, queryStringParameters:{} });
+    assert.equal(rejected.statusCode,503);
+    assert.doesNotMatch(rejected.body,/approved schedule|57,746,382/);
     assert.match(unitResponse.body, /Standalone Villa/);
     assert.equal(englishDirectoryResponse.statusCode, 200);
     assert.equal(englishDirectoryResponse.headers["content-language"], "en");
@@ -610,6 +600,8 @@ async function validateRouteRecovery() {
     assert.equal(pathOnlyUnknownProject.headers["x-robots-tag"], "noindex, follow");
   } finally {
     global.fetch = originalFetch;
+    if (key === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = key;
   }
   console.log(`SEO regression validation passed for ${projects[0].slug}`);
 }

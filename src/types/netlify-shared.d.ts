@@ -1,3 +1,12 @@
+declare module "*netlify/lib/brain/clarification.mjs" {
+  export function normalizeMeasurements(value: string): string;
+  export function normalizeSearchText(value: string): string;
+  export function normalizeShorthand(value: string): string;
+  export function areaOrBudget(normalized: string): {
+    amount:string; question:string; areaQuery:string; budgetQuery:string;
+  } | undefined;
+}
+
 // Type declarations belong outside Netlify's function entrypoint directory.
 // .d.cts files there are discovered as functions ending in ".d" and fail deployment.
 // Keep these exact module contracts in sync with the shared CommonJS implementations.
@@ -61,7 +70,7 @@ declare module "*/_project-showcase.cjs" {
     area_sqm?: number | string | null; starting_price?: number | string | null;
     down_payment_text?: string | null; installments_text?: string | null;
   }
-  /** HTML of the project "showcase" block (photo walk-through, current offer, down-payment calculator); "" for projects without one. */
+  /** HTML of the project "showcase" block (photo walk-through); "" for projects without one. */
   export function showcaseHtml(input: { slug: string; images?: string[]; units?: ShowcaseUnit[]; lang?: "ar" | "en"; now?: number }): string;
   export function showcaseConfig(slug: string): Record<string, unknown> | null;
 }
@@ -109,8 +118,10 @@ declare module "*netlify/functions/_payment-window.cjs" {
 
 declare module "*netlify/functions/_inventory-facts.cjs" {
   export function publicUnit(row: Record<string, unknown>): Record<string, unknown>;
+  export function listingScope(row: object): Record<string, string>;
+  export function sameListing(row: object, verified: unknown): boolean;
   export function canonicalProjectSlug(slug: string): string;
-  export function unitInquiry(unit: { id: string; starting_price: number; area_sqm?: number | null }, slug?: string, lang?: string): string;
+  export function unitInquiry(unit: { id: string; starting_price: number; area_sqm?: number | null }, slug?: string, lang?: string, linked?: boolean): string;
 }
 
 declare module "*netlify/functions/_project-offers.cjs" {
@@ -139,12 +150,18 @@ declare module "*netlify/functions/_numbers-faq.cjs" {
     source_date?: string | null;
     valid_until?: string | null;
     project_id?: string | null;
+    developer?: string | null;
+    source_type?: string | null;
   }
   export interface NumbersFaqItem { question: string; answer: string }
-  export function numbersFaq(input: { projectName: string; developer?: string | null; card: unknown; facts?: NumbersFaqFact[] }): NumbersFaqItem[];
-  export function numbersFaqUpdated(input: { card: unknown; facts?: NumbersFaqFact[] }): string;
+  export interface NumbersFaqInput { projectId?: string | null; projectName?: string; developer?: string | null; card: unknown; facts?: NumbersFaqFact[]; now?: Date }
+  export function numbersFaqReport(input: NumbersFaqInput): { items: NumbersFaqItem[]; updated: string };
+  export function numbersFaq(input: NumbersFaqInput): NumbersFaqItem[];
+  export function numbersFaqUpdated(input: NumbersFaqInput): string;
   export function numbersFaqHtml(items: NumbersFaqItem[], options: { projectName: string; updated: string; escapeHtml: (value: unknown) => string }): string;
   export const LISTING_SITES: RegExp;
+  export const SALES_FACTS_PUBLIC_COLUMNS: string;
+  export function cairoDay(now?: Date): string;
 }
 
 declare module "*/_unit-financing.cjs" {

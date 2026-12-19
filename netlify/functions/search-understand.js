@@ -3,6 +3,10 @@
 // the site's own search still finds the real inventory, so no unit or price can be invented.
 // If OpenAI is missing, slow or fails, the site falls back to its normal search.
 
+import { readChannel, reviewedSearchScope } from "../lib/brain/channel.mjs";
+import { NAME_POLICY, preserveReviewedNames } from "../lib/brain/site-inputs.mjs";
+export { preserveReviewedNames };
+
 const QUESTIONS = ["rent", "yield", "price", "payment", "delivery", "none"];
 
 const SCHEMA = {
@@ -20,15 +24,15 @@ const SCHEMA = {
 const SYSTEM = [
   "You turn a real estate buyer's search text for Egypt into a short search query for a keyword search engine.",
   "Keep only property criteria the buyer actually wrote: project name, developer, area or city, unit type, bedrooms, size, budget, down payment, installment years, delivery, finishing.",
-  "Write project and developer names in their usual Arabic spelling and fix obvious misspellings (اى سيتى → آي سيتي, ماونتن فيو, سوديك, بالم هيلز).",
+  NAME_POLICY,
   "Keep numbers and their meaning exactly (تحت 10 مليون, مقدم 5%, تقسيط 8 سنين).",
   "Remove question words and the topic of the question: كام, بكام, إيه, ازاي, الإيجار, العائد, السعر, rent, yield, price, how much.",
   "Never add a project, area, number or criterion the buyer did not write. If the text has no property criteria, return it unchanged.",
   "question: rent if they ask about rent; yield for return or ROI; price for prices; payment for down payment, installments or payment plans; delivery for handover; otherwise none.",
   "bedrooms: the number of bedrooms if written, else null. furnished: true or false only if written, else null.",
-  "Examples: «الايجار فى اى سيتى التجمع كام» → search_query «آي سيتي التجمع», question rent.",
+  "Example: «الإيجار في اسم المشروع المكتوب كام» → keep «اسم المشروع المكتوب» exactly, question rent.",
   "«شقة 3 غرف في التجمع تحت 10 مليون» → search_query «شقة 3 غرف في التجمع تحت 10 مليون», question none, bedrooms 3.",
-  "«نظام السداد في ماونتن فيو اي سيتي» → search_query «ماونتن فيو آي سيتي», question payment.",
+  "«نظام السداد في اسم المشروع المكتوب» → keep «اسم المشروع المكتوب» exactly, question payment.",
 ].join("\n");
 
 const cache = new Map();
@@ -54,13 +58,24 @@ export function cleanResult(output, original) {
 }
 
 export async function understand(query, env = process.env, fetchImpl = fetch) {
+  const shared = await readChannel("filter", env, fetchImpl);
+  const match = async text => {
+    const scope = await reviewedSearchScope(text, undefined, env, fetchImpl);
+    if (!scope || scope.release?.sequence !== shared.release.sequence || scope.release.version !== shared.release.version)
+      throw Error("Filter release changed");
+    return scope;
+  };
+  if (shared?.offline || (!shared && env.BRAIN_KEY_WEBSITE)) throw Error("Filter unavailable");
+  const reviewed = shared ? await match(query) : null;
+  if (reviewed?.hold) throw Error("Search needs clarification");
+  const source = reviewed?.criteria.query ?? query;
   const model = env.SEARCH_OPENAI_MODEL || "gpt-5-mini";
   const response = await fetchImpl("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" },
     body: JSON.stringify({
       model,
-      input: [{ role: "system", content: SYSTEM }, { role: "user", content: query }],
+      input: [{ role: "system", content: shared?.instructions ?? SYSTEM }, { role: "user", content: source }],
       text: { format: { type: "json_schema", name: "search_understanding", strict: true, schema: SCHEMA } },
       reasoning: { effort: "minimal" },
       max_output_tokens: 400,
@@ -70,7 +85,11 @@ export async function understand(query, env = process.env, fetchImpl = fetch) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(String(data?.error?.message || `openai_${response.status}`).slice(0, 200));
   const text = data.output_text || (data.output || []).flatMap((item) => item.content || []).find((item) => item.type === "output_text")?.text;
-  return cleanResult(JSON.parse(text || "{}"), query);
+  const result = cleanResult(JSON.parse(text || "{}"), query);
+  if (!shared) return result;
+  const [current, proposed] = await Promise.all([match(query), match(result.search_query)]);
+  if (current.hold || current.stamp !== reviewed.stamp) throw Error("Reviewed search changed");
+  return preserveReviewedNames(result, reviewed, proposed);
 }
 
 export default async function searchUnderstand(request) {
@@ -81,14 +100,16 @@ export default async function searchUnderstand(request) {
   if (!process.env.OPENAI_API_KEY) return json(200, { ok: false, error: "not_configured" });
 
   const key = query.toLowerCase();
-  if (cache.has(key)) return json(200, { ok: true, cached: true, ...cache.get(key) });
+  const linked = Boolean(process.env.TYCOONS_BRAIN_URL || process.env.BRAIN_KEY_FILTER || process.env.BRAIN_KEY_WEBSITE);
+  if (!linked && cache.has(key)) return json(200, { ok: true, cached: true, ...cache.get(key) });
   try {
     const result = await understand(query);
+    if (linked) return json(200, { ok: true, ...result });
     if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
     cache.set(key, result);
     return json(200, { ok: true, ...result });
   } catch (error) {
-    console.warn("search-understand failed", String(error?.message || error).slice(0, 200));
+    console.warn("search-understand failed", error?.name || "Error");
     return json(200, { ok: false, error: "unavailable" });
   }
 }

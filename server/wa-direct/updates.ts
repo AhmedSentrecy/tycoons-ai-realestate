@@ -1,6 +1,7 @@
 // Project news in the developers' groups (16 Dec 2026): offers, launches, price changes, new payment plans, delivery.
 // ChatGPT used to read them; when the reading moved to the Claude API on 13 Dec 2026 only the units were read. They are
 // now asked for in the same reading as the units (no second call). Everything waits in «تحديثات المشاريع» for the admin.
+import { hasSalesContact } from "./rules.ts";
 type Json = Record<string, unknown>;
 
 export const UPDATE_TYPES = ["payment_plan", "offer", "delivery", "finishing", "price_change", "launch", "other"] as const;
@@ -49,6 +50,8 @@ export function projectUpdates(raw: unknown, units: Json[] = []): Json[] {
   const out: Json[] = [];
   for (const item of Array.isArray(raw) ? (raw as Json[]) : []) {
     if (!item || typeof item !== "object") continue;
+    // Do not strip a condition and leave the offer looking unconditional.
+    if (Object.values(item).some(hasSalesContact)) continue;
     const type = text(item.update_type);
     if (!(UPDATE_TYPES as readonly string[]).includes(type)) continue;
     // A headline about brokers is broker news: dropped. A broker line inside real news: only that line goes.

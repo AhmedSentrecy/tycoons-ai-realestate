@@ -1,13 +1,18 @@
 import { randomBytes } from "node:crypto";
+import { commercialRead, companyFaq, reviewedSearchScope, projectContext, projectPage, reviewedTool, reviewedWindow, withPriceWordings } from "../lib/brain/channel.mjs";
+import { scopedProperty, selectedTerms } from "../lib/brain/names.mjs";
 import buildRevision from "../site-revision.cjs";
+import { TOOL_DEFINITIONS, MAX_TOOL_RESULTS } from "../../src/lib/mcpToolDefinitions.ts";
+import windowFetch from "./_payment-window-fetch.cjs";
+import paymentPlan from "./_payment-plan-match.cjs";
 
 import {
   inventoryUnitId,
   inventoryStats,
-  loadInventory,
+  currentInventory,
   loadMcpInventory,
 } from "../../src/lib/inventory.ts";
-import { searchInventory } from "../../src/lib/propertySearch.ts";
+import { applyMonthlyChecks, parseSearchQuery, searchInventory, unresolvedLegacySpelling } from "../../src/lib/propertySearch.ts";
 import { agentResultCount, recordAgentToolCall } from "../../src/lib/agentUsage.ts";
 import { paymentDetailsFor, projectExpertFor, withConfirmedPayment, withPaymentDetails } from "./_payment-details.js";
 
@@ -22,222 +27,8 @@ const SUPPORTED_PROTOCOL_VERSIONS = new Set([
   LATEST_PROTOCOL_VERSION,
 ]);
 const MAX_BODY_BYTES = 64 * 1024;
-const MAX_TOOL_RESULTS = 10;
 
-const TOOL_DEFINITIONS = [
-  {
-    name: "get_inventory_summary",
-    title: "Get inventory summary",
-    description:
-      "Return a read-only summary of the current public Tycoons inventory coverage and freshness.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      properties: {},
-    },
-    annotations: {
-      readOnlyHint: true,
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: true,
-    },
-  },
-  {
-    name: "search_properties",
-    title: "Search Tycoons properties",
-    description:
-      "Search the current public Tycoons Investments inventory in Arabic or English. Returns exact matches before clearly labelled alternatives. Units from projects with a reviewed expert card also carry project_expert (key facts, advantage, and a disadvantage to mention only if the client asks). Availability and commercial terms must be reconfirmed.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        query: {
-          type: "string",
-          minLength: 2,
-          maxLength: 300,
-          description:
-            "Natural-language buyer request containing any known project or developer name, location, budget, unit type, bedrooms, area, delivery, finishing, down-payment, or installment criteria. Send property criteria only: leave out question words such as rent, yield, price, how much, كام, الإيجار, العائد, السعر. Example: for the question \"الإيجار في آي سيتي التجمع كام؟\" send \"آي سيتي التجمع\" and answer the rent question from project_expert.",
-        },
-        limit: {
-          type: "integer",
-          minimum: 1,
-          maximum: MAX_TOOL_RESULTS,
-          default: 5,
-        },
-      },
-      required: ["query"],
-    },
-    annotations: {
-      readOnlyHint: true,
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: true,
-    },
-  },
-  {
-    name: "get_property_details",
-    title: "Get property details",
-    description:
-      "Get the current public details for one Tycoons inventory unit using a current unit_id from search_properties. If the ID is ambiguous, follow the clarification notice and never quote terms. Includes payment_details (confirmed_payment = the confirmed base plan and running offer of this very unit, which beats every other payment text, and then older offers and plans of the project are left out; otherwise live developer offer, project payment plan, reviewed updates). Only if asked for an estimate without confirmed terms or a written instalment, use payment_details.rough_monthly.spoken verbatim when status is ok. Never calculate a missing estimate. Also includes the full project_expert card (payment plans, available units, rent ranges, yield on amount paid until handover, resale, developer facts) when available.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        unit_id: {
-          type: "string",
-          pattern: "^unit_[a-f0-9]{16}$",
-        },
-      },
-      required: ["unit_id"],
-    },
-    annotations: {
-      readOnlyHint: true,
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: true,
-    },
-  },
-  {
-    name: "compare_properties",
-    title: "Compare properties",
-    description:
-      "Compare two to five Tycoons inventory units on price, area, price per square metre, payment text, delivery, and finishing. This does not rank investment quality.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        unit_ids: {
-          type: "array",
-          minItems: 2,
-          maxItems: 5,
-          uniqueItems: true,
-          items: {
-            type: "string",
-            pattern: "^unit_[a-f0-9]{16}$",
-          },
-        },
-      },
-      required: ["unit_ids"],
-    },
-    annotations: {
-      readOnlyHint: true,
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: true,
-    },
-  },
-  {
-    name: "calculate_payment_plan",
-    title: "Calculate payment plan",
-    description:
-      "Calculate an illustrative equal-installment scenario from a live Tycoons unit_id or a supplied EGP price. This is arithmetic only, not a confirmed developer payment plan.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        unit_id: {
-          type: "string",
-          pattern: "^unit_[a-f0-9]{16}$",
-        },
-        price_egp: {
-          type: "number",
-          minimum: 100000,
-          maximum: 10000000000,
-        },
-        down_payment_percent: {
-          type: "number",
-          minimum: 0,
-          maximum: 100,
-          default: 0,
-        },
-        down_payment_egp: {
-          type: "number",
-          minimum: 0,
-        },
-        installment_years: {
-          type: "number",
-          exclusiveMinimum: 0,
-          maximum: 20,
-        },
-        payments_per_year: {
-          type: "integer",
-          enum: [1, 2, 4, 12],
-          default: 4,
-        },
-        balloon_payment_egp: {
-          type: "number",
-          minimum: 0,
-          default: 0,
-        },
-        fees_egp: {
-          type: "number",
-          minimum: 0,
-          default: 0,
-        },
-        annual_discount_rate_percent: {
-          type: "number",
-          minimum: 0,
-          maximum: 100,
-          default: 0,
-          description:
-            "Optional user-supplied annual discount rate for an illustrative present-value comparison.",
-        },
-      },
-      required: ["installment_years"],
-      oneOf: [
-        { required: ["unit_id"], not: { required: ["price_egp"] } },
-        { required: ["price_egp"], not: { required: ["unit_id"] } },
-      ],
-    },
-    annotations: {
-      readOnlyHint: true,
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: false,
-    },
-  },
-  {
-    name: "create_whatsapp_inquiry",
-    title: "Create WhatsApp inquiry link",
-    description:
-      "Create, but do not open or send, a WhatsApp inquiry link containing up to three selected Tycoons units and an optional buyer request.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        unit_ids: {
-          type: "array",
-          maxItems: 3,
-          uniqueItems: true,
-          items: {
-            type: "string",
-            pattern: "^unit_[a-f0-9]{16}$",
-          },
-        },
-        request: {
-          type: "string",
-          minLength: 2,
-          maxLength: 500,
-        },
-        language: {
-          type: "string",
-          enum: ["ar", "en"],
-          default: "en",
-        },
-      },
-      anyOf: [
-        { required: ["unit_ids"] },
-        { required: ["request"] },
-      ],
-    },
-    annotations: {
-      readOnlyHint: true,
-      destructiveHint: false,
-      idempotentHint: false,
-      openWorldHint: false,
-    },
-  },
-];
+
 
 function cleanText(value, maxLength = 300) {
   return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
@@ -259,7 +50,7 @@ function unitId(unit) {
 }
 
 function publicUnit(unit, includeMedia = false) {
-  const sourceOwner = unit.developer || "Tycoons Investments";
+  // Updating a record does not establish when its developer quoted the price.
   const output = {
     unit_id: unitId(unit),
     project: unit.project_name,
@@ -275,13 +66,6 @@ function publicUnit(unit, includeMedia = false) {
     finishing: unit.finishing,
     availability: unit.availability_status,
     last_updated_at: unit.last_updated_at || null,
-    data_provenance: {
-      data_source: `${sourceOwner} official data`,
-      source_type: unit.source_type || "developer_data",
-      source_date: unit.last_updated_at || null,
-      verification_status: "confirmed",
-      confidence: "high",
-    },
   };
 
   if (includeMedia) {
@@ -316,15 +100,21 @@ function requireUnitIds(value, minimum, maximum) {
   return ids;
 }
 
+async function readToolInventory(read) {
+  try { return await read(); }
+  catch { throw new ToolReadError("Inventory could not be read. Try again."); }
+}
+
 async function resolveUnits(ids) {
-  const { byId, ambiguous } = await loadMcpInventory();
+  const { byId, ambiguous } = await readToolInventory(loadMcpInventory);
   for (const id of ids) {
-    if (ambiguous.has(id)) throw new ToolInputError(ambiguous.get(id));
+    if (ambiguous.has(id)) throw new ToolInputError(ambiguous.get(id), "ambiguous_unit_id");
   }
   const missing = ids.filter((id) => !byId.has(id));
   if (missing.length) {
     throw new ToolInputError(
       `Unknown or outdated unit_id: ${missing.join(", ")}. Run search_properties again.`,
+      "unknown_or_outdated_unit_id",
     );
   }
   return ids.map((id) => byId.get(id));
@@ -335,14 +125,123 @@ function stalePaymentSnapshot(entry) {
   return reason === "inventory_changed" || reason === "unit_unavailable";
 }
 
-async function searchProperties(args) {
+export async function searchProperties(args, options = {}) {
   const input = requireObject(args);
   const query = cleanText(input.query);
+  if (typeof input.query === "string" && input.query.trim().length > 300 &&
+      (process.env.TYCOONS_BRAIN_URL || process.env.BRAIN_KEY_FILTER || process.env.BRAIN_KEY_WEBSITE))
+    throw new ToolInputError("query must be at most 300 characters");
   if (query.length < 2) throw new ToolInputError("query must contain at least 2 characters");
 
-  const limit = boundedInteger(input.limit, 5, 1, MAX_TOOL_RESULTS);
-  const { units, byId } = await loadMcpInventory();
-  const result = searchInventory(units, query);
+  const limit = boundedInteger(input.limit, 5, 1, options.maxResults ?? MAX_TOOL_RESULTS);
+  const requested = input.project_name;
+  if (requested !== undefined && (typeof requested !== "string" || requested.trim() !== requested ||
+      requested.length < 2 || requested.length > 160 || /[@:/]|(?:[0-9٠-٩۰-۹][\s().-]*){10}/.test(requested))) {
+    throw new ToolInputError("A confirmed project name is required");
+  }
+  const shared = await reviewedSearchScope(query,requested,process.env,fetch,true);
+  if (!shared && requested !== undefined) throw new ToolInputError("A confirmed project name is required");
+  const criteria = shared?.criteria ?? {query,projectIds:[]};
+  const scopes = criteria.scopes ?? [];
+  const target = shared?.target;
+  const clarify = () => ({
+    query, clarification:shared?.terms || scopes.some(s => s.kind === "area" || s.kind === "unit_type")
+      ? "ممكن تحدد المنطقة ونوع الوحدة والمشروع؟" : "ممكن تحدد اسم المشروع والمطور؟", exact_count:0, alternative_count:0,
+    returned_count:0, results:[], notice:"Confirm the exact project before presenting a property.",
+  });
+  if (shared && (shared.hold || unresolvedLegacySpelling(criteria.query))) return clarify();
+  const { units, byId } = await readToolInventory(loadMcpInventory);
+  // Apply approved record scope before deduplication and ranking. The
+  // Brain has already verified developer ownership and the phase's parent.
+  const scopedUnits = units.filter(unit =>
+    (!criteria.projectIds.length || criteria.projectIds.includes(unit.project_id)) &&
+    scopedProperty(unit, scopes));
+  if (scopes.length && !scopedUnits.length) return clarify();
+  const finalize = async (rows, limits) => {
+    const ready = await withPriceWordings(rows, byId, options.voice, limits);
+    // A reviewed alias can be withdrawn or become ambiguous during a payment
+    // lookup. The unit price check alone cannot authorize that project match.
+    // Direct callers outside the tool wrapper still require readback.
+    if (shared && !shared.attached) {
+      const now = await reviewedSearchScope(query, requested);
+      if (!now || now.hold || now.stamp !== shared.stamp || now.release.sequence !== shared.release.sequence)
+        throw Error("Name scope changed");
+    }
+    return ready;
+  };
+  const inventory = target ? scopedUnits.filter(unit => unit.project_id === target.projectId &&
+    unit.project_name === target.name && unit.developer === target.developer) : scopedUnits;
+  const named = target ? {project_match:{requested:requested ?? target.requested,
+    name:target.name,developer:target.developer}} : {};
+  const result = searchInventory(inventory, requested !== undefined && query === requested ? target.name : criteria.query,
+    "ar-EG", shared ? { ...selectedTerms(scopes), checkPlans:true } : undefined);
+  if (result.criteria.clarification) {
+    return {
+      query, interpreted: result.interpreted, clarification: result.criteria.clarification.question,
+      exact_count: 0, alternative_count: 0, returned_count: 0, results: [],
+      notice: "Ask the clarification question before quoting any option.",
+    };
+  }
+  if (result.criteria.reviewPlans) {
+    const {installmentsYearsMin:years, downPaymentMax:percent, downPaymentCashMax:cash} = result.criteria;
+    // Reuse the same unit, bounded worker pool, payment window and final
+    // price check as details. Never rank on a cached down payment or term.
+    const candidates = [...result.exact,...result.alternatives]
+      .filter(({unit}) => byId.get(unitId(unit)) === unit).slice(0, Math.max(limit,8));
+    const rows = await withPaymentDetails(candidates.map(({unit}) => publicUnit(unit)), byId,
+      options.onCheck, options.maxParallel);
+    const ready = await finalize(rows.filter(row => !stalePaymentSnapshot(row)), {years,percent,cash});
+    const exact = [], alternatives = [];
+    for (const row of ready) {
+      const original = candidates.find(({unit}) => unit === byId.get(row.unit_id));
+      const matches = row.listing_verified === true && Boolean(row.payment_matches?.length);
+      const combined = years !== null && (percent !== null || cash !== null);
+      const display = paymentPlan.describeDecision({...row,
+        reasons:original?.matchReasons ?? [], differences:original?.differences ?? []}, {matches,combined});
+      const match = original?.exact && matches;
+      (match ? exact : alternatives).push({...display,match:match ? "exact" : "alternative"});
+    }
+    const results = [...exact,...alternatives].slice(0,limit);
+    return {...named,query,interpreted:result.interpreted,exact_count:exact.length,alternative_count:alternatives.length,
+      returned_count:results.length,results,
+      notice:"Only checked schedules count. payment_matches positions start at 1 within the stated base or offers. Never mix schedules or claim a monthly estimate applies to a confirmed plan."};
+  }
+  if (result.criteria.monthlyInstallmentMax !== null) {
+    // Validate the shortlist once, before applying the response limit. No price
+    // arithmetic here and no second fetch for an amount already on the result.
+    const candidates = result.alternatives.filter(({ unit }) => byId.get(unitId(unit)) === unit);
+    const rows = await withPaymentDetails(candidates.map(({ unit }) => publicUnit(unit)), byId, options.onCheck, options.maxParallel);
+    const checked = new Map();
+    const amounts = new Map();
+    for (const row of rows) {
+      const unit = byId.get(row.unit_id);
+      if (!unit) continue;
+      const rough = row.payment_details?.rough_monthly;
+      if (["inventory_changed", "unit_unavailable", "ambiguous_unit_id"].includes(rough?.reason)) continue;
+      checked.set(unit, row);
+      if (row.availability === "available" && row.starting_price_egp === unit.starting_price
+          && !row.payment_details?.confirmed_payment && rough?.status === "ok" && rough.reason === null
+          && typeof rough.spoken === "string" && rough.spoken.trim()) amounts.set(unit, rough.monthly_egp);
+    }
+    const verified = applyMonthlyChecks({ ...result, alternatives: candidates }, amounts,
+      new Set(candidates.map(item => item.unit).filter(unit => !checked.has(unit))),Boolean(shared));
+    // This path checks the SQL monthly estimate. Linked combinations with
+    // an explicit deposit or term already went through the schedule check.
+    // An estimate by itself is never evidence of an approved plan.
+    const results = [...verified.exact, ...verified.alternatives].slice(0, limit).map(item => ({
+      ...checked.get(item.unit),
+      match: item.exact ? "exact" : "alternative",
+      reasons: item.paymentEstimate ? item.matchReasons.filter(line => !/القسط الشهري/.test(line)) : [],
+      differences: item.paymentEstimate ? item.differences.filter(line => !/القسط الشهري/.test(line)) : [],
+    }));
+    return {
+      ...named, query, interpreted: result.interpreted,
+      exact_count: results.filter(entry => entry.match === "exact").length,
+      alternative_count: results.filter(entry => entry.match === "alternative").length,
+      returned_count: results.length, results: await finalize(results),
+      notice: "Only this shortlist was checked. A monthly match is approximate. Quote only this unit's approved spoken text. Do not derive a monthly amount from other fields.",
+    };
+  }
   const matches = [
     ...result.exact.map((item) => ({
       match: "exact",
@@ -357,7 +256,7 @@ async function searchProperties(args) {
       differences: item.differences,
     })),
   ].slice(0, limit);
-  const enriched = await withPaymentDetails(matches, byId);
+  const enriched = await withPaymentDetails(matches, byId, options.onCheck, options.maxParallel);
   // Ranking precedes the payment RPC. A cached comparison can repeat terms
   // or a computed monthly gap even when the fresh check disallows estimates.
   const { installmentsYearsMin, downPaymentMax, downPaymentCashMax, monthlyInstallmentMax } = result.criteria;
@@ -375,28 +274,47 @@ async function searchProperties(args) {
     }
     return entry;
   });
+  const checkedPayments = !comparesPayment ? withPayments : withPayments.map(entry =>
+    entry.listing_verified && entry.payment_details?.verified_plans?.length
+      ? paymentPlan.applyVerifiedPlanMatch(entry, result.criteria)
+      : { ...entry, match:"alternative", reasons:[], differences:[] });
   const stale = enriched.filter(stalePaymentSnapshot);
 
   return {
-    query,
+    ...named, query,
     interpreted: result.interpreted,
-    exact_count: result.totalExact - stale.filter(entry => entry.match === "exact").length,
-    alternative_count: result.totalAlternatives - stale.filter(entry => entry.match === "alternative").length,
-    returned_count: withPayments.length,
-    results: withPayments,
+    exact_count: comparesPayment ? checkedPayments.filter(entry => entry.match === "exact").length
+      : result.totalExact - stale.filter(entry => entry.match === "exact").length,
+    alternative_count: comparesPayment ? checkedPayments.filter(entry => entry.match === "alternative").length
+      : result.totalAlternatives - stale.filter(entry => entry.match === "alternative").length,
+    returned_count: checkedPayments.length,
+    results: await finalize(checkedPayments),
     notice:
       "Availability, prices, payment plans, delivery, and finishing are time-sensitive and must be reconfirmed with Tycoons Investments.",
   };
 }
 
-async function getPropertyDetails(args) {
+async function getPropertyDetails(args, options = {}) {
   const input = requireObject(args);
+  if (Object.hasOwn(input, "company_faq")) {
+    if (!process.env.TYCOONS_BRAIN_URL || input.company_faq !== true || Object.keys(input).length !== 1)
+      throw new ToolInputError("Request the public company FAQ separately");
+    return companyFaq();
+  }
+  if (Object.hasOwn(input, "project_slug")) {
+    if (!process.env.TYCOONS_BRAIN_URL || Object.keys(input).length !== 1 ||
+        typeof input.project_slug !== "string" || input.project_slug.length > 160)
+      throw new ToolInputError("Provide one exact project path or one unit");
+    const project = await projectPage(input.project_slug);
+    if (!project) throw new ToolInputError("Project could not be verified");
+    return { project };
+  }
   const id = cleanText(input.unit_id, 64);
   if (!/^unit_[a-f0-9]{16}$/.test(id)) {
     throw new ToolInputError("unit_id is invalid");
   }
 
-  const { byId, ambiguous } = await loadMcpInventory();
+  const { byId, ambiguous } = await readToolInventory(loadMcpInventory);
   if (ambiguous.has(id)) {
     // The CRM maps a generic tool error to a network failure. Keep the reason
     // and the clarification, without exposing either candidate or any offer.
@@ -412,15 +330,15 @@ async function getPropertyDetails(args) {
   }
   const unit = byId.get(id);
   if (!unit) {
-    throw new ToolInputError("Unknown or outdated unit_id. Run search_properties again.");
+    throw new ToolInputError("Unknown or outdated unit_id. Run search_properties again.", "unknown_or_outdated_unit_id");
   }
 
-  const paymentDetails = paymentDetailsFor(unit);
-  const projectExpert = projectExpertFor(unit);
+  const context = await projectContext(unit);
   const property = await withConfirmedPayment({
     ...publicUnit(unit, true),
-    ...(projectExpert ? { project_expert: projectExpert } : {}),
-  }, unit, paymentDetails);
+    ...context,
+    project_expert: context.project_expert ?? projectExpertFor(unit, true),
+  }, unit, paymentDetailsFor(unit));
   if (stalePaymentSnapshot(property)) {
     // Suppress the cached listing, including older offers, descriptions and media.
     return {
@@ -432,14 +350,15 @@ async function getPropertyDetails(args) {
     return { property, notice: property.payment_details.notice };
   }
   return {
-    property,
+    property: (await withPriceWordings([property], byId, options.voice))[0],
     notice:
       "This is the latest public inventory record. Reconfirm availability and all commercial terms before making a decision.",
   };
 }
 
 async function getInventorySummary() {
-  const units = await loadInventory();
+  await commercialRead("filter");
+  const units = await readToolInventory(currentInventory);
   const latestUpdate =
     units.map((unit) => unit.last_updated_at).filter(Boolean).sort().at(-1) ?? null;
   return {
@@ -452,12 +371,37 @@ async function getInventorySummary() {
   };
 }
 
+// Every selected unit is checked once via the same payment reader as details.
+export async function checkedSelection(ids) {
+  const units = await resolveUnits(ids);
+  const selected = await Promise.all(units.map(async (unit) => {
+    const context = await projectContext(unit);
+    const pending = windowFetch.fetchMcpPayment(unit);
+    const check = await pending;
+    if (unit.availability_status !== "available" || !check?.listingVerified) {
+      throw new ToolInputError("Unit price or terms could not be verified. Refresh selection.", "listing_unverified");
+    }
+    const { down_payment, installments, ...identity } = publicUnit(unit);
+    const property = await withConfirmedPayment(identity, unit, {}, pending);
+    const { confirmed_payment, rough_monthly } = property.payment_details || {};
+    if (check.win && !confirmed_payment) {
+      throw new ToolInputError("Confirmed payment could not be read. Refresh selection.", "payment_unavailable");
+    }
+    return { unit, property: { ...identity, ...context, ...(property[reviewedWindow] ? { [reviewedWindow]:property[reviewedWindow] } : {}),
+      ...(property.listing_verified ? { listing_verified: true } : {}), data_provenance: check.provenance, payment_details: {
+      ...(confirmed_payment ? { confirmed_payment } : {}), rough_monthly,
+    } } };
+  }));
+  const spoken = await withPriceWordings(selected.map(row => row.property), new Map(units.map(unit => [unitId(unit), unit])));
+  return selected.map((row, i) => ({ ...row, property: spoken[i] }));
+}
+
 async function compareProperties(args) {
   const input = requireObject(args);
   const ids = requireUnitIds(input.unit_ids, 2, 5);
-  const units = await resolveUnits(ids);
-  const rows = units.map((unit) => ({
-    ...publicUnit(unit),
+  const selected = await checkedSelection(ids);
+  const rows = selected.map(({ unit, property }) => ({
+    ...property,
     price_per_sqm_egp:
       unit.area_sqm && unit.area_sqm > 0
         ? Math.round(unit.starting_price / unit.area_sqm)
@@ -489,20 +433,30 @@ async function compareProperties(args) {
 
 async function calculatePaymentPlan(args) {
   const input = requireObject(args);
-  const suppliedId = cleanText(input.unit_id, 64);
+  const suppliedId = typeof input.unit_id === "string" ? input.unit_id : "";
   const suppliedPrice = finiteNumber(input.price_egp);
-  if (Boolean(suppliedId) === Boolean(suppliedPrice)) {
+  const byId = Object.hasOwn(input, "unit_id");
+  const byPrice = Object.hasOwn(input, "price_egp");
+  if (byId === byPrice) {
     throw new ToolInputError("Provide exactly one of unit_id or price_egp");
   }
 
-  let unit = null;
-  let price = suppliedPrice;
-  if (suppliedId) {
+  const price = suppliedPrice;
+  if (byId) {
     if (!/^unit_[a-f0-9]{16}$/.test(suppliedId)) {
       throw new ToolInputError("unit_id is invalid");
     }
-    [unit] = await resolveUnits([suppliedId]);
-    price = unit.starting_price;
+    const [{ property }] = await checkedSelection([suppliedId]);
+    return {
+      source_property: { unit_id: property.unit_id, project: property.project, unit_type: property.unit_type },
+      currency: "EGP", price_egp: property.starting_price_egp,
+      payment_details: property.payment_details,
+      notice: "Use confirmed_payment.spoken whole or rough_monthly.spoken only if status is ok and an estimate was requested. No additional calculation was performed.",
+    };
+  }
+
+  if (typeof input.price_egp !== "number" || price === null || price < 100000 || price > 10000000000) {
+    throw new ToolInputError("price_egp must be a valid hypothetical price");
   }
 
   const years = finiteNumber(input.installment_years);
@@ -578,13 +532,7 @@ async function calculatePaymentPlan(args) {
   const cashEquivalent = downPayment + fees + installmentsPresentValue + balloonPresentValue;
 
   return {
-    source_property: unit
-      ? {
-          unit_id: suppliedId,
-          project: unit.project_name,
-          unit_type: unit.unit_type,
-        }
-      : null,
+    source_property: null,
     currency: "EGP",
     price_egp: Math.round(price),
     fees_egp: Math.round(fees),
@@ -621,7 +569,7 @@ async function createWhatsAppInquiry(args) {
     throw new ToolInputError("Provide at least one unit_id or a request");
   }
 
-  const selected = ids.length ? await resolveUnits(ids) : [];
+  const selected = ids.length ? (await checkedSelection(ids)).map(({ unit }) => unit) : [];
 
   const trackingId = `wa_mcp_${randomBytes(5).toString("hex")}`;
   const lines =
@@ -642,7 +590,8 @@ async function createWhatsAppInquiry(args) {
       `Option ${index + 1}: ${unit.project_name}`,
       `Developer: ${unit.developer}`,
       `Unit: ${unit.unit_type} · ${unit.bedrooms_text || "Not specified"} · ${unit.area_sqm ?? "—"} sqm`,
-      `Starting price: ${new Intl.NumberFormat("en-EG").format(unit.starting_price)} EGP`,
+      // The link is reusable. The receiving channel needs a fresh quote.
+      ...(process.env.TYCOONS_BRAIN_URL ? [] : [`Starting price: ${new Intl.NumberFormat("en-EG").format(unit.starting_price)} EGP`]),
       `Unit ID: ${unitId(unit)}`,
     );
   });
@@ -672,7 +621,37 @@ const TOOL_HANDLERS = {
   create_whatsapp_inquiry: createWhatsAppInquiry,
 };
 
-class ToolInputError extends Error {}
+const INPUT_REASONS = new Set(["invalid_arguments", "ambiguous_unit_id",
+  "unknown_or_outdated_unit_id", "listing_unverified", "payment_unavailable"]);
+class ToolInputError extends Error {
+  constructor(message, reason = "invalid_arguments") {
+    super(message);
+    this.reason = INPUT_REASONS.has(reason) ? reason : "invalid_arguments";
+  }
+}
+class ToolReadError extends Error {}
+// Fixed codes only; never log error.message/name/stack, request, IDs, user-agent,
+// result content or other fields. This is a diagnostic event, not a database row.
+const DEGRADED_REASONS = new Set(["ambiguous_unit_id", "inventory_changed", "unit_unavailable",
+  "payment_unavailable", "invalid_result"]);
+function reportToolOutcome(request, name, outcome, reason) {
+  try {
+    console.warn("[Tycoons MCP outcome]", JSON.stringify({
+      event: "mcp_tool_outcome_v1",
+      channel: request.headers.get("X-Tycoons-Channel") === "webmcp" ? "webmcp" : "mcp",
+      tool: Object.hasOwn(TOOL_HANDLERS, name) ? name : "unknown",
+      outcome, reason,
+    }));
+  } catch { /* Diagnostics must not change the response. */ }
+}
+function detailDegradation(name, result) {
+  if (name !== "get_property_details") return null;
+  const property = result?.property;
+  const reason = property?.payment_details?.rough_monthly?.reason;
+  if (DEGRADED_REASONS.has(reason)) return reason;
+  return property?.listing_verified === false ? "listing_unverified" : null;
+}
+export { ToolInputError as InventoryInputError };
 
 function jsonRpcResult(id, result) {
   return { jsonrpc: "2.0", id, result };
@@ -874,25 +853,45 @@ async function handleRpc(request, body, context) {
 
   if (body.method === "tools/call") {
     const name = cleanText(body.params?.name, 100);
-    const handler = TOOL_HANDLERS[name];
+    const handler = Object.hasOwn(TOOL_HANDLERS, name) ? TOOL_HANDLERS[name] : null;
     if (!handler) {
+      reportToolOutcome(request, name, "error", "unknown_tool");
       return {
         status: 200,
-        body: jsonRpcResult(body.id, toolError(new Error(`Unknown tool: ${name || "missing"}`))),
+        body: jsonRpcResult(body.id, toolError(new ToolInputError("Unknown tool"))),
         protocolVersion,
       };
     }
     const toolArgs = body.params?.arguments ?? {};
+    const started = performance.now();
+    const linked = Boolean(process.env.TYCOONS_BRAIN_URL || process.env.BRAIN_KEY_FILTER || process.env.BRAIN_KEY_WEBSITE);
     const usage = {
-      channel: "mcp",
+      // A channel label for usage reporting only; never an authorization decision.
+      channel: request.headers.get("X-Tycoons-Channel") === "webmcp" ? "webmcp" : "mcp",
       tool: name,
-      query: toolArgs?.query ?? toolArgs?.request,
-      client: request.headers.get("user-agent"),
-      pagePath: "/mcp",
+      // Preserve #314's monthly-budget privacy behavior across both transports.
+      query: linked ? undefined : name === "search_properties" && typeof toolArgs?.query === "string"
+        && parseSearchQuery(cleanText(toolArgs.query)).monthlyInstallmentMax !== null
+        ? undefined : toolArgs?.query ?? toolArgs?.request,
+      client: linked ? undefined : request.headers.get("user-agent"),
+      pagePath: linked ? undefined : "/mcp",
     };
+    // Monotonic tool execution time excludes the logging request. This
+    // presentation flag does not identify a customer or a particular app.
+    const activations = {};
+    const measurement = reason => linked ? {
+      activations,
+      elapsedMs: Math.max(0, Math.round(performance.now() - started)),
+      reason, voice: request.headers.get("X-Tycoons-Channel") === "voice",
+    } : undefined;
     try {
-      const result = await handler(toolArgs);
-      await logToolCall(context, { ...usage, ok: true, resultCount: agentResultCount(result) });
+      // A presentation hint only. It never affects access or eligibility.
+      const voice = request.headers.get("X-Tycoons-Channel") === "voice" &&
+        (name === "get_property_details" || name === "search_properties");
+      const result = await reviewedTool(() => voice ? handler(toolArgs, { voice }) : handler(toolArgs), activations);
+      const degraded = detailDegradation(name, result);
+      if (degraded) reportToolOutcome(request, name, "degraded", degraded);
+      await logToolCall(context, { ...usage, ok: true, resultCount: agentResultCount(result), measurement: measurement(degraded ?? "ok") });
       return {
         status: 200,
         body: jsonRpcResult(body.id, toolResult(result)),
@@ -900,13 +899,13 @@ async function handleRpc(request, body, context) {
         protocolVersion,
       };
     } catch (error) {
-      if (!(error instanceof ToolInputError)) {
-        console.error(`[Tycoons MCP] ${name} failed`, error);
-      }
-      await logToolCall(context, { ...usage, ok: false });
+      const reason = error instanceof ToolReadError ? "inventory_read_failed" :
+        error instanceof ToolInputError && INPUT_REASONS.has(error.reason) ? error.reason : "internal_error";
+      reportToolOutcome(request, name, "error", reason);
+      await logToolCall(context, { ...usage, ok: false, measurement: measurement(reason) });
       return {
         status: 200,
-        body: jsonRpcResult(body.id, toolError(error)),
+        body: jsonRpcResult(body.id, toolError(error instanceof ToolInputError || error instanceof ToolReadError ? error : new Error("Tool execution failed. Try again."))),
         tool: name,
         protocolVersion,
       };

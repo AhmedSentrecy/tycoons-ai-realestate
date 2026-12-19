@@ -13,6 +13,7 @@ const KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PU
 const OUT = path.join(__dirname, "..", "content", "project-experts", "cards.json");
 
 async function main() {
+  if (require("./lib/linked-shell.cjs").linked()) return;
   const headers = { apikey: KEY, Authorization: `Bearer ${KEY}`, Accept: "application/json" };
   const read = async (view) => {
     const response = await fetch(`${SUPABASE_URL}/rest/v1/${view}?select=slug,card_version,card,updated_at&order=slug`, { headers, signal: AbortSignal.timeout(20000) });

@@ -418,7 +418,33 @@ async function whatsappClicksReport(token: string, days: 7 | 30 | 90): Promise<W
   return data as WhatsAppClicksReport;
 }
 
+export type BrainRule = {code:string;channel:string;section:string;text_ar:string;status:"draft"|"active";stamp:string};
+export type LessonOrigin = {mode:"draft"|"auto_reply"; version:number; sequence:string; reason:string};
+export type BrainView = {
+  evaluations?:Record<string,string>;
+  rules: BrainRule[];
+  lessons: {id:string;reviewed?:boolean;needs_target?:boolean;amendment?:{target:string|null;stale:boolean};needs_example?:boolean;origin?:LessonOrigin;channel:string|null;proposed_text:string|null;digest:string|null;status:string;conflicts_with:string|null}[];
+  versions: {channel:string;batch?:string|null;version:number;rules_count:number;approved:boolean;live:boolean;passed:boolean|null}[];
+};
+export type BrainPerformanceRow = {day:string;n:number;failed:number|null;sample:number|null;p50:number|null;p90:number|null;cost:number|null;last_seen:string|null};
+export type BrainInventoryAge = {status:"unavailable"} | {
+  status:"ok";n:number;missing:number;future:number;within_24h:number;within_7d:number;older:number;newest_record:string|null;
+};
+export type BrainPerformance = {
+  checked:string;days:string[];current_day_partial:true;
+  sources:{src:"crm"|"mcp"|"webmcp"|"orb"|"usage";status:"ok"|"unavailable";rows:BrainPerformanceRow[]}[];
+  inventory?:BrainInventoryAge;
+  not_measured:string[];
+};
 export const adminApi = {
+  brainReview: <T,>(token:string, operation:"amend_rule"|"lesson_inbox"|"quality"|"quality_lesson"|"gaps"|"choices"|"trial"|"release"|"release_history"|"release_report"|"rollback_trial"|"rollback"|"inspect"|"apply",
+    input:Record<string,unknown>, approval?:Record<string,unknown>) =>
+    call<T>("brain_review",{command:{operation,input,approval}},token),
+  brainPerformance: (token:string) => call<BrainPerformance>("brain_performance",{},token),
+  brainRead: (token:string) => call<BrainView>("brain_read",{},token),
+  brainEdit: (token:string, rule:BrainRule, proposal:string) => call<{code:string}>("brain_edit_draft",{code:rule.code,stamp:rule.stamp,proposal},token),
+  brainPropose: (token:string, channel:string, said:string, proposal:string, requestId:string) =>
+    call<{lesson_id:string;added:boolean}>("brain_propose",{channel,said,proposal,requestId},token),
   login: (username: string, password: string) => call<{ token: string; user: AdminUser }>("login", { username, password }),
   me: (token: string) => call<{ user: AdminUser } & AdminSettings>("me", {}, token),
   logout: (token: string) => call<{ ok: boolean }>("logout", {}, token),
@@ -508,11 +534,12 @@ export const adminApi = {
     replaceUnitId: string,
     availabilityStatus: "available" | "new_launch",
     images: string[] = [],
+    reviewedAt?: string,
   ) =>
     // hidden_units: older units of the same kind whose price is 20%+ lower, moved to «محتاجة تأكيد» (off the site).
     call<{ ok: boolean; unit_id: string; action: "create" | "update"; hidden_units?: string[] }>(
       "approve",
-      { id, values, replace_unit_id: replaceUnitId, availability_status: availabilityStatus, image_url: images[0] ?? "", gallery_urls: images },
+      { id, values, reviewed_at: reviewedAt, replace_unit_id: replaceUnitId, availability_status: availabilityStatus, image_url: images[0] ?? "", gallery_urls: images },
       token,
       WA_INBOX_API,
     ),
@@ -564,8 +591,8 @@ export const adminApi = {
   waUpdatesLink: (token: string, id: number, projectId: string) =>
     call<{ ok: boolean; linked: number; remembered: boolean }>("updates_link", { id, project_id: projectId }, token, WA_INBOX_API),
   /** «طبّق على المشروع»: the stated payment / delivery / finishing become the project's (empty fields keep the current value). */
-  waUpdatesApply: (token: string, id: number, values: Partial<Record<WaUpdateField, string>>, offer?: WaOfferInput) =>
-    call<{ ok: boolean; changed: string[]; offer: WaProjectOffer | null }>("updates_apply", { id, values, ...(offer ? { offer } : {}) }, token, WA_INBOX_API),
+  waUpdatesApply: (token: string, id: number, values: Partial<Record<WaUpdateField, string>>, offer?: WaOfferInput, newsReview?: string | null) =>
+    call<{ ok: boolean; changed: string[]; offer: WaProjectOffer | null }>("updates_apply", { id, values, ...(offer ? { offer } : {}), ...(newsReview ? {news_review:newsReview} : {}) }, token, WA_INBOX_API),
   /** «العروض المنشورة»: live offers / launches / price changes shown on the site. */
   waOffers: (token: string) => call<{ offers: WaProjectOffer[]; projects: Record<string, { id: string; name: string; developer: string | null; slug: string | null }> }>("offers_list", {}, token, WA_INBOX_API),
   waOfferSave: (token: string, id: number, offer: WaOfferInput) => call<{ ok: boolean; offer: WaProjectOffer }>("offers_save", { id, ...offer }, token, WA_INBOX_API),
@@ -639,6 +666,7 @@ export type WaUpdateStatus = "pending" | "applied" | "ignored";
 export type WaUpdateType = "payment_plan" | "offer" | "delivery" | "finishing" | "price_change" | "launch" | "other";
 export type WaUpdateField = "down_payment_text" | "installments_text" | "delivery_text" | "finishing";
 export interface WaProjectUpdate {
+  news_review?: string | null;
   /** Launch / offer / price change: top priority (shown first, red mark). */
   hot?: boolean;
   id: number;

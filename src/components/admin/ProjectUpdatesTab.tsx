@@ -38,7 +38,7 @@ const OFFER_TYPES: WaUpdateType[] = ["offer", "launch", "price_change", "other"]
 const OFFER_KIND_LABELS: Record<WaProjectOffer["kind"], string> = { offer: "عرض", launch: "طرح جديد", price_change: "تحديث الأسعار", other: "تحديث" };
 const isoDay = (value: string | null | undefined) => (/^\d{4}-\d{2}-\d{2}/.test(value ?? "") ? (value ?? "").slice(0, 10) : "");
 
-const day = (value: string | null) => (value ? new Date(value).toLocaleDateString("ar-EG", { day: "numeric", month: "short" }) : "");
+const day = (value: string | null) => (value ? new Date(value).toLocaleDateString("ar-EG", { day: "numeric", month: "short", timeZone:"Africa/Cairo" }) : "");
 
 /**
  * «تحديثات المشاريع»: payment plans, offers, delivery and finishing changes read from the developers'
@@ -268,7 +268,8 @@ function UpdateRow({
   const stated = FIELDS.filter((field) => row[field]);
   const [values, setValues] = useState<Partial<Record<WaUpdateField, string>>>(() => Object.fromEntries(stated.map((field) => [field, row[field] ?? ""])));
   const [busy, setBusy] = useState(false);
-  const isOffer = OFFER_TYPES.includes(row.update_type);
+  const news = row.news_review !== undefined;
+  const isOffer = !news && OFFER_TYPES.includes(row.update_type);
   const [offer, setOffer] = useState<WaOfferInput>(() => ({
     title_ar: row.headline_ar ?? "",
     body_ar: row.summary_ar ?? "",
@@ -279,12 +280,12 @@ function UpdateRow({
   const apply = async () => {
     setBusy(true);
     try {
-      const result = await adminApi.waUpdatesApply(token, row.id, values, isOffer ? offer : undefined);
+      const result = await adminApi.waUpdatesApply(token, row.id, values, isOffer ? offer : undefined, row.news_review);
       const parts = [
         ...(result.changed.length ? [`اتحدّث المشروع: ${result.changed.map((field) => FIELD_LABELS[field as WaUpdateField] ?? field).join("، ")}`] : []),
         ...(result.offer ? ["العرض اتنشر على الموقع (بيظهر في الصفحة الثابتة بعد «حدّث الموقع»)"] : []),
       ];
-      onDone([row.id], parts.join(" · ") || "اتعلّم عليه إنه اتشاف");
+      onDone([row.id], news ? "اتسجّل القرار محليًا. راجع ظهور المعلومة من شاشة العقل." : parts.join(" · ") || "اتعلّم عليه إنه اتشاف");
     } catch (error) {
       handleError(error);
     } finally {
@@ -312,6 +313,11 @@ function UpdateRow({
         {row.valid_until && <Badge tone="pending">لحد {row.valid_until}</Badge>}
       </div>
       {row.details && <p className="mt-2 text-sm leading-6" dir="ltr">{row.details}</p>}
+      {news&&<div className="mt-2 rounded-xl bg-slate-50 p-3 text-sm">
+        {row.news_review?<><b>الخبر اللي هتعتمده محليًا</b><p>{row.summary_ar||row.headline_ar}</p>
+          <p>العقل هيراجع الصلاحية والتعارض قبل ظهوره للقنوات.</p></>:
+          <p>الخبر محتاج مراجعة نص الرسالة وتاريخها وارتباطها بالمطور والمشروع.</p>}
+      </div>}
 
       {stated.length > 0 && (
         <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -354,12 +360,12 @@ function UpdateRow({
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             onClick={apply}
-            disabled={busy || !project || (isOffer && offer.title_ar.trim().length < 3)}
+            disabled={busy || !project || (news&&!row.news_review) || (isOffer && offer.title_ar.trim().length < 3)}
             title={!project ? "اربطه بمشروع الأول" : undefined}
             className="flex items-center gap-1 rounded-full bg-[#060f1c] px-4 py-2 text-sm font-black text-white disabled:opacity-40"
           >
             {isOffer ? <Megaphone size={14} /> : <Check size={14} />}{" "}
-            {isOffer ? (changes.length ? `انشر على الموقع + طبّق (${changes.length})` : "انشر على الموقع") : changes.length ? `طبّق على المشروع (${changes.length})` : "اتشاف"}
+            {news ? "اعتماد خبر محليًا" : isOffer ? (changes.length ? `انشر على الموقع + طبّق (${changes.length})` : "انشر على الموقع") : changes.length ? `طبّق على المشروع (${changes.length})` : "اتشاف"}
           </button>
           <button onClick={ignore} disabled={busy} className="flex items-center gap-1 rounded-full border border-[#e3e9f2] px-4 py-2 text-sm font-bold disabled:opacity-40">
             <X size={14} /> تجاهل

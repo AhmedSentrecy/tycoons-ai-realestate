@@ -99,6 +99,12 @@ async function run() {
   const livePrompt = request.session.instructions;
   const backendPrompt = request.session.delegation.responses.instructions;
   assert.match(livePrompt, /بالذكاء الاصطناعي/);
+  assert.match(livePrompt, /سارة من Tycoons Investments/);
+  assert.match(livePrompt, /لو اتسألتي بس.*ذكاء اصطناعي/);
+  assert.doesNotMatch(livePrompt, /كمساعد ذكي في بداية|المجموع ستة|العائد على سعر الوحدة كامل/);
+  assert.match(livePrompt, /Franco-Arabic/);
+  assert.match(livePrompt, /ما توعديش باتصال أو حجز/);
+  assert.match(livePrompt, /ما تجمعيش الدفعات/);
   assert.match(livePrompt, /Backchannel policy:/);
   assert.match(livePrompt, /Interruption policy:/);
   assert.match(livePrompt, /Delegation policy:/);
@@ -109,6 +115,12 @@ async function run() {
   assert.match(backendPrompt, /Exclude the client's name, phone/);
   assert.match(backendPrompt, /that is not inventory evidence/);
   assert.match(backendPrompt, /Respect refusal and withdrawal/);
+  assert.match(backendPrompt, /Recommend ONE matching option/);
+  assert.match(backendPrompt, /exact English project/);
+  assert.match(backendPrompt, /Without that example give no percentage/);
+  assert.match(backendPrompt, /Use valid_until only for a sourced expiry/);
+  assert.match(backendPrompt, /Never promise a booking/);
+  assert.doesNotMatch(backendPrompt, /one or two relevant|Never mention an offer end date|overrides the unit|6% in total/);
   assert.equal(request.session.store, false);
   assert.equal(
     request.session.delegation.responses.tools.some((tool) => tool.name === 'search_properties'),

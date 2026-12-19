@@ -12,7 +12,7 @@ const second = { ...first, starting_price: 8_404_000, months: 144, installments_
 const cash = { ...first, mode: "cash", starting_price: 4_000_000, plan_id: "cash", months: 0, later: "", installments_text: "" };
 const text = { id: 10047, kind: "text" };
 const attachment = { ...text, media_url: "https://fixture.invalid/source" };
-const reading = (route: string, offers = [first, second, cash], selected = [first]) => ({
+const reading = (route: string, offers = [first, second, cash], selected = [first, second]) => ({
   units: structuredClone(selected),
   verification: ["one", "two"].map(reader => ({
     reader, log_id: text.id, opened: true, zoomed: true, route, parts: [{ name: "A", rows: 1 }],
@@ -60,7 +60,7 @@ hybrid.units[0].installments_text = second.installments_text;
 assert.equal(checkReading(text, hybrid), "plan_mismatch", "#10047 cheap price with long term");
 assert.equal(checkReading(text, reading("text", [first, second], [second])), "plan_mismatch");
 const tied = { ...second, starting_price: first.starting_price };
-assert.equal(checkReading(text, reading("text", [first, tied], [tied])), null);
+assert.equal(checkReading(text, reading("text", [first, tied], [tied])), "plan_mismatch");
 assert.equal(checkReading(text, reading("text", [first, tied])), "plan_mismatch");
 assert.equal(checkReading(text, reading("text", [{ ...first, down_payment_text: "" }])), "incomplete_plan");
 
@@ -76,3 +76,13 @@ for (const change of [{ phase: "A", bedrooms_text: "3" }, { phase: "A" }, { bedr
 assert(matchesSaved(snapshot(saved), { ...saved, area_sqm: "110.0" }));
 assert(!matchesSaved(snapshot(saved), { ...saved, installments_text: "3 years" }));
 console.log("WhatsApp route, independent evidence, plan selection, identity and readback checks passed");
+
+// Two floors, same area and delivery; the title above both is not a phase.
+for (const phase of ["Delivery 30/12/2027", "30/12/2027", "استلام ٣٠/١٢/٢٠٢٧", "handover: 2027", "2027-12-30"]) {
+  const lower = { ...first, phase, area_sqm: 261, bedrooms_text: "4", starting_price: 12_949_657 };
+  const eighth = { ...lower, row: 2, starting_price: 12_308_146 };
+  const sample = reading("text", [lower, eighth], [eighth]);
+  for (const proof of sample.verification) proof.parts[0].rows = 2;
+  assert.equal(checkReading(text, sample), "delivery_as_phase");
+  assert.equal(bestUnit([{ ...site, phase }], { ...saved, phase }), null);
+}

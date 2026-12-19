@@ -2,6 +2,7 @@
 // per page view and matched by name or any alias. The developer's logo is shown on every
 // one of its projects (search cards, project pages).
 import { useEffect, useState } from "react";
+import { brainLinked } from "./brainLinked";
 
 const viteEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {};
 const SUPABASE_URL = viteEnv.VITE_SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
@@ -25,6 +26,8 @@ let cache: Promise<DeveloperBrand[]> | null = null;
 const DEVELOPER_PUBLIC_SLUGS: Record<string, string> = { "people-places": "people-and-places" };
 
 export function loadDevelopers(): Promise<DeveloperBrand[]> {
+  // A display name cannot authorize a cached profile or another developer's logo.
+  if (brainLinked) return Promise.resolve([]);
   if (!cache) {
     const params = new URLSearchParams({ select: "slug,name,name_ar,aliases,logo_path,logo_on_dark,about_ar,about_en", limit: "500" });
     cache = fetch(`${SUPABASE_URL}/rest/v1/developers?${params}`, { headers: { apikey: SUPABASE_KEY, Accept: "application/json" } })

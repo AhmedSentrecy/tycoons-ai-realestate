@@ -5,6 +5,8 @@ import { motion } from "framer-motion";
 import { BedDouble, Ruler, KeyRound, MessageCircle, ChevronRight, ChevronLeft } from "lucide-react";
 import { projects as defaultProjects } from "@/data/projects";
 import type { Project } from "@/data/projects";
+import { watchEvidence, evidenceAvailable } from "@/lib/evidenceRefresh";
+import { brainLinked } from "@/lib/brainLinked";
 import { loadHomepageLaunches } from "@/lib/homepageLaunches";
 import DeveloperLogo from "@/components/DeveloperLogo";
 import { openProjectWhatsApp } from "@/lib/whatsapp";
@@ -18,14 +20,32 @@ const ease = [0.22, 1, 0.36, 1] as const;
 export default function Projects() {
   const scroller = useRef<HTMLDivElement>(null);
   // Projects picked in the admin («أحدث العروض والطروحات العقارية» tab); the built-in list until/unless set.
-  const [projects, setProjects] = useState<Project[]>(defaultProjects);
+  const [projects, setProjects] = useState<Project[]>(brainLinked ? [] : defaultProjects);
   useEffect(() => {
-    let active = true;
-    loadHomepageLaunches()
-      .then((items) => { if (active && items.length) setProjects(items); })
-      .catch(() => undefined);
-    return () => { active = false; };
+    let turn = 0;
+    const reload = () => {
+      const generation = ++turn;
+      if (brainLinked) {
+        setProjects([]);
+        if (!evidenceAvailable() || document.hidden || navigator.onLine === false) return;
+      }
+      void loadHomepageLaunches().then(items => {
+        if (turn === generation && items.length) setProjects(items);
+      }).catch(() => undefined);
+    };
+    reload();
+    const unwatch = watchEvidence(reload);
+    const events = brainLinked ? ["focus", "offline", "online"] : [];
+    for (const name of events) window.addEventListener(name, reload);
+    if (brainLinked) document.addEventListener("visibilitychange", reload);
+    return () => {
+      turn++;
+      unwatch();
+      for (const name of events) window.removeEventListener(name, reload);
+      document.removeEventListener("visibilitychange", reload);
+    };
   }, []);
+  if (brainLinked && !projects.length) return null;
   const scrollBy = (dir: number) =>
     scroller.current?.scrollBy({ left: dir * 420, behavior: "smooth" });
 
@@ -47,10 +67,12 @@ export default function Projects() {
               <span className="h-1.5 w-1.5 rounded-full bg-red-400 animate-pulse-dot" />
               <span className="text-xs font-semibold tracking-wide text-red-300">{tr("مباشر")}</span>
             </div>
-            <h2 className="text-3xl font-extrabold text-white sm:text-4xl">{tr("أحدث العروض والطروحات العقارية")}</h2>
+            <h2 className="text-3xl font-extrabold text-white sm:text-4xl">{brainLinked ? (isEnglish() ? "Selected properties" : "مشروعات مختارة") : tr("أحدث العروض والطروحات العقارية")}</h2>
             <p className="mt-3 max-w-md text-sm font-light leading-relaxed text-white/60">
-              {tr("أول فرصة لمشاريع لسه نازلة — من المطوّرين مباشرة، قبل السوق كله.")}</p>
-            {!isEnglish() && (
+              {brainLinked
+                ? (isEnglish() ? "Each price and its details refer to the same available unit." : "السعر والمواصفات لكل بطاقة يخصّوا نفس الوحدة المتاحة.")
+                : tr("أول فرصة لمشاريع لسه نازلة — من المطوّرين مباشرة، قبل السوق كله.")}</p>
+            {!brainLinked && !isEnglish() && (
               <a href="/offers-and-launches" className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-[#f0bd4f] hover:text-white">
                 عرض جميع العروض والطروحات العقارية ←
               </a>

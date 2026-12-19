@@ -1,3 +1,4 @@
+import { commercialRead } from "../lib/brain/channel.mjs";
 import {contactPhones, matchesPhone, phoneDigits, phoneQuery} from "../../src/lib/warRoomPhones.ts";
 // Private MCP server for the Sales War Room + website inventory.
 //
@@ -17,8 +18,7 @@ import {contactPhones, matchesPhone, phoneDigits, phoneQuery} from "../../src/li
 
 import { createHash, timingSafeEqual } from "node:crypto";
 
-import { inventoryUnitId, loadMcpInventory } from "../../src/lib/inventory.ts";
-import { searchInventory } from "../../src/lib/propertySearch.ts";
+import { STAFF_INVENTORY_TOOLS, staffInventorySearch, staffInventoryDetails, InventoryInputError } from "./_staff-inventory.js";
 
 const SERVER_NAME = "tycoons-sales-war-room";
 const SERVER_VERSION = "1.2.0";
@@ -180,11 +180,12 @@ const TOOL_DEFINITIONS = [
     name: "update_feedback",
     title: "Add feedback / update a lead",
     description:
-      "Add a feedback line to a lead and optionally change its stage and next follow-up. Warm needs a next action with a date. Lost needs lost_reason. Meeting Scheduled needs meeting date, time and location.",
+      "Add a feedback line to a lead and optionally change its stage and next follow-up. Warm needs a next action with a date. Lost needs lost_reason. Meeting Scheduled needs meeting date, time and location. If available send expected_updated_at from the reviewed card. A partial or unknown outcome must be checked before another attempt; never promise a booking or call from a card update.",
     inputSchema: {
       type: "object",
       properties: {
         lead_id: { type: "string" },
+        expected_updated_at: { type: "string", description: "Exact updated_at from the reviewed card, when available." },
         feedback: { type: "string" },
         stage: { type: "string", enum: STAGES },
         next_action: { type: "string" },
@@ -200,22 +201,7 @@ const TOOL_DEFINITIONS = [
     },
     annotations: WRITE,
   },
-  {
-    name: "search_units",
-    title: "Search website units",
-    description:
-      "Search the tycoons-inv.com inventory in Arabic or English, e.g. 'شقة 3 غرف التجمع تحت 10 مليون'. Returns exact matches first, then close alternatives.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        query: { type: "string", minLength: 2 },
-        limit: { type: "integer", minimum: 1, maximum: 20, default: 8 },
-      },
-      required: ["query"],
-      additionalProperties: false,
-    },
-    annotations: READ_ONLY,
-  },
+  ...STAFF_INVENTORY_TOOLS,
 ];
 
 // ---------------------------------------------------------------- helpers
@@ -274,8 +260,9 @@ function addDays(isoDate, days) {
 function validDate(value, label) {
   if (value === undefined) return undefined;
   if (value === null || value === "") return null;
-  const v = cleanText(value, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(`${v}T00:00:00Z`))) {
+  const v = typeof value === "string" ? value.trim() : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v.startsWith("0000-") ||
+      Number.isNaN(Date.parse(`${v}T00:00:00Z`)) || new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) !== v) {
     throw new ToolInputError(`${label} must be YYYY-MM-DD`);
   }
   return v;
@@ -284,7 +271,7 @@ function validDate(value, label) {
 function validTime(value, label) {
   if (value === undefined) return undefined;
   if (value === null || value === "") return null;
-  const v = cleanText(value, 8);
+  const v = typeof value === "string" ? value.trim() : "";
   if (!/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(v)) throw new ToolInputError(`${label} must be HH:MM (24h)`);
   return v.length === 5 ? `${v}:00` : v;
 }
@@ -798,6 +785,7 @@ async function agentReport(args, access) {
 const UPDATE_TYPES = new Set(["launch", "offer", "payment_plan", "price_change", "delivery", "finishing", "other"]);
 
 async function whatsNew(args) {
+  const linked = await commercialRead();
   const days = boundedInteger(args.days, 14, 1, 90);
   const limit = boundedInteger(args.limit, 100, 1, 300);
   const type = cleanText(args.type, 30) || "all";
@@ -929,7 +917,13 @@ async function whatsNew(args) {
     total: filtered.length,
     returned: Math.min(limit, filtered.length),
     newest_whatsapp_update: newest ? newest.slice(0, 10) : null,
-    items: filtered.slice(0, limit),
+    // Feed entries are review leads. A copied announcement cannot establish
+    // an active offer, available unit or current approved plan.
+    items: filtered.slice(0, limit).map(item => linked ? {
+      type:item.type, date:item.date, project:item.project, developer:item.developer,
+      area:item.area, source:item.source, verification:"review_only",
+      notice:"Use search_units and get_property_details before quoting a unit or terms."
+    } : item),
   };
 }
 
@@ -1009,8 +1003,27 @@ async function addCard(args, access) {
 }
 
 async function updateFeedback(args, access) {
+  const allowed = new Set(["lead_id", "expected_updated_at", "feedback", "stage", "next_action",
+    "next_action_date", "next_action_time", "lost_reason", "meeting_date", "meeting_time", "meeting_location"]);
+  if (!args || typeof args !== "object" || Array.isArray(args) ||
+      Object.keys(args).some(key => !allowed.has(key)) ||
+      typeof args.lead_id !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(args.lead_id)) {
+    throw new ToolInputError("Use the exact lead_id and supported feedback fields.");
+  }
+  for (const [key, value] of Object.entries(args)) {
+    const clearable = ["next_action_date", "next_action_time", "meeting_date", "meeting_time"].includes(key);
+    if (typeof value !== "string" && !(clearable && value === null)) {
+      throw new ToolInputError("Feedback fields must be strings (or null to clear a date/time).");
+    }
+  }
   const found = await findLeadInScope({ lead_id: args.lead_id }, access);
   const { row: old, agentsById } = found;
+  if (typeof old.updated_at !== "string" || !Number.isFinite(Date.parse(old.updated_at)) || old.agent_id == null) {
+    throw new ToolInputError("Refresh the card before updating.");
+  }
+  if (Object.hasOwn(args, "expected_updated_at") && args.expected_updated_at !== old.updated_at) {
+    throw new ToolInputError("The reviewed card changed. Refresh and confirm the update again.");
+  }
   const feedback = cleanText(args.feedback, 4000);
   const patch = {};
 
@@ -1026,7 +1039,9 @@ async function updateFeedback(args, access) {
     if (!nextDate) patch.next_action_time = null;
   }
   const nextTime = validTime(args.next_action_time, "next_action_time");
-  if (nextTime !== undefined && (patch.next_action_date ?? old.next_action_date)) patch.next_action_time = nextTime;
+  const effectiveDate = nextDate === undefined ? old.next_action_date : nextDate;
+  if (nextTime && !effectiveDate) throw new ToolInputError("Time requires a follow-up date");
+  if (nextTime !== undefined) patch.next_action_time = nextTime;
   if (args.lost_reason !== undefined) {
     if (!LOST_REASONS.includes(args.lost_reason)) throw new ToolInputError(`lost_reason must be one of: ${LOST_REASONS.join(", ")}`);
     patch.lost_reason = args.lost_reason;
@@ -1047,90 +1062,107 @@ async function updateFeedback(args, access) {
     throw new ToolInputError("Warm needs next_action and next_action_date");
   }
   if (patch.stage === "Lost / Dead" && !merged.lost_reason) throw new ToolInputError(`Lost needs lost_reason: ${LOST_REASONS.join(", ")}`);
-  if (merged.stage === "Meeting Scheduled" && (patch.stage || meetingDate !== undefined) && (!merged.meeting_date || !merged.meeting_time || !merged.meeting_location)) {
+  if (merged.stage === "Meeting Scheduled" && (patch.stage || meetingDate !== undefined || meetingTime !== undefined || args.meeting_location !== undefined) && (!merged.meeting_date || !merged.meeting_time || !merged.meeting_location)) {
     throw new ToolInputError("Meeting Scheduled needs meeting_date, meeting_time and meeting_location");
   }
 
-  let updated = old;
-  if (Object.keys(patch).length) {
-    [updated] = await rest(`sales_pipeline?id=eq.${old.id}`, {
+  // Conditional update: the previously scoped agent and the exact observed
+  // revision must still match at the point of writing.
+  const path = `sales_pipeline?id=eq.${encodeURIComponent(old.id)}&agent_id=eq.${encodeURIComponent(old.agent_id)}&updated_at=eq.${encodeURIComponent(old.updated_at)}`;
+  const version = new Date(Math.max(Date.now(), Date.parse(old.updated_at) + 1)).toISOString();
+  let saved;
+  try {
+    saved = await rest(path, {
       method: "PATCH",
       prefer: "return=representation",
-      body: { ...patch, updated_at: new Date().toISOString() },
+      body: { ...patch, updated_at: version },
     });
-  } else {
-    [updated] = await rest(`sales_pipeline?id=eq.${old.id}`, {
-      method: "PATCH",
-      prefer: "return=representation",
-      body: { updated_at: new Date().toISOString() },
-    });
+  } catch {
+    // A transport failure may hide a committed write. Never retry automatically.
+    return { updated: null, feedback_added: null, stage_changed: null, outcome: "unknown",
+      uncertain_step: "card_update", retry_safe: false,
+      notice: "Could not confirm whether the card changed. Read the card and timeline before another attempt. No call or booking is confirmed." };
+  }
+  if (Array.isArray(saved) && saved.length === 0) throw new ToolInputError("Card changed or was reassigned. Refresh before updating.");
+  const updated = Array.isArray(saved) && saved.length === 1 ? saved[0] : null;
+  if (!updated || updated.id !== old.id || updated.agent_id !== old.agent_id ||
+      !Number.isFinite(Date.parse(updated.updated_at)) || Date.parse(updated.updated_at) <= Date.parse(old.updated_at) ||
+      Object.entries(patch).some(([key, value]) => updated[key] !== value)) {
+    return { updated: null, feedback_added: null, stage_changed: null, outcome: "unknown",
+      uncertain_step: "card_update", retry_safe: false,
+      notice: "Could not verify the saved card. Read the card and timeline before another attempt. No call or booking is confirmed." };
   }
 
-  if (feedback) await logActivity(access, old.agent_id, old.id, "feedback", { body: feedback, metadata: { source: "mcp" } });
-
-  if (patch.stage) {
-    const [history] =
-      (await rest("sales_pipeline_history", {
-        method: "POST",
-        prefer: "return=representation",
-        body: { pipeline_id: old.id, agent_id: old.agent_id, from_stage: old.stage, to_stage: patch.stage },
-      })) || [];
-    await logActivity(access, old.agent_id, old.id, "stage_change", {
-      from_stage: old.stage,
-      to_stage: patch.stage,
-      metadata: {
-        source: "mcp",
-        history_id: history?.id || null,
-        lost_reason: patch.stage === "Lost / Dead" ? updated.lost_reason || null : undefined,
-        meeting:
-          patch.stage === "Meeting Scheduled"
-            ? { date: updated.meeting_date, time: updated.meeting_time, location: updated.meeting_location }
-            : undefined,
-      },
-    });
+  let feedbackAdded = feedback ? null : false;
+  let step = "feedback";
+  const completed = ["card_update"];
+  try {
+    if (feedback) {
+      await logActivity(access, old.agent_id, old.id, "feedback", { body: feedback, metadata: { source: "mcp" } });
+      feedbackAdded = true;
+      completed.push(step);
+    }
+    if (patch.stage) {
+      step = "stage_history";
+      const [history] =
+        (await rest("sales_pipeline_history", {
+          method: "POST",
+          prefer: "return=representation",
+          body: { pipeline_id: old.id, agent_id: old.agent_id, from_stage: old.stage, to_stage: patch.stage },
+        })) || [];
+      if (!history?.id) throw new Error("History response incomplete");
+      completed.push(step);
+      step = "stage_change";
+      await logActivity(access, old.agent_id, old.id, "stage_change", {
+        from_stage: old.stage,
+        to_stage: patch.stage,
+        metadata: {
+          source: "mcp",
+          history_id: history.id,
+          lost_reason: patch.stage === "Lost / Dead" ? updated.lost_reason || null : undefined,
+          meeting:
+            patch.stage === "Meeting Scheduled"
+              ? { date: updated.meeting_date, time: updated.meeting_time, location: updated.meeting_location }
+              : undefined,
+        },
+      });
+      completed.push(step);
+    }
+    const followKeys = ["next_action", "next_action_date", "next_action_time"];
+    if (followKeys.some(k => k in patch && String(old[k] ?? "") !== String(updated[k] ?? ""))) {
+      step = "followup_change";
+      await logActivity(access, old.agent_id, old.id, "followup_change", {
+        body: String(updated.next_action || "").trim(),
+        metadata: {
+          source: "mcp",
+          from: { next_action: old.next_action, next_action_date: old.next_action_date, next_action_time: old.next_action_time, next_action_trigger: old.next_action_trigger },
+          to: { next_action: updated.next_action, next_action_date: updated.next_action_date, next_action_time: updated.next_action_time, next_action_trigger: updated.next_action_trigger },
+        },
+      });
+      completed.push(step);
+    }
+    step = "snapshot";
+    await snapshot(old.agent_id);
+    completed.push(step);
+  } catch {
+    return { updated: true, feedback_added: feedbackAdded, stage_changed: Boolean(patch.stage),
+      outcome: "partial", completed_steps: completed, uncertain_step: step, retry_safe: false,
+      notice: "Card update confirmed; later activity or snapshot may be incomplete. Check the card and timeline before any repeat. No call or booking is confirmed.",
+      lead: cardView(updated, agentsById) };
   }
-
-  const followKeys = ["next_action", "next_action_date", "next_action_time"];
-  if (followKeys.some((k) => k in patch && String(old[k] ?? "") !== String(updated[k] ?? ""))) {
-    await logActivity(access, old.agent_id, old.id, "followup_change", {
-      body: String(updated.next_action || "").trim(),
-      metadata: {
-        source: "mcp",
-        from: { next_action: old.next_action, next_action_date: old.next_action_date, next_action_time: old.next_action_time, next_action_trigger: old.next_action_trigger },
-        to: { next_action: updated.next_action, next_action_date: updated.next_action_date, next_action_time: updated.next_action_time, next_action_trigger: updated.next_action_trigger },
-      },
-    });
-  }
-
-  await snapshot(old.agent_id);
-  return { updated: true, feedback_added: Boolean(feedback), stage_changed: Boolean(patch.stage), lead: cardView(updated, agentsById) };
+  return { updated: true, feedback_added: feedbackAdded, stage_changed: Boolean(patch.stage),
+    outcome: "complete", lead: cardView(updated, agentsById) };
 }
 
-async function searchUnits(args) {
-  const query = cleanText(args.query, 300);
-  if (query.length < 2) throw new ToolInputError("query must contain at least 2 characters");
-  const limit = boundedInteger(args.limit, 8, 1, 20);
-  const { units } = await loadMcpInventory();
-  const result = searchInventory(units, query);
-  const view = (item, match) => ({
-    match,
-    unit_id: inventoryUnitId(item.unit),
-    project: item.unit.project_name,
-    developer: item.unit.developer,
-    location: item.unit.location,
-    unit_type: item.unit.unit_type,
-    bedrooms: item.unit.bedrooms_text,
-    area_sqm: item.unit.area_sqm,
-    starting_price_egp: item.unit.starting_price,
-    down_payment: item.unit.down_payment_text,
-    installments: item.unit.installments_text,
-    delivery: item.unit.delivery_text,
-    finishing: item.unit.finishing,
-    availability: item.unit.availability_status,
-    differences: item.differences,
-  });
-  const results = [...result.exact.map((i) => view(i, "exact")), ...result.alternatives.map((i) => view(i, "alternative"))].slice(0, limit);
-  return { query, interpreted: result.interpreted, exact_count: result.totalExact, alternative_count: result.totalAlternatives, results };
+// These tools expose only checked public inventory; no client or card writes.
+async function searchUnits(args, access) {
+  if (access.role === "agent") await scopeAgents(access);
+  return staffInventorySearch(args);
+}
+
+async function getUnitDetails(args, access) {
+  if (access.role === "agent") await scopeAgents(access);
+  return staffInventoryDetails(args);
 }
 
 const TOOL_HANDLERS = {
@@ -1143,6 +1175,7 @@ const TOOL_HANDLERS = {
   add_war_room_card: addCard,
   update_feedback: updateFeedback,
   search_units: searchUnits,
+  get_property_details: getUnitDetails,
 };
 
 // ---------------------------------------------------------------- JSON-RPC
@@ -1215,7 +1248,7 @@ async function handleRpc(body, access, protocolHeader) {
     try {
       return { status: 200, protocolVersion, body: jsonRpcResult(body.id, toolResult(await handler(args, access))) };
     } catch (error) {
-      if (!(error instanceof ToolInputError)) console.error(`[War Room MCP] ${name} failed`, error);
+      if (!(error instanceof ToolInputError || error instanceof InventoryInputError)) console.error(`[War Room MCP] ${name} failed`, error);
       return { status: 200, protocolVersion, body: jsonRpcResult(body.id, toolError(error)) };
     }
   }

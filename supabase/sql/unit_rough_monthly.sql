@@ -1,13 +1,50 @@
--- Apply only with the owner's approval. Server RPC, never a browser calculation.
+-- Apply after unit_price_evidence.sql, with the owner's approval. Server RPC, never a browser calculation.
 -- The MCP obtains the existing payment window and estimate in one snapshot.
+-- One interpretation of the existing unit_payment_now result for this
+-- calculator, the Brain review transaction and the read-only MCP proof.
+-- A launch/EOI row is never a deposit or a basis for a monthly estimate.
+-- Some earlier windows omit launches entirely. Those still require an
+-- explicit final price and a known phase. Reject malformed fields.
+create or replace function public.unit_payment_state(win jsonb)
+returns text language sql immutable security invoker set search_path = '' as $scope$
+  select case
+    when jsonb_typeof(win->'base') is distinct from 'array'
+      or (win ? 'offers' and jsonb_typeof(win->'offers') is distinct from 'array')
+      or (win ? 'launches' and jsonb_typeof(win->'launches') is distinct from 'array')
+      then 'window_unavailable'
+    when win->'phase_unknown' is distinct from 'false'::jsonb then 'unknown_phase'
+    when win->'price_settled' is distinct from 'true'::jsonb
+      or jsonb_array_length(win->'launches')>0 then 'unsettled_price'
+    else 'settled'
+  end
+$scope$;
+revoke execute on function public.unit_payment_state(jsonb) from public, anon, authenticated;
+grant execute on function public.unit_payment_state(jsonb) to service_role;
+
+-- One dated price-source decision for the unit RPC and owner coverage.
+-- Stable, read-only and independent of installment arithmetic.
+create or replace function public.reviewed_price_source(kind text, source_day date, confirmed timestamptz, until_day date, held_at timestamptz)
+returns jsonb language sql stable security invoker set search_path = '' as $source$
+  select case when held_at is null and kind in ('owner','developer')
+    and source_day <= (confirmed at time zone 'Africa/Cairo')::date
+    and confirmed <= now()
+    and (until_day is null or until_day >= (now() at time zone 'Africa/Cairo')::date)
+    then jsonb_build_object('source_type',kind,'source_date',source_day,'valid_until',until_day,
+      'confirmed_at',(confirmed at time zone 'Africa/Cairo')::date) end
+$source$;
+revoke execute on function public.reviewed_price_source(text,date,timestamptz,date,timestamptz) from public, anon, authenticated;
+grant execute on function public.reviewed_price_source(text,date,timestamptz,date,timestamptz) to service_role;
+
 create or replace function public.unit_rough_monthly(p_unit uuid)
 returns jsonb
 language sql stable security invoker
 set search_path = ''
 as $function$
 with src as materialized (
-  select u.id, u.starting_price as price, u.down_payment_text as dp,
+  select u.id, u.starting_price as price, u.price_held_at is not null as held, u.down_payment_text as dp,
          u.installments_text as term, u.payment_plans as plans,
+         public.reviewed_price_source(u.price_source_type,u.price_source_date,
+             u.price_confirmed_at,u.price_valid_until,u.price_held_at) as evidence,
          public.unit_payment_now(u.id) as win
   from public.units u where u.id = p_unit and u.availability_status = 'available'
 ), parsed as (
@@ -42,14 +79,14 @@ with src as materialized (
 ), checked as (
   select p.*, case
     when id is null then 'unit_unavailable'
-    when jsonb_typeof(win->'base') is distinct from 'array' then 'window_unavailable'
+    when evidence is null then 'unverified_price'
+    when public.unit_payment_state(win)<>'settled' then public.unit_payment_state(win)
     when exists (
       select 1 from jsonb_array_elements(win->'base') as b
       where nullif(btrim(b->>'spoken'), '') is not null
     ) then 'confirmed_payment'
     when jsonb_array_length(win->'base') > 0 then 'window_unavailable'
-    when win->>'phase_unknown' is distinct from 'false' then 'unknown_phase'
-    when win->>'price_settled' is distinct from 'true' then 'unsettled_price'
+    -- A current, final scope was required before examining any plan.
     when price is null or price <= 0 or price in ('NaN'::numeric, 'Infinity'::numeric) then 'missing_price'
     when years is null or years > 25 then 'missing_years'
     when plans is not null and jsonb_typeof(plans) <> 'array' then 'invalid_plans'
@@ -107,8 +144,11 @@ select jsonb_build_object(
   'monthly_egp', case when k > 0 then k * 1000 end,
   'spoken', case when k > 0 then 'حوالي ' || k::text || ' ألف في الشهر تقريباً لو الأقساط متساوية، ودي هنظبطها مع بعض بالظبط في الميتنج' end,
   -- Server-only consistency fields. The MCP never exposes the raw window.
-  'payment_window', win,
-  'inputs', jsonb_build_object('price',price,'down_payment',dp,'installments',term)
+  'price_evidence', evidence,
+  'payment_window', case when evidence is not null and public.unit_payment_state(win)='settled' then win end,
+  -- The MCP also uses inputs to distinguish changed inventory from a
+  -- missing source. Withhold all calculator inputs during an explicit hold.
+  'inputs', case when not held then jsonb_build_object('price',price,'down_payment',dp,'installments',term) end
 ) from result
 $function$;
 

@@ -1,3 +1,4 @@
+import { brainLinked } from "./brainLinked";
 import { arabicField } from "@/lib/arabicFields";
 import type { InventoryUnit } from "@/lib/inventory";
 import type { RankedInventoryUnit } from "@/lib/propertySearch";
@@ -5,6 +6,13 @@ import type { RankedInventoryUnit } from "@/lib/propertySearch";
 /** «3.3 مليون» أو «850 ألف» بدل EGP 3,300,000 */
 export function formatMillions(value: number): string {
   if (!value || !Number.isFinite(value)) return "";
+  // Display the checked written amount exactly. Voice rounding is decided
+  // separately by the Brain, never by the card's former 100k increment.
+  if (brainLinked && Number.isSafeInteger(value)) {
+    if (value >= 1_000_000 && value < 1_000_000_000_000) return `${value / 1_000_000} مليون`;
+    if (value >= 1_000 && value < 1_000_000) return `${value / 1_000} ألف`;
+    return new Intl.NumberFormat("en-EG").format(value);
+  }
   if (value >= 1_000_000) {
     const m = value / 1_000_000;
     const text = m >= 100 ? Math.round(m).toString() : (Math.round(m * 10) / 10).toString();
@@ -139,6 +147,8 @@ export interface GroupedResult {
   image: string;
   exact: boolean;
   unitsCount: number;
+  minUnit: InventoryUnit;
+  maxUnit: InventoryUnit;
   minPrice: number;
   maxPrice: number;
   minArea: number;
@@ -167,6 +177,8 @@ export function groupByProject(items: RankedInventoryUnit[]): GroupedResult[] {
         image: unit.images[0] || "",
         exact: item.exact,
         unitsCount: 1,
+        minUnit: unit,
+        maxUnit: unit,
         minPrice: price,
         maxPrice: price,
         minArea: area,
@@ -180,6 +192,8 @@ export function groupByProject(items: RankedInventoryUnit[]): GroupedResult[] {
     existing.unitsCount += 1;
     existing.exact = existing.exact || item.exact;
     if (price) {
+      if (!existing.minPrice || price < existing.minPrice) existing.minUnit = unit;
+      if (price > existing.maxPrice) existing.maxUnit = unit;
       existing.minPrice = existing.minPrice ? Math.min(existing.minPrice, price) : price;
       existing.maxPrice = Math.max(existing.maxPrice, price);
     }
