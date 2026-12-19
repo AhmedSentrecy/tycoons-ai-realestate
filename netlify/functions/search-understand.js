@@ -20,18 +20,24 @@ const SCHEMA = {
   },
 };
 
+const NAME_POLICY = [
+  "Keep every project, developer, phase and area name exactly as it appears in the supplied user content.",
+  "Reviewed name corrections have already been applied before this instruction.",
+  "Never correct, translate, expand, guess or replace a name, and never introduce a project name that is not in the supplied content.",
+].join(" ");
+
 const SYSTEM = [
   "You turn a real estate buyer's search text for Egypt into a short search query for a keyword search engine.",
   "Keep only property criteria the buyer actually wrote: project name, developer, area or city, unit type, bedrooms, size, budget, down payment, installment years, delivery, finishing.",
-  "Write project and developer names in their usual Arabic spelling and fix obvious misspellings (اى سيتى → آي سيتي, ماونتن فيو, سوديك, بالم هيلز).",
+  NAME_POLICY,
   "Keep numbers and their meaning exactly (تحت 10 مليون, مقدم 5%, تقسيط 8 سنين).",
   "Remove question words and the topic of the question: كام, بكام, إيه, ازاي, الإيجار, العائد, السعر, rent, yield, price, how much.",
   "Never add a project, area, number or criterion the buyer did not write. If the text has no property criteria, return it unchanged.",
   "question: rent if they ask about rent; yield for return or ROI; price for prices; payment for down payment, installments or payment plans; delivery for handover; otherwise none.",
   "bedrooms: the number of bedrooms if written, else null. furnished: true or false only if written, else null.",
-  "Examples: «الايجار فى اى سيتى التجمع كام» → search_query «آي سيتي التجمع», question rent.",
+  "Example: «الإيجار في اسم المشروع المكتوب كام» → keep «اسم المشروع المكتوب» exactly, question rent.",
   "«شقة 3 غرف في التجمع تحت 10 مليون» → search_query «شقة 3 غرف في التجمع تحت 10 مليون», question none, bedrooms 3.",
-  "«نظام السداد في ماونتن فيو اي سيتي» → search_query «ماونتن فيو آي سيتي», question payment.",
+  "«نظام السداد في اسم المشروع المكتوب» → keep «اسم المشروع المكتوب» exactly, question payment.",
 ].join("\n");
 
 const cache = new Map();
@@ -62,11 +68,11 @@ const nameKey = ({ kind, id, name }) => `${kind}\u0000${id ?? ""}\u0000${name}`;
 // correction or silently switch its identifier. If it drops or changes any
 // name selected before the call, keep the Brain-normalized search instead.
 export function preserveReviewedNames(result, reviewed, knowledge) {
-  if (!reviewed.names.length) return result;
   const found = [];
   const normalized = propertyRequest(result.search_query, knowledge, undefined, [], null, name => found.push(name));
+  const required = new Set(reviewed.names.map(nameKey));
   const seen = new Set(found.map(nameKey));
-  const safe = reviewed.names.every(name => seen.has(nameKey(name)));
+  const safe = required.size === seen.size && [...required].every(name => seen.has(name));
   return { ...result, search_query: safe ? normalized.query : reviewed.query };
 }
 
@@ -83,7 +89,7 @@ export async function understand(query, env = process.env, fetchImpl = fetch) {
     headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" },
     body: JSON.stringify({
       model,
-      input: [{ role: "system", content: shared?.instructions ?? SYSTEM }, { role: "user", content: source }],
+      input: [{ role: "system", content: shared ? shared.instructions + "\n" + NAME_POLICY : SYSTEM }, { role: "user", content: source }],
       text: { format: { type: "json_schema", name: "search_understanding", strict: true, schema: SCHEMA } },
       reasoning: { effort: "minimal" },
       max_output_tokens: 400,

@@ -16,6 +16,9 @@ const fakeFetch = (async (url: string, init: RequestInit) => {
 const result = await understand("الايجار فى اى سيتى التجمع كام", { OPENAI_API_KEY: "test", SEARCH_OPENAI_MODEL: "gpt-5-mini" }, fakeFetch);
 assert.equal(sent.url, "https://api.openai.com/v1/responses");
 assert.equal(sent.body?.model, "gpt-5-mini");
+const systemPrompt = JSON.stringify(sent.body?.input);
+assert.match(systemPrompt, /Never correct, translate, expand, guess or replace a name/);
+assert.doesNotMatch(systemPrompt, /آي سيتي|ماونتن فيو|سوديك|بالم هيلز/);
 assert.deepEqual(result, { search_query: "آي سيتي التجمع", question: "rent", bedrooms: null, furnished: null });
 
 // 2) Bad AI output is cleaned: unknown question → none, empty query → original, odd bedrooms → null.
@@ -31,6 +34,9 @@ assert.equal(preserveReviewedNames(cleanResult({ search_query: "Apartment in Old
   reviewed, reviewedKnowledge).search_query, reviewed.query);
 assert.equal(preserveReviewedNames(cleanResult({ search_query: "Reviewed Project apartment" }, reviewed.query),
   reviewed, reviewedKnowledge).search_query, "Reviewed Project apartment");
+assert.equal(preserveReviewedNames(cleanResult({ search_query: "Reviewed Project apartment" }, "Apartment in Withdrawn Alias"),
+  { query: "Apartment in Withdrawn Alias", projectIds: [], names: [] }, reviewedKnowledge).search_query,
+  "Apartment in Withdrawn Alias");
 
 // 3) The endpoint refuses GET and bad input, and works without a key (falls back, no error page).
 assert.equal(config.path, "/api/search-understand");
