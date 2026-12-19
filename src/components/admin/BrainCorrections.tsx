@@ -7,9 +7,11 @@ import { inputClass } from "./ui";
 const options={
   correct_price:"تصحيح سعر وحدة",approve_base:"اعتماد خطة سداد",withdraw_offer:"سحب عرض",correct_name:"تصحيح اسم أو نطق",
   add_alias:"اعتماد اسم بديل لمشروع",hold_alias:"تعليق اسم بديل لمشروع",
-  add_fact:"إضافة معلومة من المالك",correct_fact:"تصحيح معلومة موثقة",hold_fact:"تعليق معلومة للمراجعة"
+  add_fact:"إضافة معلومة من المالك",correct_fact:"تصحيح معلومة موثقة",hold_fact:"تعليق معلومة للمراجعة",resolve_fact:"حسم تعارض معلومات"
 };
 const labels:Record<string,string>={
+  topic:"الموضوع",phaseId:"معرّف المرحلة",decision:"القرار",retained:"يبقى معتمدًا",suspended:"يُعلّق للمراجعة",missing_proof:"يُعلّق لانقطاع الدليل",
+  keeping:"عدد المصادر المؤيدة",holding:"عدد السجلات المعلّقة بالقرار",whatsapp:"رسالة مطور",
   projectId:"معرّف المشروع",held_at:"تاريخ التعليق",absent:"غير مسجّل",
   project_id:"معرّف المشروع",phase_id:"معرّف المرحلة",existing:"سجلات حالية",scope:"النطاق",company:"تايكونز",company_faq:"سؤال عام عن تايكونز على الموقع",project:"المشروع",
   coverage:"الوحدات المتأثرة",matched:"مطابقة",excluded:"مستثناة",missing:"بيانات ناقصة",unknown:"نطاق غير محدد",
@@ -65,7 +67,8 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
   const {project,unitId,planId,price,sourceType,sourceDate,selected,name,spoken}=fields;
   const {factId,statement,validUntil,scope,topic,phaseId,developer}=fields;
   const adding=action==="add_fact",bound=scope==="phase"||scope==="project";
-  const factAction=action==="correct_fact"||action==="hold_fact";
+  const resolving=action==="resolve_fact";
+  const factAction=resolving||action==="correct_fact"||action==="hold_fact";
   const fact=facts.find(x=>x.id===factId);
   const aliasAction=action==="add_alias"||action==="hold_alias";
   const naming=action==="correct_name",pricing=action==="correct_price";
@@ -110,13 +113,13 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
   };
   const item=selected?names[Number(selected)]:undefined;
   const input=aliasAction?{action,projectId:project,alias:fields.alias?.trim()}:adding?{action,scope,topic:topic?.trim(),projectId:bound?project:null,phaseId:scope==="phase"?phaseId:null,
-    developer:scope==="developer"?developer:null,statement:statement?.trim(),sourceDate,validUntil:validUntil||null}:action==="hold_fact"?{action,factId}:action==="correct_fact"?
+    developer:scope==="developer"?developer:null,statement:statement?.trim(),sourceDate,validUntil:validUntil||null}:(action==="hold_fact"||resolving)?{action,factId}:action==="correct_fact"?
     {action,factId,statement:statement?.trim(),sourceDate,validUntil:validUntil||null}:naming?{action,id:item?.id,alias:item?.alias,code:item?.code,name:name?.trim(),...(spoken?.trim()?{spoken:spoken.trim()}:{})}:
     pricing?{action,unitId,price:Number(price),sourceType,sourceDate,validUntil:validUntil||null}:{action,unitId,planId};
   const state=unitId&&windowState?.unit===unitId?windowState:null;
   const reviewable=state&&(state.state==="settled"||action==="withdraw_offer");
   const ready=aliasAction?project&&fields.alias?.trim():adding?scope&&topic?.trim()&&statement?.trim()&&sourceDate&&(!bound||project)&&
-    (scope!=="phase"||phaseId)&&(scope!=="developer"||developer):factAction?fact&&(action==="hold_fact"?fact.status==="active":
+    (scope!=="phase"||phaseId)&&(scope!=="developer"||developer):factAction?fact&&(resolving?fact.reason==="conflict":action==="hold_fact"?fact.status==="active":
     fact.source_type==="owner"&&statement?.trim()&&sourceDate&&(!fact.valid_until||validUntil)):naming?item&&name?.trim():unitId&&reviewable&&(pricing?Number(price)>0&&sourceType&&sourceDate:planId);
   const submit=async()=>{
     if(!ready||busy||preview?.blocked)return;
@@ -136,7 +139,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
     <p className="mb-3 text-sm">التعديل يسري على القنوات المرتبطة عند القراءة التالية. سحب العرض أو اعتماد الخطة ممكن يأثر على أكتر من وحدة في نفس النطاق.</p>
     <fieldset disabled={busy} className="grid min-w-0 gap-3 text-sm sm:grid-cols-2">
       <label>نوع التغيير<select className={inputClass} value={action}
-        onChange={e=>{setAction(e.target.value as Action);setFilter("all");setFacts([]);setNext(null);setAfter("0");setPlans([]);setUnits([]);change({});}}>
+        onChange={e=>{setAction(e.target.value as Action);setFilter(e.target.value==="resolve_fact"?"conflict":"all");setFacts([]);setNext(null);setAfter("0");setPlans([]);setUnits([]);change({});}}>
         {Object.entries(options).map(([k,v])=><option key={k} value={k}>{v}</option>)}
       </select></label>
       {aliasAction?<div className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-2">
@@ -189,7 +192,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
         <label>صالح حتى<input type="date" className={inputClass} value={validUntil||""}
           onChange={e=>change({...fields,validUntil:e.target.value})}/></label>
       </div>:factAction?<div className="min-w-0 space-y-2 sm:col-span-2">
-        <label className="block">حالة المعلومة<select className={inputClass} value={filter}
+        <label className="block">حالة المعلومة<select disabled={resolving} className={inputClass} value={filter}
           onChange={e=>{setFilter(e.target.value);setAfter("0");setNext(null);setFacts([]);change({});}}>
           {Object.entries(factStates).map(([value,label])=><option key={value} value={value}>{label}</option>)}
         </select></label>
@@ -210,7 +213,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
           <p>{factStates[fact.reason]||labels[fact.visibility]} · {labels[fact.source_type]||fact.source_type} · {fact.source_date||"تاريخ غير مسجل"}</p>
           <p>آخر مراجعة {fact.confirmed_at||"غير مسجلة"} · نهاية الصلاحية {fact.valid_until||"غير محددة"}</p>
           {fact.retractions>0&&<p>مرات سحب الصياغة السابقة {fact.retractions}</p>}
-          {action==="hold_fact"?<p>التعليق يحجب المعلومة لحد المراجعة ويحافظ على أصلها. راجع باقي المعلومات المتعارضة لنفس الموضوع.</p>:
+          {resolving?<p>اختار الإجابة اللي دليلها سليم. راجع كل السجلات المتعارضة في نفس الموضوع حتى لو كانت على صفحات مختلفة. التأكيد هيعلّق الإجابات المختلفة من غير حذف، ومش هيجدّد تاريخ التأكيد.</p>:action==="hold_fact"?<p>التعليق يحجب المعلومة لحد المراجعة ويحافظ على أصلها. راجع باقي المعلومات المتعارضة لنفس الموضوع.</p>:
             fact.source_type!=="owner"?<p>المعلومة من مصدر خارجي. علّقها وراجع الدليل في معلومات البيع.</p>:<>
               <label className="block">النص المصحح<textarea className={inputClass} maxLength={160} value={statement||""}
                 onChange={e=>change({...fields,statement:e.target.value})}/></label>
@@ -270,7 +273,8 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
         </select></label>}
       </>}
     </fieldset>
-    {preview&&!preview.blocked&&String(preview.before.kind||preview.after.kind||"").startsWith("company.faq.")&&
+    {preview&&resolving&&<p role="status">هيراجع العقل صلاحية المصادر قبل الحفظ. لو فيه سؤال عام لتايكونز، إجابته بتظهر على الموقع بس لو ليها سجل واحد معتمد من مالك نشط.</p>}
+    {preview&&!resolving&&!preview.blocked&&String(preview.before.kind||preview.after.kind||"").startsWith("company.faq.")&&
       <p className="rounded bg-amber-50 p-2 text-amber-950">{action==="hold_fact"?
         "التعليق هيشيل الإجابة من الموقع ومن قراءات القنوات.":"التأكيد هيعرض الإجابة في أسئلة الموقع العامة وفي معلومات القنوات."}</p>}
     {preview&&<div className="my-3 grid gap-3 sm:grid-cols-2">
