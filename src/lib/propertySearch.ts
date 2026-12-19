@@ -254,9 +254,19 @@ export function normalizeText(value: string): string {
   return normalizeSearchText(value);
 }
 
-function normalizeSearchQuery(value: string): string {
+// Only an unlinked site can translate these legacy spellings. A linked
+// request reaching this point still containing one did not receive a
+// reviewed definition. The old dictionary can prompt a clarification only.
+export function unresolvedLegacySpelling(value:string) {
+  const words=(s:string)=>normalizeText(s).replace(/[^\p{L}\p{N}]+/gu," ").trim();
+  const query=" "+words(value)+" ";
+  return QUERY_ALIAS_GROUPS.some(group=>group.aliases.some(alias=>query.includes(" "+words(alias)+" ")));
+}
+
+function normalizeSearchQuery(value: string, reviewed=false): string {
   const measured = normalizeMeasurements(value);
   let normalized = ` ${normalizeText(measured)} `;
+  if(reviewed)return normalizeShorthand(normalized);
   const replacements = QUERY_ALIAS_GROUPS.flatMap((group) =>
     group.aliases.map((alias) => ({
       alias: normalizeText(alias),
@@ -497,7 +507,7 @@ function meaningfulTokens(normalized: string): string[] {
 type ReviewedTerms = Partial<Record<"area" | "unit_type", { label:string; aliases:string[] }>> & { checkPlans?: boolean };
 
 export function parseSearchQuery(query: string, reviewed?: ReviewedTerms): SearchCriteria {
-  const { monthly, remaining: normalized } = monthlyClause(normalizeSearchQuery(query));
+  const { monthly, remaining: normalized } = monthlyClause(normalizeSearchQuery(query,Boolean(reviewed)));
   const region = reviewed?.area ?? REGION_GROUPS.find((group) => includesAny(normalized, group.aliases));
   const unitType = reviewed?.unit_type ?? TYPE_GROUPS.find((group) => includesAny(normalized, group.aliases));
   const area = parseArea(normalized);
@@ -870,7 +880,7 @@ function criteriaSummary(criteria: SearchCriteria): string {
 }
 
 function searchInventoryUncached(units: InventoryUnit[], query: string, reviewed?: ReviewedTerms): SearchOutput {
-  const normalizedQuery = normalizeSearchQuery(query);
+  const normalizedQuery = normalizeSearchQuery(query,Boolean(reviewed));
   const criteria = parseSearchQuery(query, reviewed);
   if (reviewed?.checkPlans && [criteria.installmentsYearsMin,criteria.downPaymentMax,criteria.downPaymentCashMax]
     .some(value => value !== null)) {
@@ -964,11 +974,11 @@ function searchInventoryUncached(units: InventoryUnit[], query: string, reviewed
 // Only the bounded shortlist has been checked. Never count the entire inventory
 // as affordable or reuse a checked amount for another object, query or revision.
 export function applyMonthlyChecks(
-  result: SearchOutput, amounts: ReadonlyMap<InventoryUnit, number>, removed?: ReadonlySet<InventoryUnit>,
+  result: SearchOutput, amounts: ReadonlyMap<InventoryUnit, number>, removed?: ReadonlySet<InventoryUnit>, reviewed=false,
 ): SearchOutput {
   const limit = result.criteria.monthlyInstallmentMax;
   if (limit === null || result.criteria.clarification) return result;
-  const normalized = normalizeSearchQuery(result.query);
+  const normalized = normalizeSearchQuery(result.query,reviewed);
   const checked = [...result.exact, ...result.alternatives]
     .filter(({ unit }) => !removed?.has(unit))
     .map(({ unit }) => rankUnit(unit, result.criteria, normalized, amounts.get(unit)));

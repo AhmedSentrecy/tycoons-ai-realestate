@@ -12,7 +12,7 @@ import {
   currentInventory,
   loadMcpInventory,
 } from "../../src/lib/inventory.ts";
-import { applyMonthlyChecks, parseSearchQuery, searchInventory } from "../../src/lib/propertySearch.ts";
+import { applyMonthlyChecks, parseSearchQuery, searchInventory, unresolvedLegacySpelling } from "../../src/lib/propertySearch.ts";
 import { agentResultCount, recordAgentToolCall } from "../../src/lib/agentUsage.ts";
 import { paymentDetailsFor, projectExpertFor, withConfirmedPayment, withPaymentDetails } from "./_payment-details.js";
 
@@ -154,6 +154,7 @@ export async function searchProperties(args, options = {}) {
   if (targets.some(other => !other || other.projectId !== target?.projectId)) return clarify();
   const criteria = target ? resolve(shared, target.projectId) : initial;
   const scopes = criteria.scopes ?? [];
+  if (shared && unresolvedLegacySpelling(criteria.query)) return clarify();
   if (scopes.some(s => s.kind === "hold" || (s.kind === "phase" && target && s.projectId !== target.projectId)) ||
       new Set(scopes.map(s => s.kind)).size !== scopes.length) return clarify();
   if (criteria.projectIds.some(id => id !== target?.projectId)) return clarify();
@@ -232,7 +233,7 @@ export async function searchProperties(args, options = {}) {
           && typeof rough.spoken === "string" && rough.spoken.trim()) amounts.set(unit, rough.monthly_egp);
     }
     const verified = applyMonthlyChecks({ ...result, alternatives: candidates }, amounts,
-      new Set(candidates.map(item => item.unit).filter(unit => !checked.has(unit))));
+      new Set(candidates.map(item => item.unit).filter(unit => !checked.has(unit))),Boolean(shared));
     // This path checks the SQL monthly estimate. Linked combinations with
     // an explicit deposit or term already went through the schedule check.
     // An estimate by itself is never evidence of an approved plan.

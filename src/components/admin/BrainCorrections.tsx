@@ -6,9 +6,11 @@ import { inputClass } from "./ui";
 
 const options={
   correct_price:"تصحيح سعر وحدة",approve_base:"اعتماد خطة سداد",withdraw_offer:"سحب عرض",correct_name:"تصحيح اسم أو نطق",
+  add_alias:"اعتماد اسم بديل لمشروع",hold_alias:"تعليق اسم بديل لمشروع",
   add_fact:"إضافة معلومة من المالك",correct_fact:"تصحيح معلومة موثقة",hold_fact:"تعليق معلومة للمراجعة"
 };
 const labels:Record<string,string>={
+  projectId:"معرّف المشروع",held_at:"تاريخ التعليق",absent:"غير مسجّل",
   project_id:"معرّف المشروع",phase_id:"معرّف المرحلة",existing:"سجلات حالية",scope:"النطاق",company:"تايكونز",company_faq:"سؤال عام عن تايكونز على الموقع",project:"المشروع",
   coverage:"الوحدات المتأثرة",matched:"مطابقة",excluded:"مستثناة",missing:"بيانات ناقصة",unknown:"نطاق غير محدد",
   phase:"المرحلة",delivery_text:"الاستلام",unit_types:"الأنواع",source_ref:"مرجع الدليل",years:"سنوات السداد",
@@ -65,6 +67,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
   const adding=action==="add_fact",bound=scope==="phase"||scope==="project";
   const factAction=action==="correct_fact"||action==="hold_fact";
   const fact=facts.find(x=>x.id===factId);
+  const aliasAction=action==="add_alias"||action==="hold_alias";
   const naming=action==="correct_name",pricing=action==="correct_price";
   useEffect(()=>{
     if(!isOwner)return;
@@ -79,6 +82,11 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
       } else if(!project) {
         const result=await adminApi.projects(token);
         if(active)setProjects(result.projects);
+      } else if(aliasAction) {
+        if(action==="hold_alias"){
+          const result=await adminApi.brainReview<{names:Name[]}>(token,"choices",{});
+          if(active)setNames(result.names);
+        }
       } else if(adding) {
         if(scope==="phase"){
           const data=await adminApi.brainReview<{phases:{id:string;name:string}[]}>(token,"choices",{phasesFor:project});
@@ -94,20 +102,20 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
     };
     void read().catch(()=>{if(active)setError("تعذّرت قراءة المصدر. حدّث الصفحة قبل المحاولة.");});
     return ()=>{active=false;};
-  },[isOwner,token,project,unitId,naming,pricing,action,factAction,after,filter,adding,scope]);
+  },[isOwner,token,project,unitId,naming,pricing,action,factAction,after,filter,adding,scope,aliasAction]);
   if(!isOwner)return null;
   const change=(values:Record<string,string>)=>{
     if(values.unitId!==unitId)setWindowState(null);
     setFields(values);setPreview(null);setError("");
   };
   const item=selected?names[Number(selected)]:undefined;
-  const input=adding?{action,scope,topic:topic?.trim(),projectId:bound?project:null,phaseId:scope==="phase"?phaseId:null,
+  const input=aliasAction?{action,projectId:project,alias:fields.alias?.trim()}:adding?{action,scope,topic:topic?.trim(),projectId:bound?project:null,phaseId:scope==="phase"?phaseId:null,
     developer:scope==="developer"?developer:null,statement:statement?.trim(),sourceDate,validUntil:validUntil||null}:action==="hold_fact"?{action,factId}:action==="correct_fact"?
     {action,factId,statement:statement?.trim(),sourceDate,validUntil:validUntil||null}:naming?{action,id:item?.id,alias:item?.alias,code:item?.code,name:name?.trim(),...(spoken?.trim()?{spoken:spoken.trim()}:{})}:
     pricing?{action,unitId,price:Number(price),sourceType,sourceDate,validUntil:validUntil||null}:{action,unitId,planId};
   const state=unitId&&windowState?.unit===unitId?windowState:null;
   const reviewable=state&&(state.state==="settled"||action==="withdraw_offer");
-  const ready=adding?scope&&topic?.trim()&&statement?.trim()&&sourceDate&&(!bound||project)&&
+  const ready=aliasAction?project&&fields.alias?.trim():adding?scope&&topic?.trim()&&statement?.trim()&&sourceDate&&(!bound||project)&&
     (scope!=="phase"||phaseId)&&(scope!=="developer"||developer):factAction?fact&&(action==="hold_fact"?fact.status==="active":
     fact.source_type==="owner"&&statement?.trim()&&sourceDate&&(!fact.valid_until||validUntil)):naming?item&&name?.trim():unitId&&reviewable&&(pricing?Number(price)>0&&sourceType&&sourceDate:planId);
   const submit=async()=>{
@@ -131,7 +139,24 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
         onChange={e=>{setAction(e.target.value as Action);setFilter("all");setFacts([]);setNext(null);setAfter("0");setPlans([]);setUnits([]);change({});}}>
         {Object.entries(options).map(([k,v])=><option key={k} value={k}>{v}</option>)}
       </select></label>
-      {adding?<div className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-2">
+      {aliasAction?<div className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-2">
+        <label>المشروع الأصلي<select className={inputClass} value={project||""}
+          onChange={e=>{setNames([]);change({project:e.target.value});}}>
+          <option value="">اختار المشروع والمطوّر</option>
+          {projects.map(p=><option key={p.id} value={p.id}>{p.name} · {p.developer}</option>)}
+        </select></label>
+        {action==="add_alias"?<label>طريقة الكتابة الجديدة<input className={inputClass} maxLength={80} value={fields.alias||""}
+          onChange={e=>change({...fields,alias:e.target.value})}/></label>:
+          <label>الاسم البديل المطلوب تعليقه<select className={inputClass} value={fields.alias||""}
+            onChange={e=>change({...fields,alias:e.target.value})}>
+            <option value="">اختار اسمًا معتمدًا</option>
+            {names.filter(n=>n.id===project&&n.code==="project_names"&&n.alias!==n.name)
+              .map(n=><option key={n.alias} value={n.alias}>{n.alias}</option>)}
+          </select></label>}
+        <p className="sm:col-span-2 text-slate-600">{action==="add_alias"?
+          "هيفضل الاسم الرسمي والمعرّف والنطق زي ما هم. تأكد من المطوّر قبل اعتماد الكتابة للبحث.":
+          "التعليق يوقف البحث بالاسم البديل. باقي أسماء المشروع تفضل شغّالة. لإرجاعه، راجع إضافته من جديد."}</p>
+      </div>:adding?<div className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-2">
         <p className="text-slate-600 sm:col-span-2">للمعلومات غير المالية اللي المالك بيؤكدها بنفسه. الأسعار والعروض والسداد ليهم إجراءات منفصلة.</p>
         <label>نطاق المعلومة<select value={scope||""} className={inputClass}
           onChange={e=>{setPhases([]);change({scope:e.target.value});}}>
