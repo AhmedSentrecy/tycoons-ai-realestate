@@ -1,3 +1,4 @@
+import { normalizeMeasurements, normalizeSearchText, normalizeShorthand, areaOrBudget } from "../../netlify/lib/brain/clarification.mjs";
 import { inventoryFreshness, type InventoryUnit } from "@/lib/inventory";
 
 export interface SearchCriteria {
@@ -249,35 +250,12 @@ const STOP_WORDS = new Set(
   ].map((word) => normalizeText(word)),
 );
 
-function arabicDigitToLatin(character: string): string {
-  const index = "٠١٢٣٤٥٦٧٨٩".indexOf(character);
-  return index >= 0 ? String(index) : character;
-}
-
 export function normalizeText(value: string): string {
-  return String(value || "")
-    .toLowerCase()
-    .replace(/[٠-٩]/g, arabicDigitToLatin)
-    .replace(/[أإآٱ]/g, "ا")
-    .replace(/ة/g, "ه")
-    .replace(/ى/g, "ي")
-    .replace(/[ؤ]/g, "و")
-    .replace(/[ئ]/g, "ي")
-    .replace(/[ًٌٍَُّْـ]/g, "")
-    .replace(/[^a-z0-9\u0600-\u06ff.%+-]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return normalizeSearchText(value);
 }
 
 function normalizeSearchQuery(value: string): string {
-  // Capture square metres before generic normalization drops the superscript.
-  // Leave project names, IDs and every other normalizeText consumer untouched.
-  const measured = value.replace(/[٠-٩]/g, arabicDigitToLatin)
-    .replace(/٪/g, "%")
-    .replace(/(\d)٫(?=\d)/g, "$1.")
-    .replace(/(\d),(?=\d{1,2}\s*(?:m\b|million|مليون))/gi, "$1.")
-    .replace(/(\d)[,٬](?=\d{3}(?:[,٬]\d{3})*(?!\d))/g, "$1")
-    .replace(/(\d)\s*(?:[mم][²2]|sq\.?\s*m|square\s+met(?:er|re)s?|متر(?:\s+مربع)?|م)(?![\p{L}\p{N}])/giu, "$1 sqm");
+  const measured = normalizeMeasurements(value);
   let normalized = ` ${normalizeText(measured)} `;
   const replacements = QUERY_ALIAS_GROUPS.flatMap((group) =>
     group.aliases.map((alias) => ({
@@ -293,20 +271,7 @@ function normalizeSearchQuery(value: string): string {
     }
   }
 
-  // Monetary shorthand stays monetary with an explicit money cue. A bare
-  // 2–4 digit "m" can also be a floor area, so ask before showing prices.
-  return normalized.replace(/(\d+(?:\.\d+)?)\s*m\b/g, (match: string, amount: string, at: number, text: string) => {
-    const before = text.slice(0, at);
-    const after = text.slice(at + match.length);
-    if (/(?:\barea|\bbua|مساحه)\s*$/.test(before)) return amount + " sqm";
-    const cash = /(?:\b(?:budget|price|egp|under|below|max|maximum|over|above|payment|monthly|cash)|ميزانيه|تحت|اقل من|مقدم|قسط|سعر|جنيه)\s*$/.test(before)
-      || /^\s*(?:egp\b|جنيه)/.test(after);
-    if (cash || !/^[1-9]\d{1,3}$/.test(amount)) return amount + " million";
-    if (/^\s+(?:under|below|budget|max|تحت|ميزانيه)\s+\d+(?:\.\d+)?\s*(?:m\b|million|مليون|egp\b|جنيه)/.test(after)) {
-      return amount + " sqm";
-    }
-    return amount + "m";
-  }).replace(/\s+/g, " ").trim();
+  return normalizeShorthand(normalized);
 }
 
 // Compare the consonant shape of Arabic and English names. Developers often
@@ -536,14 +501,7 @@ export function parseSearchQuery(query: string, reviewed?: ReviewedTerms): Searc
   const region = reviewed?.area ?? REGION_GROUPS.find((group) => includesAny(normalized, group.aliases));
   const unitType = reviewed?.unit_type ?? TYPE_GROUPS.find((group) => includesAny(normalized, group.aliases));
   const area = parseArea(normalized);
-  const bare = normalized.match(/(?:^|\s)([1-9]\d{1,3})m\b/);
-  const amount = bare?.[1];
-  const clarification = amount ? {
-    amount,
-    question: `تقصد مساحة ${amount} متر ولا ميزانية ${amount} مليون؟`,
-    areaQuery: normalized.replace(bare[0], ` ${amount} متر`).trim(),
-    budgetQuery: normalized.replace(bare[0], ` ${amount} مليون`).trim(),
-  } : undefined;
+  const clarification = areaOrBudget(normalized);
   const finishing = includesAny(normalized, ["fully finished", "finished", "متشطب", "تشطيب كامل", "كامل التشطيب"])
     ? "finished"
     : includesAny(normalized, ["core shell", "core & shell", "نصف تشطيب", "بدون تشطيب"])

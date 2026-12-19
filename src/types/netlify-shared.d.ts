@@ -1,3 +1,12 @@
+declare module "*netlify/lib/brain/clarification.mjs" {
+  export function normalizeMeasurements(value: string): string;
+  export function normalizeSearchText(value: string): string;
+  export function normalizeShorthand(value: string): string;
+  export function areaOrBudget(normalized: string): {
+    amount:string; question:string; areaQuery:string; budgetQuery:string;
+  } | undefined;
+}
+
 // Type declarations belong outside Netlify's function entrypoint directory.
 // .d.cts files there are discovered as functions ending in ".d" and fail deployment.
 // Keep these exact module contracts in sync with the shared CommonJS implementations.
