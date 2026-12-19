@@ -89,6 +89,8 @@ export async function projectContext(unit) {
     typeof row.statement==="string" && row.evidence?.confirmedAt)
     .map(({scope,topic,statement,evidence})=>({scope,topic,statement,evidence}))
   const phase=Array.isArray(phases) && phases.find(row=>unit.phase && row.name===unit.phase)
-  return {...(facts.length?{reviewed_facts:facts}:{}),...(phase?{phase:phase.name}:{}),
+  const reviewed_project={project_id:unit.project_id,slug,developer,
+    version:scoped.release.version,sequence:scoped.release.sequence}
+  return {reviewed_project,...(facts.length?{reviewed_facts:facts}:{}),...(phase?{phase:phase.name}:{}),
     ...(expert?{project_expert:expert}:{})}
 }

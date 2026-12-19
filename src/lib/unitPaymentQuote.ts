@@ -76,9 +76,23 @@ export async function checkUnitPayment(unit: InventoryUnit, row: unknown): Promi
   return null;
 }
 
-export async function resolveUnitPayment(unit: InventoryUnit, signal?: AbortSignal): Promise<UnitPaymentQuote | null> {
+export async function currentUnitDetails(unit: InventoryUnit, signal?: AbortSignal) {
   if (!eligible(unit)) return null;
   const data = await paymentRequest("get_property_details", { unit_id: inventoryUnitId(unit) }, signal);
   const checked = await checkUnitPayment(unit, data?.property);
-  return signal?.aborted ? null : checked?.quote ?? null;
+  if (signal?.aborted || !checked) return null;
+  const property = record(data?.property);
+  const receipt = record(property.reviewed_project);
+  const same = Boolean(unit.project_id && unit.project_slug && unit.developer && receipt.project_id === unit.project_id &&
+    receipt.slug === unit.project_slug && receipt.developer === unit.developer &&
+    Number.isSafeInteger(receipt.version) && Number(receipt.version) > 0 &&
+    Number.isSafeInteger(receipt.sequence) && Number(receipt.sequence) > 0);
+  return { checked, property, project: same ? {
+    facts: Array.isArray(property.reviewed_facts) ? property.reviewed_facts : [],
+    expert: record(property.project_expert),
+  } : null };
+}
+
+export async function resolveUnitPayment(unit: InventoryUnit, signal?: AbortSignal): Promise<UnitPaymentQuote | null> {
+  return (await currentUnitDetails(unit, signal))?.checked.quote ?? null;
 }

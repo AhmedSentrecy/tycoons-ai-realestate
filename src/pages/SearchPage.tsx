@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { brainLinked } from "@/lib/brainLinked";
+import { useReviewedReport } from "@/lib/projectNumbers";
 import { useSiteSky } from "@/lib/useSiteSky";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { CheckCircle2, MessageCircle, Search, SlidersHorizontal, Sparkles } from "lucide-react";
@@ -84,11 +86,25 @@ export default function SearchPage() {
   const total = results.totalExact + results.totalAlternatives;
   const clarification = results.criteria.clarification;
   const ai = understood?.q === q ? understood : null;
+  const selected = useMemo(() => {
+    if (!brainLinked || !q) return undefined;
+    const named = results.exact.map(x => x.unit).filter(unit => unit.project_slug &&
+      (namesProject(unit.project_slug, q) || namesProject(unit.project_slug, ai?.used ?? "")));
+    return new Set(named.map(unit => unit.project_id)).size === 1 ? named[0] : undefined;
+  }, [q, ai, results]);
+  const report = useReviewedReport(selected);
   const answer = useMemo(() => {
     if (!q) return null;
     // Keywords win when they find a topic ("اسعار ايجار" is a rent question even if the AI says price).
     const keyword = detectQuestion(q);
     const question = keyword !== "none" ? keyword : ai?.value?.question ?? "none";
+    if (brainLinked) {
+      if (!selected) return null;
+      const selectedRows = report.items.filter(item => question === "rent" ? item.question.startsWith("إيجار ") :
+        question === "none" && item.question.startsWith("معلومات عن "));
+      return selectedRows.length ? {title:selected.project_name,
+        lines:[...new Set(selectedRows.map(x => x.answer))], note:"المعلومات المعتمدة للمشروع"} : null;
+    }
     const bedrooms = ai?.value?.bedrooms ?? detectBedrooms(q);
     // Use the first matching project that has an expert card, not only the top result.
     const slugs = [...new Set(results.exact.map((item) => item.unit.project_slug).filter(Boolean))];
@@ -98,7 +114,7 @@ export default function SearchPage() {
       if (found) return found;
     }
     return null;
-  }, [q, ai, results]);
+  }, [q, ai, results, report, selected]);
 
   return (
     <div data-sky-page dir="rtl" className="min-h-screen bg-[#f4f6fa] text-[#0f1724]">

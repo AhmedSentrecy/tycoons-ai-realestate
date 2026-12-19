@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { verifiedPayment, verifyMonthlySearch } from "@/lib/monthlySearch";
-import { checkUnitPayment, mentionsPayment, paymentRequest, resolveUnitPayment } from "@/lib/unitPaymentQuote";
+import { brainLinked } from "@/lib/brainLinked";
+import { checkUnitPayment, currentUnitDetails, mentionsPayment, paymentRequest, resolveUnitPayment } from "@/lib/unitPaymentQuote";
 import { containsContact } from "@/lib/voiceSearch";
 import { inventoryFreshness, inventoryUnitId, useInventory } from "@/lib/inventory";
 import { searchInventory, type RankedInventoryUnit, type SearchOutput } from "@/lib/propertySearch";
@@ -140,7 +141,9 @@ export async function searchInventoryForVoice(
   const rows = data?.results;
   const unavailable = { ...empty, instruction: "Could not verify this selection. Do not quote a price or offer; do not claim that no units exist." };
   if (data?.query !== clean || !Array.isArray(rows) || rows.length > 8) return unavailable;
-  const options = [];
+  const options: Array<ReturnType<typeof optionPayload> & {
+    reviewed_facts?: unknown[]; project_expert?: object;
+  }> = [];
 
   for (const value of rows) {
     if (!value || typeof value !== "object") continue;
@@ -148,9 +151,16 @@ export async function searchInventoryForVoice(
     const candidates = units.filter(unit => inventoryUnitId(unit) === row.unit_id);
     if (candidates.length !== 1 || rows.filter(item => item?.unit_id === row.unit_id).length !== 1) continue;
     const unit = candidates[0];
-    const checked = await checkUnitPayment(unit, row);
+    const shortlist = await checkUnitPayment(unit, row);
     signal?.throwIfAborted();
-    if (!checked || row.finishing !== unit.finishing || !["exact", "alternative"].includes(String(row.match))) continue;
+    if (!shortlist || row.finishing !== unit.finishing || !["exact", "alternative"].includes(String(row.match))) continue;
+    // Re-read the selected project before quoting a unit, even if the
+    // previous search row still looks valid. Do not reuse its older price.
+    const scoped: boolean = brainLinked && !options.length && row.match === "exact";
+    const details = scoped ? await currentUnitDetails(unit, signal) : null;
+    signal?.throwIfAborted();
+    if (scoped && (!details || details.property.finishing !== unit.finishing)) continue;
+    const checked = details?.checked ?? shortlist;
     const item: RankedInventoryUnit = {
       unit, score: 0, exact: row.match === "exact", matchReasons: [], differences: [], paymentEstimate: null,
     };
@@ -158,7 +168,9 @@ export async function searchInventoryForVoice(
       ...optionPayload(item),
       payment: checked.quote?.kind === "confirmed" ? checked.quote : undefined,
       // Same fresh projection as WhatsApp and staff. Never enrich from local advertising.
-      ...(row.project_expert && typeof row.project_expert === "object" ? { project_expert: row.project_expert } : {}),
+      ...(details?.project?.facts.length ? { reviewed_facts: details.project.facts } : {}),
+      ...(details?.project && Object.keys(details.project.expert).length ? { project_expert: details.project.expert } : {}),
+      ...(!brainLinked && row.project_expert && typeof row.project_expert === "object" ? { project_expert: row.project_expert } : {}),
     });
     if (options.length === 3) break;
   }

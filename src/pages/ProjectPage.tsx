@@ -250,7 +250,7 @@ export default function ProjectPage() {
   const arabicHeadingName = tidyArabicName(PROJECT_NAMES_AR[slug]?.name || (PROJECT_NAMES_AR[slug]?.title || "").split(/\s+20\d\d|\s+—\s+/)[0].trim() || (PROJECT_NAMES_AR[slug]?.h1 || "").split(/\s+—\s+/)[0].trim()) || project?.project_name || "";
   const developerBrand = useDeveloper(project?.developer ?? "");
   const offers = useProjectOffers(project?.project_id);
-  const numbers = useProjectNumbers({ projectId: project?.project_id, slug, projectName: project?.project_name || "", developer: project?.developer });
+  const numbers = useProjectNumbers({ unit: project, projectId: project?.project_id, slug, projectName: project?.project_name || "", developer: project?.developer });
   // Hero line in Arabic: stored copy with the English names swapped; if English is still left,
   // the plain Arabic sentence instead (same rule as the pre-rendered page).
   const heroLine = (() => {

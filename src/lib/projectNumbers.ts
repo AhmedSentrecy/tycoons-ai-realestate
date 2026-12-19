@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { numbersFaqReport, SALES_FACTS_PUBLIC_COLUMNS, cairoDay, type NumbersFaqItem } from "../../netlify/functions/_numbers-faq.cjs";
+import { brainLinked } from "./brainLinked";
+import type { InventoryUnit } from "./inventory";
+import { currentUnitDetails } from "./unitPaymentQuote";
 import { projectExpertCard } from "./projectExperts";
 import { createSalesFactsLoader, type FactsMap } from "./salesFactsSnapshot";
 
@@ -21,10 +24,72 @@ const loadSalesFacts = createSalesFactsLoader(async () => {
   return response.json();
 });
 
-export function useProjectNumbers(input: { projectId?: string | null; slug?: string | null; projectName: string; developer?: string | null }): { items: NumbersFaqItem[]; updated: string } {
+type Read = NonNullable<Awaited<ReturnType<typeof currentUnitDetails>>>["project"];
+const empty = { items: [] as NumbersFaqItem[], updated: "" };
+
+// A visibility change, failed refresh or route change removes the old facts.
+// Reuse the checked detail instead of either build-time or public-view data.
+function useReviewedProject(unit?: InventoryUnit) {
+  const [snapshot, setSnapshot] = useState<{unit: InventoryUnit; project: Read} | null>(null);
+  useEffect(() => {
+    if (!unit || !brainLinked) return;
+    let pending: AbortController | undefined;
+    const clear = () => { pending?.abort(); setSnapshot(null); };
+    const refresh = () => {
+      clear();
+      if (document.hidden || navigator.onLine === false) return;
+      const request = new AbortController();
+      pending = request;
+      void currentUnitDetails(unit, request.signal).then(details => {
+        if (!request.signal.aborted && details?.project) setSnapshot({unit, project:details.project});
+      }).catch(() => { if (!request.signal.aborted) setSnapshot(null); });
+    };
+    refresh();
+    window.addEventListener("offline", clear);
+    window.addEventListener("online", refresh);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      pending?.abort();
+      window.removeEventListener("offline", clear);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [unit]);
+  return snapshot && snapshot.unit === unit ? snapshot.project : null;
+}
+
+function reviewedReport(unit: InventoryUnit, current: NonNullable<Read>) {
+  const {rent, resale, developer_summary} = current.expert;
+  // Render the same pre-approved ranges. No projection of card plans, offers
+  // or yield examples. A card version is not the update date of the market.
+  const {items} = numbersFaqReport({projectName: unit.project_name, developer: unit.developer,
+    projectId: unit.project_id, card:{rent, resale, developer_summary}});
+  const labels: Record<string, string> = {
+    project: "معلومات عن " + unit.project_name,
+    developer: "معلومات عن " + unit.developer,
+    company: "معلومات عن تايكونز",
+  };
+  for (const [scope, question] of Object.entries(labels)) {
+    const lines = current.facts.filter(x => x?.scope === scope && x.evidence?.confirmedAt &&
+      typeof x.statement === "string").map(x => x.statement);
+    if (lines.length) items.push({ question, answer: lines.join(". ") });
+  }
+  return {items, updated:""};
+}
+
+export function useReviewedReport(unit?: InventoryUnit) {
+  const current = useReviewedProject(unit);
+  return useMemo(() => unit && current ? reviewedReport(unit, current) : empty, [unit, current]);
+}
+
+export function useProjectNumbers(input: { unit?: InventoryUnit; projectId?: string | null; slug?: string | null; projectName: string; developer?: string | null }): { items: NumbersFaqItem[]; updated: string } {
+  const current = useReviewedReport(input.unit);
   const [day, setDay] = useState(() => cairoDay());
   const [snapshot, setSnapshot] = useState<{ day: string; map: FactsMap } | null>(null);
   useEffect(() => {
+    if (brainLinked) return;
     const checkDay = () => setDay(cairoDay());
     const timer = window.setInterval(checkDay, 60_000);
     window.addEventListener("focus", checkDay);
@@ -34,14 +99,16 @@ export function useProjectNumbers(input: { projectId?: string | null; slug?: str
     };
   }, []);
   useEffect(() => {
+    if (brainLinked) return;
     let active = true;
     void loadSalesFacts(day).then((map) => { if (active) setSnapshot({ day, map }); });
     return () => { active = false; };
   }, [day]);
   const { projectId, slug, projectName, developer } = input;
   return useMemo(() => {
+    if (brainLinked) return current;
     const card = projectExpertCard(slug);
     const facts = (projectId && snapshot?.day === day && snapshot.map.get(projectId)) || [];
     return numbersFaqReport({ projectId: projectId || null, projectName, developer, card, facts });
-  }, [snapshot, day, projectId, slug, projectName, developer]);
+  }, [snapshot, day, projectId, slug, projectName, developer, current]);
 }
