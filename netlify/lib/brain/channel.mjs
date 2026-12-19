@@ -179,9 +179,9 @@ export async function withPriceWordings(properties, byId, voice=false, limits=nu
       }
       const {[reviewedWindow]:receipt,...publicFields}=property
       if (!receipt)throw Error('Missing payment proof')
-      const presentation=fields.firstPresentation(wording,property.payment_details?.confirmed_payment)
+      const presentation=fields.pricePresentations(wording,property.payment_details?.confirmed_payment)
       output[index]={...publicFields,...(limits?{payment_matches:matches}:{}),listing_observation_sha256:stamp,
-        selection_sha256:selectionDigest(receipt,property),price_wording:presentation?{...wording,first_presentation:presentation}:{requires_review:true},
+        selection_sha256:selectionDigest(receipt,property),price_wording:presentation,
         ...(voice&&project_spoken?{project_spoken}:{}),...(voice&&developer_spoken?{developer_spoken}:{}),
         ...(voice&&phase_spoken?{phase_spoken}:{})}
     })

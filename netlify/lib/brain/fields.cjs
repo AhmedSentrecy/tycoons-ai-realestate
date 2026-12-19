@@ -197,10 +197,16 @@ function finishingAr(value) {
 // The first quote uses only current, already rendered evidence. Don't
 // turn a rough monthly figure into part of a firm announcement.
 function firstPresentation(wording, confirmed) {
-  if (!wording?.price || !wording?.dated || (confirmed && !confirmed.spoken?.trim())) return null;
+  return presentation(wording, confirmed, false);
+}
+
+function presentation(wording, confirmed, en) {
+  if (!wording?.price || !wording?.dated || (confirmed &&
+      (typeof confirmed.spoken !== "string" || !confirmed.spoken.trim()))) return null;
   const publicParts = [wording.before_price, wording.price, wording.dated].filter(Boolean);
-  if (!publicParts.every(value => typeof value === "string" && /\p{Script=Arabic}/u.test(value) &&
-      !/[A-Za-z]{2,}/.test(value))) return null;
+  if (!publicParts.every(value => typeof value === "string" && (en
+    ? hasLatin(value) && !/\p{Script=Arabic}/u.test(value)
+    : /\p{Script=Arabic}/u.test(value) && !hasLatin(value)))) return null;
   const payment = confirmed?.spoken;
   if (payment !== undefined && (typeof payment !== "string" || payment !== payment.trim())) return null;
   const parts = [wording.before_price, wording.price, payment, wording.dated].filter(Boolean)
@@ -211,4 +217,15 @@ function firstPresentation(wording, confirmed) {
   return line.length <= 3000 ? line : null;
 }
 
-module.exports = { MONTH, norm, hasLatin, durationAr, deliveryAr, finishingAr, firstPresentation };
+// The MCP owns confirmed_payment.spoken. Never translate or shorten it,
+// or serve just the price when the available schedule is Arabic-only.
+function pricePresentations(wording, confirmed) {
+  const first_presentation = firstPresentation(wording, confirmed);
+  if (!first_presentation) return { requires_review: true };
+  const { en, ...original } = wording;
+  const english = !confirmed || (hasLatin(confirmed.spoken) && !/[\u0621-\u064a]/u.test(confirmed.spoken));
+  const ready = english && presentation(en, confirmed, true);
+  return { ...original, first_presentation, ...(ready ? { first_presentation_en: ready } : {}) };
+}
+
+module.exports = { MONTH, norm, hasLatin, durationAr, deliveryAr, finishingAr, firstPresentation, pricePresentations };

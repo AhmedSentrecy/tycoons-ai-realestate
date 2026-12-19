@@ -4,7 +4,7 @@ import { brainLinked } from './brainLinked';
 import { listingTermsDigest, observationDigest } from "@/lib/listingTerms";
 
 export type UnitPaymentQuote = { kind: "confirmed" | "estimate"; spoken: string };
-export type PriceWording = {price_spoken: string; price_date_spoken: string; first_presentation?: string; project_spoken?: string; developer_spoken?: string; phase_spoken?: string};
+export type PriceWording = {price_spoken: string; price_date_spoken: string; first_presentation?: string; first_presentation_en?: string; project_spoken?: string; developer_spoken?: string; phase_spoken?: string};
 type Check = { quote: UnitPaymentQuote | null; monthly: number | null; wording?: PriceWording };
 type Payload = { answers?: unknown; property?: unknown; project?: unknown; query?: string; results?: { unit_id?: string }[];
   exact_count?: number; alternative_count?: number; returned_count?: number;
@@ -74,6 +74,8 @@ export async function checkUnitPayment(unit: InventoryUnit, row: unknown): Promi
     said.dated.trim() && !said.requires_review ? {price_spoken:said.price, price_date_spoken:said.dated,
       ...(typeof said.first_presentation === "string" && said.first_presentation.trim() ?
         {first_presentation:said.first_presentation}:{}),
+      ...(typeof said.first_presentation_en === "string" && said.first_presentation_en.trim() ?
+        {first_presentation_en:said.first_presentation_en}:{}),
       ...(typeof property.project_spoken==="string"&&property.project_spoken.trim()?
         {project_spoken:property.project_spoken}:{}),
       ...(typeof property.developer_spoken==="string"&&property.developer_spoken.trim()?
