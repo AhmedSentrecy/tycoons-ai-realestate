@@ -87,15 +87,24 @@ export async function withPriceWordings(properties, byId, voice=false, limits=nu
   return output
 }
 
-async function verify(input) {
-  const url = new URL(process.env.TYCOONS_BRAIN_URL)
+export async function readGuide(slug,brain,env,fetchImpl) {
+  if (!brain || brain.offline) return null
+  const {sequence,fingerprint}=brain.release
+  const {guide}=await verify({action:'guide',slug,sequence,fingerprint},'orb',env,fetchImpl)
+  if (guide?.slug!==slug || !guide.name || !Array.isArray(guide.facts) ||
+      !guide.facts.every(f=>typeof f?.statement==='string' && f.evidence?.confirmedAt))return null
+  return guide
+}
+
+async function verify(input,channel='website',env=process.env,fetchImpl=fetch) {
+  const url = new URL(env.TYCOONS_BRAIN_URL)
   if (url.search || url.hash || url.username || url.password ||
       !(url.protocol==='https:' || (url.protocol==='http:' && url.hostname==='127.0.0.1')))
     throw Error('Invalid Brain URL')
-  url.searchParams.set('channel','website')
-  const res=await fetch(url,{method:'POST',cache:'no-store',redirect:'error',
+  url.searchParams.set('channel',channel)
+  const res=await fetchImpl(url,{method:'POST',cache:'no-store',redirect:'error',
     signal:AbortSignal.timeout(2500),
-    headers:{'X-Brain-Key':process.env.BRAIN_KEY_WEBSITE,'Content-Type':'application/json'},
+    headers:{'X-Brain-Key':env['BRAIN_KEY_'+channel.toUpperCase()],'Content-Type':'application/json'},
     body:JSON.stringify(input)})
   if(!res.ok)throw Error('Brain verification unavailable')
   return res.json()

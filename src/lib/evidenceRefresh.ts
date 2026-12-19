@@ -36,8 +36,17 @@ function connect() {
   };
 }
 
+// Plain scripts (the guide) load separately from React. A late mount
+// must see a previous disconnect without reading any server credential.
+function signalGuide() {
+  if (typeof window === "undefined") return;
+  document.documentElement?.toggleAttribute("data-tycoons-evidence-hold", !ready);
+  window.dispatchEvent(new Event("tycoons-evidence-refresh"));
+}
+
 function reset() {
   generation++;
+  signalGuide();
   for (const recheck of [...readers]) recheck();
 }
 
@@ -67,6 +76,7 @@ export function watchEvidence(recheck: () => void): () => void {
   readers.add(recheck);
   if (readers.size === 1) {
     connect();
+    if (listen) signalGuide();
     schedule();
     window.addEventListener("pageshow", wake);
     document.addEventListener("visibilitychange", wake);
@@ -88,6 +98,7 @@ export function watchEvidence(recheck: () => void): () => void {
     feed?.close();
     feed = null;
     ready = !listen;
+    if (listen) signalGuide();
     window.clearTimeout(timer);
     window.removeEventListener("pageshow", wake);
     document.removeEventListener("visibilitychange", wake);

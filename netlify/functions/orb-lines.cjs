@@ -261,15 +261,24 @@ function cleanFallback(lines, en) {
   return lines.filter((line) => !UPDATE_DATE.test(line.text)).map((line) => (en ? line : { ...line, text: fixArabic(line.text) }));
 }
 
-// A page snapshot is not a real-time commercial source. In linked mode
-// only use non-commercial location text. All unit questions stay on MCP.
-async function channelFacts(html, page, now, env, fetchImpl) {
-  const result = pageFacts(html, page, now);
-  if (!env.TYCOONS_BRAIN_URL && !env.BRAIN_KEY_ORB) return result;
-  const { readChannel } = await import("../lib/brain/channel.mjs");
-  const brain = await readChannel("orb", env, fetchImpl);
-  return { ...result, brain, facts: result.facts.filter(f =>
-    f.topic === "location" && f.source !== "offer" && !/[0-9٠-٩%٪]/u.test(f.text)) };
+// A connected guide reads the same reviewed project facts as the sales
+// channels. Never fall back to a previous page build on a failed review.
+async function channelFacts(page, now, env, fetchImpl) {
+  if (!env.TYCOONS_BRAIN_URL && !env.BRAIN_KEY_ORB) {
+    const html = await fetchPage(page, env, fetchImpl).catch(() => "");
+    return html ? pageFacts(html, page, now) : null;
+  }
+  const empty = { name: "", facts: [], restricted: true, linked: true };
+  if (page.type !== "projects") return empty;
+  try {
+    const { readChannel, readGuide } = await import("../lib/brain/channel.mjs");
+    const brain = await readChannel("orb", env, fetchImpl);
+    const guide = await readGuide(page.slug, brain, env, fetchImpl);
+    if (!guide) return empty;
+    return { name: guide.name, linked: true, brain, facts: guide.facts.map((fact, index) => ({
+      id: "f" + (index + 1), topic: "location", source: "reviewed", text: fact.statement,
+    })) };
+  } catch { return empty; }
 }
 
 function factHash(lang, facts, stamp) {
@@ -305,16 +314,20 @@ async function fetchPage(page, env, fetchImpl) {
 async function getLines(rawPath, { env = process.env, fetchImpl = fetch, now = Date.now(), db } = {}) {
   const page = parsePath(rawPath);
   if (!page) return { status: 400, body: { error: "unsupported_path" }, cache: "no-store" };
-  const html = await fetchPage(page, env, fetchImpl).catch(() => "");
-  if (!html) return { status: 200, body: { path: page.path, lines: [], source: "none" }, cache: "short" };
-
-  const { name, facts, restricted, brain } = await channelFacts(html, page, now, env, fetchImpl);
+  const result = await channelFacts(page, now, env, fetchImpl);
+  if (!result) return { status: 200, body: { path: page.path, lines: [], source: "none" }, cache: "short" };
+  const { name, facts, restricted, brain, linked } = result;
   const lang = page.en ? "en" : "ar";
   const fallback = cleanFallback(fallbackLines(facts, page.en), page.en);
   // Never serve an offer from browser/CDN cache past Cairo midnight.
   const hasOffer = facts.some((f) => f.source === "offer");
-  const reply = (lines, source, cache = "long") => ({ status: 200, body: { path: page.path, name, lang, lines: displayLines(lines, facts, page.en), source }, cache: hasOffer || brain ? "no-store" : cache });
+  const reply = (lines, source, cache = "long") => ({ status: 200, body: { path: page.path, name, lang, lines: displayLines(lines, facts, page.en), source }, cache: hasOffer || linked ? "no-store" : cache });
   if (!facts.length) return reply([], "none", "short");
+  // Only the reviewed Arabic copy is available. Don't ask a provider to
+  // rewrite it, translate it or serve a cached version of a withdrawn line.
+  if (linked) return page.en ? reply([], "none") : reply(facts.map(f => ({
+    text: f.text, topic: f.topic, facts: [f.id], ai: false,
+  })), "free");
 
   const hash = factHash(lang, facts, brain?.stamp);
   const store = db === undefined ? createDb(env, fetchImpl) : db;
@@ -373,9 +386,9 @@ async function runJob(rawPath, { env = process.env, fetchImpl = fetch, now = Dat
   const store = db === undefined ? createDb(env, fetchImpl) : db;
   const providers = String(env.ORB_AI || "").toLowerCase() === "off" ? [] : providerOrder(env);
   if (!store || !providers.length) return { done: false, reason: "no_ai" };
-  const html = await fetchPage(page, env, fetchImpl).catch(() => "");
-  if (!html) return { done: false, reason: "no_page" };
-  const { name, facts, restricted, brain } = await channelFacts(html, page, now, env, fetchImpl);
+  const result = await channelFacts(page, now, env, fetchImpl);
+  if (!result) return { done: false, reason: "no_page" };
+  const { name, facts, restricted, brain } = result;
   if (restricted) return { done: false, reason: "filtered_terms" };
   if (!facts.length) return { done: false, reason: "no_facts" };
   const lang = page.en ? "en" : "ar";
