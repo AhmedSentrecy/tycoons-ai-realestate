@@ -865,17 +865,25 @@ async function handleRpc(request, body, context) {
       };
     }
     const toolArgs = body.params?.arguments ?? {};
+    const started = performance.now();
+    const linked = Boolean(process.env.TYCOONS_BRAIN_URL || process.env.BRAIN_KEY_FILTER || process.env.BRAIN_KEY_WEBSITE);
     const usage = {
       // A channel label for usage reporting only; never an authorization decision.
       channel: request.headers.get("X-Tycoons-Channel") === "webmcp" ? "webmcp" : "mcp",
       tool: name,
       // Preserve #314's monthly-budget privacy behavior across both transports.
-      query: name === "search_properties" && typeof toolArgs?.query === "string"
+      query: linked ? undefined : name === "search_properties" && typeof toolArgs?.query === "string"
         && parseSearchQuery(cleanText(toolArgs.query)).monthlyInstallmentMax !== null
         ? undefined : toolArgs?.query ?? toolArgs?.request,
-      client: request.headers.get("user-agent"),
-      pagePath: "/mcp",
+      client: linked ? undefined : request.headers.get("user-agent"),
+      pagePath: linked ? undefined : "/mcp",
     };
+    // Monotonic tool execution time excludes the logging request. This
+    // presentation flag does not identify a customer or a particular app.
+    const measurement = reason => linked ? {
+      elapsedMs: Math.max(0, Math.round(performance.now() - started)),
+      reason, voice: request.headers.get("X-Tycoons-Channel") === "voice",
+    } : undefined;
     try {
       // A presentation hint only. It never affects access or eligibility.
       const voice = request.headers.get("X-Tycoons-Channel") === "voice" &&
@@ -883,7 +891,7 @@ async function handleRpc(request, body, context) {
       const result = voice ? await handler(toolArgs, { voice }) : await handler(toolArgs);
       const degraded = detailDegradation(name, result);
       if (degraded) reportToolOutcome(request, name, "degraded", degraded);
-      await logToolCall(context, { ...usage, ok: true, resultCount: agentResultCount(result) });
+      await logToolCall(context, { ...usage, ok: true, resultCount: agentResultCount(result), measurement: measurement(degraded ?? "ok") });
       return {
         status: 200,
         body: jsonRpcResult(body.id, toolResult(result)),
@@ -894,7 +902,7 @@ async function handleRpc(request, body, context) {
       const reason = error instanceof ToolReadError ? "inventory_read_failed" :
         error instanceof ToolInputError && INPUT_REASONS.has(error.reason) ? error.reason : "internal_error";
       reportToolOutcome(request, name, "error", reason);
-      await logToolCall(context, { ...usage, ok: false });
+      await logToolCall(context, { ...usage, ok: false, measurement: measurement(reason) });
       return {
         status: 200,
         body: jsonRpcResult(body.id, toolError(error instanceof ToolInputError || error instanceof ToolReadError ? error : new Error("Tool execution failed. Try again."))),

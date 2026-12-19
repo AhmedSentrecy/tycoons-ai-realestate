@@ -28,8 +28,8 @@ async function readWindow(unitId, fetchImpl, rpc) {
   for (const ms of [1500, 2000]) {
     try {
       return await askWindow(id, key, fetchImpl, ms, rpc);
-    } catch (error) {
-      console.warn(`[payment-window] ${id.slice(0, 8)}: ${error?.name || "Error"}`);
+    } catch {
+      console.warn("[payment-window] read failed");
     }
   }
   return null;

@@ -6,12 +6,22 @@ type Group={
   total:number;accepted:number;held:number;failed:number;handoff:number;
   p50:number;p90:number;measured:number;tokens:string|null;reason:string|null;
 };
+const toolTitles:Record<string,string>={
+  search_properties:"البحث",get_property_details:"التفاصيل",compare_properties:"المقارنة",
+  calculate_payment_plan:"السداد",get_inventory_summary:"ملخص المخزون",create_whatsapp_inquiry:"تجهيز استفسار",
+};
+const sources:Record<string,string>={mcp:"MCP",webmcp:"WebMCP",voice:"طلب بصيغة صوتية"};
+type ToolMeasurement={
+  source:string;tool:string;total:number;failed:number;degraded:number;
+  inventory:number;payment:number;invalid:number;p50:number;p90:number;
+};
 type Review={
   checked:string;since:string;partial?:boolean;
   releases:{channel:string;version:number;sequence:string}[];
   prices:{total:number;owner:number;developer:number;recent:number;latest:string|null;unverified:number;
     provisional:number;phase:number;mismatch:number;unavailable:number;evidence:number}|null;
   facts:{total:number;visible:number;pending:number;conflict:number;expired:number;unverified:number};
+  tools:ToolMeasurement[]|null;
   groups:Group[]|null;
 };
 const labels:Record<string,string>={
@@ -38,6 +48,11 @@ const count=(value:number)=>Number.isSafeInteger(value)&&value>=0;
 function valid(r:Review) {
   if(!r||!Array.isArray(r.releases)||r.releases.some(c=>!c||!Object.hasOwn(channels,c.channel)||
     !count(c.version)||typeof c.sequence!=="string"||!/^\d{1,19}$/.test(c.sequence))||!Number.isFinite(Date.parse(r.checked)))return false;
+  if(r.tools!==null&&(!Array.isArray(r.tools)||r.tools.length>18||r.tools.some(t=>
+    !t||!Object.hasOwn(toolTitles,t.tool)||!Object.hasOwn(sources,t.source)||
+    ![t.total,t.failed,t.degraded,t.inventory,t.payment,t.invalid,t.p50,t.p90].every(count)||
+    t.total===0||t.failed+t.degraded>t.total||t.inventory+t.invalid>t.failed||
+    t.payment+t.inventory+t.invalid>t.failed+t.degraded||t.p50>t.p90)))return false;
   const f=r.facts;
   if(!f||![f.total,f.visible,f.pending,f.conflict,f.expired,f.unverified].every(count)||
     f.total!==f.visible+f.pending+f.conflict+f.expired+f.unverified)return false;
@@ -86,6 +101,22 @@ export default function BrainQuality({token}:{token:string}) {
       <p>متعارضة {f.conflict} · منتهية {f.expired} · معلّقة {f.pending} · غير موثّقة {f.unverified}</p>
       <p>العدّ حسب السجل. راجع السبب من «تصحيحات المصدر» ثم «حالة المعلومة».</p>
     </div>
+    <section className="space-y-2">
+      <h4 className="font-bold">قراءات أدوات الموقع المتصلة بالعقل</h4>
+      {report.tools===null?<p>قياس أدوات البحث غير متاح.</p>:!report.tools.length?
+        <p>مفيش قياسات أدوات في الفترة دي.</p>:<>
+        <p>الأرقام للطلبات المسجلة فقط. الوسيط ووقت إتمام ٩٠٪ من الطلبات يشملوا المحاولات الفاشلة. وقت الأداة منفصل عن توليد الرد وتشغيل الصوت.</p>
+        <div className="grid min-w-0 gap-3 lg:grid-cols-2">
+          {report.tools.map(t=><article key={t.source+t.tool} className="min-w-0 rounded-xl border p-3">
+            <b>{toolTitles[t.tool]} · {sources[t.source]}</b>
+            <p>كاملة {t.total-t.failed-t.degraded} · ناقصة {t.degraded} · فاشلة {t.failed}</p>
+            <p>الوسيط {t.p50} · ٩٠٪ في حدود {t.p90} مللي ثانية</p>
+            {(t.failed>0||t.degraded>0)&&<p className="text-amber-900">تعذّر قراءة المخزون {t.inventory} · السداد {t.payment} · طلب غير صالح {t.invalid} · أسباب أخرى {t.failed+t.degraded-t.inventory-t.payment-t.invalid}</p>}
+          </article>)}
+        </div>
+        <p>تصنيف الطلب حسب الوسم اللي أرسلته الأداة. السجل يقبل إدخالات عامة ولا يثبت هوية القناة أو تكلفة الفاتورة.</p>
+      </>}
+    </section>
     <p>كل تفعيل بيتقاس لوحده، حتى لو رجعنا لإصدار سابق. زمن التوليد والفحص بالملي ثانية. القبول هنا موافقة الفحص فقط. التسليم وجودة الإجابة يحتاجوا أدلة مستقلة.</p>
     {report.groups===null?<p>سجل واتساب غير متاح.</p>:report.groups.length===0?
       <p>لسه مفيش ردود مرتبطة بإصدار في الفترة دي.</p>:<div className="grid min-w-0 gap-3 lg:grid-cols-2">

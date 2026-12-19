@@ -32,6 +32,7 @@ export interface AgentToolCall {
   resultCount?: unknown;
   client?: unknown;
   pagePath?: unknown;
+  measurement?: { elapsedMs: number; reason: string; voice: boolean };
 }
 
 function clip(value: unknown, max: number): string | null {
@@ -46,7 +47,7 @@ export function agentToolCallRow(call: AgentToolCall) {
     call.resultCount === null || call.resultCount === undefined || call.resultCount === ""
       ? Number.NaN
       : Number(call.resultCount);
-  return {
+  const row = {
     channel: call.channel === "webmcp" ? "webmcp" : "mcp",
     tool: /^[a-z0-9_.-]{1,64}$/.test(tool) ? tool : "unknown",
     ok: call.ok !== false,
@@ -56,6 +57,12 @@ export function agentToolCallRow(call: AgentToolCall) {
     client: clip(call.client, 200),
     page_path: clip(call.pagePath, 300),
   };
+  // In Brain mode, even bad measurements cannot fall through to logging
+  // free text. A public usage row is diagnostic only.
+  if (!call.measurement) return row;
+  const { elapsedMs, reason, voice } = call.measurement;
+  return { ...row, query: null, client: null, page_path: null,
+    brain_elapsed_ms: elapsedMs, brain_reason: reason, brain_voice: voice };
 }
 
 /** Sends one usage row. Never throws, never waits longer than LOG_TIMEOUT_MS. */
