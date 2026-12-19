@@ -22,6 +22,9 @@ type Review={
     provisional:number;phase:number;mismatch:number;unavailable:number;evidence:number}|null;
   facts:{total:number;visible:number;pending:number;conflict:number;expired:number;unverified:number};
   tools:ToolMeasurement[]|null;
+  toolReleases?:{partial:boolean;rows:{web_version:number|null;web_sequence:string|null;
+    filter_version:number|null;filter_sequence:string|null;calls:number;changed:number;withdrawn:number;failed:number;
+    p50:number;p90:number;matched:boolean}[]}|null;
   groups:Group[]|null;
 };
 const labels:Record<string,string>={
@@ -114,6 +117,20 @@ export default function BrainQuality({token}:{token:string}) {
             {(t.failed>0||t.degraded>0)&&<p className="text-amber-900">تعذّر قراءة المخزون {t.inventory} · السداد {t.payment} · طلب غير صالح {t.invalid} · أسباب أخرى {t.failed+t.degraded-t.inventory-t.payment-t.invalid}</p>}
           </article>)}
         </div>
+        {report.toolReleases?.rows.length?<details>
+          <summary className="cursor-pointer font-bold">مقارنة طلبات الأدوات حسب تفعيل القواعد</summary>
+          <p>الطلبات اللي فيها رقم تفعيل فقط. كل طلب محسوب مرة واحدة. التوقف لتغيّر التفعيل ضمن الإخفاقات.</p>
+          {report.toolReleases.rows.map(r=><article key={[r.web_sequence,r.web_version,r.filter_sequence,r.filter_version].join("-")}
+            className="my-2 rounded-xl border p-3">
+            {r.web_sequence&&<p>الموقع · إصدار {r.web_version} · تفعيل {r.web_sequence}</p>}
+            {r.filter_sequence&&<p>الفلتر · إصدار {r.filter_version} · تفعيل {r.filter_sequence}</p>}
+            {!r.matched&&<b className="text-amber-900">بيانات التفعيل غير مطابقة للسجل</b>}
+            <p>الطلبات {r.calls} · الإخفاقات {r.failed} · توقف لتغيّر التفعيل {r.changed}</p>
+            <p>توقف لتغيّر دليل الوحدة أو السداد {r.withdrawn}</p>
+            <p>الوسيط {r.p50} · ٩٠٪ في حدود {r.p90} مللي ثانية</p>
+          </article>)}
+          {report.toolReleases.partial&&<p>معروض أول ٤٠ مجموعة.</p>}
+        </details>:null}
         <p>تصنيف الطلب حسب الوسم اللي أرسلته الأداة. السجل يقبل إدخالات عامة ولا يثبت هوية القناة أو تكلفة الفاتورة.</p>
       </>}
     </section>

@@ -1,5 +1,6 @@
 // Internal read-only adapters. Both staff channels use the existing website
 // ranking, ID matching and payment RPC. Only approved public fields leave here.
+import { reviewedTool } from "../lib/brain/channel.mjs";
 import { searchProperties, checkedSelection, InventoryInputError } from "./mcp.js";
 export { InventoryInputError };
 
@@ -65,11 +66,11 @@ export async function staffInventorySearch(args) {
   const limit = args.limit ?? 8;
   if (!Number.isInteger(limit) || limit < 1 || limit > 20) throw new InventoryInputError("limit must be between 1 and 20");
   const verified = new Set();
-  const result = await searchProperties({ query: args.query, limit }, {
+  const result = await reviewedTool(() => searchProperties({ query: args.query, limit }, {
     maxResults: 20,
     maxParallel: 4,
     onCheck: (id, current) => { if (current?.listingVerified === true) verified.add(id); },
-  });
+  }));
   const results = result.results.map(row => {
     const property = view(row, verified.has(row.unit_id));
     const match = property.verification === "checked" ? row.match : "unverified";
@@ -87,7 +88,7 @@ export async function staffInventorySearch(args) {
 export async function staffInventoryDetails(args) {
   requireKeys(args, ["unit_id"]);
   if (typeof args.unit_id !== "string" || !ID.test(args.unit_id)) throw new InventoryInputError("Use the exact current unit_id.");
-  const [{ property }] = await checkedSelection([args.unit_id]);
+  const [{ property }] = await reviewedTool(() => checkedSelection([args.unit_id]));
   const result = view(property, true);
   if (result.verification !== "checked") throw new InventoryInputError("Unit price or terms could not be verified. Refresh selection.");
   return { property: result, notice: "Use only the checked public price and payment_details. Reconfirm availability before booking." };

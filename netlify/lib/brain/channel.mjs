@@ -1,5 +1,6 @@
 // Server only. No browser-accessible key, no commercial cache. client.mjs and
 // protocol.mjs are the shared transport from the central runtime.
+import { AsyncLocalStorage } from 'node:async_hooks'
 import fields from './fields.cjs'
 import {siteInputs} from './site-inputs.mjs'
 import {brainClient} from './client.mjs'
@@ -9,6 +10,56 @@ import {digest,selectionDigest} from './protocol.mjs'
 // A private symbol survives object spreads but never a JSON response.
 export const reviewedWindow = Symbol("reviewed payment window")
 const readers = new Map()
+
+// Keep concurrent calls independent, including deferred reads from the
+// existing CommonJS payment adapter. Only observed activation numbers
+// enter diagnostics. Never hold a receipt outside one call.
+const toolRead = new AsyncLocalStorage()
+
+function observe(channel,release,quoted=[]) {
+  const batch=toolRead.getStore()
+  if(!batch || !['website','filter'].includes(channel))return
+  const {version,sequence}=release??{}
+  if(![version,sequence].every(n=>Number.isSafeInteger(n)&&n>0)){
+    batch.invalid=true
+    throw Error('Missing release observation')
+  }
+  const prior=batch.read[channel]
+  if(prior && (prior.version!==version || prior.sequence!==sequence)){
+    batch.changed=true
+    throw Error('Release changed')
+  }
+  batch.read[channel]={version,sequence}
+  for(const {unitId,receipt} of quoted){
+    if(batch.windows.has(unitId) && batch.windows.get(unitId)!==receipt)batch.sourceChanged=true
+    batch.windows.set(unitId,receipt)
+  }
+}
+
+export async function reviewedTool(run,usage={}) {
+  if(toolRead.getStore())return run()
+  const {TYCOONS_BRAIN_URL:url,BRAIN_KEY_FILTER:filter,BRAIN_KEY_WEBSITE:website}=process.env
+  if(!url&&!filter&&!website)return run()
+  if(!url||!website)throw Error('Incomplete Brain configuration')
+  const context={read:{},changed:false,invalid:false,sourceChanged:false,windows:new Map()}
+  const {read,windows}=context
+  try {
+    return await toolRead.run(context,async()=>{
+      const result=await run()
+      if(context.invalid||context.changed||context.sourceChanged)throw Error('Inconsistent tool evidence')
+      if(Object.keys(read).length){
+        const receipt=digest([...windows])
+        const proof=await verify({action:'check_tool',read,ids:[...windows.keys()],receipt})
+        context.changed=proof?.changed===true
+        context.sourceChanged=proof?.current===false&&proof.changed===false
+        if(proof?.current!==true||proof.changed!==false)throw Error('Tool read changed')
+      }
+      return result
+    })
+  } finally {
+    if(Object.keys(read).length)Object.assign(usage,{...read,changed:context.changed,sourceChanged:context.sourceChanged&&!context.changed})
+  }
+}
 
 export async function readChannel(channel, env = process.env, fetchImpl = fetch, projectId = null) {
   const url = env.TYCOONS_BRAIN_URL
@@ -36,6 +87,7 @@ export async function readChannel(channel, env = process.env, fetchImpl = fetch,
 export async function commercialRead(channel="website",projectId=null) {
   const current=await readChannel(channel,process.env,fetch,projectId)
   if (current?.offline) throw Error("Brain verification unavailable")
+  if(current)observe(channel,current.release)
   return current
 }
 
@@ -108,7 +160,10 @@ async function verify(input,channel='website',env=process.env,fetchImpl=fetch) {
     headers:{'X-Brain-Key':env['BRAIN_KEY_'+channel.toUpperCase()],'Content-Type':'application/json'},
     body:JSON.stringify(input)})
   if(!res.ok)throw Error('Brain verification unavailable')
-  return res.json()
+  const data=await res.json()
+  if(channel==='website' && data && input.action!=='check_tool')
+    observe(channel,data.release??data,input.action==='quote'?input.items:[])
+  return data
 }
 
 // Projection shared by the existing MCP and server pages.

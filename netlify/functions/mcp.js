@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { commercialRead, companyFaq, namedProject, projectContext, projectPage, reviewedWindow, withPriceWordings } from "../lib/brain/channel.mjs";
+import { commercialRead, companyFaq, namedProject, projectContext, projectPage, reviewedTool, reviewedWindow, withPriceWordings } from "../lib/brain/channel.mjs";
 import { propertyRequest, scopedProperty, selectedTerms } from "../lib/brain/names.mjs";
 import buildRevision from "../site-revision.cjs";
 import { TOOL_DEFINITIONS, MAX_TOOL_RESULTS } from "../../src/lib/mcpToolDefinitions.ts";
@@ -885,7 +885,9 @@ async function handleRpc(request, body, context) {
     };
     // Monotonic tool execution time excludes the logging request. This
     // presentation flag does not identify a customer or a particular app.
+    const activations = {};
     const measurement = reason => linked ? {
+      activations,
       elapsedMs: Math.max(0, Math.round(performance.now() - started)),
       reason, voice: request.headers.get("X-Tycoons-Channel") === "voice",
     } : undefined;
@@ -893,7 +895,7 @@ async function handleRpc(request, body, context) {
       // A presentation hint only. It never affects access or eligibility.
       const voice = request.headers.get("X-Tycoons-Channel") === "voice" &&
         (name === "get_property_details" || name === "search_properties");
-      const result = voice ? await handler(toolArgs, { voice }) : await handler(toolArgs);
+      const result = await reviewedTool(() => voice ? handler(toolArgs, { voice }) : handler(toolArgs), activations);
       const degraded = detailDegradation(name, result);
       if (degraded) reportToolOutcome(request, name, "degraded", degraded);
       await logToolCall(context, { ...usage, ok: true, resultCount: agentResultCount(result), measurement: measurement(degraded ?? "ok") });
