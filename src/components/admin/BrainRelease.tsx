@@ -11,7 +11,7 @@ const sampleFields={asked:"اعتراض تجريبي",rejected:"الرد الغ�
 type Trial = {
   simulator?:{channel:string;baseVersion:number;version:number;before:string;after:string};
   voiceSimulator?:{channel:string;baseVersion:number;version:number;before:string;after:string};
-  replay?:{before:Result;after:Result};
+  replays?:Record<string,{before:Result;after:Result}>;
   id:string;
   before:string|null;
   after:string;
@@ -24,7 +24,7 @@ export function BrainRelease({view,lesson,reload}:Props) {
   const [open,show]=useState(false);
   const [target,select]=useState("");
   const [sample,setSample]=useState({asked:"",rejected:"",corrected:""});
-  const enabled=lesson.channel==="shared"||lesson.channel==="whatsapp";
+  const enabled=["shared","whatsapp","call","website"].includes(lesson.channel??"");
   const example=enabled&&Object.values(sample).some(s=>s.trim())?
     {asked:sample.asked.trim(),rejected:sample.rejected.trim(),corrected:sample.corrected.trim()}:undefined;
   const incomplete=example&&Object.values(example).some(s=>s.length<4);
@@ -66,8 +66,8 @@ export function BrainRelease({view,lesson,reload}:Props) {
       </label>
       <p className="my-3 whitespace-pre-wrap break-words">{lesson.proposed_text}</p>
       {enabled&&<fieldset className="mb-3 space-y-2 rounded-xl border p-3">
-        <legend className="px-1 font-bold">اختبار اعتراض واتساب · اختياري</legend>
-        <p>اكتب مثال من خيالك من غير أسماء أو أرقام أو روابط. بعد الاعتماد، العقل هيوقف تكرار الرد الغلط لنفس السؤال. بيحفظ بصمات النصوص فقط.</p>
+        <legend className="px-1 font-bold">اختبار اعتراض تجريبي · اختياري</legend>
+        <p>اكتب مثال من خيالك من غير أسماء أو أرقام أو روابط. العقل بيفحص الردين في إصدار كل قناة معنيّة، وبيحفظ بصمات المثال فقط.</p>
         {(Object.keys(sampleFields) as (keyof typeof sampleFields)[]).map(field=>
           <label key={field} className="block">{sampleFields[field]}
             <textarea value={sample[field]} disabled={busy} maxLength={200} rows={2} className={inputClass}
@@ -96,12 +96,15 @@ export function BrainRelease({view,lesson,reload}:Props) {
           <p>اتغيّرت تعليمات جلسة الصوت والرد الخلفي من إصدار {trial.voiceSimulator.baseVersion} لمعاينة إصدار {trial.voiceSimulator.version}.</p>
           <p>التجربة من غير صوت. النطق المسموع وسرعة الرد محتاجين تقييم منفصل.</p>
         </section>}
-        {trial.replay&&<section aria-label="نتيجة اختبار الاعتراض" className="rounded-xl border p-3">
-          <b>نتيجة فحص الردين</b>
-          <p>قبل الدرس · الرد الغلط {trial.replay.before.rejected.passed?"مرّ":"اتحجب"}</p>
-          <p>بعد الدرس · الرد الغلط {trial.replay.after.rejected.passed?"مرّ":"اتحجب"} والرد المصحح {trial.replay.after.corrected.passed?"مرّ":"اتحجب"}</p>
-          <p>الاختبار بيقارن صيغة الاعتراض والرد. اختلاف المعنى أو الصياغة محتاج مراجعة بشرية.</p>
-        </section>}
+        {Object.entries(trial.replays||{}).map(([channel,replay])=>
+          <section key={channel} aria-label={"نتيجة اختبار الاعتراض · "+channel} className="rounded-xl border p-3">
+            <b>نتيجة فحص الردين · {channel==="call"?"المكالمات":channel==="website"?"الموقع":"واتساب"}</b>
+            <p>قبل الدرس · الرد الغلط {replay.before.rejected.passed?"مرّ":"اتحجب"}</p>
+            <p>بعد الدرس · الرد الغلط {replay.after.rejected.passed?"مرّ":"اتحجب"} والرد المصحح {replay.after.corrected.passed?"مرّ":"اتحجب"}</p>
+            <p>{channel==="whatsapp"?"الفحص متصل بمساري الرد التلقائي والمسودة المحليين.":channel==="call"?
+              "الفحص متصل بمساعد سارة النصّي في المراجعة المحلية.":"ده اختبار الإصدار داخل العقل. الصوت المباشر على الموقع لسه من غير فحص قبل النطق."}</p>
+            <p>الاختبار بيقارن صيغة الاعتراض والرد. اختلاف المعنى أو الصياغة محتاج مراجعة بشرية.</p>
+          </section>)}
         {trial.releases.map(r=><details key={r.channel} className="rounded-xl border p-3">
           <summary className="cursor-pointer font-bold">{r.channel} · إصدار {r.version}</summary>
           <code dir="ltr" className="block break-all text-xs">{r.fingerprint}</code>
