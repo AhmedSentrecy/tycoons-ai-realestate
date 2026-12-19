@@ -32,7 +32,7 @@ type Review={
   groups:Group[]|null;
 };
 const labels:Record<string,string>={
-  context_changed:"تغيرت حالة المحادثة",source_changed:"تعذّر تثبيت المصدر",release_changed:"الإصدار اتغير",
+  context_changed:"تغيرت حالة المحادثة",source_changed:"تعذّر تثبيت المصدر",request_mismatch:"الوحدة خارج طلب العميل",release_changed:"الإصدار اتغير",
   provider_error:"فشل التوليد",human_review:"مطلوب موظف",reviewed_incident:"تكرار رد مرفوض سبق تدريبه",
   identity:"تعريف غير صحيح بالمساعدة",internal_disclosure:"كشف تعليمات أو أداة داخلية",language:"لغة غير مناسبة للطلب",
   type_known:"سؤال متكرر عن نوع الوحدة",contact_source:"مصدر الرقم غير مثبت",contact_claim:"ادعاء تعديل التواصل",
