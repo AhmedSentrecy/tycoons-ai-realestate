@@ -44,6 +44,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
   const [projects,setProjects]=useState<AdminProject[]>([]);
   const [units,setUnits]=useState<AdminUnit[]>([]);
   const [plans,setPlans]=useState<Plan[]>([]);
+  const [windowState,setWindowState]=useState<{unit:string;state:string;phase:string|null;delivery:string|null}|null>(null);
   const [names,setNames]=useState<Name[]>([]);
   const [phases,setPhases]=useState<{id:string;name:string}[]>([]);
   const [facts,setFacts]=useState<Fact[]>([]);
@@ -80,9 +81,9 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
       } else if(!unitId) {
         const result=await adminApi.units(token,project);
         if(active)setUnits(result.units);
-      } else if(!pricing) {
-        const result=await adminApi.brainReview<{plans:Plan[]}>(token,"choices",{unitId});
-        if(active)setPlans(result.plans);
+      } else {
+        const result=await adminApi.brainReview<{plans:Plan[];scope:typeof windowState}>(token,"choices",{unitId});
+        if(active){setWindowState(result.scope);setPlans(result.plans);}
       }
     };
     void read().catch(()=>{if(active)setError("تعذّرت قراءة المصدر. حدّث الصفحة قبل المحاولة.");});
@@ -90,6 +91,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
   },[isOwner,token,project,unitId,naming,pricing,factAction,after,adding,scope]);
   if(!isOwner)return null;
   const change=(values:Record<string,string>)=>{
+    if(values.unitId!==unitId)setWindowState(null);
     setFields(values);setPreview(null);setError("");
   };
   const item=selected?names[Number(selected)]:undefined;
@@ -97,9 +99,11 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
     developer:scope==="developer"?developer:null,statement:statement?.trim(),sourceDate,validUntil:validUntil||null}:action==="hold_fact"?{action,factId}:action==="correct_fact"?
     {action,factId,statement:statement?.trim(),sourceDate,validUntil:validUntil||null}:naming?{action,alias:item?.alias,code:item?.code,name:name?.trim(),...(spoken?.trim()?{spoken:spoken.trim()}:{})}:
     pricing?{action,unitId,price:Number(price),sourceType,sourceDate,validUntil:validUntil||null}:{action,unitId,planId};
+  const state=unitId&&windowState?.unit===unitId?windowState:null;
+  const reviewable=state&&(state.state==="settled"||action==="withdraw_offer");
   const ready=adding?scope&&topic?.trim()&&statement?.trim()&&sourceDate&&(!bound||project)&&
     (scope!=="phase"||phaseId)&&(scope!=="developer"||developer):factAction?fact&&(action==="hold_fact"?fact.status==="active":
-    fact.source_type==="owner"&&statement?.trim()&&sourceDate&&(!fact.valid_until||validUntil)):naming?item&&name?.trim():unitId&&(pricing?Number(price)>0&&sourceType&&sourceDate:planId);
+    fact.source_type==="owner"&&statement?.trim()&&sourceDate&&(!fact.valid_until||validUntil)):naming?item&&name?.trim():unitId&&reviewable&&(pricing?Number(price)>0&&sourceType&&sourceDate:planId);
   const submit=async()=>{
     if(!ready||busy||preview?.blocked)return;
     setBusy(true);setError("");
@@ -195,6 +199,16 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
           <option value="">اختار الوحدة الحالية</option>
           {units.map(u=><option key={u.id} value={u.id}>{u.unit_type} · {u.area_sqm} م² · {u.starting_price} · {u.id.slice(0,8)}</option>)}
         </select></label>
+        {unitId&&<div role="status" className="break-words rounded-xl bg-slate-50 p-3 sm:col-span-2">
+          {!state?"جاري التحقق من حالة الوحدة…":<>
+            <p>المرحلة · {state.phase||"غير محددة"} · الاستلام · {state.delivery||"غير محدد"}</p>
+            {state.state==="settled"?<p>نطاق السعر نهائي. اعتماد البيانات له مراجعة مستقلة.</p>:
+              <p className="text-amber-900">{state.state==="unsettled_price"?
+              "طرح قائم أو سعر غير نهائي. مبلغ حجز الطرح منفصل عن المقدم. السعر والقسط وتأكيد الخطة متوقفين.":
+              state.state==="unknown_phase"?"المرحلة غير مؤكدة. راجع نطاق الوحدة قبل اعتماد السداد.":"تعذّر تأكيد بيانات الطرح والسداد."}
+              {action==="withdraw_offer"?" سحب عرض مرتبط بالوحدة ما زال خاضعًا للتحقق.":""}</p>}
+          </>}
+        </div>}
         {pricing?<><label>السعر بالجنيه<input className={inputClass} type="number" min={1} value={price||""} onChange={e=>change({...fields,price:e.target.value})}/></label>
           <label>مصدر السعر<select className={inputClass} value={sourceType||""} onChange={e=>change({...fields,sourceType:e.target.value})}>
             <option value="">حدد المصدر</option><option value="owner">المالك</option><option value="developer">المطور</option>

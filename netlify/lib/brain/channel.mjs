@@ -84,9 +84,11 @@ async function verify(input) {
 // be paired with a previous RPC result, even if its public unit id survived.
 export async function verifyPaymentWindow(unitId,raw) {
   const win=raw?.payment_window
-  if(!win?.base?.length)return raw
-  const fingerprint=digest([raw.inputs?.price,win])
+  if(!Array.isArray(win?.base) || !Array.isArray(win.offers))return null
+  const fingerprint=digest(raw)
   const check=await verify({action:'verify_window',unitId,fingerprint})
+  if(!win.base.length && check?.fingerprint===fingerprint && !check.base?.length && !check.offers?.length)
+    return {...raw,payment_window:{...win,offers:[]}}
   if(check?.fingerprint!==fingerprint || !Array.isArray(check.base) || !Array.isArray(check.offers) ||
     check.base.length!==win.base.length || check.offers.length!==win.offers?.length ||
     !check.base.every(row=>row?.confirmed_at))throw Error('Unverified plan')

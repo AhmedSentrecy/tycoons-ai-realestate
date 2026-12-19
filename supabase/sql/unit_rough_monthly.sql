@@ -1,5 +1,26 @@
 -- Apply after unit_price_evidence.sql, with the owner's approval. Server RPC, never a browser calculation.
 -- The MCP obtains the existing payment window and estimate in one snapshot.
+-- One interpretation of the existing unit_payment_now result for this
+-- calculator, the Brain review transaction and the read-only MCP proof.
+-- A launch/EOI row is never a deposit or a basis for a monthly estimate.
+-- Some earlier windows omit launches entirely. Those still require an
+-- explicit final price and a known phase. Reject malformed fields.
+create or replace function public.unit_payment_state(win jsonb)
+returns text language sql immutable security invoker set search_path = '' as $scope$
+  select case
+    when jsonb_typeof(win->'base') is distinct from 'array'
+      or (win ? 'offers' and jsonb_typeof(win->'offers') is distinct from 'array')
+      or (win ? 'launches' and jsonb_typeof(win->'launches') is distinct from 'array')
+      then 'window_unavailable'
+    when win->'phase_unknown' is distinct from 'false'::jsonb then 'unknown_phase'
+    when win->'price_settled' is distinct from 'true'::jsonb
+      or jsonb_array_length(win->'launches')>0 then 'unsettled_price'
+    else 'settled'
+  end
+$scope$;
+revoke execute on function public.unit_payment_state(jsonb) from public, anon, authenticated;
+grant execute on function public.unit_payment_state(jsonb) to service_role;
+
 create or replace function public.unit_rough_monthly(p_unit uuid)
 returns jsonb
 language sql stable security invoker
@@ -50,14 +71,13 @@ with src as materialized (
   select p.*, case
     when id is null then 'unit_unavailable'
     when evidence is null then 'unverified_price'
-    when jsonb_typeof(win->'base') is distinct from 'array' then 'window_unavailable'
+    when public.unit_payment_state(win)<>'settled' then public.unit_payment_state(win)
     when exists (
       select 1 from jsonb_array_elements(win->'base') as b
       where nullif(btrim(b->>'spoken'), '') is not null
     ) then 'confirmed_payment'
     when jsonb_array_length(win->'base') > 0 then 'window_unavailable'
-    when win->>'phase_unknown' is distinct from 'false' then 'unknown_phase'
-    when win->>'price_settled' is distinct from 'true' then 'unsettled_price'
+    -- A current, final scope was required before examining any plan.
     when price is null or price <= 0 or price in ('NaN'::numeric, 'Infinity'::numeric) then 'missing_price'
     when years is null or years > 25 then 'missing_years'
     when plans is not null and jsonb_typeof(plans) <> 'array' then 'invalid_plans'
@@ -116,7 +136,7 @@ select jsonb_build_object(
   'spoken', case when k > 0 then 'حوالي ' || k::text || ' ألف في الشهر تقريباً لو الأقساط متساوية، ودي هنظبطها مع بعض بالظبط في الميتنج' end,
   -- Server-only consistency fields. The MCP never exposes the raw window.
   'price_evidence', evidence,
-  'payment_window', case when evidence is not null then win end,
+  'payment_window', case when evidence is not null and public.unit_payment_state(win)='settled' then win end,
   'inputs', jsonb_build_object('price',price,'down_payment',dp,'installments',term)
 ) from result
 $function$;

@@ -36,6 +36,8 @@ async function readWindow(unitId, fetchImpl, rpc) {
 }
 
 async function fetchPaymentWindow(unitId, fetchImpl = fetch) {
+  if (process.env.TYCOONS_BRAIN_URL || process.env.BRAIN_KEY_WEBSITE)
+    return publicWindow((await readSnapshot(unitId, fetchImpl))?.payment_window);
   return publicWindow(await readWindow(unitId, fetchImpl, "unit_payment_now"));
 }
 
