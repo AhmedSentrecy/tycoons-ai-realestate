@@ -42,7 +42,7 @@ const labels:Record<string,string>={
   withdrawn_fact:"تكرار معلومة مسحوبة أو غير مؤكدة",
   fact_scope:"المعلومة تخص مطور أو مشروع أو مرحلة مختلفة، أو الاختيار غير واضح",
   premature_purpose:"سؤال الغرض قبل العرض",premature_budget:"سؤال الميزانية قبل وقته",budget_known:"الميزانية معروفة أو اتسألت قبل كده",purpose_known:"الغرض معروف",
-  multiple_questions:"أكتر من سؤال",missing_price_date:"تاريخ ناقص",different_dated_quote:"مرجع السعر اتغير",
+  multiple_questions:"أكتر من سؤال",question_limit:"الطلب وصل لحد الأسئلة",missing_price_date:"تاريخ ناقص",different_dated_quote:"مرجع السعر اتغير",
   unsupported_figure:"رقم أو شرط من غير سند",missing_current_unit:"تفاصيل الوحدة غير مؤكدة",
   wrong_unit_type:"نوع الوحدة غير موضح بدقة",missing_schedule:"خطة مؤكدة غائبة عن العرض",
   missing_delivery:"بيان الاستلام ناقص",price_date_order:"التاريخ قبل إتمام العرض",unsafe_disclosure:"وصف فروق الوحدة محتاج مراجعة",
