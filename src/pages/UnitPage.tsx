@@ -175,7 +175,7 @@ export default function UnitPage() {
   const pageUrl = `${SITE_URL}${unitPath(unit)}`;
   const unitTypeAr = arabicField(unit.unit_type);
   const projectUrl = unit.project_slug ? `${SITE_URL}/projects/${unit.project_slug}` : SITE_URL;
-  const inquiry = unitInquiry(unit, unit.project_slug);
+  const inquiry = unitInquiry(unit, unit.project_slug, "ar", brainLinked);
   const area = areaFor(unit.location);
   const facts = areaFacts(area.slug);
   const stats = computeUnitStats(unit.starting_price, unit.area_sqm, siblings);

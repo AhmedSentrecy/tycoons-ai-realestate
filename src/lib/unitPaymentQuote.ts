@@ -6,7 +6,7 @@ import { listingTermsDigest, observationDigest } from "@/lib/listingTerms";
 export type UnitPaymentQuote = { kind: "confirmed" | "estimate"; spoken: string };
 export type PriceWording = {price_spoken: string; price_date_spoken: string; first_presentation?: string; project_spoken?: string; developer_spoken?: string; phase_spoken?: string};
 type Check = { quote: UnitPaymentQuote | null; monthly: number | null; wording?: PriceWording };
-type Payload = { property?: unknown; query?: string; results?: { unit_id?: string }[];
+type Payload = { property?: unknown; project?: unknown; query?: string; results?: { unit_id?: string }[];
   exact_count?: number; alternative_count?: number; returned_count?: number;
   project_match?: { name?: string; developer?: string }; interpreted?: string; clarification?: string };
 
@@ -21,7 +21,7 @@ function eligible(unit: InventoryUnit) {
 }
 
 export async function paymentRequest(name: "search_properties" | "get_property_details",
-  args: { unit_id: string } | { query: string; limit: 8 | 10 }, signal?: AbortSignal, voice = false): Promise<Payload | null> {
+  args: { unit_id: string } | { project_slug: string } | { query: string; limit: 8 | 10 }, signal?: AbortSignal, voice = false): Promise<Payload | null> {
   if (signal?.aborted || !evidenceAvailable()) return null;
   const generation = evidenceGeneration();
   try {
@@ -106,6 +106,20 @@ export async function checkUnitPayment(unit: InventoryUnit, row: unknown): Promi
     return { ...(wording ? {wording} : {}), quote: { kind: "estimate", spoken: rough.spoken }, monthly: rough.monthly_egp };
   }
   return null;
+}
+
+export async function currentProjectDetails(slug: string, signal?: AbortSignal) {
+  if (!brainLinked || !slug) return null;
+  const data = await paymentRequest("get_property_details", {project_slug: slug}, signal);
+  const p = record(data?.project);
+  if (signal?.aborted || data?.property || p.slug !== slug || typeof p.project_id !== "string" || !p.project_id ||
+      typeof p.name !== "string" || !p.name || typeof p.developer !== "string" || !p.developer ||
+      !Number.isSafeInteger(p.version) || Number(p.version) <= 0 ||
+      !Number.isSafeInteger(p.sequence) || Number(p.sequence) <= 0 || !Array.isArray(p.reviewed_facts)) return null;
+  return {
+    scope: {project_id:p.project_id, project_name:p.name, developer:p.developer, phase:""},
+    data: {facts:p.reviewed_facts, expert:record(p.project_expert)},
+  };
 }
 
 export async function currentUnitDetails(unit: InventoryUnit, signal?: AbortSignal, voice = false) {

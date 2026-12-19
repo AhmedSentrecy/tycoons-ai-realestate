@@ -3,7 +3,7 @@ import { numbersFaqReport, SALES_FACTS_PUBLIC_COLUMNS, cairoDay, type NumbersFaq
 import { brainLinked } from "./brainLinked";
 import { watchEvidence } from "./evidenceRefresh";
 import type { InventoryUnit } from "./inventory";
-import { currentUnitDetails } from "./unitPaymentQuote";
+import { currentProjectDetails, currentUnitDetails } from "./unitPaymentQuote";
 import { projectExpertCard } from "./projectExperts";
 import { createSalesFactsLoader, type FactsMap } from "./salesFactsSnapshot";
 
@@ -28,22 +28,34 @@ const loadSalesFacts = createSalesFactsLoader(async () => {
 type Read = NonNullable<Awaited<ReturnType<typeof currentUnitDetails>>>["project"];
 const empty = { items: [] as NumbersFaqItem[], updated: "" };
 
-// A visibility change, failed refresh or route change removes the old facts.
-// Reuse the checked detail instead of either build-time or public-view data.
-function useReviewedProject(unit?: InventoryUnit) {
-  const [snapshot, setSnapshot] = useState<{unit: InventoryUnit; project: Read} | null>(null);
+type Scope = Pick<InventoryUnit, "project_name" | "project_id" | "developer" | "phase">;
+type Snapshot = { key: InventoryUnit | string; project: Read; scope?: Scope };
+
+// A page address is its own lookup. Never borrow the first available unit
+// (or another project's card) to fill in a missing identity.
+function useReviewedProject(key?: InventoryUnit | string) {
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   useEffect(() => {
-    if (!unit || !brainLinked) return;
+    if (!key || !brainLinked) return;
+    const source = key;
     let pending: AbortController | undefined;
-    const clear = () => { pending?.abort(); setSnapshot(null); };
+    const clear = () => { pending?.abort(); setSnapshot({key,project:null}); };
     const refresh = () => {
       clear();
       if (document.hidden || navigator.onLine === false) return;
       const request = new AbortController();
       pending = request;
-      void currentUnitDetails(unit, request.signal).then(details => {
-        if (!request.signal.aborted && details?.project) setSnapshot({unit, project:details.project});
-      }).catch(() => { if (!request.signal.aborted) setSnapshot(null); });
+      const read = async (): Promise<Snapshot> => {
+        if (typeof source === "string") {
+          const page = await currentProjectDetails(source, request.signal);
+          return {key:source, project: page?.data ?? null, scope: page?.scope};
+        }
+        const details = await currentUnitDetails(source, request.signal);
+        return {key:source, project:details?.project ?? null, scope:source};
+      };
+      void read().then(result => {
+        if (!request.signal.aborted) setSnapshot(result);
+      }).catch(() => { if (!request.signal.aborted) clear(); });
     };
     refresh();
     const unwatch = watchEvidence(refresh);
@@ -59,11 +71,15 @@ function useReviewedProject(unit?: InventoryUnit) {
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [unit]);
-  return snapshot && snapshot.unit === unit ? snapshot.project : null;
+  }, [key]);
+  return snapshot && snapshot.key === key ? snapshot : null;
 }
 
-function reviewedReport(unit: InventoryUnit, current: NonNullable<Read>) {
+export function useProjectBrief(slug: string) {
+  return useReviewedProject(slug);
+}
+
+function reviewedReport(unit: Scope, current: NonNullable<Read>) {
   const {rent, resale, developer_summary} = current.expert;
   // Render the same pre-approved ranges. No projection of card plans, offers
   // or yield examples. A card version is not the update date of the market.
@@ -86,11 +102,12 @@ function reviewedReport(unit: InventoryUnit, current: NonNullable<Read>) {
 
 export function useReviewedReport(unit?: InventoryUnit) {
   const current = useReviewedProject(unit);
-  return useMemo(() => unit && current ? reviewedReport(unit, current) : empty, [unit, current]);
+  return useMemo(() => unit && current?.project ? reviewedReport(unit, current.project) : empty, [unit, current]);
 }
 
-export function useProjectNumbers(input: { unit?: InventoryUnit; projectId?: string | null; slug?: string | null; projectName: string; developer?: string | null }): { items: NumbersFaqItem[]; updated: string } {
-  const current = useReviewedReport(input.unit);
+export function useProjectNumbers(input: { brief?: Snapshot | null; unit?: InventoryUnit; projectId?: string | null; slug?: string | null; projectName: string; developer?: string | null }): { items: NumbersFaqItem[]; updated: string } {
+  const current = useReviewedReport(input.brief === undefined ? input.unit : undefined);
+  const page = input.brief;
   const [day, setDay] = useState(() => cairoDay());
   const [snapshot, setSnapshot] = useState<{ day: string; map: FactsMap } | null>(null);
   useEffect(() => {
@@ -111,9 +128,9 @@ export function useProjectNumbers(input: { unit?: InventoryUnit; projectId?: str
   }, [day]);
   const { projectId, slug, projectName, developer } = input;
   return useMemo(() => {
-    if (brainLinked) return current;
+    if (brainLinked) return page?.scope && page.project ? reviewedReport(page.scope, page.project) : current;
     const card = projectExpertCard(slug);
     const facts = (projectId && snapshot?.day === day && snapshot.map.get(projectId)) || [];
     return numbersFaqReport({ projectId: projectId || null, projectName, developer, card, facts });
-  }, [snapshot, day, projectId, slug, projectName, developer, current]);
+  }, [snapshot, day, projectId, slug, projectName, developer, current, page]);
 }

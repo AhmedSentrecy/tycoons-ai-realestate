@@ -112,7 +112,7 @@ declare module "*netlify/functions/_inventory-facts.cjs" {
   export function listingScope(row: object): Record<string, string>;
   export function sameListing(row: object, verified: unknown): boolean;
   export function canonicalProjectSlug(slug: string): string;
-  export function unitInquiry(unit: { id: string; starting_price: number; area_sqm?: number | null }, slug?: string, lang?: string): string;
+  export function unitInquiry(unit: { id: string; starting_price: number; area_sqm?: number | null }, slug?: string, lang?: string, linked?: boolean): string;
 }
 
 declare module "*netlify/functions/_project-offers.cjs" {

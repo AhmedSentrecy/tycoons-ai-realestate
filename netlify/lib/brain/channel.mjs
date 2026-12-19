@@ -146,6 +146,23 @@ export async function projectContext(unit) {
   if (!unit?.project_id)return {}
   const scoped=await commercialRead("website",unit.project_id)
   if (!scoped)return {}
+  return scopedContext(unit,scoped)
+}
+
+// A project page is a separate scope from an individual listing. The same
+// filter as unit details, without any unselected phase, price or payment.
+export async function projectPage(slug) {
+  const scoped=await verify({action:'project_brief',slug})
+  if(!scoped?.id || !Array.isArray(scoped.knowledge) || !scoped.release?.sequence || !scoped.release?.version)return null
+  const file=scoped.knowledge.find(row=>row.kind==='project_file' && row.projectId===scoped.id)
+  if(!file?.name||!file.developer||file.slug!==slug)return null
+  const context=scopedContext({project_id:scoped.id,project_slug:slug,project_name:file.name,developer:file.developer},scoped)
+  if(!context.reviewed_project)return null
+  return {...context.reviewed_project,name:file.name,reviewed_facts:context.reviewed_facts??[],
+    ...(context.project_expert?{project_expert:context.project_expert}:{})}
+}
+
+function scopedContext(unit,scoped) {
   const files=scoped.knowledge.filter(row=>row.kind==="project_file" && row.projectId===unit.project_id)
   if (files.length!==1)return {}
   const {slug,name,developer,expert,phases}=files[0]

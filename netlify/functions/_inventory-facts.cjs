@@ -50,15 +50,17 @@ function mean(values) {
   return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
 }
 
-function unitInquiry(unit, slug, lang = "ar") {
+// An inquiry can outlive today's price and a withdrawn offer. In linked
+// builds the receiving channel verifies commercial terms at reply time.
+function unitInquiry(unit, slug, lang = "ar", linked = typeof process !== "undefined" && !!process.env?.TYCOONS_BRAIN_URL) {
   const en = lang === "en";
   const price = Number(unit.starting_price);
   const lines = [
     en ? "Please confirm this unit" : "عايز أتأكد من تفاصيل الوحدة دي",
     unit.project_name, unit.unit_type, unit.id,
     Number(unit.area_sqm) > 0 && (unit.area_sqm + (en ? " m²" : " م²")),
-    price > 0 && (price.toLocaleString("en-US") + (en ? " EGP" : " جنيه")),
-    unit.down_payment_text && ((en ? "Down payment: " : "المقدم: ") + unit.down_payment_text),
+    !linked && price > 0 && (price.toLocaleString("en-US") + (en ? " EGP" : " جنيه")),
+    !linked && unit.down_payment_text && ((en ? "Down payment: " : "المقدم: ") + unit.down_payment_text),
     "https://tycoons-inv.com" + unitPath({ ...unit, project_slug: slug }),
   ];
   return "https://wa.me/201110100025?text=" + encodeURIComponent(lines.filter(Boolean).join("\n"));

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { commercialRead, namedProject, projectContext, reviewedWindow, withPriceWordings } from "../lib/brain/channel.mjs";
+import { commercialRead, namedProject, projectContext, projectPage, reviewedWindow, withPriceWordings } from "../lib/brain/channel.mjs";
 import { propertyRequest, scopedProperty, selectedTerms } from "../lib/brain/names.mjs";
 import buildRevision from "../site-revision.cjs";
 import { TOOL_DEFINITIONS, MAX_TOOL_RESULTS } from "../../src/lib/mcpToolDefinitions.ts";
@@ -304,6 +304,14 @@ export async function searchProperties(args, options = {}) {
 
 async function getPropertyDetails(args, options = {}) {
   const input = requireObject(args);
+  if (Object.hasOwn(input, "project_slug")) {
+    if (!process.env.TYCOONS_BRAIN_URL || Object.keys(input).length !== 1 ||
+        typeof input.project_slug !== "string" || input.project_slug.length > 160)
+      throw new ToolInputError("Provide one exact project path or one unit");
+    const project = await projectPage(input.project_slug);
+    if (!project) throw new ToolInputError("Project could not be verified");
+    return { project };
+  }
   const id = cleanText(input.unit_id, 64);
   if (!/^unit_[a-f0-9]{16}$/.test(id)) {
     throw new ToolInputError("unit_id is invalid");

@@ -52,7 +52,8 @@ import ServerHtmlOr from "@/components/ServerHtmlOr";
 import ProjectOffersSection from "@/components/ProjectOffersSection";
 import { useProjectOffers } from "@/lib/projectOffers";
 import ProjectNumbersSection from "@/components/ProjectNumbersSection";
-import { useProjectNumbers } from "@/lib/projectNumbers";
+import { brainLinked } from "@/lib/brainLinked";
+import { useProjectBrief, useProjectNumbers } from "@/lib/projectNumbers";
 
 // Arabic H1/title for the top projects (audit SEO-07); same file as the static and server pages.
 const PROJECT_NAMES_AR: Record<string, { h1: string; title?: string; name?: string; name_note?: string }> = projectNamesAr.projects;
@@ -210,7 +211,7 @@ function ProjectGallery({
 }
 
 /** Price per square metre from the listed price and area (Western digits), or "" when unknown. */
-function sqmPrice(unit: { starting_price?: unknown; area_sqm?: unknown }) {
+function legacySqmPrice(unit: { starting_price?: unknown; area_sqm?: unknown }) {
   const price = Number(String(unit.starting_price ?? "").replace(/,/g, ""));
   const area = Number(String(unit.area_sqm ?? "").replace(/,/g, ""));
   return price > 0 && area >= 20 ? new Intl.NumberFormat("en-EG").format(Math.round(price / area)) : "";
@@ -221,6 +222,8 @@ export default function ProjectPage() {
   const { slug = "" } = useParams();
   const { units, loading: loadingInventory, error: inventoryError } = useInventory();
   useScrollTopOnNavigation(slug);
+  const brief = useProjectBrief(slug);
+  const scope = brief?.scope;
   const [content, setContent] = useState<ProjectPageContent | null>(null);
   const [loadedSlug, setLoadedSlug] = useState("");
   // Published buyer-question guides about this project, linked under the FAQ.
@@ -228,6 +231,7 @@ export default function ProjectPage() {
   // The newest article written in the admin for this project, shown in full on this page.
   const [projectArticle, setProjectArticle] = useState<PublishedGuide | null>(null);
   useEffect(() => {
+    if (brainLinked) return;
     let active = true;
     loadProjectGuidesBySlug(slug).then((rows) => { if (active) setGuides(rows); }).catch(() => { if (active) setGuides([]); });
     loadProjectArticleBySlug(slug).then((row) => { if (active) setProjectArticle(row); }).catch(() => { if (active) setProjectArticle(null); });
@@ -235,25 +239,35 @@ export default function ProjectPage() {
   }, [slug]);
   const selectedUnits = useMemo(
     () => uniqueUnits(units.filter((unit) => {
+      if (brainLinked) return unit.project_slug === slug && unit.project_id === scope?.project_id &&
+        unit.project_name === scope?.project_name && unit.developer === scope?.developer;
       const nameSlug = slugify(unit.project_name);
       return unit.project_slug
         ? unit.project_slug === slug
         : nameSlug === slug || `${nameSlug}--${slugify(unit.developer)}` === slug;
     })),
-    [slug, units],
+    [slug, units, scope],
   );
-  const { ready:projectUnits, checking } = useCheckedListings(selectedUnits);
+  const { ready:projectUnits, checking, facts:listingFacts } = useCheckedListings(selectedUnits);
+  const sqmPrice = (row: InventoryUnit) => {
+    if (!brainLinked) return legacySqmPrice(row);
+    const price = listingFacts?.get(row)?.perMetre;
+    return price ? new Intl.NumberFormat("en-EG").format(price) : "";
+  };
+  const datedUnits = brainLinked ? projectUnits.map(row => ({...row,last_updated_at:listingFacts?.get(row)?.priceDate || ""})) : projectUnits;
   const loading = loadingInventory || checking;
   const error = inventoryError || (!checking && selectedUnits.length > 0 && !projectUnits.length ? "تعذر التحقق من الأسعار" : "");
   const project = projectUnits[0];
   // Arabic searched name for headings, the same rule as the pre-rendered page (arabicProjectName).
-  const arabicHeadingName = tidyArabicName(PROJECT_NAMES_AR[slug]?.name || (PROJECT_NAMES_AR[slug]?.title || "").split(/\s+20\d\d|\s+—\s+/)[0].trim() || (PROJECT_NAMES_AR[slug]?.h1 || "").split(/\s+—\s+/)[0].trim()) || project?.project_name || "";
-  const developerBrand = useDeveloper(project?.developer ?? "");
+  const arabicHeadingName = brainLinked ? scope?.project_name || "" : tidyArabicName(PROJECT_NAMES_AR[slug]?.name || (PROJECT_NAMES_AR[slug]?.title || "").split(/\s+20\d\d|\s+—\s+/)[0].trim() || (PROJECT_NAMES_AR[slug]?.h1 || "").split(/\s+—\s+/)[0].trim()) || project?.project_name || "";
+  const brand = useDeveloper(project?.developer ?? "");
+  const developerBrand = brainLinked ? null : brand;
   const offers = useProjectOffers(project?.project_id);
-  const numbers = useProjectNumbers({ unit: project, projectId: project?.project_id, slug, projectName: project?.project_name || "", developer: project?.developer });
+  const numbers = useProjectNumbers({ brief, unit: project, projectId: project?.project_id, slug, projectName: project?.project_name || "", developer: project?.developer });
   // Hero line in Arabic: stored copy with the English names swapped; if English is still left,
   // the plain Arabic sentence instead (same rule as the pre-rendered page).
   const heroLine = (() => {
+    if (brainLinked) return brief?.project?.facts.find(f => f.scope === "project" && f.evidence?.confirmedAt)?.statement || "";
     if (!project) return "";
     const areaAr = areaFor(project.location).ar;
     const swapped = arabicHeroLine(content?.hero_text || project.description, {
@@ -270,9 +284,10 @@ export default function ProjectPage() {
   // through its written guide alone links no 404 developer page (audit SEO-05, Park Sight).
   const developerHasPage = loading || units.some((unit) => slugify(unit.developer) === slugify(project?.developer ?? ""));
   // Other public projects with units, for the "nearby" and "same developer" FAQ answers.
-  const faqProjects = useMemo(() => projectsFromUnits(units.filter((unit) => unit.project_slug)), [units]);
+  const faqProjects = useMemo(() => brainLinked ? [] : projectsFromUnits(units.filter((unit) => unit.project_slug)), [units]);
 
   useEffect(() => {
+    if (brainLinked) return;
     let active = true;
     void loadProjectPage(slug)
       .then((next) => {
@@ -289,8 +304,8 @@ export default function ProjectPage() {
     };
   }, [slug]);
 
-  const contentLoading = loadedSlug !== slug;
-  const isIcityOctober = slug === "mountain-view-icity-october--mountain-view";
+  const contentLoading = brainLinked ? !brief : loadedSlug !== slug;
+  const isIcityOctober = !brainLinked && slug === "mountain-view-icity-october--mountain-view";
   const localizedArabic = content?.localized_content.ar;
   // Same rule as the pre-rendered page: a no-unit project with a full written guide
   // (500+ words, 4+ FAQs) is a real page, so it renders that guide and stays indexable.
@@ -320,6 +335,18 @@ export default function ProjectPage() {
   }, [content, contentLoading, error, loading, localizedArabic, ownGuide, project, slug, units.length]);
 
   useEffect(() => {
+    if (brainLinked) {
+      const title = scope ? fitTitle(scope.project_name + " | Tycoons Investments") : "Tycoons Investments";
+      const description = scope ? [scope.project_name, scope.developer, heroLine].filter(Boolean).join(" · ") : "";
+      document.title = title;
+      setMeta('link[rel="canonical"]', "href", SITE_URL + "/projects/" + slug);
+      for (const selector of ['meta[name="description"]', 'meta[property="og:description"]', 'meta[name="twitter:description"]'])
+        setMeta(selector, "content", description);
+      for (const selector of ['meta[property="og:title"]', 'meta[name="twitter:title"]'])
+        setMeta(selector, "content", title);
+      setMeta('meta[property="og:url"]', "content", SITE_URL + "/projects/" + slug);
+      return;
+    }
     if (!project) return;
     setMeta('meta[name="robots"]', "content", "index,follow");
     const pageUrl = `${SITE_URL}/projects/${slug}`;
@@ -340,9 +367,10 @@ export default function ProjectPage() {
     setMeta('meta[property="og:description"]', "content", localizedDescription);
     setMeta('meta[property="og:url"]', "content", pageUrl);
     setMeta('meta[property="og:type"]', "content", "article");
-  }, [content, isIcityOctober, localizedArabic, project, projectUnits, slug]);
+  }, [content, isIcityOctober, localizedArabic, project, projectUnits, slug, scope, heroLine]);
 
   if (loading || contentLoading) {
+    if (brainLinked) return <main className="grid min-h-screen place-items-center" dir="rtl">بنتأكد من بيانات المشروع…</main>;
     return (
       <ServerHtmlOr>
         <main className="grid min-h-screen place-items-center bg-[#f4f6fa]">
@@ -352,6 +380,21 @@ export default function ProjectPage() {
     );
   }
 
+  // Knowledge belongs to the project. No inventory or an unavailable
+  // listing check cannot license an old article or erase a reviewed fact.
+  if (brainLinked && scope && !project) {
+    return <main data-sky-page dir="rtl" className="min-h-screen bg-[#f4f6fa] text-[#0f1724]">
+      <Navbar />
+      <section className="mx-auto max-w-4xl px-5 pb-20 pt-36">
+        <h1 className="text-3xl font-extrabold">{scope.project_name}</h1>
+        <p className="my-4 text-[#556070]">{scope.developer}</p>
+        <p className="mb-8 rounded-2xl bg-white p-6">لا توجد وحدات مؤكدة للعرض حاليًا.</p>
+        <ProjectNumbersSection items={numbers.items} projectName={scope.project_name} updated={numbers.updated} />
+        <Link to="/" className="inline-block text-[#875511] underline">ارجع للرئيسية</Link>
+      </section>
+      <Footer />
+    </main>;
+  }
   if (error || (!project && !content)) {
     return (
       <main className="grid min-h-screen place-items-center bg-[#f4f6fa] px-5 text-center">
@@ -449,7 +492,7 @@ export default function ProjectPage() {
   const message = encodeURIComponent(
     `Hello Tycoons Investments,\nI am interested in this project:\n\nProject: ${project.project_name}\nDeveloper: ${project.developer}\nLocation: ${project.location}\n\nURL: ${pageUrl}\n\nPlease send me available options and details.\n\nSource: project_page\nPage: ${pageUrl}`,
   );
-  const storedArticleSections = content?.article_sections.length
+  const storedArticleSections = brainLinked ? [] : content?.article_sections.length
     ? content.article_sections
     : [
         {
@@ -473,7 +516,7 @@ export default function ProjectPage() {
     : storedArticleSections;
   const storedFaq = localizedArabic?.faq.length ? localizedArabic.faq : content?.faq || [];
   // Hand-written questions stay as they are; template ones are replaced by questions computed from the live units.
-  const computedFaq = isCuratedFaq(storedFaq)
+  const computedFaq = brainLinked || isCuratedFaq(storedFaq)
     ? []
     : buildProjectFaq(
         { name: content?.name || project.project_name, developer: content?.developer || project.developer, location: content?.location || project.location },
@@ -499,9 +542,9 @@ export default function ProjectPage() {
     "@graph": [
       ...buildProjectSchemas({ url: pageUrl, name: project.project_name, projectSlug: slug, location: project.location,
         title: localizedArabic?.seo_title || content?.seo_title || project.project_name,
-        description: localizedArabic?.seo_description || content?.seo_description || project.description,
+        description: brainLinked ? heroLine : localizedArabic?.seo_description || content?.seo_description || project.description,
         // The newest price update, the same date the facts box shows.
-        images, modified: lastPriceUpdate(projectUnits, content?.last_updated_at || project.last_updated_at),
+        images, modified: lastPriceUpdate(datedUnits, brainLinked ? "" : content?.last_updated_at || project.last_updated_at),
         units: projectUnits, ranges: priceRanges,
         articleSections: localizedArabic?.article_sections.length ? localizedArabic.article_sections : content?.article_sections,
       }),
@@ -596,12 +639,12 @@ export default function ProjectPage() {
                 </span>
               )}
               <h1 className="mt-4 max-w-3xl text-3xl font-extrabold leading-tight sm:text-4xl">
-                {localizedArabic?.h1 || PROJECT_NAMES_AR[slug]?.h1 || project.project_name}
+                {brainLinked ? arabicHeadingName : localizedArabic?.h1 || PROJECT_NAMES_AR[slug]?.h1 || project.project_name}
               </h1>
               <p className="mt-5 text-lg font-light text-white/70">
                 {heroLine}
               </p>
-              {PROJECT_NAMES_AR[slug]?.name_note && (
+              {!brainLinked && PROJECT_NAMES_AR[slug]?.name_note && (
                 <p className="mt-3 max-w-3xl text-sm leading-7 text-white/70">{PROJECT_NAMES_AR[slug]?.name_note}</p>
               )}
               <ProjectFacts
@@ -611,10 +654,10 @@ export default function ProjectPage() {
                   developerHref: developerHasPage ? `/ar/developers/${slugify(project.developer)}` : "",
                   area: areaFor(project.location).ar,
                   areaHref: areaFor(project.location).indexable ? `/ar/areas/${areaFor(project.location).slug}` : "",
-                  units: projectUnits,
+                  units: datedUnits,
                 })}
               />
-              <ProjectAnswer answer={projectAnswer({ slug, nameAr: arabicHeadingName, units: projectUnits, unitHref: (unit) => unitPath({ ...unit, project_slug: slug }) })} />
+              {!brainLinked && <ProjectAnswer answer={projectAnswer({ slug, nameAr: arabicHeadingName, units: projectUnits, unitHref: (unit) => unitPath({ ...unit, project_slug: slug }) })} />}
             </div>
             <a
               href={`https://wa.me/${WHATSAPP_NUMBER}?text=${message}`}
@@ -633,7 +676,7 @@ export default function ProjectPage() {
         <ProjectGallery images={images} videos={videos} name={project.project_name} />
       </div>
 
-      <ProjectShowcase slug={slug} images={showcaseImages} units={projectUnits} />
+      {!brainLinked && <ProjectShowcase slug={slug} images={showcaseImages} units={projectUnits} />}
 
       <section className="mx-auto max-w-6xl px-5 py-12 lg:px-8">
         <div className="grid gap-12 lg:grid-cols-[1.6fr_0.8fr]">
@@ -837,7 +880,7 @@ export default function ProjectPage() {
                     <PaymentCheck key={unit.id + unit.last_updated_at} unit={unit} />
                     {unit.id && (
                       <div className="bg-[#faf7f1] px-5 pb-5">
-                        <a className="me-4 font-bold text-[#14733c]" data-wa-source="project-unit" data-unit-path={unitPath({ ...unit, project_slug: slug })} href={unitInquiry(unit, slug)}>اسأل عن الوحدة دي</a>
+                        <a className="me-4 font-bold text-[#14733c]" data-wa-source="project-unit" data-unit-path={unitPath({ ...unit, project_slug: slug })} href={unitInquiry(unit, slug, "ar", brainLinked)}>اسأل عن الوحدة دي</a>
                     <Link to={unitPath({ ...unit, project_slug: slug })} className="inline-flex items-center gap-2 text-sm font-bold text-[#9a640f] hover:underline">
                           كل تفاصيل الوحدة
                           <ArrowLeft className="h-4 w-4" />
@@ -904,7 +947,7 @@ export default function ProjectPage() {
                 <PaymentCheck key={unit.id + unit.last_updated_at} unit={unit} />
                 {unit.id && (
                   <div className="bg-[#faf7f1] px-5 pb-5">
-                    <a className="me-4 font-bold text-[#14733c]" data-wa-source="project-unit" data-unit-path={unitPath({ ...unit, project_slug: slug })} href={unitInquiry(unit, slug)}>اسأل عن الوحدة دي</a>
+                    <a className="me-4 font-bold text-[#14733c]" data-wa-source="project-unit" data-unit-path={unitPath({ ...unit, project_slug: slug })} href={unitInquiry(unit, slug, "ar", brainLinked)}>اسأل عن الوحدة دي</a>
                     <Link to={unitPath({ ...unit, project_slug: slug })} className="inline-flex items-center gap-2 text-sm font-bold text-[#9a640f] hover:underline">
                       كل تفاصيل الوحدة
                       <ArrowLeft className="h-4 w-4" />
