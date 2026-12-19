@@ -178,10 +178,49 @@ function stamp(value:string) {
 
 type AuditEvidence={approved:boolean;staticOnly:boolean;passed:boolean;readback:boolean;regressionCases:number|null};
 type AuditItem={sequence:string;channel:keyof typeof adapters;version:number;fromVersion?:number|null;
-  kind?:keyof typeof kinds;current:boolean;changedAt:string|null;actor:string|null;approvedAt:string|null;
-  approvedBy:string|null;fingerprint:string|null;evidence:AuditEvidence};
+  kind?:keyof typeof kinds;current:boolean;changedAt:string|null;approvedAt:string|null;
+  fingerprint:string|null;evidence:AuditEvidence};
+const reportReasons:Record<string,string>={
+  duplicate:"سجل مكرر",missing:"التفعيل الحالي",not_current:"تأكيد التفعيل",fingerprint:"بصمة النسخة",
+  approved:"الاعتماد",staticOnly:"مراجعة المحتوى الثابت",passed:"نجاح الاختبار",readback:"دليل قراءة النسخة",
+};
 type AuditReport={generatedAt:string;scope:"local_review";complete:boolean;
   missing:{channel:keyof typeof adapters;reasons:string[]}[];current:AuditItem[];events:AuditItem[];partial:boolean};
+
+function downloadAudit(file:BatchFile|AuditReport,name:string){
+  const href=URL.createObjectURL(new Blob([JSON.stringify(file,null,2)],{type:"application/json"}));
+  try{
+    const a=document.createElement("a");
+    a.href=href;a.download="tycoons-brain-"+name+".json";
+    a.click();
+  }finally{setTimeout(()=>URL.revokeObjectURL(href),3000);}
+}
+
+type BatchFile={
+  digest:string;
+  event:{format:number;environment:string;channels:{sequence:string;channel:string}[]};
+};
+function ActivationFile({channel,sequence}:{channel:string;sequence:string}){
+  const {token}=useAdmin();
+  const [busy,setBusy]=useState(false);
+  const [failed,setFailed]=useState(false);
+  const save=async()=>{
+    if(busy)return;
+    setBusy(true);setFailed(false);
+    try{
+      const result=await adminApi.brainReview<BatchFile>(token,"release_report",{channel,sequence});
+      if(result.event.environment!=="local"||result.event.format!==1||!/^[0-9a-f]{64}$/.test(result.digest)||
+         !result.event.channels.some(r=>r.sequence===sequence&&r.channel===channel))throw Error();
+      downloadAudit(result,channel+"-"+sequence);
+    }catch{setFailed(true);}
+    finally{setBusy(false);}
+  };
+  return <div className="space-y-1 py-2">
+    <p className="text-xs leading-5 text-slate-600">ملف JSON محلي لكل قنوات الدفعة. فيه أرقام النسخ وبصماتها ونتائج الفحوص المسجّلة، من غير أسماء أو نصوص الدروس.</p>
+    <button type="button" className={button} disabled={busy} onClick={save}>{busy?"جاري تجهيز الملف…":"تنزيل دليل الدفعة"}</button>
+    {failed&&<p role="alert">تعذّر استخراج دليل كامل للدفعة. راجع سجل التفعيل.</p>}
+  </div>;
+}
 
 export function BrainAuditReport() {
   const {token,isOwner}=useAdmin();
@@ -200,12 +239,7 @@ export function BrainAuditReport() {
     } catch {setReport(null);setFailed(true);}
     finally {setBusy(false);}
   };
-  const download=()=>{
-    if(!report?.complete)return;
-    const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:"application/json"}));
-    const link=document.createElement("a");
-    link.href=url;link.download="tycoons-brain-release-report.json";link.click();URL.revokeObjectURL(url);
-  };
+  const download=()=>{if(report?.complete&&!busy)downloadAudit(report,"release-report");};
   return <section aria-label="تقرير اعتماد الإصدارات والرجوع" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><b>تقرير اعتماد الإصدارات والرجوع</b><p className="text-xs text-slate-600">أرقام وبصمات وإيصالات فقط؛ من غير نصوص عملاء أو تدريب أو قواعد.</p></div>
@@ -218,7 +252,7 @@ export function BrainAuditReport() {
         {report.complete?"التقرير كامل للخمس قنوات الحالية":"التقرير ناقص ومش متاح للتنزيل كدليل اعتماد"}
       </p>
       {!report.complete&&report.missing.map(row=><p key={row.channel} className="text-sm text-amber-900">
-        {adapters[row.channel]} · ناقص: {row.reasons.join("، ")}
+        {adapters[row.channel]} · ينقصه {row.reasons.map(r=>reportReasons[r]||"دليل غير متاح").join("، ")}
       </p>)}
       <div className="grid min-w-0 gap-3 lg:grid-cols-2">{report.current.map(r=><article key={r.channel} className="min-w-0 rounded-xl border p-3">
         <b>{adapters[r.channel]} · إصدار {r.version} · تفعيل {r.sequence}</b>
@@ -234,7 +268,7 @@ export function BrainAuditReport() {
         </article>)}
         {report.partial&&<p>معروض أحدث ١٠٠ تفعيل فقط.</p>}
       </details>
-      <button className={button} disabled={!report.complete} onClick={download}>تنزيل JSON للمراجعة</button>
+      <button className={button} disabled={busy||!report.complete} onClick={download}>تنزيل JSON للمراجعة</button>
       <p className="text-xs text-slate-600">التقرير من بيئة المراجعة المحلية، ومش إثبات نشر أو وصول رد لعميل.</p>
     </>}
   </section>;
@@ -271,10 +305,11 @@ export function BrainHistory({channel}:{channel:string}) {
         {e.current&&<span className="mx-2 rounded bg-emerald-50 px-2 text-emerald-800">الحالي</span>}
         <p>تسلسل {e.sequence}{e.rule&&<> · القاعدة <bdi>{e.rule}</bdi></>}</p>
         <details><summary className="cursor-pointer font-bold text-teal-800">دليل التفعيل</summary>
-          <p className="break-all">نفّذ التغيير <bdi>{e.actor||"غير مسجل"}</bdi>{e.changedAt&&" · "+stamp(e.changedAt)}</p>
+          <p className="break-all">نفّذ التغيير <bdi>{e.actor||"غير مسجل"}</bdi>{e.changedAt?" · "+stamp(e.changedAt):" · وقت التغيير غير مسجّل"}</p>
           <p className="break-all">اعتمد النسخة <bdi>{e.approvedBy||"غير مسجل"}</bdi>{e.approvedAt&&" · "+stamp(e.approvedAt)}</p>
           {e.cases!==null&&<p>أمثلة منع التكرار في النسخة · {e.cases}</p>}
           <LocalChecks checks={e.checks}/>
+          <ActivationFile channel={page.channel} sequence={e.sequence}/>
           {e.fingerprint?<p>بصمة النسخة <bdi className="block break-all font-mono text-xs">{e.fingerprint}</bdi></p>:<p>بصمة غير متاحة</p>}
         </details>
       </article>)}
