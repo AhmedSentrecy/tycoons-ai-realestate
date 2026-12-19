@@ -198,8 +198,16 @@ function finishingAr(value) {
 // turn a rough monthly figure into part of a firm announcement.
 function firstPresentation(wording, confirmed) {
   if (!wording?.price || !wording?.dated || (confirmed && !confirmed.spoken?.trim())) return null;
-  const line = [wording.before_price, wording.price, confirmed?.spoken, wording.dated].filter(Boolean)
-    .map(value => value.trim().replace(/[.۔]+$/u, "")).join(". ") + ".";
+  const publicParts = [wording.before_price, wording.price, wording.dated].filter(Boolean);
+  if (!publicParts.every(value => typeof value === "string" && /\p{Script=Arabic}/u.test(value) &&
+      !/[A-Za-z]{2,}/.test(value))) return null;
+  const payment = confirmed?.spoken;
+  if (payment !== undefined && (typeof payment !== "string" || payment !== payment.trim())) return null;
+  const parts = [wording.before_price, wording.price, payment, wording.dated].filter(Boolean)
+    .map((value) => value === payment ? value : value.trim().replace(/[.۔]+$/u, ""));
+  let line = "";
+  for (const part of parts) line += line ? (/[.!؟۔]$/u.test(line) ? " " : ". ") + part : part;
+  if (!/[.!؟۔]$/u.test(line)) line += ".";
   return line.length <= 3000 ? line : null;
 }
 
