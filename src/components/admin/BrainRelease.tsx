@@ -10,6 +10,7 @@ type Result = {rejected:Check;corrected:Check};
 const sampleFields={asked:"اعتراض تجريبي",rejected:"الرد الغلط",corrected:"الرد المصحح"};
 type Trial = {
   simulator?:{channel:string;baseVersion:number;version:number;before:string;after:string};
+  voiceSimulator?:{channel:string;baseVersion:number;version:number;before:string;after:string};
   replay?:{before:Result;after:Result};
   id:string;
   before:string|null;
@@ -89,6 +90,11 @@ export function BrainRelease({view,lesson,reload}:Props) {
           <b>محاكي واتساب</b>
           <p>مدخلات الرد اتغيرت من إصدار {trial.simulator.baseVersion} لمعاينة إصدار {trial.simulator.version}.</p>
           <p>دي مقارنة للتعليمات، مفيش رد متولّد من موديل.</p>
+        </section>}
+        {trial.voiceSimulator&&<section className="rounded-xl bg-slate-50 p-3">
+          <b>محاكي سارة</b>
+          <p>اتغيّرت تعليمات جلسة الصوت والرد الخلفي من إصدار {trial.voiceSimulator.baseVersion} لمعاينة إصدار {trial.voiceSimulator.version}.</p>
+          <p>التجربة من غير صوت. النطق المسموع وسرعة الرد محتاجين تقييم منفصل.</p>
         </section>}
         {trial.replay&&<section aria-label="نتيجة اختبار الاعتراض" className="rounded-xl border p-3">
           <b>نتيجة فحص الردين</b>
