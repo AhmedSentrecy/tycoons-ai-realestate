@@ -18,11 +18,14 @@ type ToolMeasurement={
 const readerKinds={image:"صور",sheet:"شيتات",pdf:"ملفات PDF"};
 type ReaderCost={kind:keyof typeof readerKinds;calls:number;rechecks:number;unlinked:number;
   attachments:number;measured:number;usd:string|null;average:string|null};
+type PriceDates={source:"owner"|"developer";total:number;recent_source:number;recent_confirmation:number;
+  reconfirmed_older:number;latest_source:string;latest_confirmation:string;
+  no_expiry:number;expires_today:number;next_expiry:string|null};
 type Review={
   reader?:ReaderCost[]|null;
   checked:string;since:string;partial?:boolean;
   releases:{channel:string;version:number;sequence:string}[];
-  prices:{total:number;owner:number;developer:number;recent:number;latest:string|null;unverified:number;
+  prices:{dates:PriceDates[];total:number;owner:number;developer:number;recent:number;latest:string|null;unverified:number;
     provisional:number;phase:number;mismatch:number;unavailable:number;evidence:number}|null;
   facts:{total:number;visible:number;pending:number;conflict:number;expired:number;unverified:number};
   tools:ToolMeasurement[]|null;
@@ -53,6 +56,18 @@ const labels:Record<string,string>={
 };
 const channels:Record<string,string>={website:"الموقع",call:"سارة",whatsapp:"واتساب",filter:"القارئ",orb:"مرشد الموقع"};
 const count=(value:number)=>Number.isSafeInteger(value)&&value>=0;
+const isoDay=(day:unknown)=>typeof day==="string"&&/^\d{4}-\d\d-\d\d$/.test(day);
+function validDates(p:NonNullable<Review["prices"]>){
+  if(!Array.isArray(p.dates)||p.dates.length>2||new Set(p.dates.map(d=>d?.source)).size!==p.dates.length)return false;
+  for(const d of p.dates){
+    if(!d||!["developer","owner"].includes(d.source)||d.total!==p[d.source]||!d.total||
+      ![d.recent_source,d.recent_confirmation,d.reconfirmed_older,d.no_expiry,d.expires_today].every(count)||
+      d.recent_source+d.reconfirmed_older!==d.recent_confirmation||d.recent_confirmation>d.total||
+      d.no_expiry+d.expires_today>d.total||!isoDay(d.latest_source)||!isoDay(d.latest_confirmation)||
+      d.latest_source>d.latest_confirmation||(d.no_expiry===d.total?d.next_expiry!==null:!isoDay(d.next_expiry)))return false;
+  }
+  return p.dates.reduce((n,d)=>n+d.total,0)===p.owner+p.developer;
+}
 function valid(r:Review) {
   if(!r||!Array.isArray(r.releases)||r.releases.some(c=>!c||!Object.hasOwn(channels,c.channel)||
     !count(c.version)||typeof c.sequence!=="string"||!/^\d{1,19}$/.test(c.sequence))||!Number.isFinite(Date.parse(r.checked)))return false;
@@ -72,7 +87,7 @@ function valid(r:Review) {
   const p=r.prices;
   if(p!==null&&(!p||![p.total,p.owner,p.developer,p.recent,p.unverified,p.provisional,p.phase,p.mismatch,p.unavailable,p.evidence].every(count)
     ||p.unverified!==p.provisional+p.phase+p.mismatch+p.unavailable+p.evidence
-    ||p.total!==p.developer+p.owner+p.unverified||p.recent>p.developer||
+    ||p.total!==p.developer+p.owner+p.unverified||p.recent>p.developer||!validDates(p)||
     !(p.latest===null||/^\d{4}-\d\d-\d\d$/.test(p.latest))))return false;
   return r.groups===null||(Array.isArray(r.groups)&&r.groups.length<=40&&r.groups.every(g=>g&&
     ["auto_reply","draft"].includes(g.mode)&&typeof g.matched==="boolean"&&
@@ -106,7 +121,17 @@ export default function BrainQuality({token}:{token:string}) {
       <p>المطوّر {p.developer} · المالك {p.owner} · محجوب {p.unverified}</p>
       {p.unverified>0&&<p className="text-amber-900">سعر غير نهائي {p.provisional} · مرحلة غير محددة {p.phase} · اختلاف المشروع {p.mismatch} · تعذّر التحقق من السداد {p.unavailable} · سعر أو دليل ناقص أو منتهي {p.evidence}</p>}
       <p>ده فحص للسعر ومصدره وقت القراءة. كل عرض وخطة وطريقة نطق ليها مراجعة مستقلة.</p>
-      <p>تاريخ المصدر في آخر أسبوع لـ {p.recent} من {p.developer} أسعار مطوّرين مؤكدة. أحدث تاريخ {p.latest||"غير متاح"}.</p>
+      {p.dates.length?<p>آخر ٧ أيام بتوقيت القاهرة. تأكيد سعر قديم ما يغيّرش تاريخ المصدر.</p>:<p>مفيش أسعار مؤكدة للمقارنة.</p>}
+      {p.dates.map(d=>{
+        const name=d.source==="owner"?"المالك":"المطوّر";
+        return <section key={d.source} aria-label={"تواريخ أسعار "+name} className="mt-2 border-t pt-2">
+          <b>{name} · {d.total}</b>
+          <p>من المصدر {d.recent_source} · اتأكدت {d.recent_confirmation} · منها بمصدر أقدم {d.reconfirmed_older}</p>
+          <p>أحدث مصدر <bdi>{d.latest_source}</bdi> · آخر تأكيد <bdi>{d.latest_confirmation}</bdi></p>
+          <p>من غير تاريخ انتهاء {d.no_expiry} · تنتهي النهارده {d.expires_today}</p>
+          {d.next_expiry&&<p>أقرب انتهاء <bdi>{d.next_expiry}</bdi></p>}
+        </section>;
+      })}
     </div>:<p>تواريخ إثبات الأسعار غير متاحة.</p>}
     <div className="rounded-xl bg-slate-50 p-3">
       <b>معلومات البيع غير المالية</b>
