@@ -4,6 +4,7 @@ import { propertyRequest, scopedProperty, selectedTerms } from "../lib/brain/nam
 import buildRevision from "../site-revision.cjs";
 import { TOOL_DEFINITIONS, MAX_TOOL_RESULTS } from "../../src/lib/mcpToolDefinitions.ts";
 import windowFetch from "./_payment-window-fetch.cjs";
+import paymentPlan from "./_payment-plan-match.cjs";
 
 import {
   inventoryUnitId,
@@ -208,15 +209,17 @@ export async function searchProperties(args, options = {}) {
     }
     const verified = applyMonthlyChecks({ ...result, alternatives: candidates }, amounts,
       new Set(candidates.map(item => item.unit).filter(unit => !checked.has(unit))));
-    const results = [...verified.exact, ...verified.alternatives].slice(0, limit).map(item => ({
+    const results = [...verified.exact, ...verified.alternatives].slice(0, limit).map(item => paymentPlan.applyVerifiedPlanMatch({
       ...checked.get(item.unit),
       match: item.exact ? "exact" : "alternative",
       reasons: item.paymentEstimate ? item.matchReasons.filter(line => !/القسط الشهري/.test(line)) : [],
       differences: item.paymentEstimate ? item.differences.filter(line => !/القسط الشهري/.test(line)) : [],
-    }));
+    }, result.criteria));
     return {
-      ...named, query, interpreted: result.interpreted, exact_count: verified.totalExact,
-      alternative_count: verified.totalAlternatives, returned_count: results.length, results: await finalize(results),
+      ...named, query, interpreted: result.interpreted,
+      exact_count: results.filter(entry => entry.match === "exact").length,
+      alternative_count: results.filter(entry => entry.match === "alternative").length,
+      returned_count: results.length, results: await finalize(results),
       notice: "Only this shortlist was checked. A monthly match is approximate. Quote only this unit's approved spoken text. Do not derive a monthly amount from other fields.",
     };
   }
@@ -252,15 +255,18 @@ export async function searchProperties(args, options = {}) {
     }
     return entry;
   });
+  const checkedPayments = withPayments.map(entry => paymentPlan.applyVerifiedPlanMatch(entry, result.criteria));
   const stale = enriched.filter(stalePaymentSnapshot);
 
   return {
     ...named, query,
     interpreted: result.interpreted,
-    exact_count: result.totalExact - stale.filter(entry => entry.match === "exact").length,
-    alternative_count: result.totalAlternatives - stale.filter(entry => entry.match === "alternative").length,
-    returned_count: withPayments.length,
-    results: await finalize(withPayments),
+    exact_count: comparesPayment ? checkedPayments.filter(entry => entry.match === "exact").length
+      : result.totalExact - stale.filter(entry => entry.match === "exact").length,
+    alternative_count: comparesPayment ? checkedPayments.filter(entry => entry.match === "alternative").length
+      : result.totalAlternatives - stale.filter(entry => entry.match === "alternative").length,
+    returned_count: checkedPayments.length,
+    results: await finalize(checkedPayments),
     notice:
       "Availability, prices, payment plans, delivery, and finishing are time-sensitive and must be reconfirmed with Tycoons Investments.",
   };
