@@ -4,7 +4,7 @@ import { brainLinked } from './brainLinked';
 import { listingTermsDigest, observationDigest } from "@/lib/listingTerms";
 
 export type UnitPaymentQuote = { kind: "confirmed" | "estimate"; spoken: string };
-export type PriceWording = {price_spoken: string; price_date_spoken: string; project_spoken?: string; developer_spoken?: string; phase_spoken?: string};
+export type PriceWording = {price_spoken: string; price_date_spoken: string; first_presentation?: string; project_spoken?: string; developer_spoken?: string; phase_spoken?: string};
 type Check = { quote: UnitPaymentQuote | null; monthly: number | null; wording?: PriceWording };
 type Payload = { property?: unknown; query?: string; results?: { unit_id?: string }[];
   exact_count?: number; alternative_count?: number; returned_count?: number;
@@ -60,6 +60,7 @@ export async function checkUnitPayment(unit: InventoryUnit, row: unknown): Promi
   // identical units. Compare the existing Brain observation, including the
   // original database ID. This value is never used to find or create a unit.
   if (brainLinked || Object.hasOwn(property, "listing_observation_sha256")) {
+    if (property.finishing !== unit.finishing) return null;
     const proof = record(property.data_provenance);
     try {
       const stamp = await observationDigest([unit.id, property.unit_id, unit.starting_price, proof.source_type,
@@ -71,6 +72,8 @@ export async function checkUnitPayment(unit: InventoryUnit, row: unknown): Promi
   const said = record(property.price_wording);
   const wording = typeof said.price === "string" && said.price.trim() && typeof said.dated === "string" &&
     said.dated.trim() && !said.requires_review ? {price_spoken:said.price, price_date_spoken:said.dated,
+      ...(typeof said.first_presentation === "string" && said.first_presentation.trim() ?
+        {first_presentation:said.first_presentation}:{}),
       ...(typeof property.project_spoken==="string"&&property.project_spoken.trim()?
         {project_spoken:property.project_spoken}:{}),
       ...(typeof property.developer_spoken==="string"&&property.developer_spoken.trim()?
