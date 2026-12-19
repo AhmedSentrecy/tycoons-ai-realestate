@@ -34,14 +34,33 @@ export async function commercialRead(channel="website",projectId=null) {
   return current
 }
 
-// The Brain receives only the fields needed to word a price for this unit.
-// The MCP remains responsible for reading and validating the current record.
-export async function withPriceWording(property) {
-  if (!process.env.TYCOONS_BRAIN_URL || !property?.listing_verified) return property
-  const {unit_id,starting_price_egp,availability,listing_verified,data_provenance}=property
-  const {wording,unit_id:returned}=await verify({unit_id,starting_price_egp,availability,listing_verified,data_provenance})
-  if(returned!==unit_id || !wording?.price || !wording?.dated)throw Error('Wrong price scope')
-  return {...property,price_wording:wording}
+// Always compare the server's current price observation with the one used
+// for search/terms. The Brain alone supplies any approved spoken amount.
+export async function withPriceWordings(properties, byId) {
+  if (!process.env.TYCOONS_BRAIN_URL)return properties
+  const output=properties.slice()
+  const pending=properties.flatMap((property,index)=>{
+    if(property?.listing_verified!==true)return []
+    const unitId=byId.get(property.unit_id)?.id
+    if(!unitId)throw Error('Missing unit scope')
+    return [{index,property,unitId}]
+  })
+  for(let start=0;start<pending.length;start+=20){
+    const batch=pending.slice(start,start+20)
+    const request=batch.map(({property,unitId})=>({unitId,unit_id:property.unit_id}))
+    const {items}=await verify({action:'quote',items:request})
+    if(!Array.isArray(items)||items.length!==batch.length)throw Error('Unverified prices')
+    batch.forEach(({property,index,unitId},i)=>{
+      const {source_type,source_date,confirmed_at,valid_until=null}=property.data_provenance
+      const {unit_id,starting_price_egp}=property
+      const fingerprint=digest([unitId,unit_id,starting_price_egp,source_type,source_date,confirmed_at,valid_until])
+      const {wording,unit_id:returned,fingerprint:stamp}=items[i]
+      if(returned!==unit_id||fingerprint!==stamp||
+          (wording!==null && (!wording?.price || !wording?.dated)))throw Error('Price or scope changed')
+      output[index]={...property,price_wording:wording??{requires_review:true}}
+    })
+  }
+  return output
 }
 
 async function verify(input) {

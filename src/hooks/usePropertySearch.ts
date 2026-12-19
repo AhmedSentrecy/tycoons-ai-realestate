@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { verifiedPayment, verifyMonthlySearch } from "@/lib/monthlySearch";
+import { verifiedPayment, verifiedWording, verifyMonthlySearch } from "@/lib/monthlySearch";
 import { brainLinked } from "@/lib/brainLinked";
-import { checkUnitPayment, currentUnitDetails, mentionsPayment, paymentRequest, resolveUnitPayment } from "@/lib/unitPaymentQuote";
+import { checkUnitPayment, currentUnitDetails, mentionsPayment, paymentRequest } from "@/lib/unitPaymentQuote";
 import { containsContact } from "@/lib/voiceSearch";
 import { inventoryFreshness, inventoryUnitId, useInventory } from "@/lib/inventory";
 import { searchInventory, type RankedInventoryUnit, type SearchOutput } from "@/lib/propertySearch";
@@ -74,11 +74,13 @@ export function optionPayload(item: RankedInventoryUnit) {
     reasons: item.matchReasons.filter(text => !mentionsPayment(text)),
     differences: item.differences.filter(text => !mentionsPayment(text)),
     payment: verifiedPayment(item),
+    ...(brainLinked ? verifiedWording(item) : {}),
   };
 }
 
 export function voicePayload(result: SearchOutput): Record<string, unknown> {
-  const options = [...result.exact, ...result.alternatives].slice(0, 3).map(optionPayload);
+  const options = [...result.exact, ...result.alternatives]
+    .filter(item => !brainLinked || verifiedWording(item)).slice(0, 3).map(optionPayload);
   return {
     ...(result.criteria.monthlyInstallmentMax === null ? { search_request: result.query } : {}),
     exact_count: result.totalExact,
@@ -125,11 +127,12 @@ export async function searchInventoryForVoice(
     if (!selected || units.filter(unit => inventoryUnitId(unit) === inventoryUnitId(selected.unit)).length !== 1) {
       return { ...empty, instruction: "Ask which unit and phase the client means before quoting terms." };
     }
-    const payment = await resolveUnitPayment(selected.unit, signal);
+    const details = await currentUnitDetails(selected.unit, signal);
+    const payment = details?.checked.quote;
     signal?.throwIfAborted();
-    if (!payment) return { ...empty, instruction: "The unit schedule could not be verified. Do not quote an amount." };
+    if (!payment || (brainLinked && !details?.checked.wording)) return { ...empty, instruction: "The unit schedule could not be verified. Do not quote an amount." };
     return {
-      exact_count: 1, alternative_count: 0, options: [{ ...optionPayload(selected), payment }],
+      exact_count: 1, alternative_count: 0, options: [{ ...optionPayload(selected), ...details?.checked.wording, payment }],
       instruction: "Use only this unit's verified payment text. Give an estimate only if expressly requested.",
     };
   }
@@ -161,11 +164,13 @@ export async function searchInventoryForVoice(
     signal?.throwIfAborted();
     if (scoped && (!details || details.property.finishing !== unit.finishing)) continue;
     const checked = details?.checked ?? shortlist;
+    if (brainLinked && !checked.wording) continue;
     const item: RankedInventoryUnit = {
       unit, score: 0, exact: row.match === "exact", matchReasons: [], differences: [], paymentEstimate: null,
     };
     options.push({
       ...optionPayload(item),
+      ...checked.wording,
       payment: checked.quote?.kind === "confirmed" ? checked.quote : undefined,
       // Same fresh projection as WhatsApp and staff. Never enrich from local advertising.
       ...(details?.project?.facts.length ? { reviewed_facts: details.project.facts } : {}),

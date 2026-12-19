@@ -1,8 +1,11 @@
 import { inventoryUnitId, type InventoryUnit } from "@/lib/inventory";
 import { applyMonthlyChecks, type RankedInventoryUnit, type SearchOutput } from "@/lib/propertySearch";
-import { checkUnitPayment, paymentRequest, type UnitPaymentQuote } from "@/lib/unitPaymentQuote";
+import { checkUnitPayment, paymentRequest, type PriceWording, type UnitPaymentQuote } from "@/lib/unitPaymentQuote";
 
-type CheckedItem = RankedInventoryUnit & { verifiedPayment?: UnitPaymentQuote };
+type CheckedItem = RankedInventoryUnit & { verifiedPayment?: UnitPaymentQuote; wording?: PriceWording };
+export function verifiedWording(item: RankedInventoryUnit) {
+  return (item as CheckedItem).wording;
+}
 export function verifiedPayment(item: RankedInventoryUnit): UnitPaymentQuote | undefined {
   return (item as CheckedItem).verifiedPayment;
 }
@@ -54,6 +57,7 @@ export async function verifyMonthlySearch(result: SearchOutput, signal?: AbortSi
 
   const removed = new Set<InventoryUnit>();
   const quotes = new Map<InventoryUnit, UnitPaymentQuote>();
+  const wordings = new Map<InventoryUnit, PriceWording>();
   for (const { unit } of candidates) {
     const id = inventoryUnitId(unit);
     const found = rows.filter(row => row?.unit_id === id);
@@ -63,8 +67,9 @@ export async function verifyMonthlySearch(result: SearchOutput, signal?: AbortSi
     if (!checked) removed.add(unit);
     if (checked?.monthly) amounts.set(unit, checked.monthly);
     if (checked?.quote) quotes.set(unit, checked.quote);
+    if (checked?.wording) wordings.set(unit, checked.wording);
   }
   const checked = applyMonthlyChecks(result, amounts, removed);
-  const attach = (item: RankedInventoryUnit): CheckedItem => ({ ...item, verifiedPayment: quotes.get(item.unit) });
+  const attach = (item: RankedInventoryUnit): CheckedItem => ({ ...item, verifiedPayment: quotes.get(item.unit), wording: wordings.get(item.unit) });
   return { ...checked, exact: checked.exact.map(attach), alternatives: checked.alternatives.map(attach) };
 }

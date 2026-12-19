@@ -2,7 +2,8 @@ import { inventoryUnitId, type InventoryUnit } from "@/lib/inventory";
 import { listingTermsDigest } from "@/lib/listingTerms";
 
 export type UnitPaymentQuote = { kind: "confirmed" | "estimate"; spoken: string };
-type Check = { quote: UnitPaymentQuote | null; monthly: number | null };
+export type PriceWording = {price_spoken: string; price_date_spoken: string};
+type Check = { quote: UnitPaymentQuote | null; monthly: number | null; wording?: PriceWording };
 type Payload = { property?: unknown; query?: string; results?: { unit_id?: string }[] };
 
 export function mentionsPayment(text: string): boolean {
@@ -49,6 +50,9 @@ export async function checkUnitPayment(unit: InventoryUnit, row: unknown): Promi
     || property.unit_type !== unit.unit_type || property.bedrooms !== unit.bedrooms_text || property.area_sqm !== unit.area_sqm
     || property.starting_price_egp !== unit.starting_price || property.delivery !== unit.delivery_text) return null;
 
+  const said = record(property.price_wording);
+  const wording = typeof said.price === "string" && said.price.trim() && typeof said.dated === "string" &&
+    said.dated.trim() && !said.requires_review ? {price_spoken:said.price, price_date_spoken:said.dated} : undefined;
   const details = record(property.payment_details);
   const confirmed = record(details.confirmed_payment);
   const rough = record(details.rough_monthly);
@@ -61,17 +65,17 @@ export async function checkUnitPayment(unit: InventoryUnit, row: unknown): Promi
   } else if (property.down_payment !== unit.down_payment_text || property.installments !== unit.installments_text) return null;
   if (rough.status === "no_estimate" && rough.monthly_egp === null && rough.spoken === null) {
     if (rough.reason === "confirmed_payment" && typeof confirmed.spoken === "string" && confirmed.spoken.trim()) {
-      return { quote: { kind: "confirmed", spoken: confirmed.spoken }, monthly: null };
+      return { ...(wording ? {wording} : {}), quote: { kind: "confirmed", spoken: confirmed.spoken }, monthly: null };
     }
     if (!details.confirmed_payment && typeof rough.reason === "string"
       && ["developer_installment", "missing_years", "unsupported_down_payment"].includes(rough.reason)) {
-      return { quote: null, monthly: null };
+      return { ...(wording ? {wording} : {}), quote: null, monthly: null };
     }
   }
   if (!details.confirmed_payment && rough.status === "ok" && rough.reason === null
     && typeof rough.monthly_egp === "number" && Number.isSafeInteger(rough.monthly_egp) && rough.monthly_egp > 0
     && typeof rough.spoken === "string" && rough.spoken.trim()) {
-    return { quote: { kind: "estimate", spoken: rough.spoken }, monthly: rough.monthly_egp };
+    return { ...(wording ? {wording} : {}), quote: { kind: "estimate", spoken: rough.spoken }, monthly: rough.monthly_egp };
   }
   return null;
 }

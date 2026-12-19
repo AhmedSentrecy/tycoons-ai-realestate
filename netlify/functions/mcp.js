@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { commercialRead, projectContext, withPriceWording } from "../lib/brain/channel.mjs";
+import { commercialRead, projectContext, withPriceWordings } from "../lib/brain/channel.mjs";
 import { propertyNames } from "../lib/brain/names.mjs";
 import buildRevision from "../site-revision.cjs";
 import { TOOL_DEFINITIONS, MAX_TOOL_RESULTS } from "../../src/lib/mcpToolDefinitions.ts";
@@ -167,7 +167,7 @@ export async function searchProperties(args, options = {}) {
     }));
     return {
       query, interpreted: result.interpreted, exact_count: verified.totalExact,
-      alternative_count: verified.totalAlternatives, returned_count: results.length, results,
+      alternative_count: verified.totalAlternatives, returned_count: results.length, results: await withPriceWordings(results, byId),
       notice: "Only this shortlist was checked. A monthly match is approximate. Quote only this unit's approved spoken text. Do not derive a monthly amount from other fields.",
     };
   }
@@ -211,7 +211,7 @@ export async function searchProperties(args, options = {}) {
     exact_count: result.totalExact - stale.filter(entry => entry.match === "exact").length,
     alternative_count: result.totalAlternatives - stale.filter(entry => entry.match === "alternative").length,
     returned_count: withPayments.length,
-    results: withPayments,
+    results: await withPriceWordings(withPayments, byId),
     notice:
       "Availability, prices, payment plans, delivery, and finishing are time-sensitive and must be reconfirmed with Tycoons Investments.",
   };
@@ -260,7 +260,7 @@ async function getPropertyDetails(args) {
     return { property, notice: property.payment_details.notice };
   }
   return {
-    property: await withPriceWording(property),
+    property: (await withPriceWordings([property], byId))[0],
     notice:
       "This is the latest public inventory record. Reconfirm availability and all commercial terms before making a decision.",
   };
@@ -284,7 +284,7 @@ async function getInventorySummary() {
 // Every selected unit is checked once via the same payment reader as details.
 export async function checkedSelection(ids) {
   const units = await resolveUnits(ids);
-  return Promise.all(units.map(async (unit) => {
+  const selected = await Promise.all(units.map(async (unit) => {
     const context = await projectContext(unit);
     const pending = windowFetch.fetchMcpPayment(unit);
     const check = await pending;
@@ -297,10 +297,12 @@ export async function checkedSelection(ids) {
     if (check.win && !confirmed_payment) {
       throw new ToolInputError("Confirmed payment could not be read. Refresh selection.", "payment_unavailable");
     }
-    return { unit, property: { ...identity, ...context, data_provenance: check.provenance, payment_details: {
+    return { unit, property: { ...identity, ...context, ...(property.listing_verified ? { listing_verified: true } : {}), data_provenance: check.provenance, payment_details: {
       ...(confirmed_payment ? { confirmed_payment } : {}), rough_monthly,
     } } };
   }));
+  const spoken = await withPriceWordings(selected.map(row => row.property), new Map(units.map(unit => [unitId(unit), unit])));
+  return selected.map((row, i) => ({ ...row, property: spoken[i] }));
 }
 
 async function compareProperties(args) {
