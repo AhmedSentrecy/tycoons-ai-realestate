@@ -40,6 +40,7 @@ const labels:Record<string,string>={
   discovery_question:"سؤال مفتوح محتاج تحديد المنطقة أو النوع قبل البحث",
   clarification_required:"المساحة أو الميزانية غير محسومة",
   withdrawn_fact:"تكرار معلومة مسحوبة أو غير مؤكدة",
+  unverified_fact:"وصف لموقع أو مرفق أو موعد من غير سند مطابق، أو نفي معلومة معتمدة",
   fact_scope:"المعلومة تخص مطور أو مشروع أو مرحلة مختلفة، أو الاختيار غير واضح",
   premature_purpose:"سؤال الغرض قبل العرض",premature_budget:"سؤال الميزانية قبل وقته",budget_known:"الميزانية معروفة أو اتسألت قبل كده",purpose_known:"الغرض معروف",
   multiple_questions:"أكتر من سؤال",question_limit:"الطلب وصل لحد الأسئلة",missing_price_date:"تاريخ ناقص",different_dated_quote:"مرجع السعر اتغير",
