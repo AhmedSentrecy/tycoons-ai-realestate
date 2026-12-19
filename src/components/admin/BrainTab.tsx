@@ -74,6 +74,58 @@ function Review({rule, channel, rules, close, reload, evaluations}:{evaluations:
     </button>
   </Modal>;
 }
+type Lesson = BrainView["lessons"][number] & {conflicts?:{code:string;reason:string}[]};
+type Inbox = {total:number;lessons:Lesson[];after:string|null};
+
+function Training({token,view,channel,reload}:{token:string;view:BrainView;channel:string;reload:()=>void}) {
+  const [pending,showPending]=useState(false);
+  const [pages,go]=useState<(string|null)[]>([null]);
+  const [data,load]=useState<Inbox|null>(null);
+  const [failed,fail]=useState(false);
+  const recent=view.lessons.filter(l=>l.channel===channel);
+  const evaluations=view.evaluations??{};
+  useEffect(()=>{
+    if(!pending)return;
+    let active=true;
+    adminApi.brainReview<Inbox>(token,"lesson_inbox",{channel,after:pages[pages.length-1]}).then(result=>{
+      if(active)load(result);
+    }).catch(()=>{if(active)fail(true);});
+    return ()=>{active=false;};
+  },[pending,pages,channel,token]);
+  const move=(next:(string|null)[])=>{load(null);fail(false);go(next);};
+  const lessons:Lesson[]=pending?data?.lessons??[]:recent;
+  return <>
+    <div className="flex flex-wrap gap-2">
+      <Chip active={!pending} onClick={()=>showPending(false)}>أحدث الدروس</Chip>
+      <Chip active={pending} onClick={()=>{move([null]);showPending(true);}}>بانتظار المراجعة</Chip>
+    </div>
+    {!pending?<p className="text-sm">من آخر ٥٠ درس في كل القنوات</p>:
+      failed?<div role="alert" className={card}>تعذّر تحميل الدروس المنتظرة.
+        <button className="mr-2 font-bold" onClick={()=>move([...pages])}>إعادة المحاولة</button></div>:
+      data?<div role="status" className="space-y-1 text-sm">
+        <p className="font-bold">بانتظار المراجعة في {names[channel]} · {data.total}</p>
+        <p>الفحص المبدئي يقارن اقتراح الإضافة بالقواعد النشطة. عند التعديل هتتراجع القاعدة المختارة مجددًا قبل الاعتماد.</p>
+      </div>:<p role="status">جاري فحص الدروس…</p>}
+    {!lessons.length&&(!pending||data)&&<EmptyState title="مفيش دروس ظاهرة للقناة" text="تقدر تضيف موقف من غير اسم أو رقم عميل."/>}
+    {lessons.map(l=><article key={l.id} className={card+" break-words"}>
+      <b>درس {l.id} · {pending?"بانتظار المراجعة":l.status}</b><p>{l.proposed_text}</p>
+      {l.conflicts?.length?<div className="mt-2 space-y-1 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+        <b>راجع التعارض قبل التجربة</b>
+        {l.conflicts.map(c=><p key={c.code}><bdi>{c.code}</bdi> · {c.reason}</p>)}
+      </div>:null}
+      <p className="mt-2 rounded-lg bg-slate-50 p-2">{l.channel && l.digest && matchRecordedReview(l.channel,l.digest,evaluations)
+        ? "تجربة واتساب سابقة · "+matchRecordedReview(l.channel,l.digest,evaluations)
+        : "لا توجد نتيجة محاكي مسجلة لنفس النص والقناة"}</p>
+      {l.conflicts_with&&<p>تعارض محتمل مع {l.conflicts_with}</p>}
+      {l.reviewed?<p>سبق اعتماده ضمن إصدار</p>:<BrainRelease view={view} lesson={l} reload={reload}/>}
+    </article>)}
+    {pending&&data&&<div className="flex flex-wrap gap-2">
+      {data.after&&<button className={button} onClick={()=>move([...pages,data.after])}>دروس أقدم</button>}
+      {pages.length>1&&<button className={button} onClick={()=>move(pages.slice(0,-1))}>دروس أحدث</button>}
+    </div>}
+  </>;
+}
+
 export default function BrainTab(){
   const {token,isOwner}=useAdmin();
   const [loaded,setLoaded]=useState<{token:string;data:BrainView}|null>(null);
@@ -103,7 +155,6 @@ export default function BrainTab(){
   if(!view)return <p role="status">جاري تحميل القواعد… <button onClick={()=>show(3)}>الأداء</button></p>;
   const evaluations=view.evaluations??{};
   const rules=view.rules.filter(r=>r.channel===channel && (r.code+" "+r.text_ar+" "+r.section).toLowerCase().includes(filter.trim().toLowerCase()));
-  const lessons=view.lessons.filter(l=>l.channel===channel);
   const versions=view.versions.filter(v=>v.channel===channel);
   return <section dir="rtl" className="space-y-4">
     <div className={card}>
@@ -118,13 +169,7 @@ export default function BrainTab(){
       {rules.map(r=><div key={r.code} className={card}><div className="flex items-center gap-2"><b>{r.code} · {r.section}</b>
         <Badge tone={r.status==="draft"?"pending":"ok"}>{r.status==="draft"?"مسودة":"نشطة في المصدر"}</Badge>
         <button className="mr-auto font-bold text-teal-800" onClick={()=>setDialog(r)}>{r.status==="draft"?"مراجعة وتعديل":"اقتراح تعديل"}</button></div><p>{r.text_ar}</p></div>)}</>}
-    {mode===1&&<><p className="text-sm">من آخر ٥٠ درس في كل القنوات</p>
-      {!lessons.length&&<EmptyState title="مفيش دروس ظاهرة للقناة" text="تقدر تضيف موقف من غير اسم أو رقم عميل."/>}
-      {lessons.map(l=><div key={l.id} className={card}><b>درس {l.id} · {l.status}</b><p>{l.proposed_text}</p><p className="mt-2 rounded-lg bg-slate-50 p-2">{l.channel && l.digest && matchRecordedReview(l.channel,l.digest,evaluations)
-          ? "تجربة واتساب سابقة · "+matchRecordedReview(l.channel,l.digest,evaluations)
-          : "لا توجد نتيجة محاكي مسجلة لنفس النص والقناة"}</p>
-        {l.conflicts_with&&<p>تعارض محتمل مع {l.conflicts_with}</p>}
-        {l.reviewed?<p>سبق اعتماده ضمن إصدار</p>:<BrainRelease key={token+l.id} view={view} lesson={l} reload={reload}/>}</div>)}</>}
+    {mode===1&&<Training key={token+":"+channel} token={token} view={view} channel={channel} reload={reload}/>}
     {mode===2&&<><BrainHistory key={token+channel} channel={channel}/>
       {!versions.length&&<EmptyState title="لا توجد إصدارات ظاهرة" text="القواعد المشتركة بتظهر ضمن إصدار القناة عند تجهيزه."/>}
       {versions.map(v=><div key={v.version} className={card}><b>الإصدار {v.version} · {v.rules_count} قاعدة</b>
