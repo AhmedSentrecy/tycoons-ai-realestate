@@ -190,7 +190,7 @@ type AuditMeasurement={channel:keyof typeof adapters;version:number;sequence:str
     sourceChanged?:number;accepted?:number;held?:number;handoff?:number;measured?:number;tokens?:string|null}};
 type AuditReport={generatedAt:string;scope:"local_review";complete:boolean;
   missing:{channel:keyof typeof adapters;reasons:string[]}[];current:AuditItem[];events:AuditItem[];partial:boolean;
-  measurements:{window:{since:string;through:string};observedOnly:true;delivery:false;channels:AuditMeasurement[]}};
+  measurements:{window:{since:string;through:string};observedOnly:true;delivery:false;channels:AuditMeasurement[]}|null};
 
 function downloadAudit(file:BatchFile|AuditReport,name:string){
   const href=URL.createObjectURL(new Blob([JSON.stringify(file,null,2)],{type:"application/json"}));
@@ -239,7 +239,10 @@ export function BrainAuditReport() {
     try {
       const result=await adminApi.brainReview<AuditReport>(token,"release_report",{});
       if(result.scope!=="local_review"||typeof result.complete!=="boolean"||!Array.isArray(result.missing)||
-        !Array.isArray(result.current)||!Array.isArray(result.events)||result.measurements?.delivery!==false||
+        !Array.isArray(result.current)||!Array.isArray(result.events))throw Error();
+      if(!result.measurements){
+        if(result.complete||!result.missing.length)throw Error();
+      }else if(result.measurements.delivery!==false||result.measurements.observedOnly!==true||
         !Array.isArray(result.measurements.channels))throw Error();
       setReport(result);
     } catch {setReport(null);setFailed(true);}
@@ -261,7 +264,7 @@ export function BrainAuditReport() {
         {adapters[row.channel]} · ينقصه {row.reasons.map(r=>reportReasons[r]||"دليل غير متاح").join("، ")}
       </p>)}
       <div className="grid min-w-0 gap-3 lg:grid-cols-2">{report.current.map(r=>{
-        const measurement=report.measurements.channels.find(row=>row.channel===r.channel&&row.version===r.version&&row.sequence===r.sequence);
+        const measurement=report.measurements?.channels.find(row=>row.channel===r.channel&&row.version===r.version&&row.sequence===r.sequence);
         return <article key={r.channel} className="min-w-0 rounded-xl border p-3">
           <b>{adapters[r.channel]} · إصدار {r.version} · تفعيل {r.sequence}</b>
           <p>{r.evidence.approved&&r.evidence.staticOnly&&r.evidence.passed?"إيصال الاعتماد موجود":"إيصال الاعتماد ناقص"} · {r.evidence.readback?"قراءة النسخة مثبتة":"قراءة النسخة غير مسجلة"}</p>
@@ -285,7 +288,8 @@ export function BrainAuditReport() {
         {report.partial&&<p>معروض أحدث ١٠٠ تفعيل فقط.</p>}
       </details>
       <button className={button} disabled={busy||!report.complete} onClick={download}>تنزيل JSON للمراجعة</button>
-      <p className="text-xs text-slate-600">القياس من {stamp(report.measurements.window.since)} إلى {stamp(report.measurements.window.through)}. التقرير من بيئة المراجعة المحلية، ومش إثبات نشر أو وصول رد لعميل.</p>
+      <p className="text-xs text-slate-600">{report.measurements?<span>القياس من {stamp(report.measurements.window.since)} إلى {stamp(report.measurements.window.through)}.</span>:
+        <span>المقارنة غير متاحة لحد ما نتحقق من تفعيل كل قناة.</span>} التقرير من بيئة المراجعة المحلية، ومش إثبات نشر أو وصول رد لعميل.</p>
     </>}
   </section>;
 }
