@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { commercialRead, namedProject, projectContext, withPriceWordings } from "../lib/brain/channel.mjs";
-import { propertyRequest } from "../lib/brain/names.mjs";
+import { propertyRequest, scopedProperty, selectedTerms } from "../lib/brain/names.mjs";
 import buildRevision from "../site-revision.cjs";
 import { TOOL_DEFINITIONS, MAX_TOOL_RESULTS } from "../../src/lib/mcpToolDefinitions.ts";
 import windowFetch from "./_payment-window-fetch.cjs";
@@ -135,7 +135,8 @@ export async function searchProperties(args, options = {}) {
   const resolve = (snapshot, id) => propertyRequest(query, snapshot.knowledge, alias => names.add(alias), snapshot.bindings, id);
   const initial = shared ? resolve(shared) : { query, projectIds: [] };
   const clarify = () => ({
-    query, clarification:"ممكن تحدد اسم المشروع والمطور؟", exact_count:0, alternative_count:0,
+    query, clarification:initial.scopes?.some(s => s.kind === "area" || s.kind === "unit_type")
+      ? "ممكن تحدد المنطقة ونوع الوحدة والمشروع؟" : "ممكن تحدد اسم المشروع والمطور؟", exact_count:0, alternative_count:0,
     returned_count:0, results:[], notice:"Confirm the exact project before presenting a property.",
   });
   const requested = input.project_name;
@@ -160,9 +161,7 @@ export async function searchProperties(args, options = {}) {
   // Brain has already verified developer ownership and the phase's parent.
   const scopedUnits = units.filter(unit =>
     (!criteria.projectIds.length || criteria.projectIds.includes(unit.project_id)) &&
-    scopes.every(s => s.kind === "developer" ? s.projectIds.includes(unit.project_id) && s.name === unit.developer :
-      s.kind === "phase" && s.projectId === unit.project_id && s.project === unit.project_name &&
-      s.developer === unit.developer && s.name === unit.phase));
+    scopedProperty(unit, scopes));
   if (scopes.length && !scopedUnits.length) return clarify();
   const finalize = async rows => {
     const ready = await withPriceWordings(rows, byId, options.voice);
@@ -181,7 +180,8 @@ export async function searchProperties(args, options = {}) {
     unit.project_name === target.name && unit.developer === target.developer) : scopedUnits;
   const named = target ? {project_match:{requested:requested ?? target.requested,
     name:target.name,developer:target.developer}} : {};
-  const result = searchInventory(inventory, requested !== undefined && query === requested ? target.name : criteria.query);
+  const result = searchInventory(inventory, requested !== undefined && query === requested ? target.name : criteria.query,
+    "ar-EG", selectedTerms(scopes));
   if (result.criteria.clarification) {
     return {
       query, interpreted: result.interpreted, clarification: result.criteria.clarification.question,

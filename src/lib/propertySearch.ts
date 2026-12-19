@@ -525,10 +525,12 @@ function meaningfulTokens(normalized: string): string[] {
   )];
 }
 
-export function parseSearchQuery(query: string): SearchCriteria {
+type ReviewedTerms = Partial<Record<"area" | "unit_type", { label:string; aliases:string[] }>>;
+
+export function parseSearchQuery(query: string, reviewed?: ReviewedTerms): SearchCriteria {
   const { monthly, remaining: normalized } = monthlyClause(normalizeSearchQuery(query));
-  const region = REGION_GROUPS.find((group) => includesAny(normalized, group.aliases));
-  const unitType = TYPE_GROUPS.find((group) => includesAny(normalized, group.aliases));
+  const region = reviewed?.area ?? REGION_GROUPS.find((group) => includesAny(normalized, group.aliases));
+  const unitType = reviewed?.unit_type ?? TYPE_GROUPS.find((group) => includesAny(normalized, group.aliases));
   const area = parseArea(normalized);
   const bare = normalized.match(/(?:^|\s)([1-9]\d{1,3})m\b/);
   const amount = bare?.[1];
@@ -904,9 +906,9 @@ function criteriaSummary(criteria: SearchCriteria): string {
   return parts.length ? `فهمنا طلبك: ${parts.join(" · ")}` : "رتبنا النتائج حسب أقرب تطابق لكلامك";
 }
 
-function searchInventoryUncached(units: InventoryUnit[], query: string): SearchOutput {
+function searchInventoryUncached(units: InventoryUnit[], query: string, reviewed?: ReviewedTerms): SearchOutput {
   const normalizedQuery = normalizeSearchQuery(query);
-  const criteria = parseSearchQuery(query);
+  const criteria = parseSearchQuery(query, reviewed);
   if (!normalizedQuery || criteria.clarification) {
     return {
       query,
@@ -1006,7 +1008,9 @@ const SEARCH_ALGORITHM_VERSION = "2026-12-18.3";
 const SEARCH_CACHE_MAX = 100;
 const resultCache = new WeakMap<InventoryUnit[], Map<string, { expiresAt: number; output: SearchOutput }>>();
 
-export function searchInventory(units: InventoryUnit[], query: string, locale = "ar-EG"): SearchOutput {
+export function searchInventory(units: InventoryUnit[], query: string, locale = "ar-EG", reviewed?: ReviewedTerms): SearchOutput {
+  // The same words may have a different approved meaning on the next call.
+  if (reviewed) return searchInventoryUncached(units,query,reviewed);
   const freshness = inventoryFreshness(units);
   const normalizedQuery = normalizeSearchQuery(query);
   const key = [freshness.snapshot_revision, SEARCH_ALGORITHM_VERSION, locale, normalizedQuery].join("|");
