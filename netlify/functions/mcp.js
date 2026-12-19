@@ -132,7 +132,8 @@ export async function searchProperties(args, options = {}) {
   const limit = boundedInteger(input.limit, 5, 1, options.maxResults ?? MAX_TOOL_RESULTS);
   const shared = await commercialRead("filter");
   const names = new Set();
-  const criteria = shared ? propertyRequest(query, shared.knowledge, alias => names.add(alias)) : { query, projectIds: [] };
+  const resolve = (snapshot, id) => propertyRequest(query, snapshot.knowledge, alias => names.add(alias), snapshot.bindings, id);
+  const initial = shared ? resolve(shared) : { query, projectIds: [] };
   const clarify = () => ({
     query, clarification:"ممكن تحدد اسم المشروع والمطور؟", exact_count:0, alternative_count:0,
     returned_count:0, results:[], notice:"Confirm the exact project before presenting a property.",
@@ -145,19 +146,30 @@ export async function searchProperties(args, options = {}) {
   if (requested !== undefined) names.add(requested);
   // Resolve the named scope before ranking. Search suggestions in a different
   // project cannot substitute for a missing, withdrawn or ambiguous one.
-  if (names.size > 2 || (names.size && /(?:^|\s)(?:غير|باستثناء|مش في|except|exclude|not in)\s/iu.test(query))) return clarify();
+  if (names.size > 2 || ((names.size || initial.scopes?.length) && /(?:^|\s)(?:غير|باستثناء|مش في|except|exclude|not in)\s/iu.test(query))) return clarify();
   const targets = await Promise.all([...names].map(namedProject));
   const target = targets[0];
   if (targets.some(other => !other || other.projectId !== target?.projectId)) return clarify();
+  const criteria = target ? resolve(shared, target.projectId) : initial;
+  const scopes = criteria.scopes ?? [];
+  if (scopes.some(s => s.kind === "hold" || (s.kind === "phase" && target && s.projectId !== target.projectId)) ||
+      new Set(scopes.map(s => s.kind)).size !== scopes.length) return clarify();
   if (criteria.projectIds.some(id => id !== target?.projectId)) return clarify();
   const { units, byId } = await readToolInventory(loadMcpInventory);
-  const scopedUnits = criteria.projectIds.length
-    ? units.filter(unit => criteria.projectIds.includes(unit.project_id))
-    : units;
+  // Apply approved record scope before deduplication and ranking. The
+  // Brain has already verified developer ownership and the phase's parent.
+  const scopedUnits = units.filter(unit =>
+    (!criteria.projectIds.length || criteria.projectIds.includes(unit.project_id)) &&
+    scopes.every(s => s.kind === "developer" ? s.projectIds.includes(unit.project_id) && s.name === unit.developer :
+      s.kind === "phase" && s.projectId === unit.project_id && s.project === unit.project_name &&
+      s.developer === unit.developer && s.name === unit.phase));
+  if (scopes.length && !scopedUnits.length) return clarify();
   const finalize = async rows => {
     const ready = await withPriceWordings(rows, byId, options.voice);
     // A reviewed alias can be withdrawn or become ambiguous during a payment
     // lookup. The unit price check alone cannot authorize that project match.
+    if (scopes.length && JSON.stringify(resolve(await commercialRead("filter"), target?.projectId)) !== JSON.stringify(criteria))
+      throw Error("Name scope changed");
     if (target) {
       const now = await Promise.all(targets.map(item => namedProject(item.requested)));
       if (now.some(item => item?.projectId !== target.projectId ||

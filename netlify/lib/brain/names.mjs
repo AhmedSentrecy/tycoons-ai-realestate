@@ -1,14 +1,21 @@
 // Resolve reviewed aliases for property criteria. Project aliases keep their
 // canonical project ID so a shared display name cannot widen a named search.
-export function propertyRequest(query, knowledge, onProject) {
+export function propertyRequest(query, knowledge, onProject, bindings = [], projectId = null) {
   const names = new Map()
-  for (const row of knowledge) {
+  for (const row of [...knowledge,...bindings]) {
+    if (row?.kind === 'hold' && typeof row.alias === 'string') {
+      names.set(row.alias.toLowerCase(), null)
+      continue
+    }
     if (!['area','project','unit_type','developer','phase','areas','project_names','unit_types','developer_names'].includes(row?.kind) ||
         !row.alias?.trim() || !row.name?.trim() || !/\p{L}/u.test(row.alias)) continue
     const target = { name: row.name, kind: row.kind, id: typeof row.id === 'string' ? row.id : null }
-    const labels = target.kind === 'project' ? [row.alias,row.name] : [row.alias]
+    const labels = ['project','developer','phase'].includes(target.kind) ? [row.alias,row.name] : [row.alias]
     for (const label of labels) {
       const key = label.toLowerCase()
+      if (target.kind === 'phase' && projectId && row.projectId !== projectId &&
+          bindings.some(b => b.kind === 'phase' && b.projectId === projectId &&
+            [b.alias,b.name].some(term => term.toLowerCase() === key))) continue
       const previous = names.get(key)
       if (previous && (previous.name !== target.name || previous.kind !== target.kind || previous.id !== target.id)) {
         names.set(key, null)
@@ -23,14 +30,24 @@ export function propertyRequest(query, knowledge, onProject) {
     .map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))
   const regex = new RegExp('(?<![\\p{L}\\p{N}_])(?:' + keys.join('|') + ')(?![\\p{L}\\p{N}_])','giu')
   const projectIds = new Set()
+  const scopes = new Map()
   const result = query.replace(regex, s => {
     const target = names.get(s.toLowerCase())
-    if (!target || target.kind === 'project') onProject?.(s)
-    if (!target) return s
+    if (!target) {
+      if (onProject) scopes.set('hold', {kind:'hold'})
+      return s
+    }
+    if (target.kind === 'project') onProject?.(s)
+    if (onProject && (target.kind === 'phase' || target.kind === 'developer')) {
+      const scope = bindings.find(b => b.kind === target.kind && b.id === target.id && b.name === target.name)
+      if (!scope) scopes.set('hold', {kind:'hold'})
+      else scopes.set(scope.kind+':'+scope.id,scope)
+    }
     if (target.kind === 'project' && target.id) projectIds.add(target.id)
     return target.name
   })
-  return result.length <= 300 ? { query: result, projectIds: [...projectIds] } : { query, projectIds: [] }
+  return { query: result.length <= 300 ? result : query, projectIds: [...projectIds],
+    ...(scopes.size ? { scopes:[...scopes.values()] } : {}) }
 }
 
 // Backwards-compatible spelling-only helper for non-inventory callers.

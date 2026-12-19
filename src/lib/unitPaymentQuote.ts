@@ -3,7 +3,7 @@ import { evidenceAvailable, evidenceGeneration } from "./evidenceRefresh";
 import { listingTermsDigest } from "@/lib/listingTerms";
 
 export type UnitPaymentQuote = { kind: "confirmed" | "estimate"; spoken: string };
-export type PriceWording = {price_spoken: string; price_date_spoken: string; project_spoken?: string};
+export type PriceWording = {price_spoken: string; price_date_spoken: string; project_spoken?: string; developer_spoken?: string; phase_spoken?: string};
 type Check = { quote: UnitPaymentQuote | null; monthly: number | null; wording?: PriceWording };
 type Payload = { property?: unknown; query?: string; results?: { unit_id?: string }[] };
 
@@ -57,7 +57,11 @@ export async function checkUnitPayment(unit: InventoryUnit, row: unknown): Promi
   const wording = typeof said.price === "string" && said.price.trim() && typeof said.dated === "string" &&
     said.dated.trim() && !said.requires_review ? {price_spoken:said.price, price_date_spoken:said.dated,
       ...(typeof property.project_spoken==="string"&&property.project_spoken.trim()?
-        {project_spoken:property.project_spoken}:{})} : undefined;
+        {project_spoken:property.project_spoken}:{}),
+      ...(typeof property.developer_spoken==="string"&&property.developer_spoken.trim()?
+        {developer_spoken:property.developer_spoken}:{}),
+      ...(typeof property.phase_spoken==="string"&&property.phase_spoken.trim()?
+        {phase_spoken:property.phase_spoken}:{})} : undefined;
   const details = record(property.payment_details);
   const confirmed = record(details.confirmed_payment);
   const rough = record(details.rough_monthly);

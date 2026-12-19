@@ -21,7 +21,7 @@ const labels:Record<string,string>={
   conflict:"متعارضة",visible:"صالحة للقراءة",hidden:"محجوبة",needs_confirmation:"تحتاج تأكيد",active:"نشطة",
   owner:"المالك",developer:"المطور",confirmed:"معتمدة",expired:"مسحوبة",proposed:"مقترحة"
 };
-type Name={id:string;code:string;name:string;alias:string;spoken?:string};
+type Name={id:string;code:string;name:string;alias:string;spoken?:string;project?:string};
 type Plan={id:string;label:string|null;status:string};
 const factStates:Record<string,string>={all:"كل الحالات",visible:"صالحة للقراءة",conflict:"متعارضة",pending:"معلّقة",expired:"منتهية",unverified:"غير موثّقة"};
 type Fact={id:string;reason:string;confirmed_at:string|null;retractions:number;phase_id?:string|null;kind:string|null;project_name:string|null;developer:string|null;statement_ar:string;
@@ -100,7 +100,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
   const item=selected?names[Number(selected)]:undefined;
   const input=adding?{action,scope,topic:topic?.trim(),projectId:bound?project:null,phaseId:scope==="phase"?phaseId:null,
     developer:scope==="developer"?developer:null,statement:statement?.trim(),sourceDate,validUntil:validUntil||null}:action==="hold_fact"?{action,factId}:action==="correct_fact"?
-    {action,factId,statement:statement?.trim(),sourceDate,validUntil:validUntil||null}:naming?{action,alias:item?.alias,code:item?.code,name:name?.trim(),...(spoken?.trim()?{spoken:spoken.trim()}:{})}:
+    {action,factId,statement:statement?.trim(),sourceDate,validUntil:validUntil||null}:naming?{action,id:item?.id,alias:item?.alias,code:item?.code,name:name?.trim(),...(spoken?.trim()?{spoken:spoken.trim()}:{})}:
     pricing?{action,unitId,price:Number(price),sourceType,sourceDate,validUntil:validUntil||null}:{action,unitId,planId};
   const state=unitId&&windowState?.unit===unitId?windowState:null;
   const reviewable=state&&(state.state==="settled"||action==="withdraw_offer");
@@ -195,10 +195,10 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
       </div>:naming?<><label>البند المعتمد<select className={inputClass} value={selected||""}
         onChange={e=>{const k=e.target.value,x=k?names[Number(k)]:undefined;change({selected:k,name:x?.name||"",spoken:x?.spoken||""});}}>
         <option value="">اختار الاسم الحالي</option>
-        {names.map((n,i)=><option key={i} value={i}>{n.name} · {n.alias} · {n.code}</option>)}
+        {names.map((n,i)=><option key={i} value={i}>{n.name} · {n.alias} · {n.project||n.code}</option>)}
       </select></label>
-        <label>الاسم الصحيح<input readOnly={item?.code==="project_names"} className={inputClass} maxLength={160} value={name||""} onChange={e=>change({...fields,name:e.target.value})}/></label>
-        {item?.code==="project_names"&&<p className="text-slate-600 sm:col-span-2">اسم المشروع من سجله الأصلي. تصحيح النطق يشمل كل الأسماء المعتمدة لنفس المشروع.</p>}
+        <label>الاسم الصحيح<input readOnly={["project_names","phase_names","developer_names"].includes(item?.code||"")} className={inputClass} maxLength={160} value={name||""} onChange={e=>change({...fields,name:e.target.value})}/></label>
+        {["project_names","phase_names","developer_names"].includes(item?.code||"")&&<p className="text-slate-600 sm:col-span-2">الاسم من سجله الأصلي. تصحيح النطق يشمل كل الأسماء المعتمدة لنفس السجل.</p>}
         <label>النطق في الصوت<input className={inputClass} maxLength={160} value={spoken||""} placeholder="فاضي للاحتفاظ بالنطق الحالي" onChange={e=>change({...fields,spoken:e.target.value})}/></label>
       </>:<>
         <label>المشروع<select className={inputClass} value={project||""} onChange={e=>{setUnits([]);setPlans([]);change({project:e.target.value});}}>

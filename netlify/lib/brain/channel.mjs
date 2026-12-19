@@ -56,11 +56,12 @@ export async function withPriceWordings(properties, byId, voice=false) {
       const scope=byId.get(unit_id)
       const fingerprint=digest([unitId,unit_id,starting_price_egp,source_type,source_date,confirmed_at,valid_until,
         scope.project_id,scope.unit_type,scope.phase??'',scope.project_name,scope.developer])
-      const {wording,unit_id:returned,fingerprint:stamp,project_spoken}=items[i]
+      const {wording,unit_id:returned,fingerprint:stamp,project_spoken,developer_spoken,phase_spoken}=items[i]
       if(returned!==unit_id||fingerprint!==stamp||
           (wording!==null && (!wording?.price || !wording?.dated)))throw Error('Price or scope changed')
       output[index]={...property,price_wording:wording??{requires_review:true},
-        ...(voice&&project_spoken?{project_spoken}:{})}
+        ...(voice&&project_spoken?{project_spoken}:{}),...(voice&&developer_spoken?{developer_spoken}:{}),
+        ...(voice&&phase_spoken?{phase_spoken}:{})}
     })
   }
   return output

@@ -38,7 +38,7 @@ export function brainClient({url,channel,key,fetchImpl=fetch,timeout=3500,projec
     if (response.status>=500) return offline()
     if (response.status!==200)return invalidate()
     try {
-      const {release,knowledge}=await response.json()
+      const {release,knowledge,bindings}=await response.json()
       if(epoch!==generation)return null
       if (!Array.isArray(knowledge)) throw Error('missing knowledge')
       // A short response can reuse only the release this particular
@@ -56,7 +56,8 @@ export function brainClient({url,channel,key,fetchImpl=fetch,timeout=3500,projec
       if(selected && knowledge.some(item=>item?.projectId&&item.projectId!==selected))
         throw Error('wrong project scope')
       active=row
-      return {release:active,knowledge,offline:false}
+      if(channel==='filter' && bindings!==undefined && !Array.isArray(bindings))throw Error('invalid bindings')
+      return {release:active,knowledge,offline:false,...(channel==='filter' && bindings?{bindings}:{})}
     } catch {
       return epoch===generation ? invalidate() : null
     }
