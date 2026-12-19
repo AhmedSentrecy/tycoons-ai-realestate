@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { createHash } from "node:crypto";
 const file = name => new URL("../../"+name,import.meta.url).href;
-const media = "https://offline.invalid/storage/v1/object/public/fixture.xlsx";
+const linked = process.argv.includes("--brain-local");
+const origin = linked ? "http://127.0.0.1:54321" : "https://offline.invalid";
+const media = origin + "/storage/v1/object/public/fixture.xlsx";
 const bytes = new TextEncoder().encode("isolated workbook");
 globalThis.tabs = [0,1].map(i=>[
   ["Unit Code","BUA (sqm)","Total Price (EGP)","Note"],
@@ -33,8 +35,7 @@ registerHooks({
     return next(name, context);
   },
 });
-const origin = "https://offline.invalid",
-  key = "synthetic-intake",
+const key = "synthetic-intake",
   token = "synthetic-editor".repeat(3);
 const group = {
   group_id: "alpha@g.us",
@@ -76,9 +77,10 @@ let handler,
   failIntake = false,
   blocked = 0;
 globalThis.Deno = {
-  env: { get: (k) => (k === "SUPABASE_URL" ? origin : "fixture") },
-  serve: (fn) => {
-    handler = fn;
+  env: { get: (k) => (k === "SUPABASE_URL" ? origin : linked && k==="BRAIN_LOCAL" ? "1" : "fixture") },
+  serve: (config,fn) => {
+    if(fn)assert.equal(config.hostname,"127.0.0.1");
+    handler = fn ?? config;
   },
 };
 const answers = new Map(),
@@ -116,7 +118,7 @@ globalThis.fetch = async (input, init) => {
     };
     return Response.json({
       stop_reason: "end_turn",
-      usage: {},
+      usage: linked && calls.length!==2 ? {input_tokens:1100,output_tokens:300} : {},
       content: [{ type: "text", text: JSON.stringify(answer) }],
     });
   }
@@ -214,6 +216,12 @@ for(wrong of [true,false]) {
     await drain();
     assert.equal(calls.length,15);
   }
+  const costs=db.ai_usage.filter(row=>row.source.startsWith("wa_reader_sheet"));
+  assert.equal(costs.length,calls.length);
+  if(linked){
+    assert.equal(costs[1].ref,"log:10:unmeasured");
+    assert(costs.every((row,i)=>i===1||row.ref==="log:10"&&row.cost_usd>0));
+  }else assert(costs.every(row=>row.ref===null));
   assert.equal(log("sheet").status,"stored");
   assert.equal(db.wa_unit_inbox.length,201);
   assert.equal(db.wa_unit_inbox.some(r=>r.status==="approved"),false);

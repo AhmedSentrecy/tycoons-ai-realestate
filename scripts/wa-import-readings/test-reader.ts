@@ -2,11 +2,11 @@
 // The real function runs in Deno. Nothing leaves the machine: the database is the in-memory fake, and every outgoing
 // request (Claude, wa-inbox, the WAHA file download) is answered here and recorded, so the test can say exactly which
 // model was asked, how often, and with what.
-// Run: deno run --no-lock --no-config --allow-env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,ANTHROPIC_API_KEY \
+// Run: deno run --no-lock --no-config --allow-env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,ANTHROPIC_API_KEY,BRAIN_LOCAL \
 //        --import-map=scripts/wa-import-readings/import_map_reader.json scripts/wa-import-readings/test-reader.ts
 import { deepStrictEqual as assertEquals, ok as assert } from "node:assert/strict";
 
-Deno.env.set("SUPABASE_URL", "http://fake.invalid");
+Deno.env.set("SUPABASE_URL", Deno.env.get("BRAIN_LOCAL")==="1"?"http://127.0.0.1:54321":"http://fake.invalid");
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "fake");
 Deno.env.set("ANTHROPIC_API_KEY", "test-key-not-real");
 const KEY = "test-intake-key-only-in-this-fixture";

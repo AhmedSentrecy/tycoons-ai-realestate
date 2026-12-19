@@ -13,7 +13,7 @@ export function PerformanceReport({report}:{report:BrainPerformance}) {
       <h3 className="text-lg font-bold">أداء القنوات · آخر ٧ أيام</h3>
       <p className="text-sm text-slate-600">آخر قراءة: {date(report.checked)} بتوقيت القاهرة. اليوم الحالي غير مكتمل.</p>
       <p className="text-sm text-slate-600">آخر نشاط ليس دليلًا على حداثة البيانات. الفشل المسجل ليس تشخيصًا لسببه ولا ضمانًا لاكتمال السجل.</p>
-      <p className="text-sm text-slate-600">زمن الصوت وتكلفة المرفقات والرصيد غير مقاسة هنا. فروق القنوات تحتاج مقارنة بسجلاتها. راجع نتائج الإصدارات لتفاصيل فحص الردود ومصدر السعر.</p>
+      <p className="text-sm text-slate-600">زمن الصوت والرصيد غير مقاسين هنا. راجع نتائج الإصدارات لتقديرات تكلفة المرفقات وفحص الردود ومصدر السعر.</p>
     </div>
     <section className="rounded-2xl border border-slate-200 bg-white p-4">
       <h4 className="font-bold">عمر سجلات المخزون المتاحة</h4>

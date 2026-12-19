@@ -15,7 +15,11 @@ type ToolMeasurement={
   source:string;tool:string;total:number;failed:number;degraded:number;
   inventory:number;payment:number;invalid:number;p50:number;p90:number;
 };
+const readerKinds={image:"صور",sheet:"شيتات",pdf:"ملفات PDF"};
+type ReaderCost={kind:keyof typeof readerKinds;calls:number;rechecks:number;unlinked:number;
+  attachments:number;measured:number;usd:string|null;average:string|null};
 type Review={
+  reader?:ReaderCost[]|null;
   checked:string;since:string;partial?:boolean;
   releases:{channel:string;version:number;sequence:string}[];
   prices:{total:number;owner:number;developer:number;recent:number;latest:string|null;unverified:number;
@@ -51,6 +55,11 @@ const count=(value:number)=>Number.isSafeInteger(value)&&value>=0;
 function valid(r:Review) {
   if(!r||!Array.isArray(r.releases)||r.releases.some(c=>!c||!Object.hasOwn(channels,c.channel)||
     !count(c.version)||typeof c.sequence!=="string"||!/^\d{1,19}$/.test(c.sequence))||!Number.isFinite(Date.parse(r.checked)))return false;
+  if(r.reader!=null&&(!Array.isArray(r.reader)||r.reader.length>3||r.reader.some(row=>
+    !row||!Object.hasOwn(readerKinds,row.kind)||
+    ![row.calls,row.rechecks,row.unlinked,row.attachments,row.measured].every(count)||
+    row.attachments+row.unlinked>row.calls||row.rechecks>row.calls||row.measured>row.attachments||
+    ![row.usd,row.average].every(n=>row.measured?typeof n==="string"&&/^\d+\.\d{6}$/.test(n):n===null))))return false;
   if(r.tools!==null&&(!Array.isArray(r.tools)||r.tools.length>18||r.tools.some(t=>
     !t||!Object.hasOwn(toolTitles,t.tool)||!Object.hasOwn(sources,t.source)||
     ![t.total,t.failed,t.degraded,t.inventory,t.payment,t.invalid,t.p50,t.p90].every(count)||
@@ -104,6 +113,23 @@ export default function BrainQuality({token}:{token:string}) {
       <p>متعارضة {f.conflict} · منتهية {f.expired} · معلّقة {f.pending} · غير موثّقة {f.unverified}</p>
       <p>العدّ حسب السجل. راجع السبب من «تصحيحات المصدر» ثم «حالة المعلومة».</p>
     </div>
+    <section aria-label="تكلفة قراءة مرفقات المطورين" className="space-y-2">
+      <h4 className="font-bold">تكلفة قراءة مرفقات المطورين</h4>
+      {!report.reader?<p>سجل التكلفة أو مرجع المرفق غير متاح.</p>:!report.reader.length?
+        <p>مفيش محاولات مسجّلة في الفترة دي.</p>:<>
+        <div className="grid min-w-0 gap-2 lg:grid-cols-3">
+          {report.reader.map(row=><article key={row.kind} className="min-w-0 rounded-xl border p-3">
+            <b>{readerKinds[row.kind]}</b>
+            <p>محاولات القراءة {row.calls} · منها إعادة فحص {row.rechecks}</p>
+            <p>التكلفة متاحة لـ {row.measured} من {row.attachments} مرفق مرتبط</p>
+            {row.measured?<p className="break-words">المجموع {row.usd} · متوسط المرفق {row.average} دولار</p>:
+              <p>مفيش تكلفة كافية لحساب المتوسط.</p>}
+            {row.unlinked>0&&<p className="text-amber-900">محاولات بدون مرجع مطابق {row.unlinked}</p>}
+          </article>)}
+        </div>
+        <p className="text-xs leading-5 text-slate-600">تقديرات القارئ في الفترة دي فقط. كل مرفق بيتحسب مرة واحدة بكل صفحاته وإعادة الفحص المسجّلة، بشرط وجود قراءة أساسية وتكلفة لكل محاولة مرتبطة. التقدير جزء من سجل الاستخدام العام ومش فاتورة. أي طلب لم يُسجَّل يفضل خارج القياس.</p>
+      </>}
+    </section>
     <section className="space-y-2">
       <h4 className="font-bold">قراءات أدوات الموقع المتصلة بالعقل</h4>
       {report.tools===null?<p>قياس أدوات البحث غير متاح.</p>:!report.tools.length?

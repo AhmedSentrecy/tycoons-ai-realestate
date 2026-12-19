@@ -239,8 +239,21 @@ export async function logClaudeUsage(source: string, model: string, usage: unkno
  */
 const LONG_TEXT = 1500;
 
+// Local review uses the existing internal message-log reference. The
+// external message ID, attachment link and group never enter the cost log.
+function attachmentRef(source:string,model:string,usage:unknown,logId:number|null) {
+  if(Deno.env.get("BRAIN_LOCAL")!=="1"||!Number.isSafeInteger(logId)||!logId||logId<1||
+    !/^wa_reader_(image|sheet|pdf)(_check)?$/.test(source))return "";
+  const u=(usage??{}) as Json;
+  const valid=(value:unknown)=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=0;
+  const measured=Object.hasOwn(CLAUDE_PRICES,model)&&valid(u.input_tokens)&&valid(u.output_tokens)&&
+    [u.cache_read_input_tokens,u.cache_creation_input_tokens,(u.server_tool_use as Json|undefined)?.web_search_requests]
+      .every(v=>v===undefined||valid(v));
+  return "log:"+logId+(measured?"":":unmeasured");
+}
+
 /** `ask`: what is asked for. Default: units and project news; the backlog asks for the news only. */
-async function askClaude(content: unknown[], big: boolean, model: string, source: string, ask = { system: SYSTEM_PROMPT, schema: UNITS_SCHEMA as unknown, timeoutMs: 130_000 }): Promise<Json> {
+async function askClaude(content: unknown[], big: boolean, model: string, source: string, ask = { system: SYSTEM_PROMPT, schema: UNITS_SCHEMA as unknown, timeoutMs: 130_000 },logId:number|null=null): Promise<Json> {
   const s = await settings();
   const key = Deno.env.get("ANTHROPIC_API_KEY") || s.anthropic_api_key;
   if (!key) throw new Error("ANTHROPIC_API_KEY_missing");
@@ -264,9 +277,9 @@ async function askClaude(content: unknown[], big: boolean, model: string, source
     throw new Error(`claude_unreachable:${text((error as Error)?.message || error).slice(0, 300)}`);
   });
   const data = (await response.json().catch(() => ({}))) as Json;
-  if (response.ok) await logClaudeUsage(source, model, data.usage);
+  if (response.ok) await logClaudeUsage(source,model,data.usage,attachmentRef(source,model,data.usage,logId));
   // Safety net: if the API refuses the big-message settings, read it the normal way.
-  if (!response.ok && big && response.status === 400) return askClaude(content, false, model, source, ask);
+  if (!response.ok && big && response.status === 400) return askClaude(content, false, model, source, ask,logId);
   if (!response.ok) throw new Error(`claude_${response.status}:${text((data.error as Json | undefined)?.message).slice(0, 300)}`);
   return completeReading(data, ask.schema === UNITS_SCHEMA);
 }
@@ -615,7 +628,7 @@ async function readMessage(m: Incoming) {
         r=>context.mode==="two_step" && first!==STRONG_MODEL && r.is_inventory===true && !!needsSecondRead(r.units,kind),
         (page,pass)=>askClaude([{type:"text",text:stableHeader},{type:"text",text:JSON.stringify(page)}],
           true,pass===1?first:STRONG_MODEL,pass===1?"wa_reader_sheet":"wa_reader_sheet_check",
-          {system:SYSTEM_PROMPT+"\n"+instructions,schema:pageSchema,timeoutMs:85000}),
+          {system:SYSTEM_PROMPT+"\n"+instructions,schema:pageSchema,timeoutMs:85000},logId),
         async receipt=>{
           const next={job,pages:[...saved,receipt]};
           if(new TextEncoder().encode(JSON.stringify(next)).byteLength>8_000_000)
@@ -639,14 +652,14 @@ async function readMessage(m: Incoming) {
   const big = kind === "sheet" || body.length > LONG_TEXT;
   const first = firstModel(kind, mode);
   // Every cost is labelled by what was read (wa_reader_image, wa_reader_sheet_check, ...): table ai_usage, view wa_usage_daily.
-  let result: Json = paged?.answer ?? await askClaude(content, big, first, `wa_reader_${kind}`);
+  let result: Json = paged?.answer ?? await askClaude(content, big, first, `wa_reader_${kind}`,undefined,logId);
   let checked = paged?.checked ? "sheet page" : "";
   if (!paged && mode === "two_step" && first !== STRONG_MODEL && result.is_inventory === true) {
     const why = needsSecondRead(result.units, kind);
     if (why) {
       // No room left today for the second reading: the message waits whole, rather than going in half-checked.
       if (!mayReadNow(await waSpentToday(), cap, hot)) return await logUpdate(logId, { status: "waiting_budget", error: `second reading needed: ${why}` });
-      result = await askClaude(content, big, STRONG_MODEL, `wa_reader_${kind}_check`);
+      result = await askClaude(content, big, STRONG_MODEL, `wa_reader_${kind}_check`,undefined,logId);
       checked = why;
     }
   }
