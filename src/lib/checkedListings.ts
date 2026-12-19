@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { PaymentWindow } from "../../netlify/functions/_payment-window.cjs";
 import { listingScope, sameListing } from "../../netlify/functions/_inventory-facts.cjs";
 import { brainLinked } from "./brainLinked";
+import { evidenceGeneration, watchEvidence } from "./evidenceRefresh";
 import type { GroupedResult } from "./searchDisplay";
 
 type Candidate = { id: string; starting_price: number };
@@ -25,7 +26,7 @@ const waiting: (() => void)[] = [];
 let active = 0;
 async function confirm(row: Candidate, signal?: AbortSignal): Promise<boolean> {
   if (signal?.aborted || !row.id || !Number.isFinite(row.starting_price) || row.starting_price <= 0) return false;
-  const key = JSON.stringify([listingScope(row), row.starting_price]);
+  const key = JSON.stringify([evidenceGeneration(), listingScope(row), row.starting_price]);
   const existing = pending.get(key);
   if (existing) return existing;
   if (active >= 4) await new Promise<void>(resolve => { waiting.push(resolve); });
@@ -46,8 +47,9 @@ async function confirm(row: Candidate, signal?: AbortSignal): Promise<boolean> {
 }
 
 export async function checkedListings<T extends Candidate>(rows: T[], signal?: AbortSignal): Promise<T[]> {
+  const generation = evidenceGeneration();
   const checks = await Promise.all(rows.map(row => confirm(row, signal)));
-  return signal?.aborted ? [] : rows.filter((_, index) => checks[index]);
+  return signal?.aborted || generation !== evidenceGeneration() ? [] : rows.filter((_, index) => checks[index]);
 }
 
 // The caller owns the selection. A different render, failed check, loss of
@@ -72,12 +74,14 @@ export function useCheckedListings<T extends Candidate>(rows: T[]) {
       });
     };
     refresh();
+    const unwatch = watchEvidence(refresh);
     window.addEventListener("offline", dismiss);
     window.addEventListener("online", refresh);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       request?.abort();
+      unwatch();
       window.removeEventListener("offline", dismiss);
       window.removeEventListener("online", refresh);
       window.removeEventListener("focus", refresh);

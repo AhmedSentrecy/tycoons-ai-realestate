@@ -1,3 +1,5 @@
+import { watchEvidence } from "@/lib/evidenceRefresh";
+import { brainLinked } from "@/lib/brainLinked";
 import { sizedImage } from "@/lib/images";
 import { G_VILLA_ROWS, gVillaDefinition, isGVilla } from "@/lib/gVilla";
 import { useSiteSky } from "@/lib/useSiteSky";
@@ -123,10 +125,12 @@ export default function UnitPage() {
       } else void reload();
     };
     focus();
+    const unwatch = watchEvidence(focus);
     for (const event of ["focus", "online", "offline", "pageshow"]) window.addEventListener(event, focus);
     document.addEventListener("visibilitychange", focus);
     return () => {
       generation++;
+      unwatch();
       for (const event of ["focus", "online", "offline", "pageshow"]) window.removeEventListener(event, focus);
       document.removeEventListener("visibilitychange", focus);
     };
@@ -155,8 +159,8 @@ export default function UnitPage() {
     // Legacy UUID links and outdated words: show the one readable URL in the address bar.
     if (window.location.pathname.replace(/\/+$/, "") !== canonicalPath) window.history.replaceState(window.history.state, "", canonicalPath + window.location.search + window.location.hash);
     const unitType = arabicField(unit.unit_type);
-    const title = fitTitle(unitTitle(unitType, unit.bedrooms_text, unit.area_sqm, unit.project_name, unit.starting_price));
-    const description = `${unitType} في ${unit.project_name} بسعر يبدأ من ${formatPrice(unit.starting_price)} جنيه. اعرف المساحة وخطة السداد والتشطيب.`;
+    const title = fitTitle(unitTitle(unitType, unit.bedrooms_text, unit.area_sqm, unit.project_name, brainLinked ? null : unit.starting_price));
+    const description = brainLinked ? `${unitType} في ${unit.project_name}. راجع تفاصيل الوحدة والسعر الحالي وخطة السداد.` : `${unitType} في ${unit.project_name} بسعر يبدأ من ${formatPrice(unit.starting_price)} جنيه. اعرف المساحة وخطة السداد والتشطيب.`;
     document.title = title;
     setMeta('meta[name="description"]', "content", description);
     setMeta('link[rel="canonical"]', "href", pageUrl);

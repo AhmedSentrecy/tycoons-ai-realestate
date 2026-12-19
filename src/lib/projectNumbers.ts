@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { numbersFaqReport, SALES_FACTS_PUBLIC_COLUMNS, cairoDay, type NumbersFaqItem } from "../../netlify/functions/_numbers-faq.cjs";
 import { brainLinked } from "./brainLinked";
+import { watchEvidence } from "./evidenceRefresh";
 import type { InventoryUnit } from "./inventory";
 import { currentUnitDetails } from "./unitPaymentQuote";
 import { projectExpertCard } from "./projectExperts";
@@ -45,12 +46,14 @@ function useReviewedProject(unit?: InventoryUnit) {
       }).catch(() => { if (!request.signal.aborted) setSnapshot(null); });
     };
     refresh();
+    const unwatch = watchEvidence(refresh);
     window.addEventListener("offline", clear);
     window.addEventListener("online", refresh);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       pending?.abort();
+      unwatch();
       window.removeEventListener("offline", clear);
       window.removeEventListener("online", refresh);
       window.removeEventListener("focus", refresh);

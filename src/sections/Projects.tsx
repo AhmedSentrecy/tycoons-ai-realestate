@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { BedDouble, Ruler, KeyRound, MessageCircle, ChevronRight, ChevronLeft } from "lucide-react";
 import { projects as defaultProjects } from "@/data/projects";
 import type { Project } from "@/data/projects";
+import { watchEvidence } from "@/lib/evidenceRefresh";
 import { brainLinked } from "@/lib/brainLinked";
 import { loadHomepageLaunches } from "@/lib/homepageLaunches";
 import DeveloperLogo from "@/components/DeveloperLogo";
@@ -33,11 +34,13 @@ export default function Projects() {
       }).catch(() => undefined);
     };
     reload();
+    const unwatch = watchEvidence(reload);
     const events = brainLinked ? ["focus", "offline", "online"] : [];
     for (const name of events) window.addEventListener(name, reload);
     if (brainLinked) document.addEventListener("visibilitychange", reload);
     return () => {
       turn++;
+      unwatch();
       for (const name of events) window.removeEventListener(name, reload);
       document.removeEventListener("visibilitychange", reload);
     };

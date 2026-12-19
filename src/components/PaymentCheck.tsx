@@ -1,11 +1,27 @@
 import { useEffect, useRef, useState } from "react";
+import { watchEvidence } from "@/lib/evidenceRefresh";
 import type { InventoryUnit } from "@/lib/inventory";
 import { resolveUnitPayment, type UnitPaymentQuote } from "@/lib/unitPaymentQuote";
 
 export default function PaymentCheck({ unit }: { unit: InventoryUnit }) {
   const [state, setState] = useState<"idle" | "checking" | "failed" | UnitPaymentQuote>("idle");
   const pending = useRef<AbortController | null>(null);
-  useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => {
+    const hide = () => {
+      pending.current?.abort();
+      pending.current = null;
+      setState("idle");
+    };
+    const unwatch = watchEvidence(hide);
+    window.addEventListener("offline", hide);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      pending.current?.abort();
+      unwatch();
+      window.removeEventListener("offline", hide);
+      document.removeEventListener("visibilitychange", hide);
+    };
+  }, []);
   useEffect(() => {
     if (typeof state === "string") return;
     const reset = () => setState("idle");
@@ -24,7 +40,7 @@ export default function PaymentCheck({ unit }: { unit: InventoryUnit }) {
     setState("checking");
     const answer = await resolveUnitPayment(unit, controller.signal);
     if (!controller.signal.aborted) setState(answer ?? "failed");
-    pending.current = null;
+    if (pending.current === controller) pending.current = null;
   }
 
   return (
