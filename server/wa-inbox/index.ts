@@ -3341,7 +3341,7 @@ async function importUpdates() {
   const freshIds = logs.filter(log => log.status !== "error" || text(log.error).startsWith("reader_units_pending:"))
     .map((log) => Number(log.id)).filter((id) => !seen.has(id)).slice(-UPDATE_MESSAGES_PER_RUN);
   const fresh = (await inParallel(chunksOf(freshIds, 100), async (chunk) => {
-    const { data, error } = await db.from("wa_message_log").select("id,created_at,group_name,status,error,ai_updates").in("id", chunk).order("id");
+    const { data, error } = await db.from("wa_message_log").select(localBrain?"id,source_sent_at,group_name,status,error,ai_updates":"id,created_at,group_name,status,error,ai_updates").in("id", chunk).order("id");
     fail(error);
     return (data ?? []) as Json[];
   })).flat();
@@ -3368,7 +3368,7 @@ async function importUpdates() {
         const project = NO_NAME_KEYS.has(aliasKey(name)) ? null
           : (aliased ? projects.find((row) => row.id === aliased) : null) ?? matchProject(projects, name, text(item.developer));
         rows.push({
-          message_log_id: Number(log.id), message_date: log.created_at, source_group: text(log.group_name).slice(0, 300) || null,
+          message_log_id: Number(log.id), message_date: localBrain ? log.source_sent_at ?? null : log.created_at, source_group: text(log.group_name).slice(0, 300) || null,
           project_name: name, developer: text(item.developer).slice(0, 300) || null, project_id: project?.id ?? null, update_type: type,
           down_payment_text: text(item.down_payment_text).slice(0, 100) || null, installments_text: text(item.installments_text).slice(0, 100) || null,
           delivery_text: text(item.delivery_text).slice(0, 200) || null, finishing: text(item.finishing).slice(0, 200) || null,
@@ -3417,6 +3417,25 @@ async function supersedeOld(partial?: Set<number>): Promise<number> {
   return old.length;
 }
 
+// Bind local news approval to the exact proposal and source shown in this
+// inbox. Never promote a generic project update to an offer by default.
+async function attachNewsProofs(items: Json[]) {
+  const news=items.filter(row=>row.status==="pending" && row.update_type==="other");
+  for(const row of news)row.news_review=null;
+  const fields=["summary_ar","headline_ar","details","project_id","project_name","developer",
+    "message_date","message_log_id","source_group","valid_until"];
+  for(const page of chunksOf(news,200)){
+    const {data,error}=await db.rpc("wa_review_news",{p_ids:page.map(row=>row.id)});
+    fail(error);
+    const byId=new Map(((data??[]) as Json[]).map(value=>[text(value.id),value]));
+    for(const row of page){
+      const proof=byId.get(text(row.id));
+      if(proof && fields.every(field=>row[field]===proof[field]) &&
+         /^[a-f0-9]{64}$/.test(text(proof.fingerprint)))row.news_review=proof.fingerprint;
+    }
+  }
+}
+
 /** «تحديثات المشاريع»: the newest pending update per project + type, with the project's current values. */
 async function updatesList(body: Json) {
   const imported = await importUpdates();
@@ -3429,6 +3448,7 @@ async function updatesList(body: Json) {
   // Launches, offers and price changes first (top priority, Dec 2026), newest first inside each half.
   const items: Json[] = ((data ?? []) as Json[]).map((row): Json => ({ ...row, hot: HOT_UPDATE_TYPES.includes(text(row.update_type)) }))
     .sort((a, b) => Number(b.hot) - Number(a.hot));
+  if(localBrain)await attachNewsProofs(items);
   const ids = [...new Set(items.map((row) => text(row.project_id)).filter(Boolean))];
   const projects: Record<string, Json> = {};
   for (let i = 0; i < ids.length; i += 200) {
@@ -3853,8 +3873,17 @@ async function updatesLink(user: AdminUser, body: Json) {
  * nothing to change on the page (offer, launch, price change) is just marked as seen.
  */
 async function updatesApply(user: AdminUser, body: Json) {
+  if(localBrain && (user.role!=="owner" || body.auto===true))throw new HttpError(403,"individual_owner_review_required");
   const row = await loadUpdate(body.id);
   if (text(row.status) !== "pending") throw new HttpError(409, "already_decided");
+  if(localBrain && (row.update_type==="other" || body.news_review!==undefined)) {
+    if(row.update_type!=="other" || !/^[a-f0-9]{64}$/.test(text(body.news_review)) || body.offer ||
+       Object.keys(body.values??{}).length)throw new HttpError(409,"news_review_required");
+    const {data,error}=await db.rpc("wa_apply_reviewed_news",{
+      p_update:row.id,p_actor:user.id,p_fingerprint:body.news_review});
+    if(error || !data?.fact)throw new HttpError(409,"news_source_changed");
+    return {ok:true,changed:[],offer:null,reviewed_news:true};
+  }
   const projectId = text(row.project_id);
   if (!projectId) throw new HttpError(400, "project_required");
   const { data: project, error } = await db.from("projects").select("id,name,down_payment_text,installments_text,delivery_text,finishing").eq("id", projectId).maybeSingle();

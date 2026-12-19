@@ -590,8 +590,8 @@ export const adminApi = {
   waUpdatesLink: (token: string, id: number, projectId: string) =>
     call<{ ok: boolean; linked: number; remembered: boolean }>("updates_link", { id, project_id: projectId }, token, WA_INBOX_API),
   /** «طبّق على المشروع»: the stated payment / delivery / finishing become the project's (empty fields keep the current value). */
-  waUpdatesApply: (token: string, id: number, values: Partial<Record<WaUpdateField, string>>, offer?: WaOfferInput) =>
-    call<{ ok: boolean; changed: string[]; offer: WaProjectOffer | null }>("updates_apply", { id, values, ...(offer ? { offer } : {}) }, token, WA_INBOX_API),
+  waUpdatesApply: (token: string, id: number, values: Partial<Record<WaUpdateField, string>>, offer?: WaOfferInput, newsReview?: string | null) =>
+    call<{ ok: boolean; changed: string[]; offer: WaProjectOffer | null }>("updates_apply", { id, values, ...(offer ? { offer } : {}), ...(newsReview ? {news_review:newsReview} : {}) }, token, WA_INBOX_API),
   /** «العروض المنشورة»: live offers / launches / price changes shown on the site. */
   waOffers: (token: string) => call<{ offers: WaProjectOffer[]; projects: Record<string, { id: string; name: string; developer: string | null; slug: string | null }> }>("offers_list", {}, token, WA_INBOX_API),
   waOfferSave: (token: string, id: number, offer: WaOfferInput) => call<{ ok: boolean; offer: WaProjectOffer }>("offers_save", { id, ...offer }, token, WA_INBOX_API),
@@ -665,6 +665,7 @@ export type WaUpdateStatus = "pending" | "applied" | "ignored";
 export type WaUpdateType = "payment_plan" | "offer" | "delivery" | "finishing" | "price_change" | "launch" | "other";
 export type WaUpdateField = "down_payment_text" | "installments_text" | "delivery_text" | "finishing";
 export interface WaProjectUpdate {
+  news_review?: string | null;
   /** Launch / offer / price change: top priority (shown first, red mark). */
   hot?: boolean;
   id: number;
