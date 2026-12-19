@@ -14,6 +14,10 @@ begin
      (old.starting_price is distinct from new.starting_price
       or to_jsonb(old)->>'project_id' is distinct from to_jsonb(new)->>'project_id'
       or to_jsonb(old)->>'phase' is distinct from to_jsonb(new)->>'phase'
+      or old.price_source_type is distinct from new.price_source_type
+      or old.price_source_date is distinct from new.price_source_date
+      or exists(select 1 from unnest(array['project_name','developer','unit_type','area_sqm','bedrooms_text']) as f
+          where to_jsonb(old)->f is distinct from to_jsonb(new)->f)
       or (old.price_valid_until is not null and (new.price_valid_until is null or new.price_valid_until>old.price_valid_until))
       or old.availability_status is distinct from new.availability_status)
      and (new.price_confirmed_at is null or new.price_confirmed_at is not distinct from old.price_confirmed_at) then

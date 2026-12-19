@@ -86,7 +86,9 @@ begin
     created_by,status,reviewed_by,reviewed_at,result)
     values('unit',op->>'op',target,item.project_id,'Reviewed inbox unit',p_ops,
       case when prior.id is not null then to_jsonb(prior) end,
-      p_actor,'approved',p_actor,now(),outcome);
+      p_actor,'approved',p_actor,now(),coalesce(outcome,'{}'::jsonb)||jsonb_build_object('price_review',
+        jsonb_build_object('origin','inbox','source','developer','source_date',evidence,
+          'amount',item.starting_price::text,'item',p_item::text)));
   update public.wa_unit_inbox set status='approved',decided_by=p_actor,decided_at=now(),
     result_unit_id=target,updated_at=now() where id=p_item;
   return jsonb_build_object('unit_id',target);

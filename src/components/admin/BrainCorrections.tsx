@@ -14,6 +14,7 @@ const labels:Record<string,string>={
   phase:"المرحلة",delivery_text:"الاستلام",unit_types:"الأنواع",source_ref:"مرجع الدليل",years:"سنوات السداد",
   valid_from:"سارية من",method:"الطريقة",down_payment_pct:"المقدم الأول ٪",installments:"أقساط",
   deposit:"مقدم",deferred:"دفعة لاحقة",pct:"النسبة ٪",due_month:"الشهر من التعاقد",
+  area_sqm:"المساحة بالمتر",bedrooms_text:"الغرف",
   id:"المعرّف",project_name:"المشروع",unit_type:"النوع",price:"السعر بالجنيه",status:"الحالة",plan:"الخطة",schedule:"الدفعات",
   price_valid_until:"السعر صالح حتى",price_source_type:"مصدر السعر",sourceType:"المصدر",price_source_date:"تاريخ المصدر",sourceDate:"تاريخ المصدر",
   name:"الاسم",alias:"الاسم البديل",spoken:"النطق",details:"التفاصيل",position:"الترتيب",source_type:"المصدر",confirmed_at:"تاريخ التأكيد",
@@ -21,6 +22,8 @@ const labels:Record<string,string>={
   conflict:"متعارضة",visible:"صالحة للقراءة",hidden:"محجوبة",needs_confirmation:"تحتاج تأكيد",active:"نشطة",
   owner:"المالك",developer:"المطور",confirmed:"معتمدة",expired:"مسحوبة",proposed:"مقترحة"
 };
+type PriceRecord={id:string;reviewed:string;origin:"inbox"|"owner";item:string|null;
+  source:"developer"|"owner";amount:string;previous:string|null;source_date:string};
 type Name={id:string;code:string;name:string;alias:string;spoken?:string;project?:string};
 type Plan={id:string;label:string|null;status:string};
 const factStates:Record<string,string>={all:"كل الحالات",visible:"صالحة للقراءة",conflict:"متعارضة",pending:"معلّقة",expired:"منتهية",unverified:"غير موثّقة"};
@@ -46,7 +49,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
   const [projects,setProjects]=useState<AdminProject[]>([]);
   const [units,setUnits]=useState<AdminUnit[]>([]);
   const [plans,setPlans]=useState<Plan[]>([]);
-  const [windowState,setWindowState]=useState<{unit:string;state:string;phase:string|null;delivery:string|null}|null>(null);
+  const [windowState,setWindowState]=useState<{unit:string;state:string;phase:string|null;delivery:string|null;prices:PriceRecord[]}|null>(null);
   const [names,setNames]=useState<Name[]>([]);
   const [phases,setPhases]=useState<{id:string;name:string}[]>([]);
   const [facts,setFacts]=useState<Fact[]>([]);
@@ -113,9 +116,9 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
     try {
       if(!preview)setPreview(await adminApi.brainReview<Preview>(token,"inspect",input));
       else {
-        const result=await adminApi.brainReview<{run?:string}>(token,"apply",input,{approved:true,fingerprint:preview.fingerprint});
+        const result=await adminApi.brainReview<{run?:string;receipt?:string}>(token,"apply",input,{approved:true,fingerprint:preview.fingerprint});
         notifyEvidenceChange();
-        notify("اتحفظ التغيير في المصدر المحلي"+(result.run?" · مرجع المزامنة "+result.run:""));reload();
+        notify("اتحفظ التغيير في المصدر المحلي"+(result.receipt?" · مراجعة السعر "+result.receipt:"")+(result.run?" · مرجع المزامنة "+result.run:""));reload();
       }
     } catch {setPreview(null);setError("تعذّر تأكيد التغيير. راجع المصدر والنطاق والتاريخ وحدّث البيانات.");}
     finally {setBusy(false);}
@@ -212,6 +215,16 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
         {unitId&&<div role="status" className="break-words rounded-xl bg-slate-50 p-3 sm:col-span-2">
           {!state?"جاري التحقق من حالة الوحدة…":<>
             <p>المرحلة · {state.phase||"غير محددة"} · الاستلام · {state.delivery||"غير محدد"}</p>
+            {state.prices?.length>0&&<details className="mt-2 rounded-lg bg-white p-2">
+              <summary className="cursor-pointer font-bold">آخر مراجعات السعر · {state.prices.length}</summary>
+              <p>آخر ١٠ تصحيحات موثقة هنا بتوقيت القاهرة. الأرقام السابقة للمراجعة فقط. السعر الحالي يخضع للتحقق عند كل قراءة.</p>
+              {state.prices.map(row=><article key={row.id} className="mt-2 border-t py-2">
+                <b>مراجعة {row.id} · {row.reviewed}</b>
+                <p>قبل {row.previous||"غير مسجّل"} · بعد {row.amount} جنيه</p>
+                <p>المصدر {labels[row.source]} · {row.source_date}</p>
+                <p>{row.origin==="inbox"?"قراءة مطوّر معتمدة · السجل "+row.item:"اعتماد مباشر من المالك"}</p>
+              </article>)}
+            </details>}
             {state.state==="settled"?<p>نطاق السعر نهائي. اعتماد البيانات له مراجعة مستقلة.</p>:
               <p className="text-amber-900">{state.state==="unsettled_price"?
               "طرح قائم أو سعر غير نهائي. مبلغ حجز الطرح منفصل عن المقدم. السعر والقسط وتأكيد الخطة متوقفين.":
