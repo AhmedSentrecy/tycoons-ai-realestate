@@ -1,4 +1,5 @@
 "use strict";
+const brainPages = require("../lib/brain/server-pages.cjs");
 const { correctIcityGuide } = require("./_icity-guide.cjs");
 
 const {
@@ -104,6 +105,7 @@ async function fetchEditorialExtras(article) {
 
 // Live launches for the area / developer boxes (a failed read leaves the box out).
 function fetchLaunchOffers() {
+  if (brainPages.linked()) return Promise.resolve([]);
   return fetchRest("project_offers", { select: "project_id,kind,title_ar,valid_until,active,details", kind: "eq.launch", active: "eq.true", limit: "100" });
 }
 
@@ -224,10 +226,10 @@ exports.handler = async function handler(event) {
         fetchProjectsMeta({ strict: type === "project" }),
         fetchDevelopers(),
       ]);
-      // Collection/project HTML is only an identity shell while Brain is linked:
-      // it must not replay a price or plan that has not been re-verified for this
-      // response. The one-unit route below performs its own live verification.
-      const units = type === "unit" ? fetchedUnits : serverPageUnits(fetchedUnits);
+      // Preserve the identity-only fallback for unproven rows. A unit
+      // page also requires its own fresh MCP payment check below.
+      const units = type === "unit" || fetchedUnits.every(brainPages.checkedUnit)
+        ? fetchedUnits : serverPageUnits(fetchedUnits, brainPages.linked());
       const projects = groupProjects(units, projectsMeta);
       setLiveApartmentAreas(projects);
       if (type === "home") {
@@ -239,20 +241,21 @@ exports.handler = async function handler(event) {
       if (type === "price-index") html = renderPriceIndex(projects, lang);
       if (type === "author") html = renderAuthorPage(projects);
       if (type === "launches") {
-        const offers = process.env.TYCOONS_BRAIN_URL ? [] : await fetchRest("project_offers", { select: "project_id,kind,title_ar,body_ar,valid_until,created_at,updated_at,active,details", active: "eq.true", order: "created_at.desc", limit: "200" });
+        const offers = brainPages.linked() ? await brainPages.reviewedOffers(projects) : await fetchRest("project_offers", { select: "project_id,kind,title_ar,body_ar,valid_until,created_at,updated_at,active,details", active: "eq.true", order: "created_at.desc", limit: "200" });
         html = renderLaunches(projects, offers);
       }
       if (type === "project") {
         const hasCanonicalProject = projectsMeta.some((project) =>
           String(project.slug || "").trim() === slug);
         const projectRow = projectsMeta.find((project) => String(project.slug || "").trim() === slug);
-        const recent = projectRow?.id
+        const recent = !brainPages.linked() && projectRow?.id
           ? await fetchRest("published_editorial_articles", { select: "*", project_id: `eq.${projectRow.id}`, language: `eq.${lang}`, order: "published_at.desc", limit: "5" })
           : [];
         // A writing-tool project guide becomes this page's own guide (title, H1, sections, FAQ);
         // otherwise the newest article is embedded under the page as before.
         const project = projects.find((item) => item.slug === slug);
-        if (project) attachPublishedGuides([project], recent, project.units?.length ? new Set([String(project.id)]) : new Set());
+        if (project && brainPages.linked()) project.reviewed = await brainPages.reviewedFacts(project);
+        if (project && !brainPages.linked()) attachPublishedGuides([project], recent, project.units?.length ? new Set([String(project.id)]) : new Set());
         const article = recent.find((item) => !isProjectGuideArticle(item)) || null;
         // A project row saved without a slug still has live units grouped under a slug built from
         // its name. The directory links that slug, so render it instead of returning a 404.
@@ -267,7 +270,7 @@ exports.handler = async function handler(event) {
         if (canonical && `/units/${slug}` !== canonical) {
           return { statusCode: 301, headers: { ...CACHE_HEADERS, location: canonical }, body: "" };
         }
-        const check = unit ? await fetchMcpPayment(unit) : null;
+        const check = unit ? await fetchMcpPayment(brainPages.originalUnit(unit)) : null;
         if (unit && !check?.listingVerified) throw new Error("Unit verification unavailable");
         if (unit) {
           // Don't fall back to older project descriptions or old unit plans.
@@ -317,6 +320,9 @@ exports.handler = async function handler(event) {
         body: notFound(lang),
       };
     }
+    if (brainPages.linked() && ["launches","unit","project"].includes(type)) {
+      html = html.replace("</head>", '<script type="module" src="/widget/verified-page.js"></script></head>');
+    }
     return {
       statusCode: 200,
       headers: {
@@ -330,7 +336,7 @@ exports.handler = async function handler(event) {
       body: html,
     };
   } catch (error) {
-    console.error("[seo-page]", error);
+    console.error("[seo-page]", brainPages.linked() ? "verified read unavailable" : error);
     return {
       statusCode: 503,
       headers: {

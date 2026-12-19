@@ -1,5 +1,6 @@
 "use strict";
 const { fillPriceTokens } = require("./_price-tokens.cjs");
+const brainPages = require("../lib/brain/server-pages.cjs");
 const { unitPlan } = require("./_project-showcase.cjs");
 const { publicUnit, hasInstallmentPrice, mean, uniqueUnits, unitInquiry, canonicalProjectSlug } = require("./_inventory-facts.cjs");
 const { plansHtml, plansSentence, hasDiscountedPlan, projectPlanText } = require("./_payment-plans.cjs");
@@ -548,6 +549,7 @@ async function fetchUnits() {
     "brochure_url",
     "created_at",
     "last_updated_at",
+    ...(brainPages.linked() ? ["phase", "price_source_type", "price_source_date", "price_valid_until"] : []),
   ].join(",");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8500);
@@ -570,11 +572,11 @@ async function fetchUnits() {
       if (!response.ok) throw new Error(`inventory ${response.status}`);
       const page = await response.json();
       if (!Array.isArray(page)) throw new Error("inventory invalid");
-      rows.push(...page.map(publicUnit));
+      rows.push(...page);
       if (page.length < 1000) break;
     }
-    if (!rows.length) throw new Error("inventory empty");
-    return rows;
+    if (!rows.length && !brainPages.linked()) throw new Error("inventory empty");
+    return brainPages.linked() ? await brainPages.reviewedRows(rows) : rows.map(publicUnit);
   } finally {
     clearTimeout(timer);
   }
@@ -614,7 +616,7 @@ let developersCache = { rows: null, fetchedAt: 0 };
 // at the URL that redirects to it (audit SEO-04, Oct 2026).
 const DEVELOPER_PUBLIC_SLUGS = { "people-places": "people-and-places" };
 async function fetchDevelopers() {
-  if (developersCache.rows && Date.now() - developersCache.fetchedAt < 60 * 60 * 1000) return developersCache.rows;
+  if (!brainPages.linked() && developersCache.rows && Date.now() - developersCache.fetchedAt < 60 * 60 * 1000) return developersCache.rows;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6000);
   try {
@@ -631,9 +633,14 @@ async function fetchDevelopers() {
     const rows = await response.json();
     if (!Array.isArray(rows)) throw new Error("developers invalid");
     const publicRows = rows.map((row) => (DEVELOPER_PUBLIC_SLUGS[row.slug] ? { ...row, slug: DEVELOPER_PUBLIC_SLUGS[row.slug] } : row));
-    developersCache = { rows: publicRows, fetchedAt: Date.now() };
-    return publicRows;
+    const visible = brainPages.linked() ? publicRows.map(row => ({
+      name: row.name, name_ar: row.name_ar, slug: row.slug, parent_slug: row.parent_slug, aliases: row.aliases,
+      logo_path: row.logo_path, logo_on_dark: row.logo_on_dark,
+    })) : publicRows;
+    developersCache = { rows: visible, fetchedAt: Date.now() };
+    return visible;
   } catch {
+    if (brainPages.linked()) { developersCache = { rows: [], fetchedAt: 0 }; return []; }
     return developersCache.rows || [];
   } finally {
     clearTimeout(timer);
@@ -667,7 +674,7 @@ function logoBadge(logo, height = 28) {
 }
 
 async function fetchProjectsMeta({ strict = false } = {}) {
-  if (projectsCache.projects && Date.now() - projectsCache.fetchedAt < 60 * 60 * 1000) return projectsCache.projects;
+  if (!brainPages.linked() && projectsCache.projects && Date.now() - projectsCache.fetchedAt < 60 * 60 * 1000) return projectsCache.projects;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8500);
   try {
@@ -679,9 +686,13 @@ async function fetchProjectsMeta({ strict = false } = {}) {
     if (!response.ok) throw new Error(`projects ${response.status}`);
     const rows = await response.json();
     if (!Array.isArray(rows)) throw new Error("projects invalid");
+    if (brainPages.linked()) return rows.map(row => ({
+      ...row, targeting: {}, down_payment_text: "", installments_text: "",
+    }));
     projectsCache = { projects: rows, fetchedAt: Date.now() };
     return rows;
   } catch (error) {
+    if (brainPages.linked()) throw error;
     if (projectsCache.projects) return projectsCache.projects;
     if (strict) throw error;
     return [];
@@ -724,6 +735,8 @@ function groupProjects(units, projectsMeta = []) {
   }
   for (const unit of uniqueUnits(units)) {
     const meta = unit.project_id ? metaById.get(unit.project_id) : null;
+    if (brainPages.linked() && (!meta || unit.project_id !== meta.id || unit.project_name !== meta.name ||
+        unit.developer !== meta.developer || grouped.get(meta.slug)?.id !== meta.id)) continue;
     if (meta) {
       grouped.get(meta.slug).units.push(unit);
       continue;
@@ -1461,7 +1474,7 @@ function renderProject(projects, slug, lang, article = null) {
   // The browser verifies live commercial terms through Brain. Until that
   // succeeds the server response carries identity only: no cached price,
   // marketing offer, payment term or Offer structured data can leak first.
-  if (process.env.TYCOONS_BRAIN_URL) {
+  if (brainPages.linked() && !brainPages.checkedProject(project)) {
     const title = project.name;
     const description = [project.name, project.developer,
       ar ? "بنتأكد من الأسعار والتوافر وقت عرض الصفحة." : "Prices and availability are verified when the page opens."]
@@ -1491,7 +1504,8 @@ function renderProject(projects, slug, lang, article = null) {
       ? `الأسعار الظاهرة بتبدأ من ${formatPrice(minPrice, lang)} وبتوصل إلى ${formatPrice(maxPrice, lang)} عبر ${units.length} خيار.`
       : `Currently listed prices range from ${formatPrice(minPrice, lang)} to ${formatPrice(maxPrice, lang)} across ${units.length} options.`)
     : (ar ? "لا توجد أسعار تفصيلية منشورة حاليًا." : "No detailed prices are currently published.");
-  const localizedContent = localizedProjectContent(project,lang);
+  const verified = brainPages.checkedProject(project);
+  const localizedContent = verified ? null : localizedProjectContent(project,lang);
   // Written guides say the starting price with a token, filled from the live units here as on the
   // static pages ("{{min_price}}" -> "5,845,000"), so the copy never goes stale.
   // Dec 2026: more tokens (per unit type, price per m², live price sentences) and the developer-price date
@@ -1500,13 +1514,13 @@ function renderProject(projects, slug, lang, article = null) {
   const fillDated = (value) => fillPriceTokens(value, project.units, { lang, dated: true });
   // The project carries its own full written guide: don't repeat an older embedded guide,
   // the developer bio, or a "no units" notice under it.
-  const ownGuide = hasIndexableContent(project, lang);
+  const ownGuide = !verified && hasIndexableContent(project, lang);
   // Leaders' title pattern: project + intent words + year + "from" price, Western digits.
   const minM = millions(minPrice);
-  const defaultTitle = ar
+  const defaultTitle = verified ? project.name + " | Tycoons" : ar
     ? `${project.name}: الأسعار وأنظمة السداد 2026${minM ? ` — من ${minM} مليون` : ""} | Tycoons`
     : `${project.name} Prices & Payment Plans 2026${minM ? ` — from EGP ${minM}M` : ""} | Tycoons`;
-  const searchContent = PROJECT_SEARCH_CONTENT[slug]?.[lang];
+  const searchContent = verified ? null : PROJECT_SEARCH_CONTENT[slug]?.[lang];
   const contentVars = { project, location, priceSummary, unitCount: units.length };
   const description = fillTokens(localizedContent?.seo_description) || searchContent?.description?.(contentVars) || (ar
     ? `${project.name} من ${project.developer} في ${location}. قارن الوحدات المتاحة والأسعار وخطط السداد والاستلام.`
@@ -1520,10 +1534,12 @@ function renderProject(projects, slug, lang, article = null) {
     ...(developerHasPage ? [{ name: project.developer, path: `/${lang}/developers/${slugify(project.developer)}` }] : []),
     { name: project.name, path },
   ];
-  const message = encodeURIComponent(
+  const message = encodeURIComponent(verified ? [project.name, SITE_URL+path].join("\n") :
     `Hello Tycoons Investments,\nI am interested in this project:\n\nProject: ${project.name}\nDeveloper: ${project.developer}\nLocation: ${location}\nStarting price: ${formatPrice(projectMinPrice(project), "en")}\nStatus: Available\n\nURL: ${SITE_URL}${path}\n\nPlease send me available options and details.\n\nSource: project_page\nPage: ${SITE_URL}${path}`,
   );
-  const extraSections = localizedContent?.article_sections?.length
+  const extraSections = verified
+    ? (ar ? project.reviewed.map(f => `<section><h2>معلومة موثّقة عن المشروع</h2><p>${escapeHtml(f.statement)}</p></section>`).join("") : "")
+    : localizedContent?.article_sections?.length
     ? renderLocalizedSections(localizedContent.article_sections,{escapeHtml,replaceTokens:fillTokens,replaceText:fillDated})
     : (searchContent?.sections?.(contentVars) || [])
     .map(([heading, text]) => `<section><h2>${escapeHtml(heading)}</h2><p>${escapeHtml(text)}</p></section>`)
@@ -1531,12 +1547,12 @@ function renderProject(projects, slug, lang, article = null) {
   const projectFaq = localizedContent?.faq?.length?localizedContent.faq.map((item)=>[fillTokens(item.question),fillDated(item.answer)]):(searchContent?.faq?.(contentVars) || []);
   const visibleProjectFaq = localizedContent?.article_sections?.some((section) => /أسئلة شائعة|frequently asked|\bfaq\b/i.test(String(section.heading || ""))) ? [] : projectFaq;
   // English only: the Arabic project page is the pre-rendered one (scripts/lib/data-pages.cjs), which adds this block itself.
-  const showcase = ar ? "" : showcaseHtml({
+  const showcase = verified || ar ? "" : showcaseHtml({
     slug: project.slug, lang, units,
     images: [...new Set([project.image_url, ...clean(project.gallery_urls, "").split(","), ...project.units.map((unit) => unit.image_url)].map((url) => clean(url, "").trim()).filter(Boolean))],
   });
   const body = `<main><p class="crumbs">${crumbs.map((item) => `<a href="${item.path}">${escapeHtml(item.name)}</a>`).join(" / ")}</p>
-  <section class="hero">${logoBadge(projectLogo(project), 40)}<span class="eyebrow">${escapeHtml(project.developer)} · ${escapeHtml(location)}</span><h1>${escapeHtml(localizedContent?.h1 || (ar && PROJECT_NAMES_AR[project.slug]?.h1) || project.name)}</h1><p class="lead">${escapeHtml(description)}</p>
+  <section class="hero">${logoBadge(projectLogo(project), 40)}<span class="eyebrow">${escapeHtml(project.developer)} · ${escapeHtml(location)}</span><h1>${escapeHtml(localizedContent?.h1 || (!verified && ar && PROJECT_NAMES_AR[project.slug]?.h1) || project.name)}</h1><p class="lead">${escapeHtml(description)}</p>
   ${image ? `<img ${heroSrcAttrs(image, 960)} alt="${escapeHtml(`${project.name} — ${location}`)}" width="960" height="540" style="width:100%;max-height:460px;object-fit:contain;background:#0d1f18;border-radius:20px" fetchpriority="high">` : ""}
   <div class="facts">${hasUnits ? `<div class="fact"><small>${ar ? "يبدأ من" : "Starting from"}</small><strong>${escapeHtml(formatPrice(minPrice, lang))}</strong></div>
   <div class="fact"><small>${ar ? "أعلى سعر ظاهر" : "Highest listed price"}</small><strong>${escapeHtml(formatPrice(projectMaxPrice(project), lang))}</strong></div>
@@ -1544,7 +1560,7 @@ function renderProject(projects, slug, lang, article = null) {
   <div class="fact"><small>${ar ? "آخر تحديث" : "Last updated"}</small><strong>${escapeHtml(formatDate(updated, lang))}</strong></div></div>
   <a class="cta" href="https://wa.me/${WHATSAPP_NUMBER}?text=${message}">${ar ? "اسأل عن المشروع" : "Ask about the project"}</a></section>${showcase ? `<div style="margin:28px 0 8px;border-radius:24px;overflow:clip">${showcase}</div><script src="/showcase.js" defer></script>` : ""}${extraSections}
   ${ownGuide && article && article.slug ? `<p><a href="${lang === "en" ? "/en" : ""}/guides/${escapeHtml(article.slug)}/">${escapeHtml(article.title)}</a></p>` : ""}${!ownGuide && article && article.body_markdown ? `<section id="article"><span class="eyebrow">${ar ? "دليل Tycoons — تمت مراجعته قبل النشر" : "Tycoons guide — reviewed before publication"}</span><h2>${escapeHtml(article.title)}</h2>${article.excerpt ? `<p class="lead">${escapeHtml(article.excerpt)}</p>` : ""}${priceDateNoteHtml({ markdown: article.body_markdown, reviewedAt: article.reviewed_at, ar, unitsHref: hasUnits ? "#units" : "" })}${renderSafeMarkdown(publicEditorialMarkdown(article.body_markdown, ar), { liveUnitIds: liveUnitIdsOf(projects) })}</section>` : ""}
-  ${(() => { const info = developerHasPage ? developerInfo(project.developer) : null; const about = info && (ar ? info.about_ar : info.about_en); if (ownGuide) return info ? `<p><a href="/${lang}/developers/${escapeHtml(info.slug)}">${ar ? `كل مشاريع ${escapeHtml(info.name_ar || info.name)}` : `All projects by ${escapeHtml(info.name)}`}</a></p>` : ""; return about ? `<section><h2>${ar ? `عن المطور: ${escapeHtml(info.name_ar || info.name)}` : `About the developer: ${escapeHtml(info.name)}`}</h2><p>${escapeHtml(about)}</p><p><a href="/${lang}/developers/${escapeHtml(info.slug)}">${ar ? "كل مشاريع المطور" : "All projects by this developer"}</a></p></section>` : ""; })()}
+  ${(() => { const info = developerHasPage ? developerInfo(project.developer) : null; const about = info && (ar ? info.about_ar : info.about_en); if (verified || ownGuide) return info ? `<p><a href="/${lang}/developers/${escapeHtml(info.slug)}">${ar ? `كل مشاريع ${escapeHtml(info.name_ar || info.name)}` : `All projects by ${escapeHtml(info.name)}`}</a></p>` : ""; return about ? `<section><h2>${ar ? `عن المطور: ${escapeHtml(info.name_ar || info.name)}` : `About the developer: ${escapeHtml(info.name)}`}</h2><p>${escapeHtml(about)}</p><p><a href="/${lang}/developers/${escapeHtml(info.slug)}">${ar ? "كل مشاريع المطور" : "All projects by this developer"}</a></p></section>` : ""; })()}
   ${!hasUnits && ownGuide ? "" : `<h2 id="units">${ar ? "الوحدات المتاحة" : "Available units"}</h2>`}${
     hasUnits
       ? `<div class="table"><table><thead><tr><th>${ar ? "النوع" : "Type"}</th><th>${ar ? "الغرف / المساحة" : "Beds / area"}</th><th>${ar ? "السعر" : "Price"}</th><th>${ar ? "سعر المتر" : "Per m²"}</th><th>${ar ? "المقدم" : "Down payment"}</th><th>${ar ? "التقسيط" : "Installments"}</th><th>${ar ? "الاستلام" : "Delivery"}</th></tr></thead><tbody>
@@ -1559,19 +1575,19 @@ function renderProject(projects, slug, lang, article = null) {
 
   return renderPage({
     lang,
-    title: localizedContent?.seo_title || (ar && PROJECT_NAMES_AR[project.slug]?.title) || searchContent?.title?.(contentVars) || defaultTitle,
+    title: localizedContent?.seo_title || (!verified && ar && PROJECT_NAMES_AR[project.slug]?.title) || searchContent?.title?.(contentVars) || defaultTitle,
     description,
     path,
     alternatePath,
     body: body.replace("</main>", `${unitNavigation}</main>`),
     image,
-    robots: hasUnits || hasIndexableContent(project, lang)
+    robots: hasUnits || ownGuide
       ? "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"
       : "noindex,follow",
     schemas: [
       breadcrumbSchema(crumbs),
       ...buildProjectSchemas({ url: `${SITE_URL}${path}`, name: project.name, projectSlug: project.slug, location, description,
-        title: localizedContent?.seo_title || (ar && PROJECT_NAMES_AR[project.slug]?.title) || searchContent?.title?.(contentVars) || defaultTitle,
+        title: localizedContent?.seo_title || (!verified && ar && PROJECT_NAMES_AR[project.slug]?.title) || searchContent?.title?.(contentVars) || defaultTitle,
         language: lang, images: image ? [image] : [], modified: updated, units,
         articleSections: localizedContent?.article_sections?.length ? localizedContent.article_sections :
           (searchContent?.sections?.(contentVars) || []).map(([heading, paragraph]) => ({ heading, paragraphs: [paragraph] })),
@@ -1775,7 +1791,7 @@ function renderUnit(projects, unitId, lang = "ar", plans = null, payment = null)
   };
   const intro = pick(UNIT_INTRO_BANK, seed, "intro")(introVars);
 
-  const title = `${unitTypeAr} ${clean(unit.area_sqm, "")} م² في ${project.name}${priceShortAr(unit.starting_price) ? ` بـ ${priceShortAr(unit.starting_price)} جنيه` : ""} | Tycoons`;
+  const title = brainPages.linked() ? `${unitTypeAr} ${clean(unit.area_sqm, "")} م² في ${project.name} | Tycoons` : `${unitTypeAr} ${clean(unit.area_sqm, "")} م² في ${project.name}${priceShortAr(unit.starting_price) ? ` بـ ${priceShortAr(unit.starting_price)} جنيه` : ""} | Tycoons`;
   const description = `${unitTypeAr} في ${project.name} بسعر يبدأ من ${priceFmt}. اعرف المساحة وخطة السداد والتشطيب والبدائل القريبة.`;
 
   const crumbs = [
@@ -1854,7 +1870,7 @@ function renderUnit(projects, unitId, lang = "ar", plans = null, payment = null)
 
 // Area / developer pages: a box with the live launches there (links to the launch block and to /offers-and-launches).
 function collectionLaunchesHtml(projects, kind, slug, label, launchOffers) {
-  if (process.env.TYCOONS_BRAIN_URL) return "";
+  if (brainPages.linked()) return "";
   const today = new Date().toISOString().slice(0, 10);
   const wantedDeveloper = kind === "developer" ? (developerInfo(slug) ? `@${developerInfo(slug).slug}` : slug) : "";
   const items = (Array.isArray(launchOffers) ? launchOffers : [])
@@ -3343,13 +3359,13 @@ const LAUNCH_LABELS = { launch: "طرح جديد", offer: "عرض", price_change
 
 function launchCardHtml(offer, project) {
   const name = (project && (arabicProjectName(project.slug) || project.name)) || "";
-  const href = project ? `/projects/${project.slug}` : "";
+  const href = offer.unit_path || (project ? `/projects/${project.slug}` : "");
   const area = project ? areaFor(projectLocation(project)) : null;
   const d = launchDetails(offer);
-  const min = project ? projectMinPrice(project) : 0;
+  const min = project && !offer.unit_path ? projectMinPrice(project) : 0;
   const until = String(offer.valid_until || "").slice(0, 10);
   const untilText = /^\d{4}-\d{2}-\d{2}$/.test(until) ? offerDateAr(until) : "";
-  const message = encodeURIComponent(`أهلاً Tycoons، مهتم بـ${offer.kind === "launch" ? "طرح" : "عرض"} ${name}\n${clean(offer.title_ar, "")}\n${SITE_URL}${href || "/offers-and-launches"}`);
+  const message = encodeURIComponent(offer.unit_path ? [name,SITE_URL+href].join("\n") : `أهلاً Tycoons، مهتم بـ${offer.kind === "launch" ? "طرح" : "عرض"} ${name}\n${clean(offer.title_ar, "")}\n${SITE_URL}${href || "/offers-and-launches"}`);
   const start = d ? launchStart(d) : null;
   const plans = d ? launchPlans(d) : [];
   const numbers = d ? `<ul class="lnums">${start ? `<li><span>يبدأ من</span><b>${escapeHtml(moneyAr(start.price))}</b><small>${escapeHtml(start.type)} على ${escapeHtml(offerYearsAr(start.years))}</small></li>` : ""}${d.down_payment_pct ? `<li><span>المقدم</span><b>${escapeHtml(String(d.down_payment_pct))}%</b></li>` : ""}${plans.length ? `<li><span>التقسيط</span><b>لحد ${escapeHtml(offerYearsAr(plans[0].years))}</b></li>` : ""}${d.eoi?.apartment ? `<li><span>جدية الحجز</span><b>${escapeHtml(moneyAr(d.eoi.apartment))}</b>${d.eoi.refundable ? "<small>بترجع بالكامل</small>" : ""}</li>` : ""}${d.land_feddan ? `<li><span>المساحة</span><b>${escapeHtml(String(d.land_feddan))} فدان</b></li>` : ""}</ul>` : "";
@@ -3365,7 +3381,7 @@ ${clean(offer.body_ar, "") && !d ? `<p class="ltext">${escapeHtml(clean(offer.bo
 ${untilText ? `<p class="luntil">ساري لحد ${escapeHtml(untilText)}</p>` : ""}
 ${d?.prices_date ? `<p class="luntil">الأسعار من المطور بتاريخ ${escapeHtml(offerDateAr(d.prices_date))}</p>` : ""}
 ${!d && min ? `<p class="lprice">الوحدات المتاحة على الموقع تبدأ من <b>${escapeHtml(formatPrice(min, "ar"))}</b></p>` : ""}
-<div class="lcta"><a class="w" href="https://wa.me/${WHATSAPP_NUMBER}?text=${message}" rel="noopener">${offer.kind === "launch" ? "سجّل اهتمامك بالطرح" : "احجز على العرض"}</a>${href ? `<a class="go" href="${target}">${d ? "كل الأسعار والتفاصيل" : "تفاصيل المشروع"}</a>` : ""}</div></div></article>`;
+<div class="lcta"><a class="w" href="https://wa.me/${WHATSAPP_NUMBER}?text=${message}" rel="noopener">${offer.unit_path ? "استفسر عن الوحدة" : offer.kind === "launch" ? "سجّل اهتمامك بالطرح" : "احجز على العرض"}</a>${href ? `<a class="go" href="${target}">${offer.unit_path ? "تفاصيل الوحدة" : d ? "كل الأسعار والتفاصيل" : "تفاصيل المشروع"}</a>` : ""}</div></div></article>`;
 }
 
 // Questions about launches in general (FAQPage on this page); answers never promise returns.
@@ -3378,7 +3394,7 @@ const LAUNCHES_FAQ = [
 ];
 
 function renderLaunches(projects, offerRows = [], today = new Date().toISOString().slice(0, 10)) {
-  if (process.env.TYCOONS_BRAIN_URL) offerRows = [];
+  if (brainPages.linked()) offerRows = Array.isArray(offerRows) ? offerRows.filter(brainPages.checkedOffer) : [];
   const byId = new Map(projects.map((project) => [String(project.id || ""), project]));
   const live = (Array.isArray(offerRows) ? offerRows : [])
     .filter((row) => row && clean(row.title_ar, "") && row.active !== false && (!row.valid_until || String(row.valid_until).slice(0, 10) >= today))
@@ -3397,7 +3413,11 @@ function renderLaunches(projects, offerRows = [], today = new Date().toISOString
   const section = (title, note, items, id) => items.length
     ? `<section id="${id}"><h2>${escapeHtml(title)}</h2><p class="note">${escapeHtml(note)}</p><div class="lgrid">${items.map((item) => launchCardHtml(item.row, item.project)).join("")}</div></section>`
     : "";
-  const h1 = "أحدث العروض والطروحات العقارية في مصر";
+  const verified = brainPages.linked();
+  const h1 = verified ? "عروض السداد المؤكدة للوحدات" : "أحدث العروض والطروحات العقارية في مصر";
+  const reviewedIntro = offers.length
+    ? "كل عرض يخص الوحدة الموضّحة معاه. افتح تفاصيل الوحدة لمراجعة السعر وشروط السداد الحالية."
+    : "مفيش طرح عقاري أو عرض ساري دلوقتي قدرنا نأكّد بياناته للصفحة دي.";
   // Summary table first: the simplest structure for AI answers to quote (project, developer, area, kind, numbers, until).
   const summaryRows = live.map(({ row, project }) => {
     const d = launchDetails(row);
@@ -3409,24 +3429,24 @@ function renderLaunches(projects, offerRows = [], today = new Date().toISOString
       ? [start ? `من ${moneyAr(start.price)} (${offerYearsAr(start.years)})` : "", d.down_payment_pct ? `مقدم ${d.down_payment_pct}%` : "", plans.length ? `لحد ${offerYearsAr(plans[0].years)}` : ""].filter(Boolean).join("، ")
       : clean(row.title_ar, "");
     const until = String(row.valid_until || "").slice(0, 10);
-    return `<tr><th scope="row"><a href="/projects/${escapeHtml(project.slug)}${d ? "#launch" : ""}">${escapeHtml(name)}</a></th><td>${escapeHtml(devDisplayName(project.developer, "ar"))}</td><td>${escapeHtml(area.indexable ? area.ar : projectLocation(project))}</td><td>${escapeHtml(LAUNCH_LABELS[row.kind] || LAUNCH_LABELS.other)}</td><td>${escapeHtml(numbers)}</td><td>${/^\d{4}-\d{2}-\d{2}$/.test(until) ? escapeHtml(offerDateAr(until)) : row.kind === "launch" ? "الحجز مفتوح" : "لحد ما يتعلن انتهاؤه"}</td></tr>`;
+    return `<tr><th scope="row"><a href="${escapeHtml(row.unit_path || `/projects/${project.slug}${d ? "#launch" : ""}`)}">${escapeHtml(name)}</a></th><td>${escapeHtml(devDisplayName(project.developer, "ar"))}</td><td>${escapeHtml(area.indexable ? area.ar : projectLocation(project))}</td><td>${escapeHtml(LAUNCH_LABELS[row.kind] || LAUNCH_LABELS.other)}</td><td>${escapeHtml(numbers)}</td><td>${/^\d{4}-\d{2}-\d{2}$/.test(until) ? escapeHtml(offerDateAr(until)) : row.kind === "launch" ? "الحجز مفتوح" : "لحد ما يتعلن انتهاؤه"}</td></tr>`;
   }).join("");
-  const summary = live.length ? `<section id="summary"><h2>ملخص أحدث الطروحات وعروض المطورين الشهر ده</h2><div class="ltbl"><table><thead><tr><th>المشروع</th><th>المطور</th><th>المنطقة</th><th>النوع</th><th>الأرقام</th><th>لحد إمتى</th></tr></thead><tbody>${summaryRows}</tbody></table></div></section>` : "";
+  const summary = live.length ? `<section id="summary"><h2>${verified ? "ملخص عروض السداد للوحدات" : "ملخص أحدث الطروحات وعروض المطورين الشهر ده"}</h2><div class="ltbl"><table><thead><tr><th>المشروع</th><th>المطور</th><th>المنطقة</th><th>النوع</th><th>الأرقام</th><th>لحد إمتى</th></tr></thead><tbody>${summaryRows}</tbody></table></div></section>` : "";
   const body = `<main><section class="hero"><p class="crumbs"><a href="/">الرئيسية</a> › عروض وطروحات</p>
 <h1>${escapeHtml(h1)}</h1>
-<div class="answer">${counts ? `دلوقتي فيه ${escapeHtml(counts)}، بننزّلهم هنا في نفس يوم الإعلان بأسعار المطور وتاريخها: السعر على كل مدة تقسيط، والمقدم، وجدية الحجز. اضغط «سجّل اهتمامك» واحنا نكلمك قبل ما الوحدات تخلص.` : "مفيش طرح عقاري أو عرض ساري دلوقتي. أول ما مطور يعلن طرح جديد هتلاقيه هنا في نفس اليوم."}</div>
+<div class="answer">${verified ? reviewedIntro : counts ? `دلوقتي فيه ${escapeHtml(counts)}، بننزّلهم هنا في نفس يوم الإعلان بأسعار المطور وتاريخها: السعر على كل مدة تقسيط، والمقدم، وجدية الحجز. اضغط «سجّل اهتمامك» واحنا نكلمك قبل ما الوحدات تخلص.` : "مفيش طرح عقاري أو عرض ساري دلوقتي. أول ما مطور يعلن طرح جديد هتلاقيه هنا في نفس اليوم."}</div>
 <p class="updated">آخر تحديث: ${escapeHtml(updatedText)}</p></section>
 ${summary}
 ${section("أحدث الطروحات العقارية الجديدة", "مشاريع ومراحل بتتطرح دلوقتي: الحجز بدري بيفرق في اختيار الوحدة والسعر.", launches, "launches")}
-${section("عروض المطورين الحالية في مصر", "خصومات وكاش باك وأنظمة سداد مؤقتة من المطور، وممكن العرض يقف قبل ميعاده لو الوحدات خلصت.", offers, "offers")}
+${section("عروض المطورين الحالية في مصر", verified ? "العرض مؤقت والنظام الأساسي ظاهر معاه للمقارنة." : "خصومات وكاش باك وأنظمة سداد مؤقتة من المطور، وممكن العرض يقف قبل ميعاده لو الوحدات خلصت.", offers, "offers")}
 ${live.length ? "" : `<p><a class="cta" href="/ar/">شوف كل المشاريع المتاحة</a></p>`}
-<section id="faq"><h2>الأسئلة الشائعة عن العروض والطروحات العقارية في مصر</h2>${LAUNCHES_FAQ.map(([q, a]) => `<details class="lfaq"><summary>${escapeHtml(q)}</summary><p>${escapeHtml(a)}</p></details>`).join("")}</section>
-<p class="note">الأسعار والعروض من المطور مباشرة وبتاريخها، وبنأكدها معاك وقت الحجز.</p></main>`;
+${verified ? "" : `<section id="faq"><h2>الأسئلة الشائعة عن العروض والطروحات العقارية في مصر</h2>${LAUNCHES_FAQ.map(([q, a]) => `<details class="lfaq"><summary>${escapeHtml(q)}</summary><p>${escapeHtml(a)}</p></details>`).join("")}</section>
+<p class="note">الأسعار والعروض من المطور مباشرة وبتاريخها، وبنأكدها معاك وقت الحجز.</p>`}</main>`;
   const css = `<style>.lgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.lcard{display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:20px;overflow:hidden}.limg img{display:block;width:100%;height:190px;object-fit:cover}.lbody{display:flex;flex-direction:column;flex:1;padding:16px 18px 18px}.lbadge{align-self:flex-start;padding:3px 12px;border-radius:999px;background:#b47c17;color:#fff;font-size:12px;font-weight:800}.lbadge.new{background:#14352a}.lcard h3{margin:10px 0 2px;font-size:20px}.lcard h3 a{text-decoration:none;color:var(--green)}.lmeta{margin:0;color:var(--muted);font-size:13px}.ltitle{margin:12px 0 4px;font-weight:800}.ltext{margin:0;color:#556070;font-size:14px}.lnums{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 0;padding:0;list-style:none}.lnums li{padding:8px 10px;border-radius:12px;background:#f7f2ea}.lnums span{display:block;font-size:12px;color:var(--muted)}.lnums b{font-size:16px;color:var(--green)}.lnums small{display:block;font-size:11px;color:#8a6a2f}.luntil{margin:8px 0 0;color:#8a6a2f;font-size:13px}.lprice{margin:8px 0 0;font-size:14px}.lcta{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:14px}.lcta a{padding:9px 16px;border-radius:999px;font-weight:800;font-size:14px;text-decoration:none}.lcta .w{background:#1faa59;color:#fff}.lcta .go{border:1px solid var(--line);color:#14352a}.ltbl{overflow-x:auto;margin:8px 0 0}.ltbl table{width:100%;min-width:640px;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:16px;font-size:14px}.ltbl th,.ltbl td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}.ltbl thead th{background:#f7f2ea;font-weight:800}.ltbl tbody th a{color:var(--green);font-weight:800}.lfaq{margin:10px 0;padding:14px 16px;background:#fff;border:1px solid var(--line);border-radius:16px}.lfaq summary{font-weight:700;cursor:pointer}.lfaq p{margin:8px 0 0;color:var(--muted)}@media(max-width:800px){.lgrid{grid-template-columns:1fr}}</style>`;
-  const itemList = live.map((item, index) => ({ "@type": "ListItem", position: index + 1, url: `${SITE_URL}/projects/${item.project.slug}${launchDetails(item.row) ? "#launch" : ""}`, name: clean(item.row.title_ar, "") }));
+  const itemList = live.map((item, index) => ({ "@type": "ListItem", position: index + 1, url: SITE_URL + (item.row.unit_path || `/projects/${item.project.slug}${launchDetails(item.row) ? "#launch" : ""}`), name: clean(item.row.title_ar, "") }));
   return renderPage({
-    title: `أحدث العروض والطروحات العقارية في مصر ${monthYear} | Tycoons`,
-    description: counts
+    title: verified ? h1 + " | Tycoons" : `أحدث العروض والطروحات العقارية في مصر ${monthYear} | Tycoons`,
+    description: verified ? reviewedIntro : counts
       ? `أحدث العروض والطروحات العقارية في مصر، محدّثة ${updatedText}: ${counts} بأسعار المطور على كل مدة تقسيط، والمقدم، وجدية الحجز.`
       : "أحدث العروض والطروحات العقارية من المطورين في مصر، بتنزل هنا في نفس يوم الإعلان بأسعار المطور: خصومات وكاش باك وأنظمة سداد.",
     path: "/offers-and-launches",
@@ -3436,7 +3456,7 @@ ${live.length ? "" : `<p><a class="cta" href="/ar/">شوف كل المشاريع
       breadcrumbSchema([{ name: "الرئيسية", path: "/" }, { name: "عروض وطروحات", path: "/offers-and-launches" }]),
       { "@context": "https://schema.org", "@type": "CollectionPage", name: h1, url: `${SITE_URL}/offers-and-launches`, dateModified: stamp.toISOString(), inLanguage: "ar-EG", publisher: { "@id": `${SITE_URL}/#organization` } },
       ...(itemList.length ? [{ "@context": "https://schema.org", "@type": "ItemList", name: h1, itemListElement: itemList }] : []),
-      { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: LAUNCHES_FAQ.map(([name, text]) => ({ "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text } })) },
+      ...(verified ? [] : [{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: LAUNCHES_FAQ.map(([name, text]) => ({ "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text } })) }]),
     ],
   });
 }

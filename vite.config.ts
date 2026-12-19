@@ -22,9 +22,10 @@ export default defineConfig({
         crm: path.resolve(__dirname, "tycoons-crm/index.html"),
         main: path.resolve(__dirname, "index.html"),
         "search-widget": path.resolve(__dirname, "src/widget/searchWidget.tsx"),
+        "verified-page": path.resolve(__dirname, "src/widget/verifiedPage.ts"),
       },
       output: {
-        entryFileNames: (chunk) => (chunk.name === "search-widget" ? "widget/search-widget.js" : "assets/[name]-[hash].js"),
+        entryFileNames: (chunk) => (["search-widget","verified-page"].includes(chunk.name) ? "widget/[name].js" : "assets/[name]-[hash].js"),
         manualChunks(id) {
           if (!id.includes("node_modules")) return undefined;
           if (/node_modules\/(react|react-dom|react-router)\//.test(id)) return "react-vendor";

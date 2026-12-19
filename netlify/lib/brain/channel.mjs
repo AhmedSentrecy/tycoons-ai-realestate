@@ -3,6 +3,7 @@
 import fields from './fields.cjs'
 import {siteInputs} from './site-inputs.mjs'
 import {brainClient} from './client.mjs'
+import {directoryMark} from './directory-mark.mjs'
 import {digest,selectionDigest} from './protocol.mjs'
 
 // A private symbol survives object spreads but never a JSON response.
@@ -108,6 +109,22 @@ async function verify(input,channel='website',env=process.env,fetchImpl=fetch) {
     body:JSON.stringify(input)})
   if(!res.ok)throw Error('Brain verification unavailable')
   return res.json()
+}
+
+// Called only from server pages. The raw rows are still from the existing
+// catalog. A proof authorizes this request only and contains no prices.
+export async function directoryRows(rows) {
+  const {marks,offers,version,sequence}=await verify({action:'directory_proof'})
+  if(!Number.isSafeInteger(version)||!Number.isSafeInteger(sequence)||!Array.isArray(marks)||!Array.isArray(offers))
+    throw Error('Directory verification unavailable')
+  const allowed=new Set(marks),candidates=new Set(offers)
+  return rows.flatMap(row=>{
+    if(row.availability_status!=='available')return []
+    const mark=directoryMark(row)
+    if(!allowed.has(mark))return []
+    allowed.delete(mark)
+    return [{row,offer:candidates.has(mark)}]
+  })
 }
 
 // Keep the reviewed inventory UUID on this server. A raw client-supplied
