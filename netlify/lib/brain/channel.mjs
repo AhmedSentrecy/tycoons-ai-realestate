@@ -11,13 +11,13 @@ export async function readChannel(channel, env = process.env, fetchImpl = fetch,
   if (!url && !key) return null
   if (!url || !key) throw Error('Channel unavailable')
   const scope = digest([channel, url, key])
-  // A scoped read has no cross-project cache or previous facts.
-  let active = projectId ? undefined : readers.get(channel)
+  // One release per credential. Each project lookup checks current facts.
+  let active = readers.get(channel)
   if (active?.scope !== scope || active.fetchImpl !== fetchImpl) {
-    active = { scope, fetchImpl, client: brainClient({ url, key, channel, fetchImpl, projectId }) }
-    if (!projectId) readers.set(channel, active)
+    active = { scope, fetchImpl, client: brainClient({ url, key, channel, fetchImpl }) }
+    readers.set(channel, active)
   }
-  const snapshot = await active.client.read()
+  const snapshot = await (projectId === null ? active.client.read() : active.client.readProject(projectId))
   if (!snapshot) throw Error('Channel unavailable')
   const { release, knowledge } = snapshot
   return { ...snapshot,

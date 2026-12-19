@@ -10,39 +10,65 @@ export function brainClient({url,channel,key,fetchImpl=fetch,timeout=3500,projec
     throw Error('invalid Brain configuration')
   }
   endpoint.searchParams.set('channel',channel)
-  if(projectId!==null) {
-    if(channel!=='website'||typeof projectId!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(projectId))
+  function target(id) {
+    if(id===null)return endpoint
+    if(channel!=='website'||typeof id!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))
       throw Error('invalid Brain project')
-    endpoint.searchParams.set('project',projectId)
+    const scoped=new URL(endpoint)
+    scoped.searchParams.set('project',id)
+    return scoped
   }
-  let active, pending
+  const home=target(projectId)
+  let active, pending, generation=0
   const offline=()=>active ? {release:active,knowledge:[],offline:true} : null
-
-  async function request() {
+  function invalidate(){
+    generation++
+    active=undefined
+    return null
+  }
+  async function request(address) {
     const headers={'X-Brain-Key':key}
-    if (active) headers['If-None-Match']=`"${active.sequence}.${active.fingerprint}"`
+    const basis=active, epoch=generation
+    if (basis) headers['If-None-Match']=`"${basis.sequence}.${basis.fingerprint}"`
     let response
     try {
-      response=await fetchImpl(endpoint,{headers,signal:AbortSignal.timeout(timeout),redirect:'error',cache:'no-store'})
-    } catch {return offline()}
+      response=await fetchImpl(address,{headers,signal:AbortSignal.timeout(timeout),redirect:'error',cache:'no-store'})
+    } catch {return epoch===generation ? offline() : null}
+    if (epoch!==generation)return null
     if (response.status>=500) return offline()
-    if (response.status!==200) {
-      active=undefined
-      return null
-    }
+    if (response.status!==200)return invalidate()
     try {
       const {release,knowledge}=await response.json()
+      if(epoch!==generation)return null
       if (!Array.isArray(knowledge)) throw Error('missing knowledge')
-      const row=validateRelease(channel,{...release,body:release.body===undefined ? active?.body : release.body})
-      if (active && (row.sequence<active.sequence ||
-        (row.sequence===active.sequence && row.fingerprint!==active.fingerprint))) throw Error('stale activation')
+      // A short response can reuse only the release this particular
+      // request acknowledged, never the result of a concurrent read.
+      if(release.body===undefined && (!basis||basis.sequence!==release.sequence||
+          basis.fingerprint!==release.fingerprint))throw Error('invalid acknowledgement')
+      const row=validateRelease(channel,{...release,body:release.body===undefined ? basis.body : release.body})
+      if (active && row.sequence<active.sequence) {
+        if(active!==basis)return null // late response, keep the newer validated body
+        throw Error('stale activation')
+      }
+      if(active && row.sequence===active.sequence && row.fingerprint!==active.fingerprint)
+        throw Error('inconsistent activation')
+      const selected=address.searchParams.get('project')
+      if(selected && knowledge.some(item=>item?.projectId&&item.projectId!==selected))
+        throw Error('wrong project scope')
       active=row
       return {release:active,knowledge,offline:false}
     } catch {
-      active=undefined
-      return null
+      return epoch===generation ? invalidate() : null
     }
   }
-  // Concurrent callers share the read only while it is in flight.
-  return {read:()=>pending??=request().finally(()=>{pending=undefined})}
+
+  return {
+    read:()=>pending??=request(home).finally(()=>{pending=undefined}),
+    // The same authenticated static release applies across projects.
+    // Every detail request has its own facts, never shared or cached.
+    readProject:id=>{
+      if(id==null || (projectId!==null&&projectId!==id))throw Error('invalid Brain project')
+      return request(target(id))
+    }
+  }
 }
