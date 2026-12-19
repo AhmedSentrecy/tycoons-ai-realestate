@@ -4,6 +4,7 @@ import { useAdmin } from "./AdminContext";
 import { Modal, inputClass } from "./ui";
 
 const button = "rounded-xl bg-[#102435] px-4 py-2 text-sm font-bold text-white disabled:opacity-40";
+type Conflict = {code:string;reason:string;current?:string};
 type Trial = {
   id:string;
   before:string|null;
@@ -17,17 +18,22 @@ export function BrainRelease({view,lesson,reload}:Props) {
   const [open,show]=useState(false);
   const [target,select]=useState("");
   const [trial,setTrial]=useState<Trial|null>(null);
+  const [conflicts,setConflicts]=useState<Conflict[]>([]);
   const [checked,confirm]=useState(false);
   const [busy,setBusy]=useState(false);
   const [failed,setFailed]=useState(false);
   if(!isOwner || lesson.reviewed || lesson.status!=="new") return null;
-  const reset=()=>{confirm(false);setTrial(null);setFailed(false);};
+  const reset=()=>{confirm(false);setTrial(null);setFailed(false);setConflicts([]);};
   const submit=async()=>{
     if(busy || !target || (trial&&!checked)) return;
     setBusy(true);setFailed(false);
     const input={lessonId:lesson.id,...(target==="+"?{}:{target})};
     try {
-      if(!trial) setTrial(await adminApi.brainReview<Trial>(token,"trial",input));
+      if(!trial) {
+        const result=await adminApi.brainReview<Trial|{conflicts:Conflict[]}>(token,"trial",input);
+        if("conflicts" in result) setConflicts(result.conflicts);
+        else setTrial(result);
+      }
       else {
         await adminApi.brainReview(token,"release",input,{id:trial.id,staticOnly:true,approved:true});
         notify("اتفعّل الإصدار في بيئة المراجعة المحلية");
@@ -48,6 +54,13 @@ export function BrainRelease({view,lesson,reload}:Props) {
         </select>
       </label>
       <p className="my-3 whitespace-pre-wrap break-words">{lesson.proposed_text}</p>
+      {conflicts.length>0&&<div role="alert" className="my-3 space-y-3 rounded-xl bg-amber-50 p-3 text-amber-950">
+        <b>الإصدار متوقف للمراجعة</b>
+        {conflicts.map(c=><div key={c.code}>
+          <code dir="ltr">{c.code}</code> · {c.reason}
+          {c.current&&<p className="mt-1 break-words">{c.current}</p>}
+        </div>)}
+      </div>}
       {trial&&<div className="my-3 space-y-3">
         {trial.before&&<div className="rounded-xl bg-slate-100 p-3"><b>قبل التعديل</b><p>{trial.before}</p></div>}
         <div className="rounded-xl bg-teal-50 p-3"><b>بعد التعديل</b><p>{trial.after}</p></div>
@@ -61,7 +74,7 @@ export function BrainRelease({view,lesson,reload}:Props) {
           راجعت النص والقنوات. دي تعليمات ثابتة من غير أسعار أو عروض أو بيانات عميل.</label>
       </div>}
       {failed&&<p role="alert">تعذّر تأكيد الإصدار. حدّث القائمة وراجع أي تعديل متعارض أو نص مكرر.</p>}
-      <button disabled={!target||busy||!!trial&&!checked} className={button} onClick={submit}>
+      <button disabled={!target||busy||conflicts.length>0||!!trial&&!checked} className={button} onClick={submit}>
         {busy?"جاري التحقق…":trial?"اعتماد وتفعيل محلي":"تجربة ومعاينة"}</button>
     </Modal>}
   </div>;
