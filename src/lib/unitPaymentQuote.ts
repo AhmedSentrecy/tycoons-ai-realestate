@@ -1,4 +1,5 @@
 import { inventoryUnitId, type InventoryUnit } from "@/lib/inventory";
+import { evidenceAvailable, evidenceGeneration } from "./evidenceRefresh";
 import { listingTermsDigest } from "@/lib/listingTerms";
 
 export type UnitPaymentQuote = { kind: "confirmed" | "estimate"; spoken: string };
@@ -18,7 +19,8 @@ function eligible(unit: InventoryUnit) {
 
 export async function paymentRequest(name: "search_properties" | "get_property_details",
   args: { unit_id: string } | { query: string; limit: 8 }, signal?: AbortSignal, voice = false): Promise<Payload | null> {
-  if (signal?.aborted) return null;
+  if (signal?.aborted || !evidenceAvailable()) return null;
+  const generation = evidenceGeneration();
   try {
     const timeout = AbortSignal.timeout(12_000);
     const guard = signal ? AbortSignal.any([signal, timeout]) : timeout;
@@ -31,7 +33,7 @@ export async function paymentRequest(name: "search_properties" | "get_property_d
     });
     if (!response.ok) return null;
     const rpc = await response.json();
-    if (guard.aborted || rpc?.jsonrpc !== "2.0" || rpc.id !== 1 || rpc.error || rpc.result?.isError !== false) return null;
+    if (!evidenceAvailable() || generation !== evidenceGeneration() || guard.aborted || rpc?.jsonrpc !== "2.0" || rpc.id !== 1 || rpc.error || rpc.result?.isError !== false) return null;
     return rpc.result.structuredContent ?? null;
   } catch {
     return null;

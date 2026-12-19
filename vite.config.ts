@@ -5,7 +5,11 @@ import { defineConfig } from "vite"
 // https://vite.dev/config/
 export default defineConfig({
   base: "/",
-  define: { __TYCOONS_BRAIN_LINKED__: JSON.stringify(Boolean(process.env.TYCOONS_BRAIN_URL)) },
+  define: {
+    __TYCOONS_BRAIN_LINKED__: JSON.stringify(Boolean(process.env.TYCOONS_BRAIN_URL)),
+    __TYCOONS_LOCAL_CHANGES__: JSON.stringify(/^http:\/\/127\.0\.0\.1:\d{1,5}\/functions\/v1\/brain$/.test(process.env.TYCOONS_BRAIN_URL || "")
+      && /^[a-f0-9]{64}$/.test(process.env.BRAIN_LOCAL_EVENTS_KEY || "")),
+  },
   plugins: [react()],
   build: {
     cssCodeSplit: true,

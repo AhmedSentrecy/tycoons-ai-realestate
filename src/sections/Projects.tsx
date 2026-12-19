@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import { BedDouble, Ruler, KeyRound, MessageCircle, ChevronRight, ChevronLeft } from "lucide-react";
 import { projects as defaultProjects } from "@/data/projects";
 import type { Project } from "@/data/projects";
-import { watchEvidence } from "@/lib/evidenceRefresh";
+import { watchEvidence, evidenceAvailable } from "@/lib/evidenceRefresh";
 import { brainLinked } from "@/lib/brainLinked";
 import { loadHomepageLaunches } from "@/lib/homepageLaunches";
 import DeveloperLogo from "@/components/DeveloperLogo";
@@ -27,7 +27,7 @@ export default function Projects() {
       const generation = ++turn;
       if (brainLinked) {
         setProjects([]);
-        if (document.hidden || navigator.onLine === false) return;
+        if (!evidenceAvailable() || document.hidden || navigator.onLine === false) return;
       }
       void loadHomepageLaunches().then(items => {
         if (turn === generation && items.length) setProjects(items);

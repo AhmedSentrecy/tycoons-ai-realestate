@@ -2,19 +2,21 @@ import { useEffect, useMemo, useState } from "react";
 import type { PaymentWindow } from "../../netlify/functions/_payment-window.cjs";
 import { listingScope, sameListing } from "../../netlify/functions/_inventory-facts.cjs";
 import { brainLinked } from "./brainLinked";
-import { evidenceGeneration, watchEvidence } from "./evidenceRefresh";
+import { evidenceGeneration, watchEvidence, evidenceAvailable } from "./evidenceRefresh";
 import type { GroupedResult } from "./searchDisplay";
 
 type Candidate = { id: string; starting_price: number };
 
 // Never combine a price read and a payment read for different versions.
 export async function loadUnitPayment(unitId: string, price: number, expected: object): Promise<PaymentWindow | null> {
+  const generation = evidenceGeneration();
+  if (!evidenceAvailable()) throw Error("Unit verification unavailable");
   const response = await fetch(`/.netlify/functions/unit-payment?id=${encodeURIComponent(unitId)}`, {
     headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(4500),
   });
   if (!response.ok) throw Error("Unit verification unavailable");
   const body = await response.json();
-  if (body?.listing_verified !== true || body.price !== price ||
+  if (!evidenceAvailable() || generation !== evidenceGeneration() || body?.listing_verified !== true || body.price !== price ||
       ((brainLinked || body.listing != null) && !sameListing(expected, body.listing))) throw Error("Unit changed");
   return body.payment && Array.isArray(body.payment.base) ? body.payment : null;
 }

@@ -1,4 +1,4 @@
-import { watchEvidence } from "@/lib/evidenceRefresh";
+import { watchEvidence, evidenceAvailable } from "@/lib/evidenceRefresh";
 import { brainLinked } from "@/lib/brainLinked";
 import { sizedImage } from "@/lib/images";
 import { G_VILLA_ROWS, gVillaDefinition, isGVilla } from "@/lib/gVilla";
@@ -119,7 +119,7 @@ export default function UnitPage() {
       }
     };
     const focus = () => {
-      if (navigator.onLine === false || document.hidden) {
+      if (!evidenceAvailable() || navigator.onLine === false || document.hidden) {
         generation++;
         setUnit(null); setSiblings([]); setUnverified(true); setLoadedId(id);
       } else void reload();

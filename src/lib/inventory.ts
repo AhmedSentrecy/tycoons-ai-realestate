@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { evidenceGeneration, watchEvidence, evidenceAvailable } from "./evidenceRefresh";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { publicUnit, canonicalProjectSlug } from "../../netlify/functions/_inventory-facts.cjs";
 
@@ -72,7 +73,7 @@ interface InventoryCache {
 }
 
 let cache: InventoryCache | null = null;
-let pending: { generation: number; promise: Promise<InventoryUnit[]> } | null = null;
+let pending: { evidence: number; generation: number; promise: Promise<InventoryUnit[]> } | null = null;
 let loadGeneration = 0;
 
 function text(value: unknown): string {
@@ -183,7 +184,7 @@ function ambiguityNotice(rows: InventoryUnit[]): string {
 // Share in-flight reads only. A completed list may contain an old price, a
 // removed listing or a now ambiguous ID. Re-read it for each new MCP request.
 export function currentInventory(): Promise<InventoryUnit[]> {
-  return pending?.promise ?? loadInventory(true);
+  return pending?.evidence === evidenceGeneration() ? pending.promise : loadInventory(true);
 }
 
 export async function loadMcpInventory(): Promise<McpInventory> {
@@ -354,7 +355,9 @@ async function fetchProjectSlugs(signal?: AbortSignal): Promise<Map<string, Proj
 export async function loadInventory(force = false): Promise<InventoryUnit[]> {
   // Share an in-flight request only. Freshness metadata is not permission
   // to return stored commercial terms to a later user interaction.
-  if (!force && pending) return pending.promise;
+  const evidence = evidenceGeneration();
+  if (!evidenceAvailable()) throw Error("Review connection unavailable");
+  if (!force && pending?.evidence === evidence) return pending.promise;
 
   const generation = ++loadGeneration;
   const server = typeof window === "undefined";
@@ -391,6 +394,7 @@ export async function loadInventory(force = false): Promise<InventoryUnit[]> {
     const fetchedAt = Date.now();
     const sourceLastUpdatedAt = units.reduce((latest, unit) => unit.last_updated_at > latest ? unit.last_updated_at : latest, "");
     const revision = `${fetchedAt}:${units.length}:${sourceLastUpdatedAt}`;
+    if (evidence !== evidenceGeneration() || !evidenceAvailable()) throw Error("Inventory changed");
     if (inventoryRequestIsCurrent(generation, loadGeneration)) cache = { units, fetchedAt, expiresAt: fetchedAt + CACHE_TTL_MS, revision, sourceLastUpdatedAt };
     return units;
   })().finally(() => {
@@ -398,7 +402,7 @@ export async function loadInventory(force = false): Promise<InventoryUnit[]> {
     projects?.abort();
     if (pending?.generation === generation) pending = null;
   });
-  pending = { generation, promise };
+  pending = { evidence, generation, promise };
 
   return promise;
 }
@@ -420,59 +424,49 @@ export function useInventory() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const version = useRef(0);
   const refresh = useCallback(async (force = false) => {
-    setLoading(true);
+    const request = ++version.current;
     setError("");
     try {
       const next = await (force ? loadInventory(true) : currentInventory());
+      if (request !== version.current) return [];
       setUnits(next);
-    } catch {
-      setUnits([]);
-      setError("تعذّر تحميل المخزون العقاري دلوقتي");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-  const ensureFresh = useCallback(async () => {
-    try {
-      const next = await currentInventory();
-      setUnits(next);
-      setError("");
       return next;
     } catch {
-      setUnits([]);
-      setError("تعذّر تحميل المخزون العقاري دلوقتي");
-      return [];
-    }
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    const reload = () => {
-      void currentInventory().then(next => {
-        if (!active) return;
-        setUnits(next);
-        setError("");
-      }).catch(() => {
-        if (!active) return;
+      if (request === version.current) {
         setUnits([]);
         setError("تعذّر تحميل المخزون العقاري دلوقتي");
-      }).finally(() => { if (active) setLoading(false); });
-    };
+      }
+      return [];
+    } finally {
+      if (request === version.current) setLoading(false);
+    }
+  }, []);
+  const ensureFresh = useCallback(() => refresh(), [refresh]);
+
+  useEffect(() => {
+    const reload = () => { void refresh(); };
+    const unwatch = watchEvidence(() => {
+      setUnits([]);
+      setLoading(evidenceAvailable());
+      reload();
+    });
     reload();
     window.addEventListener("focus", reload);
     return () => {
-      active = false;
+      version.current++;
+      unwatch();
       window.removeEventListener("focus", reload);
     };
-  }, []);
+  }, [refresh]);
 
   return {
     units,
     stats: inventoryStats(units),
     loading,
     error,
-    refresh: () => refresh(true),
+    refresh: async () => { setLoading(true); await refresh(true); },
     ensureFresh,
   };
 }
