@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { commercialRead, projectContext, withPriceWordings } from "../lib/brain/channel.mjs";
+import { commercialRead, namedProject, projectContext, withPriceWordings } from "../lib/brain/channel.mjs";
 import { propertyRequest } from "../lib/brain/names.mjs";
 import buildRevision from "../site-revision.cjs";
 import { TOOL_DEFINITIONS, MAX_TOOL_RESULTS } from "../../src/lib/mcpToolDefinitions.ts";
@@ -131,12 +131,45 @@ export async function searchProperties(args, options = {}) {
 
   const limit = boundedInteger(input.limit, 5, 1, options.maxResults ?? MAX_TOOL_RESULTS);
   const shared = await commercialRead("filter");
+  const names = new Set();
+  const criteria = shared ? propertyRequest(query, shared.knowledge, alias => names.add(alias)) : { query, projectIds: [] };
+  const clarify = () => ({
+    query, clarification:"ممكن تحدد اسم المشروع والمطور؟", exact_count:0, alternative_count:0,
+    returned_count:0, results:[], notice:"Confirm the exact project before presenting a property.",
+  });
+  const requested = input.project_name;
+  if (requested !== undefined && (!shared || typeof requested !== "string" || requested.trim() !== requested ||
+      requested.length < 2 || requested.length > 160 || /[@:/]|(?:[0-9٠-٩۰-۹][\s().-]*){10}/.test(requested))) {
+    throw new ToolInputError("A confirmed project name is required");
+  }
+  if (requested !== undefined) names.add(requested);
+  // Resolve the named scope before ranking. Search suggestions in a different
+  // project cannot substitute for a missing, withdrawn or ambiguous one.
+  if (names.size > 2 || (names.size && /(?:^|\s)(?:غير|باستثناء|مش في|except|exclude|not in)\s/iu.test(query))) return clarify();
+  const targets = await Promise.all([...names].map(namedProject));
+  const target = targets[0];
+  if (targets.some(other => !other || other.projectId !== target?.projectId)) return clarify();
+  if (criteria.projectIds.some(id => id !== target?.projectId)) return clarify();
   const { units, byId } = await readToolInventory(loadMcpInventory);
-  const named = shared ? propertyRequest(query, shared.knowledge) : { query, projectIds: [] };
-  const scopedUnits = named.projectIds.length
-    ? units.filter(unit => named.projectIds.includes(unit.project_id))
+  const scopedUnits = criteria.projectIds.length
+    ? units.filter(unit => criteria.projectIds.includes(unit.project_id))
     : units;
-  const result = searchInventory(scopedUnits, named.query);
+  const finalize = async rows => {
+    const ready = await withPriceWordings(rows, byId, options.voice);
+    // A reviewed alias can be withdrawn or become ambiguous during a payment
+    // lookup. The unit price check alone cannot authorize that project match.
+    if (target) {
+      const now = await Promise.all(targets.map(item => namedProject(item.requested)));
+      if (now.some(item => item?.projectId !== target.projectId ||
+        item.name !== target.name || item.developer !== target.developer)) throw Error("Project scope changed");
+    }
+    return ready;
+  };
+  const inventory = target ? scopedUnits.filter(unit => unit.project_id === target.projectId &&
+    unit.project_name === target.name && unit.developer === target.developer) : scopedUnits;
+  const named = target ? {project_match:{requested:requested ?? target.requested,
+    name:target.name,developer:target.developer}} : {};
+  const result = searchInventory(inventory, requested !== undefined && query === requested ? target.name : criteria.query);
   if (result.criteria.clarification) {
     return {
       query, interpreted: result.interpreted, clarification: result.criteria.clarification.question,
@@ -170,8 +203,8 @@ export async function searchProperties(args, options = {}) {
       differences: item.paymentEstimate ? item.differences.filter(line => !/القسط الشهري/.test(line)) : [],
     }));
     return {
-      query, interpreted: result.interpreted, exact_count: verified.totalExact,
-      alternative_count: verified.totalAlternatives, returned_count: results.length, results: await withPriceWordings(results, byId, options.voice),
+      ...named, query, interpreted: result.interpreted, exact_count: verified.totalExact,
+      alternative_count: verified.totalAlternatives, returned_count: results.length, results: await finalize(results),
       notice: "Only this shortlist was checked. A monthly match is approximate. Quote only this unit's approved spoken text. Do not derive a monthly amount from other fields.",
     };
   }
@@ -210,12 +243,12 @@ export async function searchProperties(args, options = {}) {
   const stale = enriched.filter(stalePaymentSnapshot);
 
   return {
-    query,
+    ...named, query,
     interpreted: result.interpreted,
     exact_count: result.totalExact - stale.filter(entry => entry.match === "exact").length,
     alternative_count: result.totalAlternatives - stale.filter(entry => entry.match === "alternative").length,
     returned_count: withPayments.length,
-    results: await withPriceWordings(withPayments, byId, options.voice),
+    results: await finalize(withPayments),
     notice:
       "Availability, prices, payment plans, delivery, and finishing are time-sensitive and must be reconfirmed with Tycoons Investments.",
   };

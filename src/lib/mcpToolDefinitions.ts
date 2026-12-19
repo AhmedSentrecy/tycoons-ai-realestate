@@ -1,3 +1,5 @@
+import { brainLinked } from "./brainLinked";
+
 // Shared public tool metadata. No server credentials, data access, or execution.
 export const MAX_TOOL_RESULTS = 10;
 export const TOOL_DEFINITIONS = [
@@ -34,6 +36,10 @@ export const TOOL_DEFINITIONS = [
           description:
             "Natural-language buyer request containing any known project or developer name, location, budget, unit type, bedrooms, area, delivery, finishing, down-payment, or installment criteria. Send property criteria only: leave out question words such as rent, yield, price, how much, كام, الإيجار, العائد, السعر. Example: for the question \"الإيجار في آي سيتي التجمع كام؟\" send \"آي سيتي التجمع\" and answer the rent question from project_expert.",
         },
+        ...(brainLinked ? { project_name: {
+          type: "string", minLength: 2, maxLength: 160,
+          description: "Optional exact project name or approved alias. Only properties of that verified project can be returned. If unclear, ask the client.",
+        }} : {}),
         limit: {
           type: "integer",
           minimum: 1,

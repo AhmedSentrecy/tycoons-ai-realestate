@@ -80,6 +80,16 @@ async function verify(input) {
   return res.json()
 }
 
+// Keep the reviewed inventory UUID on this server. A raw client-supplied
+// name or developer name must never choose an alternative project by rank.
+export async function namedProject(requested) {
+  const {project}=await verify({action:'project_by_name',requested})
+  if(project===null)return null
+  if(project?.requested!==requested || !project.projectId || !project.name || !project.developer)
+    throw Error('Unverified project')
+  return project
+}
+
 // The Brain attests to this exact source observation. A new quote cannot
 // be paired with a previous RPC result, even if its public unit id survived.
 export async function verifyPaymentWindow(unitId,raw) {

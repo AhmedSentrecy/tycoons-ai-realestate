@@ -1,19 +1,23 @@
 // Resolve reviewed aliases for property criteria. Project aliases keep their
 // canonical project ID so a shared display name cannot widen a named search.
-export function propertyRequest(query, knowledge) {
+export function propertyRequest(query, knowledge, onProject) {
   const names = new Map()
   for (const row of knowledge) {
     if (!['area','project','unit_type','developer','phase','areas','project_names','unit_types','developer_names'].includes(row?.kind) ||
         !row.alias?.trim() || !row.name?.trim() || !/\p{L}/u.test(row.alias)) continue
-    const key = row.alias.toLowerCase()
     const target = { name: row.name, kind: row.kind, id: typeof row.id === 'string' ? row.id : null }
-    const previous = names.get(key)
-    if (previous && (previous.name !== target.name || previous.kind !== target.kind || previous.id !== target.id)) {
-      names.set(key, null)
-    } else if (previous !== null) {
-      names.set(key, target)
+    const labels = target.kind === 'project' ? [row.alias,row.name] : [row.alias]
+    for (const label of labels) {
+      const key = label.toLowerCase()
+      const previous = names.get(key)
+      if (previous && (previous.name !== target.name || previous.kind !== target.kind || previous.id !== target.id)) {
+        names.set(key, null)
+      } else if (previous !== null) {
+        names.set(key, target)
+      }
     }
   }
+  if (names.size > 1000 && onProject) throw Error("Cannot verify project aliases")
   if (!names.size || names.size > 1000) return { query, projectIds: [] }
   const keys = [...names.keys()].sort((a,b)=>b.length-a.length)
     .map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))
@@ -21,6 +25,7 @@ export function propertyRequest(query, knowledge) {
   const projectIds = new Set()
   const result = query.replace(regex, s => {
     const target = names.get(s.toLowerCase())
+    if (!target || target.kind === 'project') onProject?.(s)
     if (!target) return s
     if (target.kind === 'project' && target.id) projectIds.add(target.id)
     return target.name

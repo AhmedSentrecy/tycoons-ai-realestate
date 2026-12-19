@@ -31,6 +31,11 @@ async function callPublicTool(name: string, args: Record<string, unknown>): Prom
       /@|(?:[0-9٠-٩۰-۹][\s().-]*){10}/.test(args.query))) {
     throw new Error("Use property criteria only; remove contact details.");
   }
+  if (name === "search_properties" && args.project_name !== undefined &&
+      (typeof args.project_name !== "string" || args.project_name.length < 2 || args.project_name.length > 160 ||
+       /[@:/]|(?:[0-9٠-٩۰-۹][\s().-]*){10}/.test(args.project_name))) {
+    throw new Error("Use the project name only.");
+  }
   const monthly = name === "search_properties" && typeof args.query === "string" &&
     parseSearchQuery(args.query).monthlyInstallmentMax !== null;
   const id = crypto.randomUUID();
