@@ -1,0 +1,81 @@
+import { useEffect, useState } from "react";
+import { adminApi } from "../../lib/adminApi";
+
+type Group={
+  mode:"draft"|"auto_reply";version:number;sequence:string;matched:boolean;
+  total:number;accepted:number;held:number;failed:number;handoff:number;
+  p50:number;p90:number;measured:number;tokens:string|null;reason:string|null;
+};
+type Review={
+  checked:string;since:string;partial?:boolean;
+  releases:{channel:string;version:number;sequence:string}[];
+  prices:{total:number;owner:number;developer:number;recent:number;latest:string|null;unverified:number}|null;
+  groups:Group[]|null;
+};
+const labels:Record<string,string>={
+  context_changed:"تغيرت حالة المحادثة",source_changed:"تعذّر تثبيت المصدر",release_changed:"الإصدار اتغير",
+  provider_error:"فشل التوليد",human_review:"مطلوب موظف",reviewed_incident:"تكرار رد مرفوض سبق تدريبه",
+  premature_purpose:"سؤال الغرض قبل العرض",premature_budget:"سؤال الميزانية قبل وقته",purpose_known:"الغرض معروف",
+  multiple_questions:"أكتر من سؤال",missing_price_date:"تاريخ ناقص",different_dated_quote:"مرجع السعر اتغير",
+  unsupported_figure:"رقم أو شرط من غير سند",missing_current_unit:"تفاصيل الوحدة غير مؤكدة",
+  unverified_offer:"العرض غير مؤكد",missing_finishing:"حالة التشطيب ناقصة",promise_or_guarantee:"وعد أو ضمان",
+  link_or_contact:"رابط أو وسيلة تواصل",refusal:"العميل رفض",unsafe_format:"تنسيق غير مقبول",
+  empty_or_oversize:"الرد فارغ أو طويل",
+};
+const channels:Record<string,string>={website:"الموقع",call:"سارة",whatsapp:"واتساب",filter:"القارئ",orb:"مرشد الموقع"};
+const count=(value:number)=>Number.isSafeInteger(value)&&value>=0;
+function valid(r:Review) {
+  if(!r||!Array.isArray(r.releases)||r.releases.some(c=>!c||!Object.hasOwn(channels,c.channel)||
+    !count(c.version)||typeof c.sequence!=="string"||!/^\d{1,19}$/.test(c.sequence))||!Number.isFinite(Date.parse(r.checked)))return false;
+  const p=r.prices;
+  if(p!==null&&(!p||![p.total,p.owner,p.developer,p.recent,p.unverified].every(count)
+    ||p.total!==p.developer+p.owner+p.unverified||p.recent>p.developer||
+    !(p.latest===null||/^\d{4}-\d\d-\d\d$/.test(p.latest))))return false;
+  return r.groups===null||(Array.isArray(r.groups)&&r.groups.length<=40&&r.groups.every(g=>g&&
+    ["auto_reply","draft"].includes(g.mode)&&typeof g.matched==="boolean"&&
+    [g.accepted,g.held,g.failed,g.handoff,g.measured,g.p50,g.p90,g.version,g.total].every(count)&&
+    g.accepted+g.held+g.failed+g.handoff===g.total&&g.measured<=g.total&&g.p50<=g.p90&&
+    /^[1-9]\d*$/.test(g.sequence)&&(g.measured?typeof g.tokens==="string"&&/^\d+$/.test(g.tokens):g.tokens===null)&&
+    (g.reason===null||typeof g.reason==="string")));
+}
+
+export default function BrainQuality({token}:{token:string}) {
+  const [report,setReport]=useState<Review|null>();
+  useEffect(()=>{
+    let active=true;
+    void adminApi.brainReview<Review>(token,"quality",{}).then(r=>{
+      if(active)setReport(valid(r)?r:null);
+    }).catch(()=>{if(active)setReport(null);});
+    return ()=>{active=false;};
+  },[token]);
+  if(report===undefined)return <p role="status">جاري ربط القرارات بالإصدارات…</p>;
+  if(!report)return <p role="alert" className="text-amber-800">تعذرت قراءة سجل القرارات المحلي. القياس غير متاح.</p>;
+  const p=report.prices;
+  return <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm leading-7">
+    <h3 className="font-black">نتائج الإصدارات · آخر ٧ أيام بتوقيت القاهرة</h3>
+    <p>النسخ المعتمدة حاليًا في بيئة المراجعة</p>
+    <div className="flex flex-wrap gap-2">
+      {report.releases.map(c=><span key={c.channel} className="rounded-lg bg-slate-100 px-2">
+        {channels[c.channel]} · إصدار {c.version} · تفعيل {c.sequence}</span>)}
+    </div>
+    {p?<div className="rounded-xl bg-slate-50 p-3">
+      <b>مصدر السعر للوحدات المتاحة</b>
+      <p>المطوّر {p.developer} · المالك {p.owner} · غير موثّق أو منتهي {p.unverified}</p>
+      <p>تاريخ المصدر في آخر أسبوع لـ {p.recent} من {p.developer} أسعار مطوّرين مؤكدة. أحدث تاريخ {p.latest||"غير متاح"}.</p>
+    </div>:<p>تواريخ إثبات الأسعار غير متاحة.</p>}
+    <p>كل تفعيل بيتقاس لوحده، حتى لو رجعنا لإصدار سابق. زمن التوليد والفحص بالملي ثانية. القبول هنا موافقة الفحص فقط. التسليم وجودة الإجابة يحتاجوا أدلة مستقلة.</p>
+    {report.groups===null?<p>سجل واتساب غير متاح.</p>:report.groups.length===0?
+      <p>لسه مفيش ردود مرتبطة بإصدار في الفترة دي.</p>:<div className="grid min-w-0 gap-3 lg:grid-cols-2">
+      {report.groups.map(g=><article className="min-w-0 break-words rounded-xl border p-3" key={g.mode+g.sequence+"-"+g.version}>
+        <b>{g.mode==="draft"?"مسودة الموظف":"الرد التلقائي"} · إصدار {g.version} · تفعيل {g.sequence}</b>
+        {!g.matched&&<p className="text-amber-800">مفيش إيصال تفعيل مطابق.</p>}
+        <p>اجتاز {g.accepted} · اتوقف {g.held} · فشل {g.failed} · تحويل {g.handoff}</p>
+        {g.reason&&<p>السبب الأكثر تكرارًا للتوقف أو الفشل · {labels[g.reason]||"غير مصنف"}</p>}
+        <p>الوسيط {g.p50} · ٩٠٪ في حدود {g.p90} مللي ثانية</p>
+        <p>التوكنات {g.tokens??"غير مقاسة"} · التغطية {g.measured} من {g.total}</p>
+      </article>)}
+    </div>}
+    {report.partial&&<p>المعروض أحدث ٤٠ مجموعة فقط.</p>}
+    <p>تكلفة ردود واتساب بالدولار غير متاحة من سجل التوكنات. الأرقام المالية في باقي الشاشة تخص المصادر اللي سجّلت تكلفة.</p>
+  </section>;
+}

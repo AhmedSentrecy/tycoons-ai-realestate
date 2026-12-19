@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { adminApi, type BrainPerformance } from "../../lib/adminApi";
 import { useAdmin } from "./AdminContext";
+import BrainQuality from "./BrainQuality";
 import { isPerformanceReport } from "../../lib/brainPerformance";
 
 const labels = {crm:"ردود واتساب",mcp:"Website MCP",webmcp:"WebMCP",orb:"مرشد الموقع",usage:"استخدام AI"};
@@ -12,7 +13,7 @@ export function PerformanceReport({report}:{report:BrainPerformance}) {
       <h3 className="text-lg font-bold">أداء القنوات · آخر ٧ أيام</h3>
       <p className="text-sm text-slate-600">آخر قراءة: {date(report.checked)} بتوقيت القاهرة. اليوم الحالي غير مكتمل.</p>
       <p className="text-sm text-slate-600">آخر نشاط ليس دليلًا على حداثة البيانات. الفشل المسجل ليس تشخيصًا لسببه ولا ضمانًا لاكتمال السجل.</p>
-      <p className="text-sm text-slate-600">غير مقاس: حداثة تأكيد المطور ونسخ القنوات، سبب الفشل، زمن الصوت، تكلفة المرفقات، الرصيد وفروق القنوات.</p>
+      <p className="text-sm text-slate-600">زمن الصوت وتكلفة المرفقات والرصيد غير مقاسة هنا. فروق القنوات تحتاج مقارنة بسجلاتها. راجع نتائج الإصدارات لتفاصيل فحص الردود ومصدر السعر.</p>
     </div>
     <section className="rounded-2xl border border-slate-200 bg-white p-4">
       <h4 className="font-bold">عمر سجلات المخزون المتاحة</h4>
@@ -46,6 +47,7 @@ export function PerformanceReport({report}:{report:BrainPerformance}) {
 export default function BrainPerformanceTab() {
   const {token,isOwner}=useAdmin();
   const [generation,setGeneration]=useState(0);
+  const [showQuality,toggle]=useState(false);
   const [state,setState]=useState<{token:string;generation:number;report?:BrainPerformance;failed?:boolean}|null>(null);
   useEffect(()=>{
     if(!isOwner)return;
@@ -58,6 +60,9 @@ export default function BrainPerformanceTab() {
   const current=state?.token===token&&state.generation===generation?state:null;
   return <div className="space-y-3">
     <button className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold" onClick={()=>setGeneration(v=>v+1)}>تحديث القياس</button>
+    <button className="ms-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold" aria-expanded={showQuality} onClick={()=>toggle(v=>!v)}>
+      {showQuality?"إخفاء نتائج الإصدارات":"نتائج الإصدارات"}</button>
+    {showQuality&&<BrainQuality key={token+":"+generation} token={token}/>}
     {!current?<p role="status">جاري قراءة المؤشرات…</p>:current.failed||!current.report?
       <p role="alert" className="text-amber-800">تعذر تحميل المؤشرات. لا توجد نتيجة مؤكدة.</p>:<PerformanceReport report={current.report}/>}
   </div>;
