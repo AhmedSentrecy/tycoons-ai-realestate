@@ -67,12 +67,14 @@ function reviewedReport(unit: InventoryUnit, current: NonNullable<Read>) {
   const {items} = numbersFaqReport({projectName: unit.project_name, developer: unit.developer,
     projectId: unit.project_id, card:{rent, resale, developer_summary}});
   const labels: Record<string, string> = {
+    ...(unit.phase ? {phase: "معلومات تخص مرحلة " + unit.phase} : {}),
     project: "معلومات عن " + unit.project_name,
     developer: "معلومات عن " + unit.developer,
     company: "معلومات عن تايكونز",
   };
   for (const [scope, question] of Object.entries(labels)) {
-    const lines = current.facts.filter(x => x?.scope === scope && x.evidence?.confirmedAt &&
+    const lines = current.facts.filter(x => x?.scope === scope && (scope !== "phase" || x.phase === unit.phase) &&
+      x.evidence?.confirmedAt &&
       typeof x.statement === "string").map(x => x.statement);
     if (lines.length) items.push({ question, answer: lines.join(". ") });
   }

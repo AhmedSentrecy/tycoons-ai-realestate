@@ -53,7 +53,9 @@ export async function withPriceWordings(properties, byId) {
     batch.forEach(({property,index,unitId},i)=>{
       const {source_type,source_date,confirmed_at,valid_until=null}=property.data_provenance
       const {unit_id,starting_price_egp}=property
-      const fingerprint=digest([unitId,unit_id,starting_price_egp,source_type,source_date,confirmed_at,valid_until])
+      const scope=byId.get(unit_id)
+      const fingerprint=digest([unitId,unit_id,starting_price_egp,source_type,source_date,confirmed_at,valid_until,
+        scope.project_id,scope.unit_type,scope.phase??''])
       const {wording,unit_id:returned,fingerprint:stamp}=items[i]
       if(returned!==unit_id||fingerprint!==stamp||
           (wording!==null && (!wording?.price || !wording?.dated)))throw Error('Price or scope changed')
@@ -102,12 +104,13 @@ export async function projectContext(unit) {
   if (files.length!==1)return {}
   const {slug,developer,expert,phases}=files[0]
   if (!slug || unit.project_slug!==slug || !developer || unit.developer!==developer)return {}
+  const phase=Array.isArray(phases) && phases.find(row=>unit.phase && row.name===unit.phase)
   const facts=scoped.knowledge.filter(row=>row.kind==="track_record" &&
     ((row.scope==="project" && row.projectId===unit.project_id) ||
+     (row.scope==="phase" && phase && row.phaseId===phase.id && row.projectId===unit.project_id) ||
      (row.scope==="developer" && row.developer===developer) || row.scope==="company") &&
     typeof row.statement==="string" && row.evidence?.confirmedAt)
-    .map(({scope,topic,statement,evidence})=>({scope,topic,statement,evidence}))
-  const phase=Array.isArray(phases) && phases.find(row=>unit.phase && row.name===unit.phase)
+    .map(({scope,topic,statement,evidence})=>({scope,topic,statement,evidence,...(scope==="phase"?{phase:phase.name}:{})}))
   const reviewed_project={project_id:unit.project_id,slug,developer,
     version:scoped.release.version,sequence:scoped.release.sequence}
   return {reviewed_project,...(facts.length?{reviewed_facts:facts}:{}),...(phase?{phase:phase.name}:{}),

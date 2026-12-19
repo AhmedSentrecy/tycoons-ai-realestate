@@ -5,9 +5,10 @@ import { inputClass } from "./ui";
 
 const options={
   correct_price:"تصحيح سعر وحدة",approve_base:"اعتماد خطة سداد",withdraw_offer:"سحب عرض",correct_name:"تصحيح اسم أو نطق",
-  correct_fact:"تصحيح معلومة موثقة",hold_fact:"تعليق معلومة للمراجعة"
+  add_fact:"إضافة معلومة من المالك",correct_fact:"تصحيح معلومة موثقة",hold_fact:"تعليق معلومة للمراجعة"
 };
 const labels:Record<string,string>={
+  project_id:"معرّف المشروع",phase_id:"معرّف المرحلة",existing:"سجلات حالية",scope:"النطاق",company:"تايكونز",project:"المشروع",
   coverage:"الوحدات المتأثرة",matched:"مطابقة",excluded:"مستثناة",missing:"بيانات ناقصة",unknown:"نطاق غير محدد",
   phase:"المرحلة",delivery_text:"الاستلام",unit_types:"الأنواع",source_ref:"مرجع الدليل",years:"سنوات السداد",
   valid_from:"سارية من",method:"الطريقة",down_payment_pct:"المقدم الأول ٪",installments:"أقساط",
@@ -21,7 +22,7 @@ const labels:Record<string,string>={
 };
 type Name={id:string;code:string;name:string;alias:string;spoken?:string};
 type Plan={id:string;label:string|null;status:string};
-type Fact={id:string;kind:string|null;project_name:string|null;developer:string|null;statement_ar:string;
+type Fact={id:string;phase_id?:string|null;kind:string|null;project_name:string|null;developer:string|null;statement_ar:string;
   source_type:string;source_date:string|null;valid_until:string|null;status:string;visibility:string};
 type Action=keyof typeof options;
 type Preview={blocked?:boolean;fingerprint:string;before:Record<string,unknown>;after:Record<string,unknown>};
@@ -44,6 +45,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
   const [units,setUnits]=useState<AdminUnit[]>([]);
   const [plans,setPlans]=useState<Plan[]>([]);
   const [names,setNames]=useState<Name[]>([]);
+  const [phases,setPhases]=useState<{id:string;name:string}[]>([]);
   const [facts,setFacts]=useState<Fact[]>([]);
   const [after,setAfter]=useState("0");
   const [next,setNext]=useState<string|null>(null);
@@ -52,7 +54,8 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const {project,unitId,planId,price,sourceType,sourceDate,selected,name,spoken}=fields;
-  const {factId,statement,validUntil}=fields;
+  const {factId,statement,validUntil,scope,topic,phaseId,developer}=fields;
+  const adding=action==="add_fact",bound=scope==="phase"||scope==="project";
   const factAction=action==="correct_fact"||action==="hold_fact";
   const fact=facts.find(x=>x.id===factId);
   const naming=action==="correct_name",pricing=action==="correct_price";
@@ -69,6 +72,11 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
       } else if(!project) {
         const result=await adminApi.projects(token);
         if(active)setProjects(result.projects);
+      } else if(adding) {
+        if(scope==="phase"){
+          const data=await adminApi.brainReview<{phases:{id:string;name:string}[]}>(token,"choices",{phasesFor:project});
+          if(active)setPhases(data.phases);
+        }
       } else if(!unitId) {
         const result=await adminApi.units(token,project);
         if(active)setUnits(result.units);
@@ -79,16 +87,18 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
     };
     void read().catch(()=>{if(active)setError("تعذّرت قراءة المصدر. حدّث الصفحة قبل المحاولة.");});
     return ()=>{active=false;};
-  },[isOwner,token,project,unitId,naming,pricing,factAction,after]);
+  },[isOwner,token,project,unitId,naming,pricing,factAction,after,adding,scope]);
   if(!isOwner)return null;
   const change=(values:Record<string,string>)=>{
     setFields(values);setPreview(null);setError("");
   };
   const item=selected?names[Number(selected)]:undefined;
-  const input=action==="hold_fact"?{action,factId}:action==="correct_fact"?
+  const input=adding?{action,scope,topic:topic?.trim(),projectId:bound?project:null,phaseId:scope==="phase"?phaseId:null,
+    developer:scope==="developer"?developer:null,statement:statement?.trim(),sourceDate,validUntil:validUntil||null}:action==="hold_fact"?{action,factId}:action==="correct_fact"?
     {action,factId,statement:statement?.trim(),sourceDate,validUntil:validUntil||null}:naming?{action,alias:item?.alias,code:item?.code,name:name?.trim(),...(spoken?.trim()?{spoken:spoken.trim()}:{})}:
     pricing?{action,unitId,price:Number(price),sourceType,sourceDate,validUntil:validUntil||null}:{action,unitId,planId};
-  const ready=factAction?fact&&(action==="hold_fact"?fact.status==="active":
+  const ready=adding?scope&&topic?.trim()&&statement?.trim()&&sourceDate&&(!bound||project)&&
+    (scope!=="phase"||phaseId)&&(scope!=="developer"||developer):factAction?fact&&(action==="hold_fact"?fact.status==="active":
     fact.source_type==="owner"&&statement?.trim()&&sourceDate&&(!fact.valid_until||validUntil)):naming?item&&name?.trim():unitId&&(pricing?Number(price)>0&&sourceType&&sourceDate:planId);
   const submit=async()=>{
     if(!ready||busy||preview?.blocked)return;
@@ -110,13 +120,44 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
         onChange={e=>{setAction(e.target.value as Action);setAfter("0");setPlans([]);setUnits([]);change({});}}>
         {Object.entries(options).map(([k,v])=><option key={k} value={k}>{v}</option>)}
       </select></label>
-      {factAction?<div className="min-w-0 space-y-2 sm:col-span-2">
+      {adding?<div className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-2">
+        <p className="text-slate-600 sm:col-span-2">للمعلومات غير المالية اللي المالك بيؤكدها بنفسه. الأسعار والعروض والسداد ليهم إجراءات منفصلة.</p>
+        <label>نطاق المعلومة<select value={scope||""} className={inputClass}
+          onChange={e=>{setPhases([]);change({scope:e.target.value});}}>
+          <option value="">اختار النطاق</option>
+          {["company","developer","project","phase"].map(k=><option key={k} value={k}>{labels[k]}</option>)}
+        </select></label>
+        {scope==="developer"&&<label>المطوّر<select className={inputClass} value={developer||""}
+          onChange={e=>change({...fields,developer:e.target.value})}>
+          <option value="">اختار المطوّر</option>
+          {[...new Set(projects.map(p=>p.developer).filter((v):v is string=>!!v))].sort()
+            .map(v=><option key={v} value={v}>{v}</option>)}
+        </select></label>}
+        {bound&&<label>المشروع<select className={inputClass} value={project||""}
+          onChange={e=>{setPhases([]);change({scope,project:e.target.value});}}>
+          <option value="">اختار المشروع</option>
+          {projects.map(p=><option key={p.id} value={p.id}>{p.name} · {p.developer}</option>)}
+        </select></label>}
+        {scope==="phase"&&project&&<label>المرحلة<select className={inputClass} value={phaseId||""}
+          onChange={e=>change({...fields,phaseId:e.target.value})}>
+          <option value="">اختار المرحلة المعتمدة</option>
+          {phases.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+        </select></label>}
+        <label>موضوع المعلومة<input maxLength={48} className={inputClass} value={topic||""}
+          placeholder="مثال · بوابة الدخول" onChange={e=>change({...fields,topic:e.target.value})}/></label>
+        <label className="sm:col-span-2">النص المعتمد<textarea className={inputClass} maxLength={160}
+          value={statement||""} onChange={e=>change({...fields,statement:e.target.value})}/></label>
+        <label>تاريخ المصدر<input type="date" className={inputClass} value={sourceDate||""}
+          onChange={e=>change({...fields,sourceDate:e.target.value})}/></label>
+        <label>صالح حتى<input type="date" className={inputClass} value={validUntil||""}
+          onChange={e=>change({...fields,validUntil:e.target.value})}/></label>
+      </div>:factAction?<div className="min-w-0 space-y-2 sm:col-span-2">
         <label className="block">معلومة البيع<select className={inputClass+" min-w-0 max-w-full"} value={factId||""}
           onChange={e=>{const f=facts.find(x=>x.id===e.target.value);change({factId:e.target.value,
             statement:f?.statement_ar||"",sourceDate:f?.source_date||"",validUntil:f?.valid_until||""});}}>
           <option value="">اختار سجل المعلومة</option>
           {facts.map(f=><option key={f.id} value={f.id}>
-            {labels[f.visibility]} · {f.project_name||f.developer||f.kind} · {f.statement_ar.slice(0,55)} · {f.id}
+            {labels[f.visibility]} · {f.project_name||f.developer||f.kind}{f.phase_id?" · مرحلة "+f.phase_id:""} · {f.statement_ar.slice(0,55)} · {f.id}
           </option>)}
         </select></label>
         <div className="flex gap-3 text-teal-800">
@@ -169,7 +210,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
       <section className="min-w-0 rounded-lg bg-slate-50 p-3"><b>قبل</b><Values rows={preview.before}/></section>
       <section className="min-w-0 rounded-lg bg-teal-50 p-3"><b>بعد</b><Values rows={preview.after}/></section>
     </div>}
-    {preview?.blocked&&<p role="alert" className="my-2 text-amber-900">التأكيد متوقف. راجع نطاق الخطة والوحدات الناقصة أو المتعارضة قبل المزامنة.</p>}
+    {preview?.blocked&&<p role="alert" className="my-2 text-amber-900">{adding?"الموضوع مسجّل بالفعل. راجع السجل الأصلي قبل إضافة معلومة تانية.":"التأكيد متوقف. راجع نطاق الخطة والوحدات الناقصة أو المتعارضة قبل المزامنة."}</p>}
     {error&&<p role="alert" className="my-2 text-red-700">{error}</p>}
     <div className="mt-4"><button type="button" className={button} disabled={!ready||busy||preview?.blocked} onClick={submit}>
       {busy?"جاري التحقق…":preview?"تأكيد التغيير محليًا":"مراجعة التغيير"}</button></div>
