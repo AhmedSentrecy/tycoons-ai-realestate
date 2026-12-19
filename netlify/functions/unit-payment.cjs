@@ -10,7 +10,12 @@ exports.handler = async (event) => {
   if (event.httpMethod && event.httpMethod !== "GET") return { statusCode: 405, headers: { ...headers, allow: "GET" }, body: JSON.stringify({ error: "method_not_allowed" }) };
   const id = String((event.queryStringParameters || {}).id || "");
   if (!UUID.test(id)) return { statusCode: 400, headers, body: JSON.stringify({ error: "bad_id" }) };
-  const data = await readUnitPage(id);
+  let data = null;
+  try {
+    const { commercialRead } = await import("../lib/brain/channel.mjs");
+    await commercialRead();
+    data = await readUnitPage(id);
+  } catch { /* Keep the public response empty until verification succeeds. */ }
   return { statusCode: 200, headers: { ...headers, "cache-control": "private, no-store" },
     body: JSON.stringify(data ?? { payment: null, listing_verified: false }) };
 };

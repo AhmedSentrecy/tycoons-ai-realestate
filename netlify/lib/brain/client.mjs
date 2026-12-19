@@ -2,7 +2,7 @@
 // rules are cached. Never reuse knowledge, inventory, payments or availability.
 import {channels, validateRelease} from './protocol.mjs'
 
-export function brainClient({url,channel,key,fetchImpl=fetch,timeout=3500}) {
+export function brainClient({url,channel,key,fetchImpl=fetch,timeout=3500,projectId=null}) {
   const endpoint=new URL(url)
   if (!channels.includes(channel) || !key || key.trim()!==key || key.length<24 ||
       endpoint.search || endpoint.hash || endpoint.username || endpoint.password ||
@@ -10,6 +10,11 @@ export function brainClient({url,channel,key,fetchImpl=fetch,timeout=3500}) {
     throw Error('invalid Brain configuration')
   }
   endpoint.searchParams.set('channel',channel)
+  if(projectId!==null) {
+    if(channel!=='website'||typeof projectId!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(projectId))
+      throw Error('invalid Brain project')
+    endpoint.searchParams.set('project',projectId)
+  }
   let active, pending
   const offline=()=>active ? {release:active,knowledge:[],offline:true} : null
 

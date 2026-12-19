@@ -4,16 +4,21 @@ import { useAdmin } from "./AdminContext";
 import { inputClass } from "./ui";
 
 const options={
-  correct_price:"تصحيح سعر وحدة",approve_base:"اعتماد خطة سداد",withdraw_offer:"سحب عرض",correct_name:"تصحيح اسم أو نطق"
+  correct_price:"تصحيح سعر وحدة",approve_base:"اعتماد خطة سداد",withdraw_offer:"سحب عرض",correct_name:"تصحيح اسم أو نطق",
+  correct_fact:"تصحيح معلومة موثقة",hold_fact:"تعليق معلومة للمراجعة"
 };
 const labels:Record<string,string>={
   id:"المعرّف",project_name:"المشروع",unit_type:"النوع",price:"السعر بالجنيه",status:"الحالة",plan:"الخطة",schedule:"الدفعات",
   price_source_type:"مصدر السعر",sourceType:"المصدر",price_source_date:"تاريخ المصدر",sourceDate:"تاريخ المصدر",
   name:"الاسم",alias:"الاسم البديل",spoken:"النطق",details:"التفاصيل",position:"الترتيب",source_type:"المصدر",confirmed_at:"تاريخ التأكيد",
+  source_date:"تاريخ المصدر",valid_until:"صالح حتى",statement_ar:"المعلومة",reviewed_at:"آخر مراجعة",kind:"الموضوع",
+  conflict:"متعارضة",visible:"صالحة للقراءة",hidden:"محجوبة",needs_confirmation:"تحتاج تأكيد",active:"نشطة",
   owner:"المالك",developer:"المطور",confirmed:"معتمدة",expired:"مسحوبة",proposed:"مقترحة"
 };
 type Name={id:string;code:string;name:string;alias:string;spoken?:string};
 type Plan={id:string;label:string|null;status:string};
+type Fact={id:string;kind:string|null;project_name:string|null;developer:string|null;statement_ar:string;
+  source_type:string;source_date:string|null;valid_until:string|null;status:string;visibility:string};
 type Action=keyof typeof options;
 type Preview={fingerprint:string;before:Record<string,unknown>;after:Record<string,unknown>};
 const button="rounded-xl bg-[#102435] px-4 py-2 text-sm font-bold text-white disabled:opacity-40";
@@ -35,17 +40,26 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
   const [units,setUnits]=useState<AdminUnit[]>([]);
   const [plans,setPlans]=useState<Plan[]>([]);
   const [names,setNames]=useState<Name[]>([]);
+  const [facts,setFacts]=useState<Fact[]>([]);
+  const [after,setAfter]=useState("0");
+  const [next,setNext]=useState<string|null>(null);
   const [fields,setFields]=useState<Record<string,string>>({});
   const [preview,setPreview]=useState<Preview|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const {project,unitId,planId,price,sourceType,sourceDate,selected,name,spoken}=fields;
+  const {factId,statement,validUntil}=fields;
+  const factAction=action==="correct_fact"||action==="hold_fact";
+  const fact=facts.find(x=>x.id===factId);
   const naming=action==="correct_name",pricing=action==="correct_price";
   useEffect(()=>{
     if(!isOwner)return;
     let active=true;
     const read=async()=>{
-      if(naming){
+      if(factAction){
+        const page=await adminApi.brainReview<{facts:Fact[];next:string|null}>(token,"choices",{facts:true,after});
+        if(active){setFacts(page.facts);setNext(page.next);}
+      } else if(naming){
         const result=await adminApi.brainReview<{names:Name[]}>(token,"choices",{});
         if(active)setNames(result.names);
       } else if(!project) {
@@ -61,15 +75,17 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
     };
     void read().catch(()=>{if(active)setError("تعذّرت قراءة المصدر. حدّث الصفحة قبل المحاولة.");});
     return ()=>{active=false;};
-  },[isOwner,token,project,unitId,naming,pricing]);
+  },[isOwner,token,project,unitId,naming,pricing,factAction,after]);
   if(!isOwner)return null;
   const change=(values:Record<string,string>)=>{
     setFields(values);setPreview(null);setError("");
   };
   const item=selected?names[Number(selected)]:undefined;
-  const input=naming?{action,alias:item?.alias,code:item?.code,name:name?.trim(),...(spoken?.trim()?{spoken:spoken.trim()}:{})}:
+  const input=action==="hold_fact"?{action,factId}:action==="correct_fact"?
+    {action,factId,statement:statement?.trim(),sourceDate,validUntil:validUntil||null}:naming?{action,alias:item?.alias,code:item?.code,name:name?.trim(),...(spoken?.trim()?{spoken:spoken.trim()}:{})}:
     pricing?{action,unitId,price:Number(price),sourceType,sourceDate}:{action,unitId,planId};
-  const ready=naming?item&&name?.trim():unitId&&(pricing?Number(price)>0&&sourceType&&sourceDate:planId);
+  const ready=factAction?fact&&(action==="hold_fact"?fact.status==="active":
+    fact.source_type==="owner"&&statement?.trim()&&sourceDate&&(!fact.valid_until||validUntil)):naming?item&&name?.trim():unitId&&(pricing?Number(price)>0&&sourceType&&sourceDate:planId);
   const submit=async()=>{
     if(!ready||busy)return;
     setBusy(true);setError("");
@@ -79,7 +95,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
         await adminApi.brainReview(token,"apply",input,{approved:true,fingerprint:preview.fingerprint});
         notify("اتحفظ التغيير في المصدر المحلي");reload();
       }
-    } catch {setPreview(null);setError("تعذّر تأكيد التغيير. راجع المصدر والوحدة والتاريخ وحدّث البيانات.");}
+    } catch {setPreview(null);setError("تعذّر تأكيد التغيير. راجع المصدر والنطاق والتاريخ وحدّث البيانات.");}
     finally {setBusy(false);}
   };
   return <section className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -87,10 +103,37 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
     <p className="mb-3 text-sm">التعديل يسري على القنوات المرتبطة عند القراءة التالية. سحب العرض أو اعتماد الخطة ممكن يأثر على أكتر من وحدة في نفس النطاق.</p>
     <fieldset disabled={busy} className="grid min-w-0 gap-3 text-sm sm:grid-cols-2">
       <label>نوع التغيير<select className={inputClass} value={action}
-        onChange={e=>{setAction(e.target.value as Action);setPlans([]);setUnits([]);change({});}}>
+        onChange={e=>{setAction(e.target.value as Action);setAfter("0");setPlans([]);setUnits([]);change({});}}>
         {Object.entries(options).map(([k,v])=><option key={k} value={k}>{v}</option>)}
       </select></label>
-      {naming?<><label>البند المعتمد<select className={inputClass} value={selected||""}
+      {factAction?<div className="min-w-0 space-y-2 sm:col-span-2">
+        <label className="block">معلومة البيع<select className={inputClass+" min-w-0 max-w-full"} value={factId||""}
+          onChange={e=>{const f=facts.find(x=>x.id===e.target.value);change({factId:e.target.value,
+            statement:f?.statement_ar||"",sourceDate:f?.source_date||"",validUntil:f?.valid_until||""});}}>
+          <option value="">اختار سجل المعلومة</option>
+          {facts.map(f=><option key={f.id} value={f.id}>
+            {labels[f.visibility]} · {f.project_name||f.developer||f.kind} · {f.statement_ar.slice(0,55)} · {f.id}
+          </option>)}
+        </select></label>
+        <div className="flex gap-3 text-teal-800">
+          {after!=="0"&&<button type="button" onClick={()=>{setAfter("0");setFacts([]);change({});}}>أول صفحة</button>}
+          {next&&<button type="button" onClick={()=>{setAfter(next);setFacts([]);change({});}}>الصفحة التالية</button>}
+        </div>
+        {fact&&<>
+          <p className="break-words">{fact.statement_ar}</p>
+          <p>{labels[fact.visibility]} · {labels[fact.source_type]||fact.source_type} · {fact.source_date||"تاريخ غير مسجل"}</p>
+          {action==="hold_fact"?<p>التعليق يحجب المعلومة لحد المراجعة ويحافظ على أصلها. راجع باقي المعلومات المتعارضة لنفس الموضوع.</p>:
+            fact.source_type!=="owner"?<p>المعلومة من مصدر خارجي. علّقها وراجع الدليل في معلومات البيع.</p>:<>
+              <label className="block">النص المصحح<textarea className={inputClass} maxLength={160} value={statement||""}
+                onChange={e=>change({...fields,statement:e.target.value})}/></label>
+              <label className="block">تاريخ المصدر<input className={inputClass} type="date" value={sourceDate||""}
+                onChange={e=>change({...fields,sourceDate:e.target.value})}/></label>
+              <label className="block">صالح حتى<input className={inputClass} type="date" value={validUntil||""}
+                onChange={e=>change({...fields,validUntil:e.target.value})}/></label>
+              <p>استخدم تصحيح المالك للمعلومات غير المالية فقط. ارجع لسجل المصدر للمرفقات أو البيانات التفصيلية.</p>
+            </>}
+        </>}
+      </div>:naming?<><label>البند المعتمد<select className={inputClass} value={selected||""}
         onChange={e=>{const k=e.target.value,x=k?names[Number(k)]:undefined;change({selected:k,name:x?.name||"",spoken:x?.spoken||""});}}>
         <option value="">اختار الاسم الحالي</option>
         {names.map((n,i)=><option key={i} value={i}>{n.name} · {n.alias} · {n.code}</option>)}

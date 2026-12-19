@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { readChannel } from "../lib/brain/channel.mjs";
+import { commercialRead, projectFacts } from "../lib/brain/channel.mjs";
 import { propertyNames } from "../lib/brain/names.mjs";
 import buildRevision from "../site-revision.cjs";
 import { TOOL_DEFINITIONS, MAX_TOOL_RESULTS } from "../../src/lib/mcpToolDefinitions.ts";
@@ -130,8 +130,8 @@ export async function searchProperties(args, options = {}) {
   if (query.length < 2) throw new ToolInputError("query must contain at least 2 characters");
 
   const limit = boundedInteger(input.limit, 5, 1, options.maxResults ?? MAX_TOOL_RESULTS);
+  const shared = await commercialRead("filter");
   const { units, byId } = await readToolInventory(loadMcpInventory);
-  const shared = await readChannel("filter");
   const result = searchInventory(units, shared ? propertyNames(query, shared.knowledge) : query);
   if (result.criteria.clarification) {
     return {
@@ -243,10 +243,12 @@ async function getPropertyDetails(args) {
     throw new ToolInputError("Unknown or outdated unit_id. Run search_properties again.", "unknown_or_outdated_unit_id");
   }
 
+  const facts = await projectFacts(unit);
   const paymentDetails = paymentDetailsFor(unit);
   const projectExpert = projectExpertFor(unit, true);
   const property = await withConfirmedPayment({
     ...publicUnit(unit, true),
+    ...(facts.length ? { reviewed_facts: facts } : {}),
     project_expert: projectExpert,
   }, unit, paymentDetails);
   if (stalePaymentSnapshot(property)) {
@@ -267,6 +269,7 @@ async function getPropertyDetails(args) {
 }
 
 async function getInventorySummary() {
+  await commercialRead("filter");
   const units = await readToolInventory(currentInventory);
   const latestUpdate =
     units.map((unit) => unit.last_updated_at).filter(Boolean).sort().at(-1) ?? null;
@@ -284,6 +287,7 @@ async function getInventorySummary() {
 export async function checkedSelection(ids) {
   const units = await resolveUnits(ids);
   return Promise.all(units.map(async (unit) => {
+    const facts = await projectFacts(unit);
     const pending = windowFetch.fetchMcpPayment(unit);
     const check = await pending;
     if (unit.availability_status !== "available" || !check?.listingVerified) {
@@ -295,7 +299,7 @@ export async function checkedSelection(ids) {
     if (check.win && !confirmed_payment) {
       throw new ToolInputError("Confirmed payment could not be read. Refresh selection.", "payment_unavailable");
     }
-    return { unit, property: { ...identity, data_provenance: check.provenance, payment_details: {
+    return { unit, property: { ...identity, ...(facts.length ? { reviewed_facts: facts } : {}), data_provenance: check.provenance, payment_details: {
       ...(confirmed_payment ? { confirmed_payment } : {}), rough_monthly,
     } } };
   }));

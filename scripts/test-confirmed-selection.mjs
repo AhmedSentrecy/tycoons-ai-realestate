@@ -1,22 +1,15 @@
-// Apply selection-payment.patch on a disposable website #313 checkout (97265e2).
-// Node 24, no network. Test real handlers/payment code, substitute only unrelated
-// project metadata, usage logging, inventory and RPC responses.
+// Node 24: node --import tsx scripts/test-confirmed-selection.mjs
+// Both public transports import the application modules verbatim. Only the
+// Supabase HTTP endpoints and browser registration surface are substitutes.
 import assert from 'node:assert/strict';
-import {readFileSync,existsSync} from 'node:fs';
-import {stripTypeScriptTypes} from 'node:module';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
 const baseline=process.argv.includes('--baseline');
-const dir=resolve('netlify/functions');
-const require=createRequire(dir+'/mcp.js');
-const load=s=>import('data:text/javascript;base64,'+Buffer.from(s).toString('base64'));
-const source=name=>readFileSync(dir+'/'+name+'.js','utf8')
- .replace(/^import [^;]+;/gm,s=>s.includes('"node:')?s:'');
 const origin='https://fixture.invalid';
-Object.assign(process.env,{VITE_SUPABASE_URL:origin,SUPABASE_URL:origin,SUPABASE_SERVICE_ROLE_KEY:'offline'});
-const rows=[1,2,3].map(n=>({id:'00000000-0000-4000-8000-00000000000'+n,external:'unit_'+String(n).repeat(16),
+Object.assign(process.env,{VITE_SUPABASE_URL:origin,SUPABASE_URL:origin,SUPABASE_SERVICE_ROLE_KEY:'offline',AGENT_USAGE_LOGGING:'on'});
+const rows=[1,2,3].map(n=>({id:'00000000-0000-4000-8000-00000000000'+n,
  project_name:'Fixture '+n,developer:'Fixture developer',unit_type:'Apartment',availability_status:'available',
  area_sqm:100+n*10,starting_price:10550000,down_payment_text:'5% + 5% after 3 months',installments_text:'8 years',images:[]}));
+const {inventoryUnitId}=await import('../src/lib/inventory.ts');
+for(const row of rows)row.external=inventoryUnitId(row);
 const special=rows[1],id=special.external,ids=rows.map(x=>x.external);
 const staged='المقدم 5%، و20 ألف شهري، ودفعة كل سنة 342 ألف، على 12 سنة';
 const basePlan={spoken:staged,method:'installments',years:12,down_payment_pct:5,stages:{big_payments:3,big_from:342000,big_to:342000}};
@@ -24,7 +17,17 @@ const window={price_settled:true,phase_unknown:false,base:[],offers:[]};
 const payload=r=>({status:'ok',reason:null,monthly_egp:99000,spoken:'حوالي 99 ألف في الشهر تقريبًا',price_evidence:{source_type:"developer",source_date:"2025-01-01",confirmed_at:"2025-01-02"}, payment_window:window,
  inputs:{price:r.starting_price,down_payment:r.down_payment_text,installments:r.installments_text}});
 let mode='confirmed',patch={},reads=[],unexpected=[],usage=[];
-globalThis.fetch=async(url,opts)=>{
+globalThis.fetch=async(url,opts={})=>{
+ const {pathname}=new URL(url);
+ if(pathname==='/rest/v1/units'&&(!opts.method||opts.method==='GET')){
+  const current=rows.filter(r=>mode!=='missing'||r!==special);
+  if(mode==='ambiguous')current.push({...special,id:'44444444-4444-4444-8444-444444444444'});
+  return Response.json(current);
+ }
+ if(pathname==='/rest/v1/projects'&&(!opts.method||opts.method==='GET'))return Response.json([]);
+ if(pathname==='/rest/v1/agent_tool_calls'&&opts.method==='POST'){
+  usage.push(JSON.parse(opts.body));return new Response(null,{status:201});
+ }
  const r=rows.find(x=>opts.body===JSON.stringify({p_unit:x.id}));
  if(!r||url!==origin+'/rest/v1/rpc/unit_rough_monthly'||opts.method!=='POST'){
   unexpected.push('unexpected request');throw Error('offline');
@@ -44,21 +47,7 @@ globalThis.fetch=async(url,opts)=>{
  return Response.json({});
 };
 function r0(){return {...special}}
-globalThis.deps={windowFetch:require('./_payment-window-fetch.cjs'),windowText:require('./_payment-window.cjs'),
- inventoryUnitId:r=>r.external,loadInventory:async()=>rows,inventoryStats:r=>({total:r.length}),
- parseSearchQuery:()=>({monthlyInstallmentMax:null}),
- searchInventory:r=>({exact:r.filter(x=>x===special).map(unit=>({unit,matchReasons:[],differences:[]})),
- alternatives:[],totalExact:1,totalAlternatives:0,criteria:{installmentsYearsMin:null,downPaymentMax:null,downPaymentCashMax:null,monthlyInstallmentMax:null}}),
- loadMcpInventory:async()=>({units:rows,
-  byId:new Map(rows.filter(r=>mode!=='missing'||r!==special).map(r=>[r.external,r])),ambiguous:new Map(mode==='ambiguous'?[[id,'clarify']]:[])}),
- paymentDetailsFor:()=>({}),projectExpertFor:()=>null,recordAgentToolCall:async x=>usage.push(x),agentResultCount:()=>0};
-globalThis.deps.listingTermsDigest=existsSync(resolve('src/lib/listingTerms.ts')) ?
- (await import('../src/lib/listingTerms.ts')).listingTermsDigest : undefined;
-globalThis.deps.withConfirmedPayment=(await load('const {windowFetch,windowText,listingTermsDigest}=globalThis.deps;\n'+source('_payment-details'))).withConfirmedPayment;
-globalThis.deps.withPaymentDetails=async (entries,map)=>Promise.all(entries.map(e=>globalThis.deps.withConfirmedPayment(e,map.get(e.unit_id),{})));
-const defPath=resolve('src/lib/mcpToolDefinitions.ts');
-const defSource=existsSync(defPath)?readFileSync(defPath,'utf8').replaceAll('export const','const'):'';
-const fn=(await load(defSource+'\nconst {windowFetch,inventoryUnitId,loadInventory,inventoryStats,parseSearchQuery,searchInventory,loadMcpInventory,paymentDetailsFor,projectExpertFor,withConfirmedPayment,withPaymentDetails,recordAgentToolCall,agentResultCount}=globalThis.deps;\nconst buildRevision="";\n'+source('mcp'))).default;
+const {default:fn}=await import('../netlify/functions/mcp.js');
 let count=0;
 async function rpc(name,args){
  const res=await fn(new Request(origin+'/mcp',{method:'POST',headers:{'content-type':'application/json'},
@@ -166,8 +155,7 @@ if(!baseline){
  globalThis.document={modelContext:{provideContext({tools}){
   for(const t of tools) {assert(!registered.has(t.name));registered.set(t.name,t)}
  }}};
- const webSource=readFileSync(resolve('src/lib/webmcp.ts'),'utf8').replace(/^import [^;]+;/gm,'');
- const browser=await load(defSource+'\nconst {parseSearchQuery,recordAgentToolCall,agentResultCount}=globalThis.deps;const mentionsPayment=()=>false;\n'+stripTypeScriptTypes(webSource));
+ const browser=await import('../src/lib/webmcp.ts');
  await browser.registerWebMcpTools();
  await browser.registerWebMcpTools();
  assert.equal(registered.size,6);
