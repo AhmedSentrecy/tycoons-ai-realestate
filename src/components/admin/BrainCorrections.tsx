@@ -5,7 +5,8 @@ import { useAdmin } from "./AdminContext";
 import { inputClass } from "./ui";
 
 const options={
-  correct_price:"تصحيح سعر وحدة",approve_base:"اعتماد خطة سداد",withdraw_offer:"سحب عرض",correct_name:"تصحيح اسم أو نطق",
+  correct_price:"تصحيح سعر وحدة",hold_price:"تعليق سعر للمراجعة",restore_price:"إعادة اعتماد سعر معلّق",
+  approve_base:"اعتماد خطة سداد",withdraw_offer:"سحب عرض",correct_name:"تصحيح اسم أو نطق",
   add_alias:"اعتماد اسم بديل للبحث",hold_alias:"تعليق اسم بديل للبحث",
   add_fact:"إضافة معلومة من المالك",correct_fact:"تصحيح معلومة موثقة",hold_fact:"تعليق معلومة للمراجعة",resolve_fact:"حسم تعارض معلومات"
 };
@@ -22,13 +23,13 @@ const labels:Record<string,string>={
   deposit:"مقدم",deferred:"دفعة لاحقة",pct:"النسبة ٪",due_month:"الشهر من التعاقد",
   area_sqm:"المساحة بالمتر",bedrooms_text:"الغرف",
   id:"المعرّف",project_name:"المشروع",unit_type:"النوع",price:"السعر بالجنيه",status:"الحالة",plan:"الخطة",schedule:"الدفعات",
-  price_valid_until:"السعر صالح حتى",price_source_type:"مصدر السعر",sourceType:"المصدر",price_source_date:"تاريخ المصدر",sourceDate:"تاريخ المصدر",
+  price_held:"السعر معلّق",hold_day:"تاريخ التعليق",price_valid_until:"السعر صالح حتى",price_source_type:"مصدر السعر",sourceType:"المصدر",price_source_date:"تاريخ المصدر",sourceDate:"تاريخ المصدر",
   name:"الاسم",alias:"الاسم البديل",spoken:"النطق",details:"التفاصيل",position:"الترتيب",source_type:"المصدر",confirmed_at:"تاريخ التأكيد",
   source_date:"تاريخ المصدر",valid_until:"صالح حتى",statement_ar:"المعلومة",reviewed_at:"آخر مراجعة",kind:"الموضوع",
   conflict:"متعارضة",visible:"صالحة للقراءة",hidden:"محجوبة",needs_confirmation:"تحتاج تأكيد",active:"نشطة",
   owner:"المالك",developer:"المطور",confirmed:"معتمدة",expired:"مسحوبة",proposed:"مقترحة"
 };
-type PriceRecord={id:string;reviewed:string;origin:"inbox"|"owner";item:string|null;
+type PriceRecord={decision:"hold_price"|"restore_price"|"correct_price";id:string;reviewed:string;origin:"inbox"|"owner";item:string|null;
   source:"developer"|"owner";amount:string;previous:string|null;source_date:string};
 type Name={id:string;code:string;searchOnly?:boolean;name:string;alias:string;spoken?:string;project?:string};
 type Plan={id:string;label:string|null;status:string};
@@ -55,7 +56,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
   const [projects,setProjects]=useState<AdminProject[]>([]);
   const [units,setUnits]=useState<AdminUnit[]>([]);
   const [plans,setPlans]=useState<Plan[]>([]);
-  const [windowState,setWindowState]=useState<{unit:string;state:string;phase:string|null;delivery:string|null;prices:PriceRecord[]}|null>(null);
+  const [windowState,setWindowState]=useState<{unit:string;state:string;phase:string|null;delivery:string|null;hold_day:string|null;attested:boolean;prices:PriceRecord[]}|null>(null);
   const [names,setNames]=useState<Name[]>([]);
   const [phases,setPhases]=useState<{id:string;name:string}[]>([]);
   const [facts,setFacts]=useState<Fact[]>([]);
@@ -73,7 +74,8 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
   const factAction=resolving||action==="correct_fact"||action==="hold_fact";
   const fact=facts.find(x=>x.id===factId);
   const aliasAction=action==="add_alias"||action==="hold_alias";
-  const naming=action==="correct_name",pricing=action==="correct_price";
+  const holding=action==="hold_price",restoring=action==="restore_price";
+  const naming=action==="correct_name",pricing=action==="correct_price"||restoring;
   const list=fields.list||"project_names";
   const term=aliasAction&&list!=="project_names";
   const existing=names.filter(n=>n.code===list);
@@ -121,12 +123,13 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
   const input=aliasAction?{action,...(term?{code:list,id:fields.termId}:{projectId:project}),alias:fields.alias?.trim()}:adding?{action,scope,topic:topic?.trim(),projectId:bound?project:null,phaseId:scope==="phase"?phaseId:null,
     developer:scope==="developer"?developer:null,statement:statement?.trim(),sourceDate,validUntil:validUntil||null}:(action==="hold_fact"||resolving)?{action,factId}:action==="correct_fact"?
     {action,factId,statement:statement?.trim(),sourceDate,validUntil:validUntil||null}:naming?{action,id:item?.id,alias:item?.alias,code:item?.code,name:name?.trim(),...(spoken?.trim()?{spoken:spoken.trim()}:{})}:
-    pricing?{action,unitId,price:Number(price),sourceType,sourceDate,validUntil:validUntil||null}:{action,unitId,planId};
+    holding?{action,unitId}:pricing?{action,unitId,price:Number(price),sourceType,sourceDate,validUntil:validUntil||null}:{action,unitId,planId};
   const state=unitId&&windowState?.unit===unitId?windowState:null;
-  const reviewable=state&&(state.state==="settled"||action==="withdraw_offer");
+  const reviewable=state&&(holding?state.attested&&!state.hold_day:
+    action==="withdraw_offer"||state.state==="settled"&&(!pricing||restoring===Boolean(state.hold_day)));
   const ready=aliasAction?(term?targets.some(n=>n.id===fields.termId):project)&&fields.alias?.trim():adding?scope&&topic?.trim()&&statement?.trim()&&sourceDate&&(!bound||project)&&
     (scope!=="phase"||phaseId)&&(scope!=="developer"||developer):factAction?fact&&(resolving?fact.reason==="conflict":action==="hold_fact"?fact.status==="active":
-    fact.source_type==="owner"&&statement?.trim()&&sourceDate&&(!fact.valid_until||validUntil)):naming?item&&name?.trim():unitId&&reviewable&&(pricing?Number(price)>0&&sourceType&&sourceDate:planId);
+    fact.source_type==="owner"&&statement?.trim()&&sourceDate&&(!fact.valid_until||validUntil)):naming?item&&name?.trim():unitId&&reviewable&&(holding||(pricing?Number(price)>0&&sourceType&&sourceDate:planId));
   const submit=async()=>{
     if(!ready||busy||preview?.blocked)return;
     setBusy(true);setError("");
@@ -260,14 +263,20 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
         {unitId&&<div role="status" className="break-words rounded-xl bg-slate-50 p-3 sm:col-span-2">
           {!state?"جاري التحقق من حالة الوحدة…":<>
             <p>المرحلة · {state.phase||"غير محددة"} · الاستلام · {state.delivery||"غير محدد"}</p>
+            {state.hold_day&&<p className="font-bold text-amber-900">السعر معلّق من {state.hold_day}. اختار إعادة اعتماد سعر معلّق مع دليل جديد.</p>}
+            {holding&&!state.attested&&<p>مفيش سعر موثّق للتعليق.</p>}
+            {restoring&&!state.hold_day&&<p>السعر غير معلّق. اختار تصحيح سعر وحدة لو فيه تحديث.</p>}
             {state.prices?.length>0&&<details className="mt-2 rounded-lg bg-white p-2">
               <summary className="cursor-pointer font-bold">آخر مراجعات السعر · {state.prices.length}</summary>
               <p>آخر ١٠ تصحيحات موثقة هنا بتوقيت القاهرة. الأرقام السابقة للمراجعة فقط. السعر الحالي يخضع للتحقق عند كل قراءة.</p>
               {state.prices.map(row=><article key={row.id} className="mt-2 border-t py-2">
                 <b>مراجعة {row.id} · {row.reviewed}</b>
-                <p>قبل {row.previous||"غير مسجّل"} · بعد {row.amount} جنيه</p>
+                {row.decision==="hold_price"?<p>تعليق السعر · المبلغ السابق {row.previous} جنيه</p>:<>
+                  {row.decision==="restore_price"&&<p>إعادة اعتماد بعد التعليق</p>}
+                  <p>قبل {row.previous||"غير مسجّل"} · بعد {row.amount} جنيه</p>
+                </>}
                 <p>المصدر {labels[row.source]} · {row.source_date}</p>
-                <p>{row.origin==="inbox"?"قراءة مطوّر معتمدة · السجل "+row.item:"اعتماد مباشر من المالك"}</p>
+                <p>{row.origin==="inbox"?"قراءة مطوّر معتمدة · السجل "+row.item:row.decision==="hold_price"?"تعليق بقرار المالك":"اعتماد مباشر من المالك"}</p>
               </article>)}
             </details>}
             {state.state==="settled"?<p>نطاق السعر نهائي. اعتماد البيانات له مراجعة مستقلة.</p>:
@@ -277,11 +286,12 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
               {action==="withdraw_offer"?" سحب عرض مرتبط بالوحدة ما زال خاضعًا للتحقق.":""}</p>}
           </>}
         </div>}
-        {pricing?<><label>السعر بالجنيه<input className={inputClass} type="number" min={1} value={price||""} onChange={e=>change({...fields,price:e.target.value})}/></label>
+        {holding?<p className="text-amber-900 sm:col-span-2">بعد التأكيد هيتوقف عرض السعر والقسط في المسارات المرتبطة بالعقل. المبلغ والمصدر هيفضلوا في سجل المراجعة.</p>:
+          pricing?<><label>السعر بالجنيه<input className={inputClass} type="number" min={1} value={price||""} onChange={e=>change({...fields,price:e.target.value})}/></label>
           <label>مصدر السعر<select className={inputClass} value={sourceType||""} onChange={e=>change({...fields,sourceType:e.target.value})}>
             <option value="">حدد المصدر</option><option value="owner">المالك</option><option value="developer">المطور</option>
           </select></label>
-          <label>تاريخ المصدر<input className={inputClass} type="date" value={sourceDate||""} onChange={e=>change({...fields,sourceDate:e.target.value})}/></label>
+          <label>تاريخ المصدر<input className={inputClass} type="date" min={restoring&&state?.hold_day||undefined} value={sourceDate||""} onChange={e=>change({...fields,sourceDate:e.target.value})}/></label>
           <label>السعر صالح حتى · لو فيه تاريخ انتهاء<input className={inputClass} type="date" value={validUntil||""} onChange={e=>change({...fields,validUntil:e.target.value})}/></label>
         </>:<label>خطة المشروع<select className={inputClass} value={planId||""} onChange={e=>change({...fields,planId:e.target.value})}>
           <option value="">اختار الخطة للمراجعة</option>

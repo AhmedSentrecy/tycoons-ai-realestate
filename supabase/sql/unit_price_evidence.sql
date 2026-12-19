@@ -5,11 +5,27 @@ alter table public.units
   add column if not exists price_source_type text,
   add column if not exists price_source_date date,
   add column if not exists price_confirmed_at timestamptz,
-  add column if not exists price_valid_until date;
+  add column if not exists price_valid_until date,
+  add column if not exists price_held_at timestamptz;
 
 create or replace function public.guard_unit_price_evidence() returns trigger
 language plpgsql security invoker set search_path='' as $$
 begin
+  -- A hold preserves the original evidence. Generic edits, an old claim
+  -- or a reader import cannot implicitly clear it.
+  if new.price_held_at is not null and
+     (not isfinite(new.price_held_at) or new.price_held_at>clock_timestamp()) then
+    raise exception 'invalid price hold';
+  end if;
+  if tg_op='UPDATE' and old.price_held_at is not null and
+     new.price_held_at is distinct from old.price_held_at then
+    if new.price_held_at is not null or new.price_confirmed_at is null or
+       new.price_confirmed_at<=old.price_held_at or
+       new.price_confirmed_at is not distinct from old.price_confirmed_at or
+       new.price_source_date is null or new.price_source_date<(old.price_held_at at time zone 'Africa/Cairo')::date then
+      raise exception 'fresh price evidence required after a hold';
+    end if;
+  end if;
   if tg_op = 'UPDATE' and
      (old.starting_price is distinct from new.starting_price
       or to_jsonb(old)->>'project_id' is distinct from to_jsonb(new)->>'project_id'

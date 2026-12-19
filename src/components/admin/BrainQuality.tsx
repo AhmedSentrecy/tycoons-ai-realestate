@@ -26,7 +26,7 @@ type Review={
   checked:string;since:string;partial?:boolean;
   releases:{channel:string;version:number;sequence:string}[];
   prices:{dates:PriceDates[];total:number;owner:number;developer:number;recent:number;latest:string|null;unverified:number;
-    provisional:number;phase:number;mismatch:number;unavailable:number;evidence:number}|null;
+    held:number;provisional:number;phase:number;mismatch:number;unavailable:number;evidence:number}|null;
   facts:{total:number;visible:number;pending:number;conflict:number;expired:number;unverified:number};
   tools:ToolMeasurement[]|null;
   toolReleases?:{partial:boolean;rows:{web_version:number|null;web_sequence:string|null;
@@ -85,8 +85,8 @@ function valid(r:Review) {
   if(!f||![f.total,f.visible,f.pending,f.conflict,f.expired,f.unverified].every(count)||
     f.total!==f.visible+f.pending+f.conflict+f.expired+f.unverified)return false;
   const p=r.prices;
-  if(p!==null&&(!p||![p.total,p.owner,p.developer,p.recent,p.unverified,p.provisional,p.phase,p.mismatch,p.unavailable,p.evidence].every(count)
-    ||p.unverified!==p.provisional+p.phase+p.mismatch+p.unavailable+p.evidence
+  if(p!==null&&(!p||![p.total,p.owner,p.developer,p.recent,p.unverified,p.held,p.provisional,p.phase,p.mismatch,p.unavailable,p.evidence].every(count)
+    ||p.unverified!==p.held+p.provisional+p.phase+p.mismatch+p.unavailable+p.evidence
     ||p.total!==p.developer+p.owner+p.unverified||p.recent>p.developer||!validDates(p)||
     !(p.latest===null||/^\d{4}-\d\d-\d\d$/.test(p.latest))))return false;
   return r.groups===null||(Array.isArray(r.groups)&&r.groups.length<=40&&r.groups.every(g=>g&&
@@ -119,7 +119,7 @@ export default function BrainQuality({token}:{token:string}) {
     {p?<div className="rounded-xl bg-slate-50 p-3">
       <b>مصدر السعر للوحدات المتاحة</b>
       <p>المطوّر {p.developer} · المالك {p.owner} · محجوب {p.unverified}</p>
-      {p.unverified>0&&<p className="text-amber-900">سعر غير نهائي {p.provisional} · مرحلة غير محددة {p.phase} · اختلاف المشروع {p.mismatch} · تعذّر التحقق من السداد {p.unavailable} · سعر أو دليل ناقص أو منتهي {p.evidence}</p>}
+      {p.unverified>0&&<p className="text-amber-900">سعر غير نهائي {p.provisional} · مرحلة غير محددة {p.phase} · اختلاف المشروع {p.mismatch} · تعذّر التحقق من السداد {p.unavailable} · سعر أو دليل ناقص أو منتهي {p.evidence} · معلّق بقرار المالك {p.held}</p>}
       <p>ده فحص للسعر ومصدره وقت القراءة. كل عرض وخطة وطريقة نطق ليها مراجعة مستقلة.</p>
       {p.dates.length?<p>آخر ٧ أيام بتوقيت القاهرة. تأكيد سعر قديم ما يغيّرش تاريخ المصدر.</p>:<p>مفيش أسعار مؤكدة للمقارنة.</p>}
       {p.dates.map(d=>{

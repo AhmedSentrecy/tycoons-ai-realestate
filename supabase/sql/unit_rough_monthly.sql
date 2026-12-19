@@ -23,17 +23,17 @@ grant execute on function public.unit_payment_state(jsonb) to service_role;
 
 -- One dated price-source decision for the unit RPC and owner coverage.
 -- Stable, read-only and independent of installment arithmetic.
-create or replace function public.reviewed_price_source(kind text, source_day date, confirmed timestamptz, until_day date)
+create or replace function public.reviewed_price_source(kind text, source_day date, confirmed timestamptz, until_day date, held_at timestamptz)
 returns jsonb language sql stable security invoker set search_path = '' as $source$
-  select case when kind in ('owner','developer')
+  select case when held_at is null and kind in ('owner','developer')
     and source_day <= (confirmed at time zone 'Africa/Cairo')::date
     and confirmed <= now()
     and (until_day is null or until_day >= (now() at time zone 'Africa/Cairo')::date)
     then jsonb_build_object('source_type',kind,'source_date',source_day,'valid_until',until_day,
       'confirmed_at',(confirmed at time zone 'Africa/Cairo')::date) end
 $source$;
-revoke execute on function public.reviewed_price_source(text,date,timestamptz,date) from public, anon, authenticated;
-grant execute on function public.reviewed_price_source(text,date,timestamptz,date) to service_role;
+revoke execute on function public.reviewed_price_source(text,date,timestamptz,date,timestamptz) from public, anon, authenticated;
+grant execute on function public.reviewed_price_source(text,date,timestamptz,date,timestamptz) to service_role;
 
 create or replace function public.unit_rough_monthly(p_unit uuid)
 returns jsonb
@@ -41,10 +41,10 @@ language sql stable security invoker
 set search_path = ''
 as $function$
 with src as materialized (
-  select u.id, u.starting_price as price, u.down_payment_text as dp,
+  select u.id, u.starting_price as price, u.price_held_at is not null as held, u.down_payment_text as dp,
          u.installments_text as term, u.payment_plans as plans,
          public.reviewed_price_source(u.price_source_type,u.price_source_date,
-             u.price_confirmed_at,u.price_valid_until) as evidence,
+             u.price_confirmed_at,u.price_valid_until,u.price_held_at) as evidence,
          public.unit_payment_now(u.id) as win
   from public.units u where u.id = p_unit and u.availability_status = 'available'
 ), parsed as (
@@ -146,7 +146,9 @@ select jsonb_build_object(
   -- Server-only consistency fields. The MCP never exposes the raw window.
   'price_evidence', evidence,
   'payment_window', case when evidence is not null and public.unit_payment_state(win)='settled' then win end,
-  'inputs', jsonb_build_object('price',price,'down_payment',dp,'installments',term)
+  -- The MCP also uses inputs to distinguish changed inventory from a
+  -- missing source. Withhold all calculator inputs during an explicit hold.
+  'inputs', case when not held then jsonb_build_object('price',price,'down_payment',dp,'installments',term) end
 ) from result
 $function$;
 
