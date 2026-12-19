@@ -590,7 +590,8 @@ async function createWhatsAppInquiry(args) {
       `Option ${index + 1}: ${unit.project_name}`,
       `Developer: ${unit.developer}`,
       `Unit: ${unit.unit_type} · ${unit.bedrooms_text || "Not specified"} · ${unit.area_sqm ?? "—"} sqm`,
-      `Starting price: ${new Intl.NumberFormat("en-EG").format(unit.starting_price)} EGP`,
+      // The link is reusable. The receiving channel needs a fresh quote.
+      ...(process.env.TYCOONS_BRAIN_URL ? [] : [`Starting price: ${new Intl.NumberFormat("en-EG").format(unit.starting_price)} EGP`]),
       `Unit ID: ${unitId(unit)}`,
     );
   });
