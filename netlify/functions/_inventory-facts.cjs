@@ -68,7 +68,7 @@ function unitInquiry(unit, slug, lang = "ar") {
 // Server and browser use the same projection. Only compare fields selected
 // by this query (a sibling row intentionally has fewer than a search result).
 const scopeFields = ["id", "project_id", "project_name", "project_slug", "developer", "unit_type",
-  "phase", "location", "bedrooms_text", "area_sqm", "delivery_text"];
+  "phase", "location", "bedrooms_text", "area_sqm", "delivery_text", "finishing"];
 function listingScope(row) {
   const unit = publicUnit(row);
   return Object.fromEntries(scopeFields.filter(key => Object.hasOwn(unit, key)).map(key => {

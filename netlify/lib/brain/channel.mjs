@@ -1,7 +1,7 @@
 // Server only. No browser-accessible key, no commercial cache. client.mjs and
 // protocol.mjs are the shared transport from the central runtime.
 import {brainClient} from './client.mjs'
-import {digest} from './protocol.mjs'
+import {digest,selectionDigest} from './protocol.mjs'
 
 // A private symbol survives object spreads but never a JSON response.
 export const reviewedWindow = Symbol("reviewed payment window")
@@ -75,7 +75,8 @@ export async function withPriceWordings(properties, byId, voice=false, limits=nu
       }
       const {[reviewedWindow]:receipt,...publicFields}=property
       if (!receipt)throw Error('Missing payment proof')
-      output[index]={...publicFields,...(limits?{payment_matches:matches}:{}),listing_observation_sha256:stamp,price_wording:wording??{requires_review:true},
+      output[index]={...publicFields,...(limits?{payment_matches:matches}:{}),listing_observation_sha256:stamp,
+        selection_sha256:selectionDigest(receipt,property),price_wording:wording??{requires_review:true},
         ...(voice&&project_spoken?{project_spoken}:{}),...(voice&&developer_spoken?{developer_spoken}:{}),
         ...(voice&&phase_spoken?{phase_spoken}:{})}
     })

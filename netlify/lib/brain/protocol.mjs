@@ -9,6 +9,20 @@ export const foldSpelling = value => String(value ?? '')
 
 export const channels = Object.freeze(['call','website','whatsapp','filter','orb'])
 export const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+
+// Binds the MCP text to the exact current unit and evidence used to render
+// it. Not a bearer token or a persistent ID. Both servers re-read their
+// own trusted sources. The private window receipt never leaves the servers.
+export function selectionDigest(receipt, row) {
+  const terms=row.payment_details,confirmed=terms?.confirmed_payment,rough=terms?.rough_monthly
+  const evidence=row.data_provenance
+  return digest([receipt,row.unit_id,row.project,row.developer,row.unit_type,row.area_sqm,
+    row.delivery,row.finishing,row.listing_verified,row.availability,row.starting_price_egp,
+    evidence?.source_type,evidence?.source_date,evidence?.confirmed_at,evidence?.valid_until,
+    evidence?.verification_status,!!confirmed,confirmed?.spoken,confirmed?.valid_until,
+    rough?.status,rough?.reason,rough?.spoken,rough?.monthly_egp])
+}
+
 // Same byte representation as the approved static-only checkpoint in #65.
 export const fingerprint = release => digest([release.channel,release.version,release.body])
 export const positive = v => Number.isSafeInteger(v) && v>0
