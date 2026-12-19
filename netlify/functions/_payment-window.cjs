@@ -118,4 +118,4 @@ function windowHtml(win, now = new Date()) {
   ${offers.map((offer) => { const { title, detail } = offerParts(offer); return `<div class="payment-offer" style="border:1px solid #e0b64a;background:#fff8e6;border-radius:12px;padding:14px 16px"><strong style="color:#8a5a12">${escape(title)}</strong>${detail ? `<br>${escape(detail)}.` : ""}</div>`; }).join("")}</section>`;
 }
 
-module.exports = { publicWindow, windowLines, withoutConfirmed, windowSentence, windowSpoken, offersSpoken, windowHtml, offerParts, cairoDay };
+module.exports = { validDay, publicWindow, windowLines, withoutConfirmed, windowSentence, windowSpoken, offersSpoken, windowHtml, offerParts, cairoDay };

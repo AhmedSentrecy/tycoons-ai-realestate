@@ -15,7 +15,6 @@ import {
   MapPin,
   Maximize2,
   MessageCircle,
-  WalletCards,
 } from "lucide-react";
 import Navbar from "@/sections/Navbar";
 import Footer from "@/sections/Footer";
@@ -32,9 +31,8 @@ import {
   type ProjectPageContent,
   type ProjectContentSegment,
 } from "@/lib/projectPages";
-import { arabicField, downPaymentAr } from "@/lib/arabicFields";
-import { priceBoxPlan } from "../../netlify/functions/_payment-plans.cjs";
-import { bookingLabel } from "@/lib/booking";
+import { arabicField } from "@/lib/arabicFields";
+import PaymentCheck from "@/components/PaymentCheck";
 import { areaFor } from "@/lib/unitContent";
 
 import { buildProjectSchemas } from "../../netlify/functions/_project-schema.cjs";
@@ -77,22 +75,6 @@ function formatPrice(value: number) {
 function isVillaLike(unit: InventoryUnit) {
   const value = `${unit.unit_type || ""} ${unit.bedrooms_text || ""}`;
   return /villa|townhouse|town\s*house|townhome|twin\s*house|twinhome|standalone|فيلا|تاون\s*هاوس|توين\s*هاوس/i.test(value);
-}
-
-// Summary fields cannot tell us whether the unit also has annual payments.
-function FinancingDetails({ downText, installmentsText }: { downText: string; installmentsText: string }) {
-  return (
-    <div className="grid gap-3 border-t border-[#e8decd] bg-[#faf7f1] p-5 sm:grid-cols-2">
-      <div>
-        <p className="text-xs text-[#7b877f]">المقدم</p>
-        <p className="mt-1 font-extrabold text-[#0b1b30]">{arabicField(downText, "يُحدد حسب الوحدة")}</p>
-      </div>
-      <div>
-        <p className="text-xs text-[#7b877f]">خطة التقسيط</p>
-        <p className="mt-1 font-extrabold text-[#9a640f]">{arabicField(installmentsText, "تُحدد حسب الوحدة")}</p>
-      </div>
-    </div>
-  );
 }
 
 // Price tokens of written guides are filled from the live units (src/lib/priceTokens.ts, same rules as the
@@ -763,19 +745,7 @@ export default function ProjectPage() {
                 {formatPrice(minPrice)} جنيه
               </p>
               <div className="mt-6 space-y-4 border-t border-white/10 pt-6 text-sm">
-                {(() => {
-                  // The cheapest unit's own plan next to its price; the project's only when it has none, labelled so.
-                  const box = priceBoxPlan(projectUnits, project, (value) => arabicField(value));
-                  return box.lines.length ? (
-                    <div className="flex items-start gap-3">
-                      <WalletCards className="mt-0.5 h-5 w-5 text-[#f0bd4f]" />
-                      <span>
-                        <span className="block text-xs text-white/50">{box.label === "project" ? "خطة المشروع" : "خطة الوحدة دي"}</span>
-                        {box.lines.join("، ")}
-                      </span>
-                    </div>
-                  ) : null;
-                })()}
+                <span>راجع خطة السداد على الوحدة اللي تختارها.</span>
                 <div className="flex items-center gap-3">
                   <Maximize2 className="h-5 w-5 text-[#f0bd4f]" />
                   {minArea === maxArea ? `المساحة ${minArea} م²` : `مساحات من ${minArea} إلى ${maxArea} م²`}
@@ -827,14 +797,11 @@ export default function ProjectPage() {
                         {formatPrice(range.min_price / 1_000_000)}–{formatPrice(range.max_price / 1_000_000)} مليون جنيه
                       </p>
                       <span className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#9a640f]">
-                        اعرض المقدم وخطة التقسيط
+                        اختار وحدة محددة لمراجعة خطة السداد
                         <ChevronDown className="h-4 w-4 transition group-open:rotate-180" />
                       </span>
                     </summary>
-                    <FinancingDetails
-                      downText={project.down_payment_text}
-                      installmentsText={project.installments_text}
-                    />
+                    <p className="p-5 text-sm text-[#556070]">النطاق ده ممكن يضم وحدات بخطط مختلفة. افتح وحدة بعينها عشان تراجع سدادها.</p>
                   </details>
                 ))}
                 {villaUnits.map((unit) => (
@@ -858,17 +825,12 @@ export default function ProjectPage() {
                         {formatPrice(unit.starting_price)} جنيه
                       </p>
                       {sqmPrice(unit) ? <p className="mt-1 text-xs text-[#7b877f]">سعر المتر {sqmPrice(unit)} جنيه</p> : null}
-                      {unit.down_payment_text ? <p className="mt-2 text-sm text-[#556070]">{downPaymentAr(unit.down_payment_text)}</p> : null}
-                      {bookingLabel(unit.starting_price, unit.down_payment_text) ? <p className="mt-1 text-sm font-bold text-[#14733c]">{bookingLabel(unit.starting_price, unit.down_payment_text)}</p> : null}
                       <span className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#9a640f]">
                         اعرض المقدم وخطة التقسيط
                         <ChevronDown className="h-4 w-4 transition group-open:rotate-180" />
                       </span>
                     </summary>
-                    <FinancingDetails
-                      downText={unit.down_payment_text}
-                      installmentsText={unit.installments_text}
-                    />
+                    <PaymentCheck key={unit.id + unit.last_updated_at} unit={unit} />
                     {unit.id && (
                       <div className="bg-[#faf7f1] px-5 pb-5">
                         <a className="me-4 font-bold text-[#14733c]" data-wa-source="project-unit" data-unit-path={unitPath({ ...unit, project_slug: slug })} href={unitInquiry(unit, slug)}>اسأل عن الوحدة دي</a>
@@ -929,18 +891,13 @@ export default function ProjectPage() {
                     {formatPrice(unit.starting_price)} جنيه
                   </p>
                   {sqmPrice(unit) ? <p className="mt-1 text-xs text-[#7b877f]">سعر المتر {sqmPrice(unit)} جنيه</p> : null}
-                  <p className="mt-2 text-sm text-[#556070]">{downPaymentAr(unit.down_payment_text)}</p>
-                  {bookingLabel(unit.starting_price, unit.down_payment_text) ? <p className="mt-1 text-sm font-bold text-[#14733c]">{bookingLabel(unit.starting_price, unit.down_payment_text)}</p> : null}
                     <span className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-[#9a640f]">
                       اعرض المقدم وخطة التقسيط
                       <ChevronDown className="h-4 w-4 transition group-open:rotate-180" />
                     </span>
                   </div>
                 </summary>
-                <FinancingDetails
-                  downText={unit.down_payment_text}
-                  installmentsText={unit.installments_text}
-                />
+                <PaymentCheck key={unit.id + unit.last_updated_at} unit={unit} />
                 {unit.id && (
                   <div className="bg-[#faf7f1] px-5 pb-5">
                     <a className="me-4 font-bold text-[#14733c]" data-wa-source="project-unit" data-unit-path={unitPath({ ...unit, project_slug: slug })} href={unitInquiry(unit, slug)}>اسأل عن الوحدة دي</a>

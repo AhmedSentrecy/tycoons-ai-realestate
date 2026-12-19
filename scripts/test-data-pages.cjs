@@ -102,8 +102,7 @@ const projectReact = require("node:fs").readFileSync(require.resolve("../src/pag
 assert.doesNotMatch(projectReact, /monthlyUnitEstimate|monthlyInstallment|احسب القسط|اعرض المقدم والقسط/);
 const { showcaseHtml } = require("../netlify/functions/_project-showcase.cjs");
 const englishPlan = showcaseHtml({ slug: "the-ark-west--the-ark-development", units: [{ ...clinicPlan, installments_text: "٧٫٥ سنوات" }], lang: "en" });
-assert.match(englishPlan, /data-term="7.5 years"/);
-assert.doesNotMatch(englishPlan, /data-term="5 years"/);
+assert.doesNotMatch(englishPlan, /data-term=|data-tsc-totalpct|data-tsc-cta/, "no plan calculators from marketing data");
 
 const localizedHtml = renderProjectStatic(shell, {
   ...project,

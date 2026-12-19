@@ -15,7 +15,7 @@ const SUPABASE_PUBLISHABLE_KEY = viteEnv.VITE_SUPABASE_PUBLISHABLE_KEY || "sb_pu
 const loadSalesFacts = createSalesFactsLoader(async () => {
   const response = await fetch(
     `${SUPABASE_URL}/rest/v1/sales_facts_public?${new URLSearchParams({ select: SALES_FACTS_PUBLIC_COLUMNS, project_id: "not.is.null", limit: "3000" })}`,
-    { headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Accept: "application/json" } },
+    { cache: "no-store", headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Accept: "application/json" } },
   );
   if (!response.ok) throw new Error("Sales facts unavailable");
   return response.json();

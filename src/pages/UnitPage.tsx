@@ -28,7 +28,7 @@ import { arabicField } from "@/lib/arabicFields";
 import { areaFor, areaFacts, computeUnitStats, rankClause, pick } from "@/lib/unitContent";
 import { unitTitle } from "../lib/unitTitle";
 import { fitTitle } from "@/lib/fitTitle";
-import ServerHtmlOr from "@/components/ServerHtmlOr";
+
 import PageStructuredData from "@/components/PageStructuredData";
 import { bookingLabel } from "@/lib/booking";
 
@@ -89,24 +89,36 @@ export default function UnitPage() {
   const [unit, setUnit] = useState<UnitPageData | null>(null);
   const [siblings, setSiblings] = useState<SiblingUnitRow[]>([]);
   const [loadedId, setLoadedId] = useState("");
+  const [unverified, setUnverified] = useState(false);
   const [imageIndex, setImageIndex] = useState(0);
 
   useEffect(() => {
-    let active = true;
-    void loadUnitPage(id)
-      .then(async (data) => {
-        if (!active) return;
+    let generation = 0;
+    const reload = async () => {
+      const turn = ++generation;
+      setLoadedId("");
+      setSiblings([]);
+      try {
+        const data = await loadUnitPage(id);
+        if (turn !== generation) return;
+        setUnverified(false);
         setUnit(data);
+        setLoadedId(id);
         if (data?.project_id) {
           const rows = await loadUnitSiblings(data.project_id, data.id).catch(() => []);
-          if (active) setSiblings(rows);
-        } else {
-          setSiblings([]);
+          if (turn === generation) setSiblings(rows);
         }
-      })
-      .catch(() => active && setUnit(null))
-      .finally(() => active && setLoadedId(id));
-    return () => { active = false; };
+      } catch {
+        if (turn !== generation) return;
+        setUnit(null);
+        setUnverified(true);
+        setLoadedId(id);
+      }
+    };
+    const focus = () => { void reload(); };
+    focus();
+    window.addEventListener("focus", focus);
+    return () => { generation++; window.removeEventListener("focus", focus); };
   }, [id]);
 
   const loading = loadedId !== id;
@@ -142,8 +154,8 @@ export default function UnitPage() {
     setMeta('meta[property="og:url"]', "content", pageUrl);
   }, [unit]);
 
-  if (loading) return <ServerHtmlOr><main className="grid min-h-screen place-items-center bg-[#f4f6fa]"><p className="font-bold">جاري تحميل الوحدة…</p></main></ServerHtmlOr>;
-  if (!unit) return <main className="grid min-h-screen place-items-center bg-[#f4f6fa] px-5 text-center"><div><p className="text-xl font-bold">الوحدة غير متاحة</p><Link to="/" className="mt-4 inline-block text-[#b47c17] underline">ارجع للرئيسية</Link></div></main>;
+  if (loading) return <main className="grid min-h-screen place-items-center bg-[#f4f6fa]"><p className="font-bold">جاري تحميل الوحدة…</p></main>;
+  if (!unit) return <main className="grid min-h-screen place-items-center bg-[#f4f6fa] px-5 text-center"><div><p className="text-xl font-bold">{unverified ? "تعذّر تأكيد بيانات الوحدة دلوقتي. جرّب تاني." : "الوحدة غير متاحة"}</p><Link to="/" className="mt-4 inline-block text-[#b47c17] underline">ارجع للرئيسية</Link></div></main>;
 
   const pageUrl = `${SITE_URL}${unitPath(unit)}`;
   const unitTypeAr = arabicField(unit.unit_type);

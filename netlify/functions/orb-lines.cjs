@@ -261,8 +261,19 @@ function cleanFallback(lines, en) {
   return lines.filter((line) => !UPDATE_DATE.test(line.text)).map((line) => (en ? line : { ...line, text: fixArabic(line.text) }));
 }
 
-function factHash(lang, facts) {
-  return crypto.createHash("sha256").update(JSON.stringify([VERSION, lang, facts.map((f) => f.sourceText ?? f.text)])).digest("hex").slice(0, 32);
+// A page snapshot is not a real-time commercial source. In linked mode
+// only use non-commercial location text. All unit questions stay on MCP.
+async function channelFacts(html, page, now, env, fetchImpl) {
+  const result = pageFacts(html, page, now);
+  if (!env.TYCOONS_BRAIN_URL && !env.BRAIN_KEY_ORB) return result;
+  const { readChannel } = await import("../lib/brain/channel.mjs");
+  const brain = await readChannel("orb", env, fetchImpl);
+  return { ...result, brain, facts: result.facts.filter(f =>
+    f.topic === "location" && f.source !== "offer" && !/[0-9٠-٩%٪]/u.test(f.text)) };
+}
+
+function factHash(lang, facts, stamp) {
+  return crypto.createHash("sha256").update(JSON.stringify([VERSION, lang, ...(stamp ? [stamp] : []), facts.map((f) => f.sourceText ?? f.text)])).digest("hex").slice(0, 32);
 }
 
 function displayLines(lines, facts, en) {
@@ -297,15 +308,15 @@ async function getLines(rawPath, { env = process.env, fetchImpl = fetch, now = D
   const html = await fetchPage(page, env, fetchImpl).catch(() => "");
   if (!html) return { status: 200, body: { path: page.path, lines: [], source: "none" }, cache: "short" };
 
-  const { name, facts, restricted } = pageFacts(html, page, now);
+  const { name, facts, restricted, brain } = await channelFacts(html, page, now, env, fetchImpl);
   const lang = page.en ? "en" : "ar";
   const fallback = cleanFallback(fallbackLines(facts, page.en), page.en);
   // Never serve an offer from browser/CDN cache past Cairo midnight.
   const hasOffer = facts.some((f) => f.source === "offer");
-  const reply = (lines, source, cache = "long") => ({ status: 200, body: { path: page.path, name, lang, lines: displayLines(lines, facts, page.en), source }, cache: hasOffer ? "no-store" : cache });
+  const reply = (lines, source, cache = "long") => ({ status: 200, body: { path: page.path, name, lang, lines: displayLines(lines, facts, page.en), source }, cache: hasOffer || brain ? "no-store" : cache });
   if (!facts.length) return reply([], "none", "short");
 
-  const hash = factHash(lang, facts);
+  const hash = factHash(lang, facts, brain?.stamp);
   const store = db === undefined ? createDb(env, fetchImpl) : db;
   const providers = String(env.ORB_AI || "").toLowerCase() === "off" ? [] : providerOrder(env);
   // No cost log means no AI: every dollar spent must be counted.
@@ -364,11 +375,11 @@ async function runJob(rawPath, { env = process.env, fetchImpl = fetch, now = Dat
   if (!store || !providers.length) return { done: false, reason: "no_ai" };
   const html = await fetchPage(page, env, fetchImpl).catch(() => "");
   if (!html) return { done: false, reason: "no_page" };
-  const { name, facts, restricted } = pageFacts(html, page, now);
+  const { name, facts, restricted, brain } = await channelFacts(html, page, now, env, fetchImpl);
   if (restricted) return { done: false, reason: "filtered_terms" };
   if (!facts.length) return { done: false, reason: "no_facts" };
   const lang = page.en ? "en" : "ar";
-  const hash = factHash(lang, facts);
+  const hash = factHash(lang, facts, brain?.stamp);
   const row = await store.get(page.path, hash).catch(() => null);
   if (!row || row.status !== "pending" || now - Date.parse(row.updated_at) > PENDING_WAIT_MS + 60_000) return { done: false, reason: "not_pending" };
   const fallback = cleanFallback(fallbackLines(facts, page.en), page.en);
@@ -391,6 +402,7 @@ async function runJob(rawPath, { env = process.env, fetchImpl = fetch, now = Dat
   }
 
   const ask = prompt(name, facts, page.en);
+  if (brain) ask.system = brain.instructions + "\nUse only supplied facts. Follow the output schema in " + lang + ".";
   for (const provider of usable) {
     const started = { provider, model: modelOf(provider, env) };
     try {
@@ -426,7 +438,7 @@ exports.handler = async (event) => {
   try {
     result = await getLines(event.queryStringParameters?.path || "");
   } catch {
-    result = { status: 200, body: { lines: [], source: "none" }, cache: "short" };
+    result = { status: 200, body: { lines: [], source: "none" }, cache: "no-store" };
   }
   return {
     statusCode: result.status,

@@ -57,7 +57,7 @@ assert.doesNotMatch(empty, /"@type":"ItemList"/);
 
 const seoPage = fs.readFileSync(require.resolve("../netlify/functions/seo-page.cjs"), "utf8");
 assert.match(seoPage, /type === "launches"/);
-assert.match(seoPage, /s-maxage=600/, "launches page is cached 10 minutes only");
+assert.match(seoPage, /"cache-control": "private, no-store"/, "do not replay a withdrawn launch");
 const toml = fs.readFileSync(require.resolve("../netlify.toml"), "utf8");
 assert.match(toml, /from = "\/offers-and-launches"/);
 assert.match(toml, /from = "\/new-launches"\n  to = "\/offers-and-launches"\n  status = 301/, "the first URL moves to the new one");

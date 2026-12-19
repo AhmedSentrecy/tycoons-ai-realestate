@@ -63,6 +63,7 @@ function slugify(value: unknown) {
 
 async function getRows(table: string, params: URLSearchParams) {
   const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${params}`, {
+    cache: "no-store",
     headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Accept: "application/json" },
   });
   if (!response.ok) throw new Error(`${table} ${response.status}`);
@@ -100,32 +101,15 @@ export async function loadUnitSiblings(projectId: string, excludeId: string): Pr
   }
 }
 
-/**
- * Every payment plan of one unit (units.payment_plans). A request of its own that never fails the page: on any
- * error (or a database without the column yet) the page shows its two old payment fields as before.
- */
-async function loadUnitPlans(unitId: string): Promise<unknown[]> {
-  if (!unitId) return [];
-  try {
-    const rows = await getRows("units", new URLSearchParams({ select: "payment_plans", id: `eq.${unitId}`, limit: "1" }));
-    const plans = rows[0]?.payment_plans;
-    return Array.isArray(plans) ? plans : [];
-  } catch {
-    return [];
-  }
-}
-
-/** The unit's confirmed payment (Netlify function unit-payment). Any error = null: the page shows its old payment fields. */
-async function loadUnitPayment(unitId: string): Promise<PaymentWindow | null> {
-  if (!unitId) return null;
-  try {
-    const response = await fetch(`/.netlify/functions/unit-payment?id=${encodeURIComponent(unitId)}`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(4500) });
-    if (!response.ok) return null;
-    const body = (await response.json()) as { payment?: PaymentWindow | null };
-    return body.payment && Array.isArray(body.payment.base) ? body.payment : null;
-  } catch {
-    return null;
-  }
+// Never combine a price read and a payment read for different versions.
+async function loadUnitPayment(unitId: string, price: number): Promise<PaymentWindow | null> {
+  const response = await fetch(`/.netlify/functions/unit-payment?id=${encodeURIComponent(unitId)}`, {
+    headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(4500),
+  });
+  if (!response.ok) throw Error("Unit verification unavailable");
+  const body = await response.json();
+  if (body?.listing_verified !== true || body.price !== price) throw Error("Unit changed");
+  return body.payment && Array.isArray(body.payment.base) ? body.payment : null;
 }
 
 export async function loadUnitPage(id: string): Promise<UnitPageData | null> {
@@ -149,14 +133,13 @@ export async function loadUnitPage(id: string): Promise<UnitPageData | null> {
 
   const projectId = text(unit.project_id);
   const projectParams = new URLSearchParams({
-    select: "name,slug,image_url,gallery_urls,down_payment_text,installments_text",
+    select: "name,slug,image_url,gallery_urls",
     id: `eq.${projectId}`,
     limit: "1",
   });
-  const [[project], plans, payment] = await Promise.all([
+  const [[project], payment] = await Promise.all([
     projectId ? getRows("projects", projectParams) : Promise.resolve([] as Record<string, unknown>[]),
-    loadUnitPlans(text(unit.id)),
-    loadUnitPayment(text(unit.id)),
+    loadUnitPayment(text(unit.id), numberValue(unit.starting_price)),
   ]);
 
   return {
@@ -172,20 +155,20 @@ export async function loadUnitPage(id: string): Promise<UnitPageData | null> {
     bedrooms_text: text(unit.bedrooms_text),
     area_sqm: numberValue(unit.area_sqm),
     starting_price: numberValue(unit.starting_price),
-    down_payment_text: text(unit.down_payment_text),
-    installments_text: text(unit.installments_text),
+    down_payment_text: "",
+    installments_text: "",
     delivery_text: text(unit.delivery_text),
     finishing: text(unit.finishing),
-    description: text(unit.description),
+    description: "",
     image_url: text(unit.image_url),
     gallery_urls: text(unit.gallery_urls),
     brochure_url: text(unit.brochure_url),
     video_url: text(unit.video_url),
     last_updated_at: text(unit.last_updated_at),
-    payment_plans: plans,
+    payment_plans: [],
     payment,
-    project_down_payment_text: text(project?.down_payment_text),
-    project_installments_text: text(project?.installments_text),
+    project_down_payment_text: "",
+    project_installments_text: "",
     project_image_url: text(project?.image_url),
     project_gallery_urls: text(project?.gallery_urls),
   };

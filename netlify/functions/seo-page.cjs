@@ -15,7 +15,7 @@ const {
   renderDevelopersIndex,
   renderProject,
   renderUnit,
-  fetchUnitPlans,
+
   renderCollection,
   renderApartments,
   renderPriceReport,
@@ -29,7 +29,7 @@ const {
   unitPath,
   findUnitByParam,
 } = require("./_seo-utils.cjs");
-const { fetchPaymentWindow } = require("./_payment-window-fetch.cjs");
+const { fetchMcpPayment } = require("./_payment-window-fetch.cjs");
 const { attachPublishedGuides, isProjectGuideArticle } = require("./_localized-project-content.cjs");
 const { projectForRemovedUnit, parseUnitParam } = require("./_unit-url.cjs");
 const { mergedArticleTarget, withoutMergedArticles } = require("./_merged-articles.cjs");
@@ -262,8 +262,14 @@ exports.handler = async function handler(event) {
         if (canonical && `/units/${slug}` !== canonical) {
           return { statusCode: 301, headers: { ...CACHE_HEADERS, location: canonical }, body: "" };
         }
-        const [plans, payment] = unit ? await Promise.all([fetchUnitPlans(unit.id), fetchPaymentWindow(unit.id)]) : [null, null];
-        html = renderUnit(projects, slug, "ar", plans, payment);
+        const check = unit ? await fetchMcpPayment(unit) : null;
+        if (unit && !check?.listingVerified) throw new Error("Unit verification unavailable");
+        if (unit) {
+          // Don't fall back to older project descriptions or old unit plans.
+          unit.down_payment_text = unit.installments_text = unit.description = "";
+          owner.down_payment_text = owner.installments_text = "";
+        }
+        html = renderUnit(projects, slug, "ar", [], check?.win ?? null);
         if (!unit && !html) {
           // Removed unit: 301 to its project when the old URL names a listed project; otherwise 410
           // so Google drops the URL instead of keeping it as a 404 (289 such URLs on 3 Dec 2026).
@@ -310,10 +316,9 @@ exports.handler = async function handler(event) {
       statusCode: 200,
       headers: {
         ...CACHE_HEADERS,
-        // A new launch must show the same day: this page is cached 10 minutes, not an hour.
-        ...(type === "launches" ? { "cache-control": "public, max-age=0, s-maxage=600", "netlify-cdn-cache-control": "public, durable, s-maxage=600, stale-while-revalidate=3600" } : {}),
-        // A page that names a running offer must lose it soon after its last day: no week-long stale copy.
-        ...(type === "unit" && html.includes('class="payment-offer"') ? { "cache-control": "public, max-age=0, s-maxage=3600, stale-while-revalidate=3600", "netlify-cdn-cache-control": "public, durable, s-maxage=3600, stale-while-revalidate=3600" } : {}),
+        // Never serve a commercial page after a price change or withdrawal.
+        "cache-control": "private, no-store",
+        "netlify-cdn-cache-control": "no-store",
         "content-language": lang,
         "content-type": "text/html; charset=utf-8",
       },

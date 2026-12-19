@@ -415,43 +415,54 @@ export function inventoryFreshness(units: InventoryUnit[] = cache?.units ?? []) 
 }
 
 export function useInventory() {
-  const [units, setUnits] = useState<InventoryUnit[]>(cache?.units ?? []);
-  const [loading, setLoading] = useState(!cache);
+  const [units, setUnits] = useState<InventoryUnit[]>([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const refresh = useCallback(async (force = false) => {
     setLoading(true);
     setError("");
     try {
-      const next = await loadInventory(force);
+      const next = await (force ? loadInventory(true) : currentInventory());
       setUnits(next);
     } catch {
+      setUnits([]);
       setError("تعذّر تحميل المخزون العقاري دلوقتي");
     } finally {
       setLoading(false);
     }
   }, []);
   const ensureFresh = useCallback(async () => {
-    const next = await loadInventory(false);
-    setUnits(next);
-    return next;
+    try {
+      const next = await currentInventory();
+      setUnits(next);
+      setError("");
+      return next;
+    } catch {
+      setUnits([]);
+      setError("تعذّر تحميل المخزون العقاري دلوقتي");
+      return [];
+    }
   }, []);
 
   useEffect(() => {
     let active = true;
-    void loadInventory(false)
-      .then((next) => {
+    const reload = () => {
+      void currentInventory().then(next => {
         if (!active) return;
         setUnits(next);
-        setLoading(false);
-      })
-      .catch(() => {
+        setError("");
+      }).catch(() => {
         if (!active) return;
+        setUnits([]);
         setError("تعذّر تحميل المخزون العقاري دلوقتي");
-        setLoading(false);
-      });
+      }).finally(() => { if (active) setLoading(false); });
+    };
+    reload();
+    window.addEventListener("focus", reload);
     return () => {
       active = false;
+      window.removeEventListener("focus", reload);
     };
   }, []);
 

@@ -1,7 +1,7 @@
 "use strict";
 
 // Reads the one window for one unit, on the server only: the tables are closed to the site's public key.
-// Never fails a page: no key, a timeout or any error = null, and the page shows its old payment fields.
+// Any unverifiable read yields no terms. No cached price, plan or offer may replace it.
 
 const { publicWindow } = require("./_payment-window.cjs");
 const { publicUnit } = require("./_inventory-facts.cjs");
@@ -42,7 +42,21 @@ async function fetchPaymentWindow(unitId, fetchImpl = fetch) {
 // The server RPC reuses unit_payment_now in the same snapshot. Never return
 // its raw window, internal IDs or consistency fields to a public caller.
 async function fetchMcpPayment(unit, fetchImpl = fetch) {
-  const raw = await readWindow(unit?.id, fetchImpl, "unit_rough_monthly");
+  return checkedSnapshot(unit, await readWindow(unit?.id, fetchImpl, "unit_rough_monthly"));
+}
+
+// React detail pages already address the real UUID. Reuse the exact MCP
+// snapshot check and expose only the verified listing projection.
+async function readUnitPage(unitId, fetchImpl = fetch) {
+  const raw = await readWindow(unitId, fetchImpl, "unit_rough_monthly");
+  if (!raw?.inputs) return null;
+  const { price, down_payment, installments } = raw.inputs;
+  const checked = checkedSnapshot({ starting_price: price, down_payment_text: down_payment, installments_text: installments }, raw);
+  if (!checked?.listingVerified) return null;
+  return { price, payment: checked.win, listing_verified: true };
+}
+
+function checkedSnapshot(unit, raw) {
   if (!raw) return null;
   const win = publicWindow(raw.payment_window);
   const blocked = (reason) => ({ status: "no_estimate", reason, monthly_egp: null, spoken: null });
@@ -124,4 +138,4 @@ async function fetchPaymentWindows(units, fetchImpl = fetch, parallel = 12) {
   return windows;
 }
 
-module.exports = { fetchMcpPayment, fetchPaymentWindow, fetchPaymentWindows, UUID };
+module.exports = { readUnitPage, fetchMcpPayment, fetchPaymentWindow, fetchPaymentWindows, UUID };

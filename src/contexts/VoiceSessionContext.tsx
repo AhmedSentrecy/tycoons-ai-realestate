@@ -4,7 +4,7 @@ import { Mic, PhoneOff, Volume2, X } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useRealtimeVoice } from "@/hooks/useRealtimeVoice";
 import VoiceContactReview from "@/components/VoiceContactReview";
-import { loadInventory } from "@/lib/inventory";
+import { currentInventory } from "@/lib/inventory";
 import { containsContact } from "@/lib/voiceSearch";
 import { searchInventoryForVoice } from "@/hooks/usePropertySearch";
 
@@ -37,7 +37,7 @@ export function VoiceSessionProvider({ children, onSearchNavigate }: { children:
     searchRef.current = controller;
     if (onSearchNavigate) onSearchNavigate(clean);
     else navigate(`/search?q=${encodeURIComponent(clean)}`);
-    const units = await loadInventory(false);
+    const units = await currentInventory();
     const inventoryReadyAt = performance.now();
     const search = await searchInventoryForVoice(units, clean, controller.signal);
     controller.signal.throwIfAborted();

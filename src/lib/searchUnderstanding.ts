@@ -22,14 +22,15 @@ export function understandQuery(query: string, fetchImpl: typeof fetch = fetch):
   const existing = memo.get(key);
   if (existing) return existing;
   const request = fetchImpl("/api/search-understand", {
-    method: "POST",
+    method: "POST", cache: "no-store",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ query: query.trim() }),
     signal: AbortSignal.timeout(7000),
   })
     .then((response) => (response.ok ? response.json() : null))
     .then((data) => (data?.ok && typeof data.search_query === "string" ? (data as SearchUnderstanding) : null))
-    .catch(() => null);
+    .catch(() => null)
+    .finally(() => { if (memo.get(key) === request) memo.delete(key); });
   memo.set(key, request);
   return request;
 }

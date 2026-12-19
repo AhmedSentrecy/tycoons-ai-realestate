@@ -438,7 +438,7 @@ function linkTextMentions(html, lang, selfPath = "") {
   return out;
 }
 
-let cache = { units: null, fetchedAt: 0 };
+
 let projectsCache = { projects: null, fetchedAt: 0 };
 
 function normalize(value) {
@@ -526,7 +526,7 @@ function formatDate(value, lang) {
 }
 
 async function fetchUnits() {
-  if (cache.units && Date.now() - cache.fetchedAt < 60 * 60 * 1000) return cache.units;
+  // A finished fetch cannot prove prices or availability on the next page request.
   const columns = [
     "id",
     "project_id",
@@ -565,7 +565,7 @@ async function fetchUnits() {
       });
       const response = await fetch(`${SUPABASE_URL}/rest/v1/units?${params}`, {
         headers: { apikey: SUPABASE_KEY, Accept: "application/json" },
-        signal: controller.signal,
+        cache: "no-store", signal: controller.signal,
       });
       if (!response.ok) throw new Error(`inventory ${response.status}`);
       const page = await response.json();
@@ -574,11 +574,7 @@ async function fetchUnits() {
       if (page.length < 1000) break;
     }
     if (!rows.length) throw new Error("inventory empty");
-    cache = { units: rows, fetchedAt: Date.now() };
     return rows;
-  } catch (error) {
-    if (cache.units) return cache.units;
-    throw error;
   } finally {
     clearTimeout(timer);
   }

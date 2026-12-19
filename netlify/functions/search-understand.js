@@ -3,6 +3,9 @@
 // the site's own search still finds the real inventory, so no unit or price can be invented.
 // If OpenAI is missing, slow or fails, the site falls back to its normal search.
 
+import { readChannel } from "../lib/brain/channel.mjs";
+import { propertyNames } from "../lib/brain/names.mjs";
+
 const QUESTIONS = ["rent", "yield", "price", "payment", "delivery", "none"];
 
 const SCHEMA = {
@@ -54,13 +57,15 @@ export function cleanResult(output, original) {
 }
 
 export async function understand(query, env = process.env, fetchImpl = fetch) {
+  const shared = await readChannel("filter", env, fetchImpl);
+  const source = shared ? propertyNames(query, shared.knowledge) : query;
   const model = env.SEARCH_OPENAI_MODEL || "gpt-5-mini";
   const response = await fetchImpl("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" },
     body: JSON.stringify({
       model,
-      input: [{ role: "system", content: SYSTEM }, { role: "user", content: query }],
+      input: [{ role: "system", content: shared?.instructions ?? SYSTEM }, { role: "user", content: source }],
       text: { format: { type: "json_schema", name: "search_understanding", strict: true, schema: SCHEMA } },
       reasoning: { effort: "minimal" },
       max_output_tokens: 400,
@@ -81,14 +86,16 @@ export default async function searchUnderstand(request) {
   if (!process.env.OPENAI_API_KEY) return json(200, { ok: false, error: "not_configured" });
 
   const key = query.toLowerCase();
-  if (cache.has(key)) return json(200, { ok: true, cached: true, ...cache.get(key) });
+  const linked = Boolean(process.env.TYCOONS_BRAIN_URL || process.env.BRAIN_KEY_FILTER);
+  if (!linked && cache.has(key)) return json(200, { ok: true, cached: true, ...cache.get(key) });
   try {
     const result = await understand(query);
+    if (linked) return json(200, { ok: true, ...result });
     if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
     cache.set(key, result);
     return json(200, { ok: true, ...result });
   } catch (error) {
-    console.warn("search-understand failed", String(error?.message || error).slice(0, 200));
+    console.warn("search-understand failed", error?.name || "Error");
     return json(200, { ok: false, error: "unavailable" });
   }
 }

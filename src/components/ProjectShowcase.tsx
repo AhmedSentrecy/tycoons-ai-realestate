@@ -5,9 +5,7 @@ declare global {
   interface Window { TycoonsShowcase?: { init: (root: Element) => () => void } }
 }
 
-// The project "showcase" block: photo walk-through, the developer's current offer and the
-// down-payment calculator. The markup comes from the same builder as the pre-rendered page
-// (netlify/functions/_project-showcase.cjs); /showcase.js adds the movement.
+// The photo walk uses the same builder on static pages and in React.
 export default function ProjectShowcase({ slug, images, units }: { slug: string; images: string[]; units: ShowcaseUnit[] }) {
   const ref = useRef<HTMLDivElement>(null);
   // The parent builds new arrays on every render: rebuild the markup only when their content changes.
