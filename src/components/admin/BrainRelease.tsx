@@ -16,7 +16,7 @@ type Trial = {
   siteReview?:{channel:"website"|"filter"|"orb";baseVersion:number;version:number};
   simulator?:{channel:string;baseVersion:number;version:number;before:string;after:string};
   voiceSimulator?:{channel:string;baseVersion:number;version:number;before:string;after:string};
-  replays?:Record<string,{before:Result;after:Result}>;
+  replays?:Record<string,{before:Result;after:Result;greetings?:{prefix:string;blockedBefore:boolean}[]}>;
   id:string;
   before:string|null;
   after:string;
@@ -28,11 +28,12 @@ export function BrainRelease({view,lesson,reload}:Props) {
   const {isOwner,token,notify}=useAdmin();
   const [open,show]=useState(false);
   const [target,select]=useState("");
+  const [withGreetings,setGreetings]=useState(false);
   const [sample,setSample]=useState({asked:"",rejected:"",corrected:""});
   const enabled=["shared","whatsapp","call","website"].includes(lesson.channel??"");
   const example=enabled&&Object.values(sample).some(s=>s.trim())?
-    {asked:sample.asked.trim(),rejected:sample.rejected.trim(),corrected:sample.corrected.trim()}:undefined;
-  const incomplete=example&&Object.values(example).some(s=>s.length<4);
+    {asked:sample.asked.trim(),rejected:sample.rejected.trim(),corrected:sample.corrected.trim(),...(withGreetings?{withGreetings:true}:{})}:undefined;
+  const incomplete=(withGreetings||!!example)&&Object.values(sample).some(s=>s.trim().length<4);
   const [trial,setTrial]=useState<Trial|null>(null);
   const [conflicts,setConflicts]=useState<Conflict[]>([]);
   const [checked,confirm]=useState(false);
@@ -59,7 +60,7 @@ export function BrainRelease({view,lesson,reload}:Props) {
     finally {setBusy(false);}
   };
   return <div className="mt-3">
-    <button className={button} onClick={()=>{reset();setSample({asked:"",rejected:"",corrected:""});select("");show(true);}}>مراجعة الإصدار</button>
+    <button className={button} onClick={()=>{reset();setGreetings(false);setSample({asked:"",rejected:"",corrected:""});select("");show(true);}}>مراجعة الإصدار</button>
     {open&&<Modal title="تجربة إصدار محلي" onClose={()=>{if(!busy)show(false);}} wide>
       <label className="block">إزاي هتستخدم الدرس؟
         <select className={inputClass} disabled={busy} value={target} onChange={e=>{reset();select(e.target.value);}}>
@@ -78,6 +79,11 @@ export function BrainRelease({view,lesson,reload}:Props) {
             <textarea value={sample[field]} disabled={busy} maxLength={200} rows={2} className={inputClass}
               onChange={e=>{reset();setSample({...sample,[field]:e.target.value});}}/>
           </label>)}
+        <label className="flex gap-2">
+          <input type="checkbox" checked={withGreetings} disabled={busy} onChange={e=>{reset();setGreetings(e.target.checked);}}/>
+          اختبر نفس الرد بعد تحية قصيرة واعرض المقدمات قبل الاعتماد
+        </label>
+        {withGreetings&&<p>اكتب الردين من غير تحية. سؤال العميل لازم يفضل زي المثال. كل مقدمة بتتجرّب لوحدها.</p>}
         {incomplete&&<p role="status">كمّل الأمثلة الثلاثة عشان تجرب الدرس.</p>}
       </fieldset>}
       {conflicts.length>0&&<div role="alert" className="my-3 space-y-3 rounded-xl bg-amber-50 p-3 text-amber-950">
@@ -111,6 +117,11 @@ export function BrainRelease({view,lesson,reload}:Props) {
             <b>نتيجة فحص الردين · {channel==="call"?"المكالمات":channel==="website"?"الموقع":"واتساب"}</b>
             <p>قبل الدرس · الرد الغلط {replay.before.rejected.passed?"مرّ":"اتحجب"}</p>
             <p>بعد الدرس · الرد الغلط {replay.after.rejected.passed?"مرّ":"اتحجب"} والرد المصحح {replay.after.corrected.passed?"مرّ":"اتحجب"}</p>
+            {replay.greetings?.length ? <div className="my-2 rounded-lg bg-white p-2">
+              <p>قبل الدرس اتمنع {replay.greetings.filter(v=>v.blockedBefore).length} من {replay.greetings.length} ردود بمقدمة.</p>
+              <p>بعد الدرس اتحجب الرد الغلط ومرّ التصحيح مع كل مقدمة من دول</p>
+              <p className="break-words">{replay.greetings.map(v=>v.prefix).join(" · ")}</p>
+            </div>:null}
             <p>{channel==="whatsapp"?"الفحص متصل بمساري الرد التلقائي والمسودة المحليين.":channel==="call"?
               "الفحص متصل بمساعد سارة النصّي في المراجعة المحلية.":"ده اختبار الإصدار داخل العقل. الصوت المباشر على الموقع لسه من غير فحص قبل النطق."}</p>
             <p>الاختبار بيقارن صيغة الاعتراض والرد. اختلاف المعنى أو الصياغة محتاج مراجعة بشرية.</p>
@@ -136,7 +147,7 @@ type Recovery = {
 };
 type Receipt={
   readback:true;
-  replay:null|{blockedBefore:boolean;blockedAfter:true;correctedAfter:true};
+  replay:null|{blockedBefore:boolean;blockedAfter:true;correctedAfter:true;greetings?:{tested:number;blockedBefore:number}};
   application:null|{channel:keyof typeof adapters;baseVersion:number;version:number;before:string;after:string;
     backendBefore?:string;backendAfter?:string};
 };
@@ -150,6 +161,7 @@ function LocalChecks({checks}:{checks:Receipt|null}) {
     <p>اتحققنا من قراءة نص الإصدار من قاعدة المراجعة.</p>
     {replay?<p>{replay.blockedBefore?"الخطأ كان محجوب قبل التجربة":"الخطأ مرّ قبل التجربة"}، وبعدها اتحجب ومرّ التصحيح.</p>
       :<p>مفيش مثال تصحيح جديد اتجرّب مع الإصدار ده.</p>}
+    {replay?.greetings&&<p>ردود بمقدّمة قصيرة · اتحجب {replay.greetings.blockedBefore} قبل التجربة و{replay.greetings.tested} بعدها. التصحيح مرّ في كل الحالات.</p>}
     {app?<div>
       <p>اتقارنت مدخلات {adapters[app.channel]} بين إصدار {app.baseVersion} وإصدار {app.version}.</p>
       <details className="text-xs text-slate-700">
