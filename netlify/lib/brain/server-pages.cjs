@@ -45,6 +45,40 @@ function originalUnit(unit) {
   return unit[source]?.row || unit;
 }
 
+// Read through the same scoped adapter as MCP. Statements are attached to
+// this response's objects, never to a cached developer name or a client URL.
+const scopedFacts = new WeakMap();
+async function attachUnitFacts(unit, project) {
+  if (!matchesProject(unit, project) || unit.project_id !== project.id) throw Error("Unverified project");
+  scopedFacts.set(unit, await unitFacts({ ...unit, project_slug: project.slug }));
+}
+
+async function unitFacts(unit) {
+  const { projectContext } = await import("./channel.mjs");
+  const context = await projectContext(unit);
+  if (!unit?.project_id || context.reviewed_project?.project_id !== unit.project_id) throw Error("Project changed");
+  return (context.reviewed_facts || []).filter(row =>
+    row.scope === "project" || row.scope === "phase" && row.phase && row.phase === unit.phase);
+}
+
+async function attachDeveloperFacts(projects) {
+  const first = projects[0];
+  const brand = projectBrand(first);
+  if (!brand) return;
+  const { projectPage } = await import("./channel.mjs");
+  const current = await projectPage(first.slug);
+  if (current?.project_id !== first.id || current.developer !== brand.name) throw Error("Developer changed");
+  const facts = current.reviewed_facts.filter(row => row.scope === "developer");
+  for (const project of projects) {
+    if (projectBrand(project)?.slug !== brand.slug) throw Error("Developer scope changed");
+    scopedFacts.set(project, facts);
+  }
+}
+
+function checkedFacts(subject) {
+  return scopedFacts.get(subject) || [];
+}
+
 async function reviewedFacts(project) {
   const { projectPage } = await import("./channel.mjs");
   const current = await projectPage(project.slug);
@@ -98,4 +132,4 @@ function checkedAnswers(pairs) {
   return Array.isArray(pairs) && reviewed.has(pairs) ? pairs : [];
 }
 
-module.exports = { linked, matchesProject, projectBrand, brandConflict, publicAnswers, checkedAnswers, reviewedRows, originalUnit, reviewedFacts, reviewedOffers, checkedUnit, checkedProject, checkedOffer };
+module.exports = { linked, unitFacts, checkedFacts, attachUnitFacts, attachDeveloperFacts, matchesProject, projectBrand, brandConflict, publicAnswers, checkedAnswers, reviewedRows, originalUnit, reviewedFacts, reviewedOffers, checkedUnit, checkedProject, checkedOffer };

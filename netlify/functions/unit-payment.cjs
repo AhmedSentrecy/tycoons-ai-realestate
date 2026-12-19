@@ -15,7 +15,12 @@ exports.handler = async (event) => {
     const { commercialRead, reviewedPage } = await import("../lib/brain/channel.mjs");
     data = await reviewedPage(async () => {
       await commercialRead();
-      return readUnitPage(id);
+      const result = await readUnitPage(id);
+      const pages = require("../lib/brain/server-pages.cjs");
+      if (result && pages.linked() && event.queryStringParameters?.view === "detail") {
+        result.reviewed_facts = await pages.unitFacts(result.listing);
+      }
+      return result;
     });
   } catch { /* Keep the public response empty until verification succeeds. */ }
   return { statusCode: 200, headers: { ...headers, "cache-control": "private, no-store" },

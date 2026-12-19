@@ -201,13 +201,20 @@ export default function UnitPage() {
     delivery: arabicField(unit.delivery_text, "يتأكد مع المطور"),
     installments: arabicField(unit.installments_text, "تُحدَّد حسب المشروع"),
   };
-  const intro = pick(UNIT_INTRO_BANK, seed, "intro")(introVars) || unit.description;
+  const intro = brainLinked
+    ? [unit.project_name, unit.developer, area.ar, introVars.price,
+        unit.finishing && arabicField(unit.finishing, ""), unit.delivery_text && arabicField(unit.delivery_text, "")]
+      .filter(Boolean).join(" · ")
+    : pick(UNIT_INTRO_BANK, seed, "intro")(introVars) || unit.description;
   const alternates = [...siblings]
     .sort((a, b) => Math.abs(a.starting_price - unit.starting_price) - Math.abs(b.starting_price - unit.starting_price))
     .slice(0, 4);
-  const gVilla = isGVilla(unit.unit_type) ? gVillaDefinition(unit.project_slug, unit.project_name) : "";
+  const gVilla = !brainLinked && isGVilla(unit.unit_type) ? gVillaDefinition(unit.project_slug, unit.project_name) : "";
   const faqName = `${unitTypeAr} في ${unit.project_name}`;
-  const faq: Array<[string, string]> = [
+  const faq: Array<[string, string]> = brainLinked ? [
+    [`كام سعر ${faqName}؟`, [introVars.price, unit.last_updated_at].filter(Boolean).join(" · ")],
+    ...(payment.base.length ? [["إيه خطة السداد المؤكدة للوحدة؟", plansText] as [string, string]] : []),
+  ] : [
     ...(gVilla ? [["يعني إيه جي فيلا (G-Villa)؟", gVilla] as [string, string]] : []),
     [
       `كام سعر ${unitTypeAr} في ${unit.project_name}؟`,
@@ -218,7 +225,7 @@ export default function UnitPage() {
     ["امتى الاستلام؟", deliveryAnswerAr(faqName, unit.delivery_text ? arabicField(unit.delivery_text, "") : "")],
     [`هل ${area.ar} مكان مناسب للسكن أو الاستثمار؟`, facts.buyerNote],
   ];
-  if (siblings.length > 0) {
+  if (!brainLinked && siblings.length > 0) {
     faq.push([`فيه بدائل تانية في ${unit.project_name}؟`, `أيوه، عندنا ${siblings.length} وحدة تانية متاحة حاليًا في نفس المشروع بمساحات وأسعار مختلفة — شوف الجدول أسفل أو صفحة المشروع الكاملة.`]);
   }
   const structuredData = {
@@ -335,11 +342,21 @@ export default function UnitPage() {
         <p className="mt-3 text-sm text-[#7b877f]">قبل ما تحجز اسأل عن نموذج الجي فيلا بالتحديد: ليها جنينة خاصة ولا روف، ومدخلها مستقل ولا مشترك.</p>
       </section>}
 
-      <section className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">
-        <h2 className="text-2xl font-extrabold">عن المنطقة — {area.ar}</h2>
-        <p className="mt-4 font-light leading-loose text-[#556070]">{facts.context}</p>
-        <p className="mt-2 text-sm text-[#7b877f]">{facts.buyerNote}</p>
-      </section>
+      {brainLinked ? unit.reviewedFacts.map((row, i) => (
+        <section key={i} className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">
+          <h2 className="text-2xl font-extrabold">{row.scope === "phase" ? "مرحلة " + row.phase : "عن المشروع"}</h2>
+          <p className="mt-4 font-light leading-loose text-[#556070]">{row.statement}</p>
+          <p className="mt-2 text-sm text-[#556070]">
+            {row.evidence.sourceType === "whatsapp" ? "رسالة مطوّر راجعها المالك" : "تأكيد المالك"} · {row.evidence.confirmedAt}
+          </p>
+        </section>
+      )) : (
+        <section className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">
+          <h2 className="text-2xl font-extrabold">عن المنطقة — {area.ar}</h2>
+          <p className="mt-4 font-light leading-loose text-[#556070]">{facts.context}</p>
+          <p className="mt-2 text-sm text-[#7b877f]">{facts.buyerNote}</p>
+        </section>
+      )}
 
       {alternates.length > 0 && (
         <section className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">

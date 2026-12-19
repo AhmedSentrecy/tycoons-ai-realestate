@@ -1764,7 +1764,8 @@ function renderUnit(projects, unitId, lang = "ar", plans = null, payment = null)
   const path = unitPath({ ...unit, project_slug: project.slug });
   const location = clean(unit.location, projectLocation(project));
   const area = areaFor(location);
-  const areaFacts = AREA_FACTS[area.slug] || GENERIC_AREA_FACTS;
+  const verified = brainPages.linked();
+  const areaFacts = verified ? null : AREA_FACTS[area.slug] || GENERIC_AREA_FACTS;
   const unitTypeAr = clean(unit.unit_type);
   const siblings = project.units.filter((row) => clean(row.id, "") !== unitId);
   const stats = unitStats(unit, siblings);
@@ -1796,7 +1797,10 @@ function renderUnit(projects, unitId, lang = "ar", plans = null, payment = null)
     delivery: payText(unit.delivery_text, "ar", "يتأكد مع المطور"),
     installments: payText(unit.installments_text, "ar", "تُحدَّد حسب المشروع"),
   };
-  const intro = pick(UNIT_INTRO_BANK, seed, "intro")(introVars);
+  const intro = verified
+    ? [project.name, project.developer, area.ar, priceFmt, unit.finishing && payText(unit.finishing, lang, ""),
+        unit.delivery_text && payText(unit.delivery_text, lang, "")].filter(Boolean).join(" · ")
+    : pick(UNIT_INTRO_BANK, seed, "intro")(introVars);
 
   const title = brainPages.linked() ? `${unitTypeAr} ${clean(unit.area_sqm, "")} م² في ${project.name} | Tycoons` : `${unitTypeAr} ${clean(unit.area_sqm, "")} م² في ${project.name}${priceShortAr(unit.starting_price) ? ` بـ ${priceShortAr(unit.starting_price)} جنيه` : ""} | Tycoons`;
   const description = `${unitTypeAr} في ${project.name} بسعر يبدأ من ${priceFmt}. اعرف المساحة وخطة السداد والتشطيب والبدائل القريبة.`;
@@ -1813,8 +1817,11 @@ function renderUnit(projects, unitId, lang = "ar", plans = null, payment = null)
     .sort((a, b) => Math.abs(numberValue(a.starting_price) - stats.price) - Math.abs(numberValue(b.starting_price) - stats.price))
     .slice(0, 4);
 
-  const gVilla = gVillaExplainer(unit, project);
-  const faq = [...(gVilla.faq ? [gVilla.faq] : []), ...renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updatedText, [windowSentence(payment), plansSentence(priced, "ar")].filter(Boolean).join(" ") || projectPlan)];
+  const gVilla = verified ? { html: "", faq: null } : gVillaExplainer(unit, project);
+  const faq = verified ? [
+    [`كام سعر ${unitTypeAr} في ${project.name}؟`, [priceFmt, updatedText].filter(Boolean).join(" · ")],
+    ...(confirmed ? [["إيه خطة السداد المؤكدة للوحدة؟", windowSentence(payment)]] : []),
+  ] : [...(gVilla.faq ? [gVilla.faq] : []), ...renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updatedText, [windowSentence(payment), plansSentence(priced, "ar")].filter(Boolean).join(" ") || projectPlan)];
 
   const inquiry = unitInquiry(unit, project.slug, lang);
 
@@ -1830,7 +1837,7 @@ function renderUnit(projects, unitId, lang = "ar", plans = null, payment = null)
   <a class="cta" href="${escapeHtml(inquiry)}">${ar ? "تأكيد السعر والمتاح" : "Confirm price and availability"}</a></section>
   ${windowBlock}${plansBlock}${projectPlan ? `<section id="payment-plans"><h2>${ar ? "خطة السداد" : "Payment plan"}</h2><p>${escapeHtml(projectPlan)}</p></section>` : ""}
   ${gVilla.html}
-  <h2>عن المنطقة — ${escapeHtml(area.ar)}</h2><p>${escapeHtml(areaFacts.context)}</p><p class="note">${escapeHtml(areaFacts.buyerNote)}</p>
+  ${verified ? reviewedDetails(unit, lang) : `<h2>عن المنطقة — ${escapeHtml(area.ar)}</h2><p>${escapeHtml(areaFacts.context)}</p><p class="note">${escapeHtml(areaFacts.buyerNote)}</p>`}
 
   ${alternates.length ? `<h2>بدائل قريبة داخل ${escapeHtml(project.name)}</h2><div class="table"><table><thead><tr><th>النوع</th><th>الغرف / المساحة</th><th>السعر</th></tr></thead><tbody>
   ${alternates.map((row) => `<tr><td>${escapeHtml(clean(row.unit_type))}</td><td>${escapeHtml(payText(row.bedrooms_text, lang, ""))}${row.area_sqm ? ` · ${escapeHtml(row.area_sqm)} م²` : ""}</td><td>${escapeHtml(formatPrice(row.starting_price, lang))}</td></tr>`).join("")}
@@ -2260,21 +2267,33 @@ function renderDevelopersIndex(projects, lang = "ar") {
   });
 }
 
+function matchedDeveloperProjects(projects, slug) {
+  const candidates = developerGroups(projects.filter(hasAvailableUnits)).filter(group => group.slug === slug);
+  // A legacy URL may be ambiguous even when the source identities are
+  // distinct. Never join prices or select the first match.
+  if (candidates.length !== 1) return [];
+  const routes = [slug, ...Object.keys(DEVELOPER_PUBLIC_SLUGS).filter(key => DEVELOPER_PUBLIC_SLUGS[key] === slug)];
+  return routes.some(key => brainPages.brandConflict(candidates[0].projects[0], key))
+    ? [] : candidates[0].projects;
+}
+
+function reviewedDetails(subject, lang) {
+  if (lang !== "ar") return "";
+  return brainPages.checkedFacts(subject).map(row => {
+    const label = row.scope === "developer" ? "عن المطوّر" : row.scope === "phase" ? "مرحلة " + row.phase : "عن المشروع";
+    const origin = row.evidence.sourceType === "whatsapp" ? "رسالة مطوّر راجعها المالك" : "تأكيد المالك";
+    const date = formatDate(row.evidence.confirmedAt, lang);
+    return `<section><h2>${escapeHtml(label)}</h2><p>${escapeHtml(row.statement)}</p><p class="note">${escapeHtml(origin)} · ${escapeHtml(date)}</p></section>`;
+  }).join("");
+}
+
 function renderCollection(projects, kind, slug, lang, guides = [], launchOffers = []) {
   const ar = lang === "ar";
   const matches =
     kind === "area"
       ? projects.filter((project) => hasAvailableUnits(project) && areaFor(projectLocation(project)).slug === slug)
       : (() => {
-          if (brainPages.linked()) {
-            const candidates = developerGroups(projects.filter(hasAvailableUnits)).filter(group => group.slug === slug);
-            // A legacy URL may be ambiguous even when the source identities
-            // are distinct. Never join the prices or select the first record.
-            if (candidates.length !== 1) return [];
-            const routes = [slug, ...Object.keys(DEVELOPER_PUBLIC_SLUGS).filter(key => DEVELOPER_PUBLIC_SLUGS[key] === slug)];
-            return routes.some(key => brainPages.brandConflict(candidates[0].projects[0], key))
-              ? [] : candidates[0].projects;
-          }
+          if (brainPages.linked()) return matchedDeveloperProjects(projects, slug);
           const exact = projects.find((project) => slugify(project.developer) === slug);
           const wanted = developerKey(exact ? exact.developer : developerInfo(slug)?.name || slug.replace(/-/g, " "));
           return projects.filter((project) => hasAvailableUnits(project) && developerKey(project.developer) === wanted);
@@ -2305,7 +2324,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
   const priceScopeAr = homesOnly ? "للسكني" : "ظاهر";
   const priceScopeEn = homesOnly ? "residential" : "listed";
   const minFmt = formatPrice(min, lang);
-  const searchContent = kind === "area" ? AREA_SEARCH_CONTENT[area.slug]?.[lang] : null;
+  const searchContent = !brainPages.linked() && kind === "area" ? AREA_SEARCH_CONTENT[area.slug]?.[lang] : null;
   // Counts, price levels and dates in the written area guide come from the units listed now (Dec 2026).
   const liveArea = kind === "area" ? computeLive(matches) : null;
   // Build rule (docs/BUILD-RULES.md): every page that groups projects (area or developer) opens
@@ -2317,7 +2336,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
     : kind === "developer" ? areaPriceIndex(matches, lang, lang === "ar" ? `مشاريع ${label}` : `${label} projects`, { minProjects: 1, minRowProjects: 1 }) : null;
   const liveSections = searchContent ? fillSections(searchContent.sections, liveArea, label, lang) : [];
   const liveFaq = (searchContent?.faq || []).map(([question, answer]) => [fillLive(question, liveArea, label, lang), fillLive(answer, liveArea, label, lang)]);
-  const editorial = kind === "developer" ? developerContent(slug, lang) : null;
+  const editorial = !brainPages.linked() && kind === "developer" ? developerContent(slug, lang) : null;
   // The written developer article already has its own "عن …" and FAQ sections: keep one of each.
   const editorialSections = Array.isArray(editorial?.sections) ? editorial.sections : [];
   const isFaqHeading = (heading) => /أسئلة شائعة|frequently asked|\bfaq\b/i.test(String(heading || ""));
@@ -2361,7 +2380,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
     ? `${plural} في ${label} بأسعار تبدأ من ${minFmt}. قارن السعر والمساحة وخطة السداد والاستلام لكل مشروع في مكان واحد.`
     : `${plural} in ${label} starting from ${minFmt}. Compare price, size, payment plan and delivery for each project in one place.`);
   const adminSeo = kind === "developer" && devInfo ? { title: clean(ar ? devInfo.seo_title_ar : devInfo.seo_title_en, ""), description: clean(ar ? devInfo.seo_description_ar : devInfo.seo_description_en, "") } : {};
-  const title = adminSeo.title || editorial?.seo_title || legacyTitle;
+  const title = brainPages.linked() ? label + " | Tycoons" : adminSeo.title || editorial?.seo_title || legacyTitle;
   const description = adminSeo.description || editorial?.seo_description || legacyDescription;
   const crumbs = [
     { name: ar ? "الرئيسية" : "Home", path: "/" },
@@ -2369,7 +2388,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
   ];
   // Area pages (Dec 2026): an area with a structured layout shows its guide as tables and cards and
   // its map with a numbered key; other areas show each written section as its own card.
-  const areaLayout = kind === "area" ? layoutRenderer(slug, lang, {
+  const areaLayout = !brainPages.linked() && kind === "area" ? layoutRenderer(slug, lang, {
     escapeHtml,
     intro: [areaFacts.buyerNote].filter(Boolean),
     fill: (value) => fillLive(value, liveArea, label, lang),
@@ -2385,7 +2404,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
   const areaMap = kind === "area" ? searchContent?.map : null;
   const areaMapHtml = !areaMap ? "" : areaLayout?.mapHtml ? areaLayout.mapHtml(areaMap)
     : `<section class="gs" id="map"><h2>${escapeHtml(areaMap.heading)}</h2><iframe title="${escapeHtml(areaMap.heading)}" src="https://www.google.com/maps?q=${encodeURIComponent(areaMap.query)}&amp;hl=${ar ? "ar" : "en"}&amp;output=embed" width="100%" height="360" style="border:0;border-radius:16px" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><p><a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(areaMap.query)}" target="_blank" rel="noopener">${ar ? "افتح الخريطة على Google Maps" : "Open in Google Maps"}</a></p></section>`;
-  const contextSection =
+  const contextSection = brainPages.linked() ? (kind === "developer" ? reviewedDetails(matches[0], lang) : "") :
     kind === "area"
       ? areaLayout ? areaLayout.guideHtml : `<section class="gs"><h2>${ar ? `عن ${escapeHtml(label)}` : `About ${escapeHtml(label)}`}</h2><p>${escapeHtml(areaFacts.context)}</p><p class="note">${escapeHtml(areaFacts.buyerNote)}</p></section>${linkAreaProjects(liveSections.map(([heading, text]) => `<section class="gs"><h2>${escapeHtml(heading)}</h2>${(Array.isArray(text) ? text : [text]).map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("")}</section>`).join(""), matches, ar)}`
       : devInfo && !editorialHasAbout && (ar ? devInfo.about_ar : devInfo.about_en)
@@ -2430,7 +2449,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
         return `<a class="dchip" href="/${lang}/developers/${branch.slug}">${logo}${escapeHtml(devDisplayName(branch.label, lang))} <span>${ar ? projectsAr(branch.projects.length) : `${branch.projects.length} ${branch.projects.length === 1 ? "project" : "projects"}`}</span></a>`;
       }).join("")}</div>`
     : `<div class="sh" id="projects"><div><h2>${escapeHtml(branchHeading)}</h2><p>${ar ? "اضغط على أي مشروع تشوف كل وحداته وأسعارها وأنظمة السداد" : "Open any project to see all its units, prices and payment plans"}</p></div></div>${branches.map((branch) => `<section class="dgroup"><h3><a href="/${lang}/areas/${branch.slug}">${escapeHtml(branch.label)}</a> <span>· ${ar ? projectsAr(branch.projects.length) : `${branch.projects.length} ${branch.projects.length === 1 ? "project" : "projects"}`}</span></h3><div class="pgrid">${branch.projects.map((project) => projectCardHtml(project, lang)).join("")}</div></section>`).join("")}`;
-  const faq =
+  const faq = brainPages.linked() ? [] :
     kind === "area"
       ? [
           [
@@ -2488,7 +2507,7 @@ function renderCollection(projects, kind, slug, lang, guides = [], launchOffers 
   }
   // «X ولا Y؟» (Dec 2026): the comparison buyers ask AI assistants, answered with both areas' live
   // median price per m² from the price index.
-  if (kind === "area" && ar && AREA_PAIRS[slug]) {
+  if (!brainPages.linked() && kind === "area" && ar && AREA_PAIRS[slug]) {
     const rows = priceIndexRows(projects);
     const mine = rows.find((row) => row.area.slug === slug);
     const other = rows.find((row) => row.area.slug === AREA_PAIRS[slug]);
@@ -3633,6 +3652,7 @@ module.exports = {
   renderUnit,
   fetchUnitPlans,
   renderCollection,
+  matchedDeveloperProjects,
   renderGuide,
   renderEditorialArticle,
   editorialArticleView,

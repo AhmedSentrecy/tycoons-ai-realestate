@@ -5,13 +5,18 @@ import { brainLinked } from "./brainLinked";
 import { evidenceGeneration, watchEvidence, evidenceAvailable } from "./evidenceRefresh";
 import type { GroupedResult } from "./searchDisplay";
 
+export type UnitClaim = {
+  scope:"project"|"phase"; statement:string; phase?:string;
+  evidence:{confirmedAt:string; sourceType:"whatsapp"|"owner"};
+};
+
 type Candidate = { id: string; starting_price: number };
 
 // Never combine a price read and a payment read for different versions.
-async function readListing(unitId: string, price: number, expected: object) {
+async function readListing(unitId: string, price: number, expected: object, detail = false) {
   const generation = evidenceGeneration();
   if (!evidenceAvailable()) throw Error("Unit verification unavailable");
-  const response = await fetch(`/.netlify/functions/unit-payment?id=${encodeURIComponent(unitId)}`, {
+  const response = await fetch(`/.netlify/functions/unit-payment?id=${encodeURIComponent(unitId)}${detail && brainLinked ? "&view=detail" : ""}`, {
     headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(4500),
   });
   if (!response.ok) throw Error("Unit verification unavailable");
@@ -20,9 +25,16 @@ async function readListing(unitId: string, price: number, expected: object) {
       ((brainLinked || body.listing != null) && !sameListing(expected, body.listing))) throw Error("Unit changed");
   const amount = body.listing?.price_per_sqm_egp;
   const priceDate = body.data_provenance?.source_date;
-  return { payment: body.payment && Array.isArray(body.payment.base) ? body.payment as PaymentWindow : null,
+  const claims: UnitClaim[] = detail && brainLinked && Array.isArray(body.reviewed_facts)
+    ? body.reviewed_facts.filter((row:UnitClaim) => row?.statement && row.evidence?.confirmedAt &&
+        (row.scope === "project" || row.scope === "phase" && row.phase && row.phase === body.listing.phase)) : [];
+  return { claims, projectSlug:String(body.listing?.project_slug ?? ""), payment: body.payment && Array.isArray(body.payment.base) ? body.payment as PaymentWindow : null,
     perMetre: Number.isSafeInteger(amount) && amount > 0 ? Number(amount) : null,
     priceDate: typeof priceDate === "string" ? priceDate : "" };
+}
+
+export function loadUnitEvidence(unitId: string, price: number, expected: object) {
+  return readListing(unitId, price, expected, true);
 }
 
 export async function loadUnitPayment(unitId: string, price: number, expected: object): Promise<PaymentWindow | null> {

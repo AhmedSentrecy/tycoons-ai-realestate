@@ -1,4 +1,5 @@
-import { checkedListings, loadUnitPayment } from "./checkedListings";
+import { brainLinked } from "./brainLinked";
+import { checkedListings, loadUnitEvidence, type UnitClaim } from "./checkedListings";
 import { parseUnitParam } from "@/lib/unitUrl";
 
 import { publicUnit, canonicalProjectSlug } from "../../netlify/functions/_inventory-facts.cjs";
@@ -13,6 +14,7 @@ const SUPABASE_PUBLISHABLE_KEY =
   "sb_publishable_6VFTijqKQB6RD7nIsSj_JQ_eEdoibGg";
 
 export interface UnitPageData {
+  reviewedFacts: UnitClaim[];
   id: string;
   project_id: string;
   project_slug: string;
@@ -128,12 +130,15 @@ export async function loadUnitPage(id: string): Promise<UnitPageData | null> {
     id: `eq.${projectId}`,
     limit: "1",
   });
-  const [[project], payment] = await Promise.all([
+  const [[project], evidence] = await Promise.all([
     projectId ? getRows("projects", projectParams) : Promise.resolve([] as Record<string, unknown>[]),
-    loadUnitPayment(text(unit.id), numberValue(unit.starting_price), unit),
+    loadUnitEvidence(text(unit.id), numberValue(unit.starting_price), unit),
   ]);
 
+  if (brainLinked && (!evidence.projectSlug || evidence.projectSlug !== text(project?.slug) ||
+      text(project?.name) !== text(unit.project_name))) throw Error("Unit changed");
   return {
+    reviewedFacts: evidence.claims,
     id: text(unit.id),
     project_id: projectId,
     project_slug:
@@ -155,9 +160,9 @@ export async function loadUnitPage(id: string): Promise<UnitPageData | null> {
     gallery_urls: text(unit.gallery_urls),
     brochure_url: text(unit.brochure_url),
     video_url: text(unit.video_url),
-    last_updated_at: text(unit.last_updated_at),
+    last_updated_at: brainLinked ? evidence.priceDate : text(unit.last_updated_at),
     payment_plans: [],
-    payment,
+    payment: evidence.payment,
     project_down_payment_text: "",
     project_installments_text: "",
     project_image_url: text(project?.image_url),

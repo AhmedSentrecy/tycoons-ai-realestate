@@ -18,6 +18,7 @@ const {
   renderUnit,
 
   renderCollection,
+  matchedDeveloperProjects,
   renderApartments,
   renderPriceReport,
   guideUsesLive,
@@ -233,7 +234,7 @@ exports.handler = async function handler(event) {
       const projects = groupProjects(units, projectsMeta);
       setLiveApartmentAreas(projects);
       if (type === "home") {
-        const articles = await fetchRest("published_editorial_articles", { select: "title,slug,language,published_at,project_id", language: `eq.${lang}`, order: "published_at.desc", limit: "6" });
+        const articles = brainPages.linked() ? [] : await fetchRest("published_editorial_articles", { select: "title,slug,language,published_at,project_id", language: `eq.${lang}`, order: "published_at.desc", limit: "6" });
         html = renderDirectory(projects, lang, articles, brainPages.linked() && lang === "ar" ? await brainPages.publicAnswers() : []);
       }
       if (type === "areas-index") html = renderAreasIndex(projects, lang);
@@ -273,6 +274,7 @@ exports.handler = async function handler(event) {
         const check = unit ? await fetchMcpPayment(brainPages.originalUnit(unit)) : null;
         if (unit && !check?.listingVerified) throw new Error("Unit verification unavailable");
         if (unit) {
+          if (brainPages.linked()) await brainPages.attachUnitFacts(unit, owner);
           // Don't fall back to older project descriptions or old unit plans.
           unit.down_payment_text = unit.installments_text = unit.description = "";
           owner.down_payment_text = owner.installments_text = "";
@@ -297,11 +299,12 @@ exports.handler = async function handler(event) {
       if (apartmentsRoute) {
         html = renderApartments(projects, apartmentsRoute[1], lang, { ...Object.fromEntries(new URLSearchParams((event.rawUrl || "").split("?")[1])), ...params });
       } else if (type === "area") {
-        const guides = await fetchRest("published_editorial_articles", { select: "title,slug,language,project_id,area_name,target_type,published_at", language: `eq.${lang}`, order: "published_at.desc", limit: "200" });
+        const guides = brainPages.linked() ? [] : await fetchRest("published_editorial_articles", { select: "title,slug,language,project_id,area_name,target_type,published_at", language: `eq.${lang}`, order: "published_at.desc", limit: "200" });
         html = renderCollection(projects, "area", slug, lang, guides, process.env.TYCOONS_BRAIN_URL ? [] : await fetchLaunchOffers());
       }
       if (type === "developer") {
-        const guides = await fetchRest("published_editorial_articles", { select: "title,slug,language,project_id,area_name,target_type,published_at", language: `eq.${lang}`, order: "published_at.desc", limit: "200" });
+        if (brainPages.linked() && lang === "ar") await brainPages.attachDeveloperFacts(matchedDeveloperProjects(projects, slug));
+        const guides = brainPages.linked() ? [] : await fetchRest("published_editorial_articles", { select: "title,slug,language,project_id,area_name,target_type,published_at", language: `eq.${lang}`, order: "published_at.desc", limit: "200" });
         html = renderCollection(projects, "developer", slug, lang, guides, process.env.TYCOONS_BRAIN_URL ? [] : await fetchLaunchOffers());
       }
     }
