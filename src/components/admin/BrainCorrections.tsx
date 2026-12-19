@@ -6,16 +6,18 @@ import { inputClass } from "./ui";
 
 const options={
   correct_price:"تصحيح سعر وحدة",approve_base:"اعتماد خطة سداد",withdraw_offer:"سحب عرض",correct_name:"تصحيح اسم أو نطق",
-  add_alias:"اعتماد اسم بديل لمشروع",hold_alias:"تعليق اسم بديل لمشروع",
+  add_alias:"اعتماد اسم بديل للبحث",hold_alias:"تعليق اسم بديل للبحث",
   add_fact:"إضافة معلومة من المالك",correct_fact:"تصحيح معلومة موثقة",hold_fact:"تعليق معلومة للمراجعة",resolve_fact:"حسم تعارض معلومات"
 };
+const aliasScopes={project_names:"مشروع",developer_names:"مطوّر",phase_names:"مرحلة",areas:"منطقة",unit_types:"نوع وحدة"};
 const labels:Record<string,string>={
+  code:"القائمة",...aliasScopes,
   topic:"الموضوع",phaseId:"معرّف المرحلة",decision:"القرار",retained:"يبقى معتمدًا",suspended:"يُعلّق للمراجعة",missing_proof:"يُعلّق لانقطاع الدليل",
   keeping:"عدد المصادر المؤيدة",holding:"عدد السجلات المعلّقة بالقرار",whatsapp:"رسالة مطور",
   projectId:"معرّف المشروع",held_at:"تاريخ التعليق",absent:"غير مسجّل",
   project_id:"معرّف المشروع",phase_id:"معرّف المرحلة",existing:"سجلات حالية",scope:"النطاق",company:"تايكونز",company_faq:"سؤال عام عن تايكونز على الموقع",project:"المشروع",
   coverage:"الوحدات المتأثرة",matched:"مطابقة",excluded:"مستثناة",missing:"بيانات ناقصة",unknown:"نطاق غير محدد",
-  phase:"المرحلة",delivery_text:"الاستلام",unit_types:"الأنواع",source_ref:"مرجع الدليل",years:"سنوات السداد",
+  phase:"المرحلة",delivery_text:"الاستلام",source_ref:"مرجع الدليل",years:"سنوات السداد",
   valid_from:"سارية من",method:"الطريقة",down_payment_pct:"المقدم الأول ٪",installments:"أقساط",
   deposit:"مقدم",deferred:"دفعة لاحقة",pct:"النسبة ٪",due_month:"الشهر من التعاقد",
   area_sqm:"المساحة بالمتر",bedrooms_text:"الغرف",
@@ -28,7 +30,7 @@ const labels:Record<string,string>={
 };
 type PriceRecord={id:string;reviewed:string;origin:"inbox"|"owner";item:string|null;
   source:"developer"|"owner";amount:string;previous:string|null;source_date:string};
-type Name={id:string;code:string;name:string;alias:string;spoken?:string;project?:string};
+type Name={id:string;code:string;searchOnly?:boolean;name:string;alias:string;spoken?:string;project?:string};
 type Plan={id:string;label:string|null;status:string};
 const factStates:Record<string,string>={all:"كل الحالات",visible:"صالحة للقراءة",conflict:"متعارضة",pending:"معلّقة",expired:"منتهية",unverified:"غير موثّقة"};
 type Fact={id:string;reason:string;confirmed_at:string|null;retractions:number;phase_id?:string|null;kind:string|null;project_name:string|null;developer:string|null;statement_ar:string;
@@ -72,6 +74,10 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
   const fact=facts.find(x=>x.id===factId);
   const aliasAction=action==="add_alias"||action==="hold_alias";
   const naming=action==="correct_name",pricing=action==="correct_price";
+  const list=fields.list||"project_names";
+  const term=aliasAction&&list!=="project_names";
+  const existing=names.filter(n=>n.code===list);
+  const targets=[...new Map(existing.filter(n=>!n.searchOnly).map(n=>[n.id,n])).values()];
   useEffect(()=>{
     if(!isOwner)return;
     let active=true;
@@ -79,7 +85,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
       if(factAction){
         const page=await adminApi.brainReview<{facts:Fact[];next:string|null}>(token,"choices",{facts:true,after,filter});
         if(active){setFacts(page.facts);setNext(page.next);}
-      } else if(naming){
+      } else if(naming||term){
         const result=await adminApi.brainReview<{names:Name[]}>(token,"choices",{});
         if(active)setNames(result.names);
       } else if(!project) {
@@ -105,20 +111,20 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
     };
     void read().catch(()=>{if(active)setError("تعذّرت قراءة المصدر. حدّث الصفحة قبل المحاولة.");});
     return ()=>{active=false;};
-  },[isOwner,token,project,unitId,naming,pricing,action,factAction,after,filter,adding,scope,aliasAction]);
+  },[isOwner,token,project,unitId,naming,pricing,action,factAction,after,filter,adding,scope,aliasAction,term,list]);
   if(!isOwner)return null;
   const change=(values:Record<string,string>)=>{
     if(values.unitId!==unitId)setWindowState(null);
     setFields(values);setPreview(null);setError("");
   };
   const item=selected?names[Number(selected)]:undefined;
-  const input=aliasAction?{action,projectId:project,alias:fields.alias?.trim()}:adding?{action,scope,topic:topic?.trim(),projectId:bound?project:null,phaseId:scope==="phase"?phaseId:null,
+  const input=aliasAction?{action,...(term?{code:list,id:fields.termId}:{projectId:project}),alias:fields.alias?.trim()}:adding?{action,scope,topic:topic?.trim(),projectId:bound?project:null,phaseId:scope==="phase"?phaseId:null,
     developer:scope==="developer"?developer:null,statement:statement?.trim(),sourceDate,validUntil:validUntil||null}:(action==="hold_fact"||resolving)?{action,factId}:action==="correct_fact"?
     {action,factId,statement:statement?.trim(),sourceDate,validUntil:validUntil||null}:naming?{action,id:item?.id,alias:item?.alias,code:item?.code,name:name?.trim(),...(spoken?.trim()?{spoken:spoken.trim()}:{})}:
     pricing?{action,unitId,price:Number(price),sourceType,sourceDate,validUntil:validUntil||null}:{action,unitId,planId};
   const state=unitId&&windowState?.unit===unitId?windowState:null;
   const reviewable=state&&(state.state==="settled"||action==="withdraw_offer");
-  const ready=aliasAction?project&&fields.alias?.trim():adding?scope&&topic?.trim()&&statement?.trim()&&sourceDate&&(!bound||project)&&
+  const ready=aliasAction?(term?targets.some(n=>n.id===fields.termId):project)&&fields.alias?.trim():adding?scope&&topic?.trim()&&statement?.trim()&&sourceDate&&(!bound||project)&&
     (scope!=="phase"||phaseId)&&(scope!=="developer"||developer):factAction?fact&&(resolving?fact.reason==="conflict":action==="hold_fact"?fact.status==="active":
     fact.source_type==="owner"&&statement?.trim()&&sourceDate&&(!fact.valid_until||validUntil)):naming?item&&name?.trim():unitId&&reviewable&&(pricing?Number(price)>0&&sourceType&&sourceDate:planId);
   const submit=async()=>{
@@ -143,20 +149,30 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
         {Object.entries(options).map(([k,v])=><option key={k} value={k}>{v}</option>)}
       </select></label>
       {aliasAction?<div className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-2">
-        <label>المشروع الأصلي<select className={inputClass} value={project||""}
+        <label>قائمة البحث<select className={inputClass} value={list}
+          onChange={e=>{setNames([]);change({list:e.target.value});}}>
+          {Object.entries(aliasScopes).map(([code,label])=><option key={code} value={code}>{label}</option>)}
+        </select></label>
+        {term?<label>السجل الأصلي<select className={inputClass} value={fields.termId||""}
+          onChange={e=>change({list,termId:e.target.value})}>
+          <option value="">اختار من الأسماء المعتمدة</option>
+          {targets.map(n=><option key={n.id} value={n.id}>{n.name}{n.project?" · "+n.project:""} · {n.id}</option>)}
+        </select></label>:<label>المشروع الأصلي<select className={inputClass} value={project||""}
           onChange={e=>{setNames([]);change({project:e.target.value});}}>
           <option value="">اختار المشروع والمطوّر</option>
           {projects.map(p=><option key={p.id} value={p.id}>{p.name} · {p.developer}</option>)}
-        </select></label>
+        </select></label>}
         {action==="add_alias"?<label>طريقة الكتابة الجديدة<input className={inputClass} maxLength={80} value={fields.alias||""}
           onChange={e=>change({...fields,alias:e.target.value})}/></label>:
           <label>الاسم البديل المطلوب تعليقه<select className={inputClass} value={fields.alias||""}
             onChange={e=>change({...fields,alias:e.target.value})}>
             <option value="">اختار اسمًا معتمدًا</option>
-            {names.filter(n=>n.id===project&&n.code==="project_names"&&n.alias!==n.name)
+            {existing.filter(n=>term?n.id===fields.termId&&n.searchOnly:n.id===project&&n.alias!==n.name)
               .map(n=><option key={n.alias} value={n.alias}>{n.alias}</option>)}
           </select></label>}
-        <p className="sm:col-span-2 text-slate-600">{action==="add_alias"?
+        <p className="sm:col-span-2 text-slate-600">{term?
+          "التغيير يخص تهجئة البحث فقط. الاسم والنطق والصلاحية من السجل الأصلي. التعليق يوقف البحث بالتهجئة دي وحدها.":
+          action==="add_alias"?
           "هيفضل الاسم الرسمي والمعرّف والنطق زي ما هم. تأكد من المطوّر قبل اعتماد الكتابة للبحث.":
           "التعليق يوقف البحث بالاسم البديل. باقي أسماء المشروع تفضل شغّالة. لإرجاعه، راجع إضافته من جديد."}</p>
       </div>:adding?<div className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-2">
