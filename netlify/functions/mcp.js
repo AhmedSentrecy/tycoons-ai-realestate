@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { commercialRead, projectFacts } from "../lib/brain/channel.mjs";
+import { commercialRead, projectFacts, withPriceWording } from "../lib/brain/channel.mjs";
 import { propertyNames } from "../lib/brain/names.mjs";
 import buildRevision from "../site-revision.cjs";
 import { TOOL_DEFINITIONS, MAX_TOOL_RESULTS } from "../../src/lib/mcpToolDefinitions.ts";
@@ -262,7 +262,7 @@ async function getPropertyDetails(args) {
     return { property, notice: property.payment_details.notice };
   }
   return {
-    property,
+    property: await withPriceWording(property),
     notice:
       "This is the latest public inventory record. Reconfirm availability and all commercial terms before making a decision.",
   };

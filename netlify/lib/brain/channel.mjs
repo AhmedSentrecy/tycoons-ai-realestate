@@ -34,6 +34,26 @@ export async function commercialRead(channel="website",projectId=null) {
   return current
 }
 
+// The Brain receives only the fields needed to word a price for this unit.
+// The MCP remains responsible for reading and validating the current record.
+export async function withPriceWording(property) {
+  if (!process.env.TYCOONS_BRAIN_URL || !property?.listing_verified) return property
+  const url = new URL(process.env.TYCOONS_BRAIN_URL)
+  if (url.search || url.hash || url.username || url.password ||
+      !(url.protocol==='https:' || (url.protocol==='http:' && url.hostname==='127.0.0.1')))
+    throw Error('Invalid Brain URL')
+  url.searchParams.set('channel','website')
+  const {unit_id,starting_price_egp,availability,listing_verified,data_provenance}=property
+  const res=await fetch(url,{method:'POST',cache:'no-store',redirect:'error',
+    signal:AbortSignal.timeout(2500),
+    headers:{'X-Brain-Key':process.env.BRAIN_KEY_WEBSITE,'Content-Type':'application/json'},
+    body:JSON.stringify({unit_id,starting_price_egp,availability,listing_verified,data_provenance})})
+  if(!res.ok)throw Error('Price wording unavailable')
+  const {wording,unit_id:returned}=await res.json()
+  if(returned!==unit_id || !wording?.price || !wording?.dated)throw Error('Wrong price scope')
+  return {...property,price_wording:wording}
+}
+
 export async function projectFacts(unit) {
   const scoped=await commercialRead("website",unit?.project_id??null)
   if (!scoped || !unit?.project_id)return []
