@@ -99,11 +99,11 @@ export default function ProjectResultCard({ group, query }: Props) {
           )
         )}
 
-        <PaymentCheck
+        {paymentQuery && <PaymentCheck
             key={JSON.stringify([query, unit.id, inventoryUnitId(unit), unit.location, unit.down_payment_text,
               unit.installments_text, unit.delivery_text, unit.availability_status, unit.last_updated_at])}
             unit={unit}
-          />
+          />}
 
         <div className="mt-3 flex gap-2">
           {projectPath && (

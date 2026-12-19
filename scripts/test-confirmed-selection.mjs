@@ -21,7 +21,7 @@ const special=rows[1],id=special.external,ids=rows.map(x=>x.external);
 const staged='المقدم 5%، و20 ألف شهري، ودفعة كل سنة 342 ألف، على 12 سنة';
 const basePlan={spoken:staged,method:'installments',years:12,down_payment_pct:5,stages:{big_payments:3,big_from:342000,big_to:342000}};
 const window={price_settled:true,phase_unknown:false,base:[],offers:[]};
-const payload=r=>({status:'ok',reason:null,monthly_egp:99000,spoken:'حوالي 99 ألف في الشهر تقريبًا',payment_window:window,
+const payload=r=>({status:'ok',reason:null,monthly_egp:99000,spoken:'حوالي 99 ألف في الشهر تقريبًا',price_evidence:{source_type:"developer",source_date:"2025-01-01",confirmed_at:"2025-01-02"}, payment_window:window,
  inputs:{price:r.starting_price,down_payment:r.down_payment_text,installments:r.installments_text}});
 let mode='confirmed',patch={},reads=[],unexpected=[],usage=[];
 globalThis.fetch=async(url,opts)=>{

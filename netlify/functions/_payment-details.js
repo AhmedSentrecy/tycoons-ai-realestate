@@ -126,6 +126,7 @@ export async function withConfirmedPayment(entry, unit, projectDetails = entry.p
     return { unit_id, project, developer, location, unit_type, bedrooms, area_sqm, match, listing_verified: false,
       payment_details: { rough_monthly, notice } };
   }
+  safeEntry.data_provenance = current.provenance;
   const rough_monthly = current.estimate;
   const payment = confirmedPaymentFor(unit, current.win);
   if (!payment) return { ...safeEntry, listing_verified, payment_details: { ...details, rough_monthly } };

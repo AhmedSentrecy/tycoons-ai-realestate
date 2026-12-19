@@ -1,4 +1,4 @@
--- Apply only with the owner's approval. Server RPC, never a browser calculation.
+-- Apply after unit_price_evidence.sql, with the owner's approval. Server RPC, never a browser calculation.
 -- The MCP obtains the existing payment window and estimate in one snapshot.
 create or replace function public.unit_rough_monthly(p_unit uuid)
 returns jsonb
@@ -8,6 +8,12 @@ as $function$
 with src as materialized (
   select u.id, u.starting_price as price, u.down_payment_text as dp,
          u.installments_text as term, u.payment_plans as plans,
+         case when u.price_source_type in ('owner','developer')
+           and u.price_source_date <= (u.price_confirmed_at at time zone 'Africa/Cairo')::date
+           and u.price_confirmed_at <= now()
+           then jsonb_build_object('source_type',u.price_source_type,
+             'source_date',u.price_source_date,
+             'confirmed_at',(u.price_confirmed_at at time zone 'Africa/Cairo')::date) end as evidence,
          public.unit_payment_now(u.id) as win
   from public.units u where u.id = p_unit and u.availability_status = 'available'
 ), parsed as (
@@ -42,6 +48,7 @@ with src as materialized (
 ), checked as (
   select p.*, case
     when id is null then 'unit_unavailable'
+    when evidence is null then 'unverified_price'
     when jsonb_typeof(win->'base') is distinct from 'array' then 'window_unavailable'
     when exists (
       select 1 from jsonb_array_elements(win->'base') as b
@@ -107,7 +114,8 @@ select jsonb_build_object(
   'monthly_egp', case when k > 0 then k * 1000 end,
   'spoken', case when k > 0 then 'حوالي ' || k::text || ' ألف في الشهر تقريباً لو الأقساط متساوية، ودي هنظبطها مع بعض بالظبط في الميتنج' end,
   -- Server-only consistency fields. The MCP never exposes the raw window.
-  'payment_window', win,
+  'price_evidence', evidence,
+  'payment_window', case when evidence is not null then win end,
   'inputs', jsonb_build_object('price',price,'down_payment',dp,'installments',term)
 ) from result
 $function$;

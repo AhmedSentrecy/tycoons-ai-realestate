@@ -65,12 +65,6 @@ function publicUnit(unit, includeMedia = false) {
     finishing: unit.finishing,
     availability: unit.availability_status,
     last_updated_at: unit.last_updated_at || null,
-    data_provenance: {
-      data_source: "Published inventory",
-      source_type: "inventory",
-      source_date: null,
-      verification_status: "price_source_date_unknown",
-    },
   };
 
   if (includeMedia) {
@@ -301,7 +295,7 @@ export async function checkedSelection(ids) {
     if (check.win && !confirmed_payment) {
       throw new ToolInputError("Confirmed payment could not be read. Refresh selection.", "payment_unavailable");
     }
-    return { unit, property: { ...identity, payment_details: {
+    return { unit, property: { ...identity, data_provenance: check.provenance, payment_details: {
       ...(confirmed_payment ? { confirmed_payment } : {}), rough_monthly,
     } } };
   }));

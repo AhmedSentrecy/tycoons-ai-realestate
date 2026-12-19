@@ -511,7 +511,7 @@ async function validateRouteRecovery() {
       if (String(url).includes("/rpc/unit_rough_monthly")) {
         if (!paymentUp) return new Response(null, { status: 503 });
         return Response.json({status:"no_estimate",reason:"confirmed_payment",monthly_egp:null,spoken:null,
-          inputs:{price:rows[0].starting_price}, payment_window:{price_settled:true,phase_unknown:false,
+          inputs:{price:rows[0].starting_price}, price_evidence:{source_type:"developer",source_date:"2025-01-01",confirmed_at:"2025-01-02"}, payment_window:{price_settled:true,phase_unknown:false,
           base:[{spoken:"approved schedule",method:"installments",years:8}],offers:[]}});
       }
       return Response.json(String(url).includes("/projects?") ? projectsMeta : rows);

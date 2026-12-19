@@ -67,12 +67,12 @@ globalThis.fetch = async (input, init = {}) => {
   reads++;
   const item = units.find(unit => unit.id === JSON.parse(init.body).p_unit);
   const inputs = { price: item.starting_price, down_payment: item.down_payment_text, installments: item.installments_text };
-  const blocked = { status: "no_estimate", spoken: null, monthly_egp: null, inputs, payment_window: window };
+  const blocked = { status: "no_estimate", spoken: null, monthly_egp: null, inputs, price_evidence:{source_type:"developer",source_date:"2025-01-01",confirmed_at:"2025-01-02"}, payment_window: window };
   if (item === annual) return Response.json({ ...blocked, reason: "unclear_schedule" });
   if (mode === "changed" && item === first) inputs.price += 10000;
   if (mode === "withdrawn" && item === first) return Response.json({ ...blocked, reason: "unit_unavailable", payment_window: null });
   const monthly_egp = item === first ? 99000 : 104000;
-  return Response.json({ status: "ok", reason: null, monthly_egp, spoken: "Fixture " + monthly_egp, inputs, payment_window: window });
+  return Response.json({ status: "ok", reason: null, monthly_egp, spoken: "Fixture " + monthly_egp, inputs, price_evidence:{source_type:"developer",source_date:"2025-01-01",confirmed_at:"2025-01-02"}, payment_window: window });
 };
 try {
   ({ default: handler } = await import("../netlify/functions/mcp.js"));

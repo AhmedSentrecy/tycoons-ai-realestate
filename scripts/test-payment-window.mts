@@ -57,7 +57,7 @@ assert.equal((await fetchPaymentWindow(unit.id, async () => new Response(JSON.st
 
 // the MCP: the confirmed payment replaces the older texts that say something else
 const realFetch = globalThis.fetch;
-const mcpWindow = (payment_window: unknown) => JSON.stringify({ payment_window, inputs: { price: unit.starting_price }, status: "no_estimate", reason: "confirmed_payment", monthly_egp: null, spoken: null });
+const mcpWindow = (payment_window: unknown) => JSON.stringify({ price_evidence:{source_type:"developer",source_date:"2025-01-01",confirmed_at:"2025-01-02"}, payment_window, inputs: { price: unit.starting_price }, status: "no_estimate", reason: "confirmed_payment", monthly_egp: null, spoken: null });
 globalThis.fetch = (async () => new Response(mcpWindow({ ...raw, offers: [{ ...raw.offers[0], valid_until: "2099-12-31" }] }))) as typeof fetch;
 const { withConfirmedPayment, withPaymentDetails } = await import("../netlify/functions/_payment-details.js");
 const entry = { unit_id: "unit_1", payment_details: { project_plan: { down_payment: "10%", installments: "16 years", delivery: "4 years", description: "x" }, latest_updates: [{ type: "payment_plan", details: "10% / 16 years" }, { type: "delivery", details: "d" }], notice: "n" } };

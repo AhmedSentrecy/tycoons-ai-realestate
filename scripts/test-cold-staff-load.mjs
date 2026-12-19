@@ -25,7 +25,7 @@ globalThis.fetch=async(input,opts={})=>{
  if(payment){
   if(fail&&row.starting_price===10000000)return new Response(null,{status:503});
   return Response.json({status:"ok",reason:null,monthly_egp:99000,spoken:"fixture 99000",
-   payment_window:window,inputs:{price:row.starting_price,down_payment:row.down_payment_text,installments:row.installments_text}});
+   price_evidence:{source_type:"developer",source_date:"2025-01-01",confirmed_at:"2025-01-02"}, payment_window:window,inputs:{price:row.starting_price,down_payment:row.down_payment_text,installments:row.installments_text}});
  }
  return Response.json([]);
 };

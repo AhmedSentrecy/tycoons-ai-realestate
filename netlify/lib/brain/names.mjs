@@ -3,7 +3,7 @@
 export function propertyNames(query, knowledge) {
   const names = new Map()
   for (const row of knowledge) {
-    if (!['areas','project_names','unit_types','developer_names'].includes(row?.kind) ||
+    if (!['area','project','unit_type','developer','phase','areas','project_names','unit_types','developer_names'].includes(row?.kind) ||
         !row.alias?.trim() || !row.name?.trim() || !/\p{L}/u.test(row.alias)) continue
     const key = row.alias.toLowerCase()
     names.set(key, names.has(key) && names.get(key) !== row.name ? null : row.name)

@@ -1,0 +1,37 @@
+-- Local review candidate. No backfill. last_updated_at is not evidence.
+-- The only price remains public.units.starting_price. Facts are attested
+-- on the same row, without copying the amount, a private note or a URL.
+alter table public.units
+  add column if not exists price_source_type text,
+  add column if not exists price_source_date date,
+  add column if not exists price_confirmed_at timestamptz;
+
+create or replace function public.guard_unit_price_evidence() returns trigger
+language plpgsql security invoker set search_path='' as $$
+begin
+  if tg_op = 'UPDATE' and
+     (old.starting_price is distinct from new.starting_price
+      or to_jsonb(old)->>'project_id' is distinct from to_jsonb(new)->>'project_id'
+      or to_jsonb(old)->>'phase' is distinct from to_jsonb(new)->>'phase'
+      or old.availability_status is distinct from new.availability_status)
+     and (new.price_confirmed_at is null or new.price_confirmed_at is not distinct from old.price_confirmed_at) then
+    -- Writers that change the amount or re-list without a new attestation
+    -- cannot carry the previous source forward.
+    new.price_source_type := null;
+    new.price_source_date := null;
+    new.price_confirmed_at := null;
+  end if;
+  if num_nonnulls(new.price_source_type,new.price_source_date,new.price_confirmed_at)>0 and
+    (num_nonnulls(new.price_source_type,new.price_source_date,new.price_confirmed_at)<>3
+     or new.price_source_type not in ('owner','developer')
+     or not isfinite(new.price_source_date) or not isfinite(new.price_confirmed_at)
+     or new.price_source_date > (new.price_confirmed_at at time zone 'Africa/Cairo')::date
+     or new.price_confirmed_at > clock_timestamp()) then
+    raise exception 'invalid price evidence';
+  end if;
+  return new;
+end
+$$;
+revoke all on function public.guard_unit_price_evidence() from public;
+create or replace trigger guard_unit_price_evidence before insert or update on public.units
+for each row execute function public.guard_unit_price_evidence();

@@ -37,7 +37,7 @@ globalThis.fetch = async (input, init = {}) => {
     const row = rows.find(r => r.id === p_unit);
     return Response.json({
       status: "no_estimate", reason: "confirmed_payment", monthly_egp: null, spoken: null, inputs: { price: row.starting_price },
-      payment_window: {
+      price_evidence:{source_type:"developer",source_date:"2025-01-01",confirmed_at:"2025-01-02"}, payment_window: {
         price_settled: true, phase_unknown: false, offers: [],
         base: [{ method: "installments", spoken: row.phase + " only", years: 8, down_payment_pct: 5 }],
       },

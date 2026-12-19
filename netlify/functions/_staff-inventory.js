@@ -50,6 +50,7 @@ function view(row, checked) {
   }
   const { confirmed_payment, rough_monthly } = row.payment_details || {};
   return { ...property, starting_price_egp: row.starting_price_egp, verification: "checked",
+    data_provenance: row.data_provenance,
     payment_details: { ...(confirmed_payment ? { confirmed_payment } : {}), rough_monthly } };
 }
 

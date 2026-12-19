@@ -27,7 +27,7 @@ const empty = { price_settled: true, phase_unknown: false, base: [], offers: [] 
 let mode = "ready";
 function payment(row) {
   const inputs = { price: row.starting_price, down_payment: row.down_payment_text, installments: row.installments_text };
-  const blocked = { status: "no_estimate", monthly_egp: null, spoken: null, inputs, payment_window: empty };
+  const blocked = { status: "no_estimate", monthly_egp: null, spoken: null, inputs, price_evidence:{source_type:"developer",source_date:"2025-01-01",confirmed_at:"2025-01-02"}, payment_window: empty };
   if (row.availability_status === "withdrawn") return { ...blocked, reason: "unit_unavailable", payment_window: null };
   if (!row.installments_text) return { ...blocked, reason: "missing_years" };
   if (mode === "confirmed") return { ...blocked, reason: "confirmed_payment", payment_window: { ...empty,
@@ -37,7 +37,7 @@ function payment(row) {
   return { ...blocked, status: "ok", reason: null, monthly_egp, spoken: "Fixture " + monthly_egp };
 }
 
-const cost = { inventory: 25, media: 20, project: 20, updates: 20, payment: 15 };
+const cost = { inventory: 25, media: 20, project: 20, expert: 20, payment: 15 };
 let simulate = false;
 let calls = {};
 const unexpected = [];
@@ -45,7 +45,7 @@ globalThis.fetch = async (input, init = {}) => {
   const { pathname, searchParams } = new URL(input);
   const op = pathname === "/rest/v1/units" ? "inventory"
     : pathname === "/rest/v1/projects" ? (searchParams.has("id") ? "project" : "media")
-    : pathname === "/rest/v1/wa_project_updates" ? "updates"
+    : pathname === "/rest/v1/project_experts_web" ? "expert"
     : pathname === "/rest/v1/rpc/unit_rough_monthly" && init.method === "POST" ? "payment" : null;
   if (!op) {
     unexpected.push(pathname);
@@ -84,7 +84,7 @@ async function measure(label, task) {
 
 try {
   const { default: mcp } = await import("../netlify/functions/mcp.js");
-  const { inventoryUnitId: key, inventoryFreshness } = await import("../src/lib/inventory.ts");
+  const { inventoryUnitId: key } = await import("../src/lib/inventory.ts");
   async function tool(name, args, error = false) {
     const response = await mcp(new Request("https://site.invalid/mcp", {
       method: "POST", headers: { "Content-Type": "application/json", "MCP-Protocol-Version": "2025-11-25" },
@@ -100,7 +100,6 @@ try {
   const search = async (suffix = "") => (await tool("search_properties", { query: unit.project_name + suffix, limit: 1 })).results;
   const detail = async row => (await tool("get_property_details", { unit_id: key(row) })).property;
   const rough = entry => entry.payment_details.rough_monthly;
-  const expiry = () => Date.parse(inventoryFreshness().expires_at);
   const blocked = (entry, reason) => {
     assert.deepEqual(rough(entry), { status: "no_estimate", reason, monthly_egp: null, spoken: null });
     assert.ok(!entry.payment_details.confirmed_payment);
@@ -109,9 +108,9 @@ try {
   report("offline fixture", { rows: rows.length, mockDelayMs: cost });
   const [cold] = await measure("cold search", () => search());
   assert.equal(rough(cold).monthly_egp, 104000);
-  assert.deepEqual(calls, { inventory: 4, media: 1, project: 1, updates: 1, payment: 1 });
+  assert.deepEqual(calls, { inventory: 4, media: 1, project: 1, payment: 1 });
   await measure("warm search", () => search());
-  assert.deepEqual(calls, { payment: 1 });
+  assert.deepEqual(calls, { inventory: 4, media: 1, project: 1, payment: 1 });
   const [monthly] = await search(" قسط شهري 40000");
   assert.equal(rough(monthly).monthly_egp, 104000);
   assert.doesNotMatch(JSON.stringify(monthly.differences), /القسط الشهري التقريبي أعلى/);
@@ -123,31 +122,22 @@ try {
         assert.equal(rough(entry).monthly_egp, row === unit ? 104000 : 114000);
       }
     });
-    assert.deepEqual(calls, { payment: n });
+    assert.equal(calls.payment,n);
+    assert.equal(calls.inventory,4*n);
   }
 
-  // At a known snapshot age, measure suppression, the last millisecond of
-  // staleness and the first request that can recover the changed price.
-  const expires = expiry();
-  const changed = Date.parse(inventoryFreshness().fetched_at) + 1000;
-  clock = changed;
+  // A warm process must see a correction on the next request, without
+  // waiting for the previous five-minute cache to expire.
+  const changed = clock;
   const newer = rows[0] = { ...unit, starting_price: 11520000 };
   assert.notEqual(key(newer), key(unit));
-  const stale = await detail(unit);
-  blocked(stale, "inventory_changed");
-  assert.equal(stale.starting_price_egp, undefined);
-  assert.deepEqual(await search(), []);
-  clock = expires - 1;
-  assert.deepEqual(await search(), []);
-  clock = expires;
+  await tool("get_property_details", { unit_id: key(unit) }, true);
   const [fresh] = await measure("refresh search", () => search());
   assert.equal(fresh.unit_id, key(newer));
   assert.equal(rough(fresh).monthly_egp, 114000);
-  await tool("get_property_details", { unit_id: key(unit) }, true);
-  report("price change", { snapshotAgeMs: 1000, untilExpiryMs: expires - changed, firstRequoteMs: clock - changed });
+  report("price change", { firstRequoteMs: clock - changed });
 
-  // A plan change preserves the public ID. Both a missing term and a
-  // confirmed replacement can arrive before the inventory cache expires.
+  // A changed term keeps the public ID and must be checked on each call.
   const changedPlan = { ...newer, installments_text: "10 years" };
   assert.equal(key(newer), key(changedPlan));
   rows[0] = { ...newer, installments_text: null };
@@ -162,12 +152,12 @@ try {
   mode = "confirmed";
   risk("cached term alongside replacement plan", (await detail(newer)).installments === "8 years");
   mode = "ready";
-  blocked(await detail(newer), "inventory_changed");
-  assert.deepEqual(await search(), []);
+  assert.equal(rough(await detail(newer)).monthly_egp, 91000);
+  assert.equal(rough((await search())[0]).monthly_egp, 91000);
   const queries = [" تقسيط 10 سنين", " مقدم 3%", " قسط شهري 40000", " مقدم 7%"];
   for (const state of ["outage", "blocked"]) {
     mode = state;
-    rows[0] = state === "blocked" ? newer : { ...changedPlan, availability_status: "withdrawn" };
+    rows[0] = state === "blocked" ? newer : changedPlan;
     calls = {};
     const answer = await detail(newer);
     blocked(answer, state === "outage" ? "payment_unavailable" : "unclear_schedule");
@@ -189,16 +179,10 @@ try {
   }
   mode = "ready";
   rows[0] = changedPlan;
-  clock = expiry();
   assert.equal(rough(await detail(changedPlan)).monthly_egp, 91000);
   mode = "confirmed";
   assert.match((await detail(changedPlan)).payment_details.confirmed_payment.spoken, /Fresh confirmed plan/);
   rows[0] = { ...changedPlan, availability_status: "withdrawn" };
-  const withdrawn = await detail(changedPlan);
-  blocked(withdrawn, "unit_unavailable");
-  assert.equal(withdrawn.starting_price_egp, undefined);
-  assert.deepEqual(await search(), []);
-  clock = expiry();
   assert.ok((await search()).every(entry => entry.unit_id !== key(changedPlan)));
   await tool("get_property_details", { unit_id: key(changedPlan) }, true);
   assert.deepEqual(unexpected, []);

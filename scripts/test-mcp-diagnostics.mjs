@@ -36,7 +36,7 @@ globalThis.fetch=async(input,init={})=>{
   if(mode==="withdrawn")return Response.json({reason:"unit_unavailable"});
   const base={status:"ok",reason:null,monthly_egp:99000,spoken:"synthetic estimate",
    inputs:{price:row.starting_price,down_payment:row.down_payment_text,installments:row.installments_text},
-   payment_window:{price_settled:true,phase_unknown:false,base:[],offers:[]}};
+   price_evidence:{source_type:"developer",source_date:"2025-01-01",confirmed_at:"2025-01-02"}, payment_window:{price_settled:true,phase_unknown:false,base:[],offers:[]}};
   if(mode==="changed")return Response.json({...base,inputs:{...base.inputs,price:row.starting_price+1}});
   if(mode==="invalid")return Response.json({...base,monthly_egp:-10});
   if(mode==="unknown_reason")return Response.json({...base,status:"no_estimate",reason:"synthetic_private_marker",monthly_egp:null,spoken:null});

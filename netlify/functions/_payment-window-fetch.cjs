@@ -53,7 +53,19 @@ async function readUnitPage(unitId, fetchImpl = fetch) {
   const { price, down_payment, installments } = raw.inputs;
   const checked = checkedSnapshot({ starting_price: price, down_payment_text: down_payment, installments_text: installments }, raw);
   if (!checked?.listingVerified) return null;
-  return { price, payment: checked.win, listing_verified: true };
+  return { price, payment: checked.win, listing_verified: true, data_provenance: checked.provenance };
+}
+
+// Read the evidence returned with this exact RPC snapshot. A catalog write
+// timestamp (images, description, etc.) cannot stand in for a price source.
+function priceProvenance(value) {
+  const { source_type, source_date, confirmed_at } = value || {};
+  const day = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) &&
+    Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", dateStyle: "short" }).format(new Date());
+  if (!["owner", "developer"].includes(source_type) || !day(source_date) || !day(confirmed_at) ||
+      source_date > confirmed_at || confirmed_at > today) return null;
+  return { data_source: "Published inventory", source_type, source_date, confirmed_at, verification_status: "price_confirmed" };
 }
 
 function checkedSnapshot(unit, raw) {
@@ -66,6 +78,8 @@ function checkedSnapshot(unit, raw) {
   if ((win || raw.status === "ok" || raw.inputs) && raw.inputs?.price !== unit.starting_price) {
     return { win: null, estimate: blocked("inventory_changed") };
   }
+  const provenance = priceProvenance(raw.price_evidence);
+  if (!provenance) return { win: null, estimate: blocked("unverified_price"), listingVerified: false };
   // The RPC can also report a deleted term or a replacement plan without an
   // estimate. Compare visible cached fields before returning either outcome.
   // Respect inventory normalization (e.g. 8y -> 8 years) and price-only RPCs.
@@ -85,7 +99,7 @@ function checkedSnapshot(unit, raw) {
     Array.isArray(source.base);
   const priceVerified = raw.inputs?.price === unit.starting_price &&
     Number.isFinite(unit.starting_price) && unit.starting_price > 0;
-  if (win) return { win, estimate: blocked("confirmed_payment"),
+  if (win) return { win, provenance, estimate: blocked("confirmed_payment"),
     listingVerified: strictWindow && priceVerified && raw.status === "no_estimate" &&
       raw.reason === "confirmed_payment" && raw.monthly_egp === null && raw.spoken === null };
   if (raw.status !== "ok") {
@@ -98,7 +112,7 @@ function checkedSnapshot(unit, raw) {
       !source.base.length && priceVerified && raw.monthly_egp === null && raw.spoken === null &&
       ["developer_installment", "missing_years", "unsupported_down_payment"].includes(reason) &&
       sameTerm("down_payment", unit.down_payment_text) && sameTerm("installments", unit.installments_text);
-    return { win: null, estimate: blocked(reason), listingVerified };
+    return { win: null, provenance, estimate: blocked(reason), listingVerified };
   }
   // Inventory can be cached for five minutes. Never attach a fresh figure to
   // an old price or to payment terms suppressed by the inventory reader.
@@ -111,7 +125,7 @@ function checkedSnapshot(unit, raw) {
       || !Number.isSafeInteger(monthly_egp) || monthly_egp <= 0 || typeof spoken !== "string" || !spoken.trim()) {
     return { win: null, estimate: blocked("invalid_result") };
   }
-  return { win: null, estimate: { status: "ok", reason: null, monthly_egp, spoken }, listingVerified: priceVerified && raw.reason === null };
+  return { win: null, provenance, estimate: { status: "ok", reason: null, monthly_egp, spoken }, listingVerified: priceVerified && raw.reason === null };
 }
 
 /**

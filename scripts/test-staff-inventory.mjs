@@ -44,7 +44,7 @@ globalThis.fetch=async(input,opts={})=>{
   await new Promise(resolve=>setImmediate(resolve));
   inflight--;
   const inputs={price:row.starting_price,down_payment:row.down_payment_text,installments:row.installments_text};
-  const blocked={status:"no_estimate",monthly_egp:null,spoken:null,inputs,payment_window:window};
+  const blocked={status:"no_estimate",monthly_egp:null,spoken:null,inputs,price_evidence:{source_type:"developer",source_date:"2025-01-01",confirmed_at:"2025-01-02"}, payment_window:window};
   if(row===first){
    if(mode==="changed")inputs.price+=100000;
    if(mode==="withdrawn")return Response.json({reason:"unit_unavailable"});
@@ -58,7 +58,7 @@ globalThis.fetch=async(input,opts={})=>{
    spoken:"المقدم 5%، و20 ألف شهري، ودفعة كل سنة 342 ألف، على 12 سنة"
   }]}});
   const monthly_egp=row===first?99000:104000;
-  return Response.json({status:"ok",reason:null,monthly_egp,spoken:"fixture "+monthly_egp,inputs,payment_window:window});
+  return Response.json({status:"ok",reason:null,monthly_egp,spoken:"fixture "+monthly_egp,inputs,price_evidence:{source_type:"developer",source_date:"2025-01-01",confirmed_at:"2025-01-02"}, payment_window:window});
  }
  if(m!=="GET")writes.push([path,m]);
  unexpected.push([path,m]);throw Error("unexpected fixture request");
