@@ -1,17 +1,34 @@
-// Apply reviewed aliases from one response to property criteria only. An
-// ambiguous name remains a question for the user. Never rewrite IDs or numbers.
-export function propertyNames(query, knowledge) {
+// Resolve reviewed aliases for property criteria. Project aliases keep their
+// canonical project ID so a shared display name cannot widen a named search.
+export function propertyRequest(query, knowledge) {
   const names = new Map()
   for (const row of knowledge) {
     if (!['area','project','unit_type','developer','phase','areas','project_names','unit_types','developer_names'].includes(row?.kind) ||
         !row.alias?.trim() || !row.name?.trim() || !/\p{L}/u.test(row.alias)) continue
     const key = row.alias.toLowerCase()
-    names.set(key, names.has(key) && names.get(key) !== row.name ? null : row.name)
+    const target = { name: row.name, kind: row.kind, id: typeof row.id === 'string' ? row.id : null }
+    const previous = names.get(key)
+    if (previous && (previous.name !== target.name || previous.kind !== target.kind || previous.id !== target.id)) {
+      names.set(key, null)
+    } else if (previous !== null) {
+      names.set(key, target)
+    }
   }
-  if (!names.size || names.size>1000) return query
+  if (!names.size || names.size > 1000) return { query, projectIds: [] }
   const keys = [...names.keys()].sort((a,b)=>b.length-a.length)
     .map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))
   const regex = new RegExp('(?<![\\p{L}\\p{N}_])(?:' + keys.join('|') + ')(?![\\p{L}\\p{N}_])','giu')
-  const result = query.replace(regex, s=>names.get(s.toLowerCase()) || s)
-  return result.length<=300 ? result : query
+  const projectIds = new Set()
+  const result = query.replace(regex, s => {
+    const target = names.get(s.toLowerCase())
+    if (!target) return s
+    if (target.kind === 'project' && target.id) projectIds.add(target.id)
+    return target.name
+  })
+  return result.length <= 300 ? { query: result, projectIds: [...projectIds] } : { query, projectIds: [] }
+}
+
+// Backwards-compatible spelling-only helper for non-inventory callers.
+export function propertyNames(query, knowledge) {
+  return propertyRequest(query, knowledge).query
 }

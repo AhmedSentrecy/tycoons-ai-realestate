@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { commercialRead, projectContext, withPriceWordings } from "../lib/brain/channel.mjs";
-import { propertyNames } from "../lib/brain/names.mjs";
+import { propertyRequest } from "../lib/brain/names.mjs";
 import buildRevision from "../site-revision.cjs";
 import { TOOL_DEFINITIONS, MAX_TOOL_RESULTS } from "../../src/lib/mcpToolDefinitions.ts";
 import windowFetch from "./_payment-window-fetch.cjs";
@@ -132,7 +132,11 @@ export async function searchProperties(args, options = {}) {
   const limit = boundedInteger(input.limit, 5, 1, options.maxResults ?? MAX_TOOL_RESULTS);
   const shared = await commercialRead("filter");
   const { units, byId } = await readToolInventory(loadMcpInventory);
-  const result = searchInventory(units, shared ? propertyNames(query, shared.knowledge) : query);
+  const named = shared ? propertyRequest(query, shared.knowledge) : { query, projectIds: [] };
+  const scopedUnits = named.projectIds.length
+    ? units.filter(unit => named.projectIds.includes(unit.project_id))
+    : units;
+  const result = searchInventory(scopedUnits, named.query);
   if (result.criteria.clarification) {
     return {
       query, interpreted: result.interpreted, clarification: result.criteria.clarification.question,
