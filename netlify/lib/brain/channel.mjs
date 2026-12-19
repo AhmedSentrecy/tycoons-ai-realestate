@@ -49,7 +49,7 @@ export async function reviewedTool(run,usage={}) {
       if(context.invalid||context.changed||context.sourceChanged)throw Error('Inconsistent tool evidence')
       if(Object.keys(read).length){
         const receipt=digest([...windows])
-        const proof=await verify({action:'check_tool',read,ids:[...windows.keys()],receipt})
+        const proof=await verify({action:'check_tool',read,ids:[...windows.keys()],receipt,selection:context.selection})
         context.changed=proof?.changed===true
         context.sourceChanged=proof?.current===false&&proof.changed===false
         if(proof?.current!==true||proof.changed!==false)throw Error('Tool read changed')
@@ -80,6 +80,29 @@ export async function readChannel(channel, env = process.env, fetchImpl = fetch,
     stamp: digest([release.sequence, release.fingerprint, knowledge]),
     ...siteInputs(channel,release.body,knowledge),
   }
+}
+
+// Only the filter credential can resolve a sentence. The central lookup
+// keeps the project register private and uses the exact same review for a
+// missing, renamed or conflicting project, even if it has no inventory.
+export async function reviewedSearchScope(query,requested,env=process.env,fetchImpl=fetch,attach=false) {
+  if(!env.TYCOONS_BRAIN_URL&&!env.BRAIN_KEY_FILTER&&!env.BRAIN_KEY_WEBSITE)return null
+  if(!env.TYCOONS_BRAIN_URL||!env.BRAIN_KEY_FILTER)throw Error("Missing Brain filter")
+  if(/[@\p{C}<>]|https?:|(?:\p{Nd}[\s().-]*){10}/iu.test(query))throw Error('Invalid search terms')
+  const {scope,release}=await verify({action:'search_scope',query,requested},'filter',env,fetchImpl)
+  if(!scope||typeof scope.hold!=='boolean'||(!scope.hold&&(!Array.isArray(scope.criteria?.projectIds)||
+     typeof scope.criteria.query!=='string'||!Array.isArray(scope.selected)||!/^[a-f0-9]{64}$/.test(scope.stamp))))
+    throw Error("Invalid project scope")
+  const batch=attach&&toolRead.getStore()
+  if(batch){
+    observe('filter',release)
+    if(!scope.hold){
+      const selection={query,requested,stamp:scope.stamp}
+      if(batch.selection&&digest(batch.selection)!==digest(selection))throw Error("Mixed search scopes")
+      batch.selection=selection
+    }
+  }
+  return {...scope,release,attached:Boolean(batch)}
 }
 
 // A loaded static release may support a general greeting during an outage.

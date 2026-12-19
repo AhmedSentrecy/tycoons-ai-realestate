@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { commercialRead, companyFaq, namedProject, projectContext, projectPage, reviewedTool, reviewedWindow, withPriceWordings } from "../lib/brain/channel.mjs";
-import { propertyRequest, scopedProperty, selectedTerms } from "../lib/brain/names.mjs";
+import { commercialRead, companyFaq, reviewedSearchScope, projectContext, projectPage, reviewedTool, reviewedWindow, withPriceWordings } from "../lib/brain/channel.mjs";
+import { scopedProperty, selectedTerms } from "../lib/brain/names.mjs";
 import buildRevision from "../site-revision.cjs";
 import { TOOL_DEFINITIONS, MAX_TOOL_RESULTS } from "../../src/lib/mcpToolDefinitions.ts";
 import windowFetch from "./_payment-window-fetch.cjs";
@@ -128,36 +128,28 @@ function stalePaymentSnapshot(entry) {
 export async function searchProperties(args, options = {}) {
   const input = requireObject(args);
   const query = cleanText(input.query);
+  if (typeof input.query === "string" && input.query.trim().length > 300 &&
+      (process.env.TYCOONS_BRAIN_URL || process.env.BRAIN_KEY_FILTER || process.env.BRAIN_KEY_WEBSITE))
+    throw new ToolInputError("query must be at most 300 characters");
   if (query.length < 2) throw new ToolInputError("query must contain at least 2 characters");
 
   const limit = boundedInteger(input.limit, 5, 1, options.maxResults ?? MAX_TOOL_RESULTS);
-  const shared = await commercialRead("filter");
-  const names = new Set();
-  const resolve = (snapshot, id) => propertyRequest(query, snapshot.knowledge, alias => names.add(alias), snapshot.bindings, id);
-  const initial = shared ? resolve(shared) : { query, projectIds: [] };
-  const clarify = () => ({
-    query, clarification:initial.scopes?.some(s => s.kind === "area" || s.kind === "unit_type")
-      ? "ممكن تحدد المنطقة ونوع الوحدة والمشروع؟" : "ممكن تحدد اسم المشروع والمطور؟", exact_count:0, alternative_count:0,
-    returned_count:0, results:[], notice:"Confirm the exact project before presenting a property.",
-  });
   const requested = input.project_name;
-  if (requested !== undefined && (!shared || typeof requested !== "string" || requested.trim() !== requested ||
+  if (requested !== undefined && (typeof requested !== "string" || requested.trim() !== requested ||
       requested.length < 2 || requested.length > 160 || /[@:/]|(?:[0-9٠-٩۰-۹][\s().-]*){10}/.test(requested))) {
     throw new ToolInputError("A confirmed project name is required");
   }
-  if (requested !== undefined) names.add(requested);
-  // Resolve the named scope before ranking. Search suggestions in a different
-  // project cannot substitute for a missing, withdrawn or ambiguous one.
-  if (names.size > 2 || ((names.size || initial.scopes?.length) && /(?:^|\s)(?:غير|باستثناء|مش في|except|exclude|not in)\s/iu.test(query))) return clarify();
-  const targets = await Promise.all([...names].map(namedProject));
-  const target = targets[0];
-  if (targets.some(other => !other || other.projectId !== target?.projectId)) return clarify();
-  const criteria = target ? resolve(shared, target.projectId) : initial;
+  const shared = await reviewedSearchScope(query,requested,process.env,fetch,true);
+  if (!shared && requested !== undefined) throw new ToolInputError("A confirmed project name is required");
+  const criteria = shared?.criteria ?? {query,projectIds:[]};
   const scopes = criteria.scopes ?? [];
-  if (shared && unresolvedLegacySpelling(criteria.query)) return clarify();
-  if (scopes.some(s => s.kind === "hold" || (s.kind === "phase" && target && s.projectId !== target.projectId)) ||
-      new Set(scopes.map(s => s.kind)).size !== scopes.length) return clarify();
-  if (criteria.projectIds.some(id => id !== target?.projectId)) return clarify();
+  const target = shared?.target;
+  const clarify = () => ({
+    query, clarification:shared?.terms || scopes.some(s => s.kind === "area" || s.kind === "unit_type")
+      ? "ممكن تحدد المنطقة ونوع الوحدة والمشروع؟" : "ممكن تحدد اسم المشروع والمطور؟", exact_count:0, alternative_count:0,
+    returned_count:0, results:[], notice:"Confirm the exact project before presenting a property.",
+  });
+  if (shared && (shared.hold || unresolvedLegacySpelling(criteria.query))) return clarify();
   const { units, byId } = await readToolInventory(loadMcpInventory);
   // Apply approved record scope before deduplication and ranking. The
   // Brain has already verified developer ownership and the phase's parent.
@@ -169,12 +161,11 @@ export async function searchProperties(args, options = {}) {
     const ready = await withPriceWordings(rows, byId, options.voice, limits);
     // A reviewed alias can be withdrawn or become ambiguous during a payment
     // lookup. The unit price check alone cannot authorize that project match.
-    if (scopes.length && JSON.stringify(resolve(await commercialRead("filter"), target?.projectId)) !== JSON.stringify(criteria))
-      throw Error("Name scope changed");
-    if (target) {
-      const now = await Promise.all(targets.map(item => namedProject(item.requested)));
-      if (now.some(item => item?.projectId !== target.projectId ||
-        item.name !== target.name || item.developer !== target.developer)) throw Error("Project scope changed");
+    // Direct callers outside the tool wrapper still require readback.
+    if (shared && !shared.attached) {
+      const now = await reviewedSearchScope(query, requested);
+      if (!now || now.hold || now.stamp !== shared.stamp || now.release.sequence !== shared.release.sequence)
+        throw Error("Name scope changed");
     }
     return ready;
   };

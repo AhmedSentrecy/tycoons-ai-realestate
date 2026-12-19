@@ -27,16 +27,16 @@ assert.deepEqual(cleanResult({ search_query: "", question: "hack", bedrooms: 40,
 });
 
 // A mocked model cannot undo the exact name correction selected by the Brain.
-const reviewedKnowledge = [{ kind: "project", id: "project-1", alias: "Old Typo", name: "Reviewed Project" }];
-const reviewed = { query: "Apartment in Reviewed Project", projectIds: ["project-1"],
-  names: [{ kind: "project", id: "project-1", name: "Reviewed Project" }] };
-assert.equal(preserveReviewedNames(cleanResult({ search_query: "Apartment in Old Model Name" }, reviewed.query),
-  reviewed, reviewedKnowledge).search_query, reviewed.query);
-assert.equal(preserveReviewedNames(cleanResult({ search_query: "Reviewed Project apartment" }, reviewed.query),
-  reviewed, reviewedKnowledge).search_query, "Reviewed Project apartment");
-assert.equal(preserveReviewedNames(cleanResult({ search_query: "Reviewed Project apartment" }, "Apartment in Withdrawn Alias"),
-  { query: "Apartment in Withdrawn Alias", projectIds: [], names: [] }, reviewedKnowledge).search_query,
-  "Apartment in Withdrawn Alias");
+const title = { kind: "project", id: "project-1", name: "Reviewed Project" };
+const reviewed = { criteria: { query: "Apartment in Reviewed Project" }, selected: [title] };
+const proposed = { criteria: { query: "Reviewed Project apartment" }, selected: [title] };
+const unknown = { criteria: { query: "Apartment in Old Model Name" }, selected: [] };
+assert.equal(preserveReviewedNames(cleanResult({ search_query: unknown.criteria.query }, reviewed.criteria.query),
+  reviewed, unknown).search_query, reviewed.criteria.query);
+assert.equal(preserveReviewedNames(cleanResult({ search_query: proposed.criteria.query }, reviewed.criteria.query),
+  reviewed, proposed).search_query, "Reviewed Project apartment");
+assert.equal(preserveReviewedNames(cleanResult({ search_query: proposed.criteria.query }, "Apartment in Withdrawn Alias"),
+  { criteria: { query: "Apartment in Withdrawn Alias" }, selected: [] }, proposed).search_query, "Apartment in Withdrawn Alias");
 
 // 3) The endpoint refuses GET and bad input, and works without a key (falls back, no error page).
 assert.equal(config.path, "/api/search-understand");

@@ -3,8 +3,9 @@
 // the site's own search still finds the real inventory, so no unit or price can be invented.
 // If OpenAI is missing, slow or fails, the site falls back to its normal search.
 
-import { readChannel } from "../lib/brain/channel.mjs";
-import { propertyRequest } from "../lib/brain/names.mjs";
+import { readChannel, reviewedSearchScope } from "../lib/brain/channel.mjs";
+import { NAME_POLICY, preserveReviewedNames } from "../lib/brain/site-inputs.mjs";
+export { preserveReviewedNames };
 
 const QUESTIONS = ["rent", "yield", "price", "payment", "delivery", "none"];
 
@@ -19,12 +20,6 @@ const SCHEMA = {
     furnished: { type: ["boolean", "null"] },
   },
 };
-
-const NAME_POLICY = [
-  "Keep every project, developer, phase and area name exactly as it appears in the supplied user content.",
-  "Reviewed name corrections have already been applied before this instruction.",
-  "Never correct, translate, expand, guess or replace a name, and never introduce a project name that is not in the supplied content.",
-].join(" ");
 
 const SYSTEM = [
   "You turn a real estate buyer's search text for Egypt into a short search query for a keyword search engine.",
@@ -62,34 +57,25 @@ export function cleanResult(output, original) {
   return { search_query: searchQuery.length >= 2 ? searchQuery : original, question, bedrooms, furnished };
 }
 
-const nameKey = ({ kind, id, name }) => `${kind}\u0000${id ?? ""}\u0000${name}`;
-
-// The model may remove question words, but it cannot undo a reviewed name
-// correction or silently switch its identifier. If it drops or changes any
-// name selected before the call, keep the Brain-normalized search instead.
-export function preserveReviewedNames(result, reviewed, knowledge) {
-  const found = [];
-  const normalized = propertyRequest(result.search_query, knowledge, undefined, [], null, name => found.push(name));
-  const required = new Set(reviewed.names.map(nameKey));
-  const seen = new Set(found.map(nameKey));
-  const safe = required.size === seen.size && [...required].every(name => seen.has(name));
-  return { ...result, search_query: safe ? normalized.query : reviewed.query };
-}
-
 export async function understand(query, env = process.env, fetchImpl = fetch) {
   const shared = await readChannel("filter", env, fetchImpl);
-  const names = [];
-  const reviewed = shared
-    ? { ...propertyRequest(query, shared.knowledge, undefined, [], null, name => names.push(name)), names }
-    : { query, names };
-  const source = reviewed.query;
+  const match = async text => {
+    const scope = await reviewedSearchScope(text, undefined, env, fetchImpl);
+    if (!scope || scope.release?.sequence !== shared.release.sequence || scope.release.version !== shared.release.version)
+      throw Error("Filter release changed");
+    return scope;
+  };
+  if (shared?.offline || (!shared && env.BRAIN_KEY_WEBSITE)) throw Error("Filter unavailable");
+  const reviewed = shared ? await match(query) : null;
+  if (reviewed?.hold) throw Error("Search needs clarification");
+  const source = reviewed?.criteria.query ?? query;
   const model = env.SEARCH_OPENAI_MODEL || "gpt-5-mini";
   const response = await fetchImpl("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" },
     body: JSON.stringify({
       model,
-      input: [{ role: "system", content: shared ? shared.instructions + "\n" + NAME_POLICY : SYSTEM }, { role: "user", content: source }],
+      input: [{ role: "system", content: shared?.instructions ?? SYSTEM }, { role: "user", content: source }],
       text: { format: { type: "json_schema", name: "search_understanding", strict: true, schema: SCHEMA } },
       reasoning: { effort: "minimal" },
       max_output_tokens: 400,
@@ -100,7 +86,10 @@ export async function understand(query, env = process.env, fetchImpl = fetch) {
   if (!response.ok) throw new Error(String(data?.error?.message || `openai_${response.status}`).slice(0, 200));
   const text = data.output_text || (data.output || []).flatMap((item) => item.content || []).find((item) => item.type === "output_text")?.text;
   const result = cleanResult(JSON.parse(text || "{}"), query);
-  return shared ? preserveReviewedNames(result, reviewed, shared.knowledge) : result;
+  if (!shared) return result;
+  const [current, proposed] = await Promise.all([match(query), match(result.search_query)]);
+  if (current.hold || current.stamp !== reviewed.stamp) throw Error("Reviewed search changed");
+  return preserveReviewedNames(result, reviewed, proposed);
 }
 
 export default async function searchUnderstand(request) {
@@ -111,7 +100,7 @@ export default async function searchUnderstand(request) {
   if (!process.env.OPENAI_API_KEY) return json(200, { ok: false, error: "not_configured" });
 
   const key = query.toLowerCase();
-  const linked = Boolean(process.env.TYCOONS_BRAIN_URL || process.env.BRAIN_KEY_FILTER);
+  const linked = Boolean(process.env.TYCOONS_BRAIN_URL || process.env.BRAIN_KEY_FILTER || process.env.BRAIN_KEY_WEBSITE);
   if (!linked && cache.has(key)) return json(200, { ok: true, cached: true, ...cache.get(key) });
   try {
     const result = await understand(query);
