@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { commercialRead, projectFacts, withPriceWording } from "../lib/brain/channel.mjs";
+import { commercialRead, projectContext, withPriceWording } from "../lib/brain/channel.mjs";
 import { propertyNames } from "../lib/brain/names.mjs";
 import buildRevision from "../site-revision.cjs";
 import { TOOL_DEFINITIONS, MAX_TOOL_RESULTS } from "../../src/lib/mcpToolDefinitions.ts";
@@ -243,14 +243,12 @@ async function getPropertyDetails(args) {
     throw new ToolInputError("Unknown or outdated unit_id. Run search_properties again.", "unknown_or_outdated_unit_id");
   }
 
-  const facts = await projectFacts(unit);
-  const paymentDetails = paymentDetailsFor(unit);
-  const projectExpert = projectExpertFor(unit, true);
+  const context = await projectContext(unit);
   const property = await withConfirmedPayment({
     ...publicUnit(unit, true),
-    ...(facts.length ? { reviewed_facts: facts } : {}),
-    project_expert: projectExpert,
-  }, unit, paymentDetails);
+    ...context,
+    project_expert: context.project_expert ?? projectExpertFor(unit, true),
+  }, unit, paymentDetailsFor(unit));
   if (stalePaymentSnapshot(property)) {
     // Suppress the cached listing, including older offers, descriptions and media.
     return {
@@ -287,7 +285,7 @@ async function getInventorySummary() {
 export async function checkedSelection(ids) {
   const units = await resolveUnits(ids);
   return Promise.all(units.map(async (unit) => {
-    const facts = await projectFacts(unit);
+    const context = await projectContext(unit);
     const pending = windowFetch.fetchMcpPayment(unit);
     const check = await pending;
     if (unit.availability_status !== "available" || !check?.listingVerified) {
@@ -299,7 +297,7 @@ export async function checkedSelection(ids) {
     if (check.win && !confirmed_payment) {
       throw new ToolInputError("Confirmed payment could not be read. Refresh selection.", "payment_unavailable");
     }
-    return { unit, property: { ...identity, ...(facts.length ? { reviewed_facts: facts } : {}), data_provenance: check.provenance, payment_details: {
+    return { unit, property: { ...identity, ...context, data_provenance: check.provenance, payment_details: {
       ...(confirmed_payment ? { confirmed_payment } : {}), rough_monthly,
     } } };
   }));

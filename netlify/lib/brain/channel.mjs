@@ -73,10 +73,22 @@ export async function verifyPaymentWindow(unitId,raw) {
   return {...raw,payment_window:{...win,base,offers},offerReview:offers.length!==win.offers.length}
 }
 
-export async function projectFacts(unit) {
-  const scoped=await commercialRead("website",unit?.project_id??null)
-  if (!scoped || !unit?.project_id)return []
-  return scoped.knowledge.filter(row=>row.kind==="track_record" && row.projectId===unit.project_id &&
-    row.scope==="project" && typeof row.statement==="string" && row.evidence?.confirmedAt)
-    .map(({topic,statement,evidence})=>({topic,statement,evidence}))
+// Selected properties only. A missing, inconsistent or merged project never
+// authorizes data from a static card. Its unit may still pass its own check.
+export async function projectContext(unit) {
+  if (!unit?.project_id)return {}
+  const scoped=await commercialRead("website",unit.project_id)
+  if (!scoped)return {}
+  const files=scoped.knowledge.filter(row=>row.kind==="project_file" && row.projectId===unit.project_id)
+  if (files.length!==1)return {}
+  const {slug,developer,expert,phases}=files[0]
+  if (!slug || unit.project_slug!==slug || !developer || unit.developer!==developer)return {}
+  const facts=scoped.knowledge.filter(row=>row.kind==="track_record" &&
+    ((row.scope==="project" && row.projectId===unit.project_id) ||
+     (row.scope==="developer" && row.developer===developer) || row.scope==="company") &&
+    typeof row.statement==="string" && row.evidence?.confirmedAt)
+    .map(({scope,topic,statement,evidence})=>({scope,topic,statement,evidence}))
+  const phase=Array.isArray(phases) && phases.find(row=>unit.phase && row.name===unit.phase)
+  return {...(facts.length?{reviewed_facts:facts}:{}),...(phase?{phase:phase.name}:{}),
+    ...(expert?{project_expert:expert}:{})}
 }

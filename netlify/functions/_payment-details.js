@@ -25,6 +25,7 @@ async function rest(path, key) {
 
 // Only non-commercial project context may accompany the unit response.
 export function paymentDetailsFor(unit) {
+  if (process.env.TYCOONS_BRAIN_URL) return Promise.resolve(null);
   const id = unit?.project_id;
   if (!id) return Promise.resolve(null);
   if (pendingProject.has(id)) return pendingProject.get(id);
@@ -77,6 +78,9 @@ function nonPaymentFacts(value, key = "") {
     return delivery === undefined ? undefined : { delivery };
   }
   if (planField.test(key)) return undefined;
+  // Keep the market qualifier attached to a reviewed range. Without it
+  // asking figures could be mistaken for completed sales.
+  if (key === "basis" && value === "أسعار مطلوبة") return value;
   if (typeof value === "string") {
     const words = value.normalize("NFKC").replace(/[\u064b-\u065f\u0640]/gu, "");
     if (planWords.test(words)) return undefined;
@@ -115,7 +119,7 @@ export async function withConfirmedPayment(entry, unit, projectDetails = entry.p
       ...nonPaymentFacts(expert),
       notice: "General project facts, not unit payment terms. For payment use only the unit response. Quote rent as low, average and high only; never volunteer the disadvantage or ask_only_if_client_asks unless asked.",
     } } : {}),
-    ...(description != null ? { description: nonPaymentFacts(description) } : {}),
+    ...(description != null && !process.env.TYCOONS_BRAIN_URL ? { description: nonPaymentFacts(description) } : {}),
   };
   if (!listing_verified) {
     const rough_monthly = current?.estimate?.status === "no_estimate" ? current.estimate :
@@ -154,6 +158,9 @@ export async function withConfirmedPayment(entry, unit, projectDetails = entry.p
 // Read the active Supabase view on this request, including the developer
 // profile join. No fallback to build-time cards on failure or withdrawal.
 export async function projectExpertFor(unit, full = false) {
+  // On a linked server the scoped Brain read in get_property_details
+  // supplies the reviewed card. Never leak the legacy JSON on search.
+  if (process.env.TYCOONS_BRAIN_URL) return null;
   if (!unit?.project_id || !unit.project_slug) return null;
   try {
     const rows = await rest(
