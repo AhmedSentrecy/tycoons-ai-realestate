@@ -46,7 +46,10 @@ function Review({rule, channel, rules, close, reload, evaluations,origin}:{origi
       } else {
         const result:{lesson_id:string;added:boolean;reviewed?:boolean}=origin?
           await adminApi.brainReview<{lesson_id:string;added:boolean}>(token,"quality_lesson",{channel,proposal:text,origin}):
-          await adminApi.brainPropose(token,channel,note.trim(),text,key);
+          rule?
+          await adminApi.brainReview<{lesson_id:string;added:boolean}>(token,"amend_rule",{
+            code:rule.code,stamp:rule.stamp,channel,said:note.trim(),proposal:text
+          }):await adminApi.brainPropose(token,channel,note.trim(),text,key);
         notify(result.reviewed?"الدرس رقم "+result.lesson_id+" اتراجع قبل كده. راجع سجل الإصدارات.":
           result.added?"اتسجل الدرس رقم "+result.lesson_id+" للمراجعة":"الدرس رقم "+result.lesson_id+" اتسجل قبل كده.");
       }
@@ -56,8 +59,9 @@ function Review({rule, channel, rules, close, reload, evaluations,origin}:{origi
       else {setError("تعذر التأكد من الحفظ. جرّب بنفس النص أو راجع القائمة.");handleError(err);}
     } finally {setBusy(false);}
   };
-  return <Modal title={(edit?"تعديل مسودة":"درس جديد")+" · "+names[channel]} onClose={()=>{if(!busy) close();}} wide>
+  return <Modal title={(edit?"تعديل مسودة":rule?"اقتراح تعديل":"درس جديد")+" · "+names[channel]} onClose={()=>{if(!busy) close();}} wide>
     {rule&&<div className="mb-3 rounded-lg bg-slate-100 p-3"><b>الحالي · {rule.code}</b><p>{rule.text_ar}</p></div>}
+    {rule&&!edit&&<p className="my-2">الاقتراح هيتربط بالنسخة الحالية للقاعدة. راجعه في التدريب تحت «بانتظار المراجعة».</p>}
     {origin&&<>
       <MeasuredReason origin={origin}/>
       <p>اكتب اقتراحك من غير اسم أو رقم أو كلام عميل. ده درس للمراجعة فقط. هتحتاج مثال يكرّر نفس سبب الرفض في التجربة.</p>
@@ -133,7 +137,11 @@ function Training({token,view,channel,reload,measured,clearMeasured}:{token:stri
         : "لا توجد نتيجة محاكي مسجلة لنفس النص والقناة"}</p>
       {l.conflicts_with&&<p>تعارض محتمل مع {l.conflicts_with}</p>}
       {l.origin?<MeasuredReason origin={l.origin}/>:l.needs_example&&<p>درس من سجل الأداء. راجع السبب في قائمة «بانتظار المراجعة».</p>}
-      {l.reviewed?<p>سبق اعتماده ضمن إصدار</p>:<BrainRelease view={view} lesson={l} reload={reload} measured={measured} onMeasuredUsed={clearMeasured}/>}
+      {l.amendment?.target&&<p>تعديل القاعدة <bdi>{l.amendment.target}</bdi></p>}
+      {l.reviewed?<p>سبق اعتماده ضمن إصدار</p>:l.needs_target?
+        <button className="font-bold text-teal-800" onClick={()=>{move([null]);showPending(true);}}>راجع نسخة القاعدة في بانتظار المراجعة</button>:
+        l.amendment?.stale?<p role="alert" className="text-amber-900">القاعدة اتغيّرت بعد الاقتراح. افتح النسخة الحالية من القواعد وقدّم التعديل من جديد.</p>:
+        <BrainRelease view={view} lesson={l} reload={reload} measured={measured} onMeasuredUsed={clearMeasured}/>}
     </article>)}
     {pending&&data&&<div className="flex flex-wrap gap-2">
       {data.after&&<button className={button} onClick={()=>move([...pages,data.after])}>دروس أقدم</button>}

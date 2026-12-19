@@ -29,7 +29,8 @@ type Props = {view:BrainView; lesson:BrainView["lessons"][number]; reload:()=>vo
 export function BrainRelease({view,lesson,reload,measured=null,onMeasuredUsed}:Props) {
   const {isOwner,token,notify}=useAdmin();
   const [open,show]=useState(false);
-  const [target,select]=useState("");
+  const [selected,select]=useState("");
+  const target=lesson.amendment?.target??selected;
   const [withGreetings,setGreetings]=useState(false);
   const [reverse,setReverse]=useState(false);
   const [sample,setSample]=useState({asked:"",rejected:"",corrected:""});
@@ -44,7 +45,8 @@ export function BrainRelease({view,lesson,reload,measured=null,onMeasuredUsed}:P
   const [checked,confirm]=useState(false);
   const [busy,setBusy]=useState(false);
   const [failed,setFailed]=useState(false);
-  if(!isOwner || lesson.reviewed || lesson.status!=="new") return null;
+  if(!isOwner || lesson.reviewed || lesson.status!=="new" || lesson.needs_target ||
+    (lesson.amendment&&(lesson.amendment.stale||!lesson.amendment.target))) return null;
   const reset=()=>{confirm(false);setTrial(null);setFailed(false);setConflicts([]);};
   const submit=async()=>{
     if(busy || !target || incomplete || (trial&&!checked)) return;
@@ -67,6 +69,7 @@ export function BrainRelease({view,lesson,reload,measured=null,onMeasuredUsed}:P
   return <div className="mt-3">
     <button className={button} onClick={()=>{reset();setReverse(false);setGreetings(false);setSample({asked:"",rejected:"",corrected:""});select("");show(true);}}>مراجعة الإصدار</button>
     {open&&<Modal title="تجربة إصدار محلي" onClose={()=>{if(!busy)show(false);}} wide>
+      {lesson.amendment?<p className="mb-2 font-bold">تعديل القاعدة المختارة <bdi>{lesson.amendment.target}</bdi></p>:
       <label className="block">إزاي هتستخدم الدرس؟
         <select className={inputClass} disabled={busy} value={target} onChange={e=>{reset();setReverse(false);select(e.target.value);}}>
           <option value="">اختار الإجراء</option>
@@ -74,7 +77,7 @@ export function BrainRelease({view,lesson,reload,measured=null,onMeasuredUsed}:P
           {view.rules.filter(r=>r.channel===lesson.channel).map(r=>
             <option key={r.code} value={r.code}>تعديل {r.code} · {r.text_ar.slice(0,65)}</option>)}
         </select>
-      </label>
+      </label>}
       <p className="my-3 whitespace-pre-wrap break-words">{lesson.proposed_text}</p>
       {enabled&&<fieldset className="mb-3 space-y-2 rounded-xl border p-3">
         <legend className="px-1 font-bold">اختبار اعتراض تجريبي · {fromQuality||measuredSelection?"مطلوب":"اختياري"}</legend>

@@ -423,7 +423,7 @@ export type LessonOrigin = {mode:"draft"|"auto_reply"; version:number; sequence:
 export type BrainView = {
   evaluations?:Record<string,string>;
   rules: BrainRule[];
-  lessons: {id:string;reviewed?:boolean;needs_example?:boolean;origin?:LessonOrigin;channel:string|null;proposed_text:string|null;digest:string|null;status:string;conflicts_with:string|null}[];
+  lessons: {id:string;reviewed?:boolean;needs_target?:boolean;amendment?:{target:string|null;stale:boolean};needs_example?:boolean;origin?:LessonOrigin;channel:string|null;proposed_text:string|null;digest:string|null;status:string;conflicts_with:string|null}[];
   versions: {channel:string;batch?:string|null;version:number;rules_count:number;approved:boolean;live:boolean;passed:boolean|null}[];
 };
 export type BrainPerformanceRow = {day:string;n:number;failed:number|null;sample:number|null;p50:number|null;p90:number|null;cost:number|null;last_seen:string|null};
@@ -437,7 +437,7 @@ export type BrainPerformance = {
   not_measured:string[];
 };
 export const adminApi = {
-  brainReview: <T,>(token:string, operation:"lesson_inbox"|"quality"|"quality_lesson"|"gaps"|"choices"|"trial"|"release"|"release_history"|"release_report"|"rollback_trial"|"rollback"|"inspect"|"apply",
+  brainReview: <T,>(token:string, operation:"amend_rule"|"lesson_inbox"|"quality"|"quality_lesson"|"gaps"|"choices"|"trial"|"release"|"release_history"|"release_report"|"rollback_trial"|"rollback"|"inspect"|"apply",
     input:Record<string,unknown>, approval?:Record<string,unknown>) =>
     call<T>("brain_review",{command:{operation,input,approval}},token),
   brainPerformance: (token:string) => call<BrainPerformance>("brain_performance",{},token),
