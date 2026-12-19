@@ -22,6 +22,18 @@ assert.equal(accepted.match, "exact");
 assert.match(accepted.reasons[0], /نفس الخطة/);
 assert.deepEqual(accepted.differences, []);
 
+const splitBaseAndOffer = publicPlans(
+  [{ method: "installments", years: 8, down_payment_pct: 5 }],
+  [{ method: "installments", years: 10, down_payment_pct: 10 }],
+);
+assert.equal(applyVerifiedPlanMatch(entry(splitBaseAndOffer), criteria).match, "alternative");
+const matchingOffer = publicPlans(
+  [{ method: "installments", years: 8, down_payment_pct: 10 }],
+  [{ method: "installments", years: 10, down_payment_pct: 5 }],
+);
+assert.equal(applyVerifiedPlanMatch(entry(matchingOffer), criteria).match, "exact");
+assert.deepEqual(matchingOffer.map(plan => plan.kind), ["base", "offer"]);
+
 const cash = applyVerifiedPlanMatch(entry(same), {
   installmentsYearsMin: 10, downPaymentMax: null, downPaymentCashMax: 500_000,
 });
@@ -34,4 +46,4 @@ assert.equal(applyVerifiedPlanMatch(entry([]), criteria).match, "alternative");
 assert.deepEqual(publicPlans([{ method: "cash", years: 10, down_payment_pct: 5 }], []), []);
 assert.deepEqual(publicPlans([{ method: "installments", years: 30, down_payment_pct: 150 }], []), []);
 
-console.log("same-payment-plan: split rejected, same plan accepted, cash boundary and fail-closed passed");
+console.log("same-payment-plan: split base/offer rejected, one matching plan accepted, cash boundary and fail-closed passed");
