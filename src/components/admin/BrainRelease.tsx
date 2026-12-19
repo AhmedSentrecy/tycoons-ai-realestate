@@ -184,8 +184,13 @@ const reportReasons:Record<string,string>={
   duplicate:"سجل مكرر",missing:"التفعيل الحالي",not_current:"تأكيد التفعيل",fingerprint:"بصمة النسخة",
   approved:"الاعتماد",staticOnly:"مراجعة المحتوى الثابت",passed:"نجاح الاختبار",readback:"دليل قراءة النسخة",
 };
+type AuditMeasurement={channel:keyof typeof adapters;version:number;sequence:string;available:boolean;
+  reason:null|"not_instrumented"|"schema_unavailable"|"account_unavailable"|"no_observations";
+  delivery:false;totals?:{total:number;failed:number;p50:number|null;p90:number|null;changed?:number;
+    sourceChanged?:number;accepted?:number;held?:number;handoff?:number;measured?:number;tokens?:string|null}};
 type AuditReport={generatedAt:string;scope:"local_review";complete:boolean;
-  missing:{channel:keyof typeof adapters;reasons:string[]}[];current:AuditItem[];events:AuditItem[];partial:boolean};
+  missing:{channel:keyof typeof adapters;reasons:string[]}[];current:AuditItem[];events:AuditItem[];partial:boolean;
+  measurements:{window:{since:string;through:string};observedOnly:true;delivery:false;channels:AuditMeasurement[]}};
 
 function downloadAudit(file:BatchFile|AuditReport,name:string){
   const href=URL.createObjectURL(new Blob([JSON.stringify(file,null,2)],{type:"application/json"}));
@@ -234,7 +239,8 @@ export function BrainAuditReport() {
     try {
       const result=await adminApi.brainReview<AuditReport>(token,"release_report",{});
       if(result.scope!=="local_review"||typeof result.complete!=="boolean"||!Array.isArray(result.missing)||
-        !Array.isArray(result.current)||!Array.isArray(result.events))throw Error();
+        !Array.isArray(result.current)||!Array.isArray(result.events)||result.measurements?.delivery!==false||
+        !Array.isArray(result.measurements.channels))throw Error();
       setReport(result);
     } catch {setReport(null);setFailed(true);}
     finally {setBusy(false);}
@@ -254,12 +260,22 @@ export function BrainAuditReport() {
       {!report.complete&&report.missing.map(row=><p key={row.channel} className="text-sm text-amber-900">
         {adapters[row.channel]} · ينقصه {row.reasons.map(r=>reportReasons[r]||"دليل غير متاح").join("، ")}
       </p>)}
-      <div className="grid min-w-0 gap-3 lg:grid-cols-2">{report.current.map(r=><article key={r.channel} className="min-w-0 rounded-xl border p-3">
-        <b>{adapters[r.channel]} · إصدار {r.version} · تفعيل {r.sequence}</b>
-        <p>{r.evidence.approved&&r.evidence.staticOnly&&r.evidence.passed?"إيصال الاعتماد موجود":"إيصال الاعتماد ناقص"} · {r.evidence.readback?"قراءة النسخة مثبتة":"قراءة النسخة غير مسجلة"}</p>
-        <p>{r.approvedAt?"اعتماد "+stamp(r.approvedAt):"وقت الاعتماد غير متاح"}</p>
-        {r.fingerprint?<bdi dir="ltr" className="block break-all font-mono text-xs">{r.fingerprint}</bdi>:<p className="text-amber-900">بصمة غير متاحة</p>}
-      </article>)}</div>
+      <div className="grid min-w-0 gap-3 lg:grid-cols-2">{report.current.map(r=>{
+        const measurement=report.measurements.channels.find(row=>row.channel===r.channel&&row.version===r.version&&row.sequence===r.sequence);
+        return <article key={r.channel} className="min-w-0 rounded-xl border p-3">
+          <b>{adapters[r.channel]} · إصدار {r.version} · تفعيل {r.sequence}</b>
+          <p>{r.evidence.approved&&r.evidence.staticOnly&&r.evidence.passed?"إيصال الاعتماد موجود":"إيصال الاعتماد ناقص"} · {r.evidence.readback?"قراءة النسخة مثبتة":"قراءة النسخة غير مسجلة"}</p>
+          <p>{r.approvedAt?"اعتماد "+stamp(r.approvedAt):"وقت الاعتماد غير متاح"}</p>
+          {r.fingerprint?<bdi dir="ltr" className="block break-all font-mono text-xs">{r.fingerprint}</bdi>:<p className="text-amber-900">بصمة غير متاحة</p>}
+          <div className="mt-2 rounded-lg bg-slate-50 p-2 text-sm">
+            <b>قياس نفس الإصدار والتفعيل</b>
+            {measurement?.available&&measurement.totals?<>
+              <p>طلبات مرصودة {measurement.totals.total} · فشل {measurement.totals.failed}</p>
+              <p>زمن 50% {measurement.totals.p50??"غير متاح"} ms · 90% {measurement.totals.p90??"غير متاح"} ms</p>
+            </>:<p className="text-slate-600">غير متاح</p>}
+            <p className="text-xs text-slate-600">نجاح الطلب لا يثبت وصول رد للعميل.</p>
+          </div>
+        </article>})}</div>
       <details><summary className="cursor-pointer font-bold">أحدث التفعيلات وعمليات الرجوع · {report.events.length}</summary>
         {report.events.map(r=><article key={r.channel+"-"+r.sequence} className="my-2 border-t pt-2 text-sm">
           <b>{adapters[r.channel]} · {r.kind?kinds[r.kind]:"تغيير"} {r.fromVersion!=null?"من "+r.fromVersion+" إلى ":"لإصدار "}{r.version}</b>
@@ -269,7 +285,7 @@ export function BrainAuditReport() {
         {report.partial&&<p>معروض أحدث ١٠٠ تفعيل فقط.</p>}
       </details>
       <button className={button} disabled={busy||!report.complete} onClick={download}>تنزيل JSON للمراجعة</button>
-      <p className="text-xs text-slate-600">التقرير من بيئة المراجعة المحلية، ومش إثبات نشر أو وصول رد لعميل.</p>
+      <p className="text-xs text-slate-600">القياس من {stamp(report.measurements.window.since)} إلى {stamp(report.measurements.window.through)}. التقرير من بيئة المراجعة المحلية، ومش إثبات نشر أو وصول رد لعميل.</p>
     </>}
   </section>;
 }
