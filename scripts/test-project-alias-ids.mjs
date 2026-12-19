@@ -18,6 +18,10 @@ assert.deepEqual(named.projectIds, [first])
 assert.deepEqual(units.filter(unit => named.projectIds.includes(unit.project_id)), [units[0]])
 assert.equal(propertyNames('alpha alias villa', knowledge), named.query)
 
+const selected = []
+propertyRequest('alpha alias villa', knowledge, undefined, [], null, name => selected.push(name))
+assert.deepEqual(selected, [{ kind: 'project', id: first, name: 'Shared Project' }])
+
 const ambiguous = propertyRequest('shared alias villa', [
   { kind: 'project', id: first, alias: 'shared alias', name: 'Shared Project' },
   { kind: 'project', id: second, alias: 'shared alias', name: 'Shared Project' },

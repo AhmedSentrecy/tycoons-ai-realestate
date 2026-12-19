@@ -3,7 +3,7 @@ const termKey = value => foldSpelling(value).trim().toLowerCase().replace(/[\s-]
 
 // Resolve reviewed aliases for property criteria. Project aliases keep their
 // canonical project ID so a shared display name cannot widen a named search.
-export function propertyRequest(query, knowledge, onProject, bindings = [], projectId = null) {
+export function propertyRequest(query, knowledge, onProject, bindings = [], projectId = null, onName = null) {
   const names = new Map()
   for (const row of [...knowledge,...bindings]) {
     if (row?.kind === 'hold' && typeof row.alias === 'string') {
@@ -42,6 +42,7 @@ export function propertyRequest(query, knowledge, onProject, bindings = [], proj
       if (onProject) scopes.set('hold', {kind:'hold'})
       return s
     }
+    onName?.({kind:target.kind,id:target.id,name:target.name})
     if (target.kind === 'project') onProject?.(s)
     if (onProject && ['phase','developer','area','unit_type'].includes(target.kind)) {
       const scope = bindings.find(b => b.kind === target.kind && b.id === target.id && b.name === target.name)

@@ -4,7 +4,7 @@
 // If OpenAI is missing, slow or fails, the site falls back to its normal search.
 
 import { readChannel } from "../lib/brain/channel.mjs";
-import { propertyNames } from "../lib/brain/names.mjs";
+import { propertyRequest } from "../lib/brain/names.mjs";
 
 const QUESTIONS = ["rent", "yield", "price", "payment", "delivery", "none"];
 
@@ -56,9 +56,27 @@ export function cleanResult(output, original) {
   return { search_query: searchQuery.length >= 2 ? searchQuery : original, question, bedrooms, furnished };
 }
 
+const nameKey = ({ kind, id, name }) => `${kind}\u0000${id ?? ""}\u0000${name}`;
+
+// The model may remove question words, but it cannot undo a reviewed name
+// correction or silently switch its identifier. If it drops or changes any
+// name selected before the call, keep the Brain-normalized search instead.
+export function preserveReviewedNames(result, reviewed, knowledge) {
+  if (!reviewed.names.length) return result;
+  const found = [];
+  const normalized = propertyRequest(result.search_query, knowledge, undefined, [], null, name => found.push(name));
+  const seen = new Set(found.map(nameKey));
+  const safe = reviewed.names.every(name => seen.has(nameKey(name)));
+  return { ...result, search_query: safe ? normalized.query : reviewed.query };
+}
+
 export async function understand(query, env = process.env, fetchImpl = fetch) {
   const shared = await readChannel("filter", env, fetchImpl);
-  const source = shared ? propertyNames(query, shared.knowledge) : query;
+  const names = [];
+  const reviewed = shared
+    ? { ...propertyRequest(query, shared.knowledge, undefined, [], null, name => names.push(name)), names }
+    : { query, names };
+  const source = reviewed.query;
   const model = env.SEARCH_OPENAI_MODEL || "gpt-5-mini";
   const response = await fetchImpl("https://api.openai.com/v1/responses", {
     method: "POST",
@@ -75,7 +93,8 @@ export async function understand(query, env = process.env, fetchImpl = fetch) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(String(data?.error?.message || `openai_${response.status}`).slice(0, 200));
   const text = data.output_text || (data.output || []).flatMap((item) => item.content || []).find((item) => item.type === "output_text")?.text;
-  return cleanResult(JSON.parse(text || "{}"), query);
+  const result = cleanResult(JSON.parse(text || "{}"), query);
+  return shared ? preserveReviewedNames(result, reviewed, shared.knowledge) : result;
 }
 
 export default async function searchUnderstand(request) {

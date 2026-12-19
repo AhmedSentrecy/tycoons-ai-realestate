@@ -1,6 +1,6 @@
 // Smart search: the OpenAI function (mocked, no network) and the answer box built from the expert card.
 import assert from "node:assert/strict";
-import searchUnderstand, { cleanResult, config, understand } from "../netlify/functions/search-understand.js";
+import searchUnderstand, { cleanResult, config, preserveReviewedNames, understand } from "../netlify/functions/search-understand.js";
 import { detectBedrooms, detectQuestion, expertAnswer, namesProject } from "../src/lib/searchUnderstanding.ts";
 import { projectExpertFull } from "../src/lib/projectExperts.ts";
 import cardsFile from "../content/project-experts/cards.json";
@@ -22,6 +22,15 @@ assert.deepEqual(result, { search_query: "آي سيتي التجمع", question:
 assert.deepEqual(cleanResult({ search_query: "", question: "hack", bedrooms: 40, furnished: "yes" }, "شقة في التجمع"), {
   search_query: "شقة في التجمع", question: "none", bedrooms: null, furnished: null,
 });
+
+// A mocked model cannot undo the exact name correction selected by the Brain.
+const reviewedKnowledge = [{ kind: "project", id: "project-1", alias: "Old Typo", name: "Reviewed Project" }];
+const reviewed = { query: "Apartment in Reviewed Project", projectIds: ["project-1"],
+  names: [{ kind: "project", id: "project-1", name: "Reviewed Project" }] };
+assert.equal(preserveReviewedNames(cleanResult({ search_query: "Apartment in Old Model Name" }, reviewed.query),
+  reviewed, reviewedKnowledge).search_query, reviewed.query);
+assert.equal(preserveReviewedNames(cleanResult({ search_query: "Reviewed Project apartment" }, reviewed.query),
+  reviewed, reviewedKnowledge).search_query, "Reviewed Project apartment");
 
 // 3) The endpoint refuses GET and bad input, and works without a key (falls back, no error page).
 assert.equal(config.path, "/api/search-understand");
