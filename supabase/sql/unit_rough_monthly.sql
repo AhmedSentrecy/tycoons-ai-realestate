@@ -21,6 +21,20 @@ $scope$;
 revoke execute on function public.unit_payment_state(jsonb) from public, anon, authenticated;
 grant execute on function public.unit_payment_state(jsonb) to service_role;
 
+-- One dated price-source decision for the unit RPC and owner coverage.
+-- Stable, read-only and independent of installment arithmetic.
+create or replace function public.reviewed_price_source(kind text, source_day date, confirmed timestamptz, until_day date)
+returns jsonb language sql stable security invoker set search_path = '' as $source$
+  select case when kind in ('owner','developer')
+    and source_day <= (confirmed at time zone 'Africa/Cairo')::date
+    and confirmed <= now()
+    and (until_day is null or until_day >= (now() at time zone 'Africa/Cairo')::date)
+    then jsonb_build_object('source_type',kind,'source_date',source_day,'valid_until',until_day,
+      'confirmed_at',(confirmed at time zone 'Africa/Cairo')::date) end
+$source$;
+revoke execute on function public.reviewed_price_source(text,date,timestamptz,date) from public, anon, authenticated;
+grant execute on function public.reviewed_price_source(text,date,timestamptz,date) to service_role;
+
 create or replace function public.unit_rough_monthly(p_unit uuid)
 returns jsonb
 language sql stable security invoker
@@ -29,13 +43,8 @@ as $function$
 with src as materialized (
   select u.id, u.starting_price as price, u.down_payment_text as dp,
          u.installments_text as term, u.payment_plans as plans,
-         case when u.price_source_type in ('owner','developer')
-           and u.price_source_date <= (u.price_confirmed_at at time zone 'Africa/Cairo')::date
-           and u.price_confirmed_at <= now()
-           and (u.price_valid_until is null or u.price_valid_until >= (now() at time zone 'Africa/Cairo')::date)
-           then jsonb_build_object('source_type',u.price_source_type,
-             'source_date',u.price_source_date,'valid_until',u.price_valid_until,
-             'confirmed_at',(u.price_confirmed_at at time zone 'Africa/Cairo')::date) end as evidence,
+         public.reviewed_price_source(u.price_source_type,u.price_source_date,
+             u.price_confirmed_at,u.price_valid_until) as evidence,
          public.unit_payment_now(u.id) as win
   from public.units u where u.id = p_unit and u.availability_status = 'available'
 ), parsed as (

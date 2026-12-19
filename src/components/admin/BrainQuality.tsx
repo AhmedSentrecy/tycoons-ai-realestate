@@ -9,12 +9,15 @@ type Group={
 type Review={
   checked:string;since:string;partial?:boolean;
   releases:{channel:string;version:number;sequence:string}[];
-  prices:{total:number;owner:number;developer:number;recent:number;latest:string|null;unverified:number}|null;
+  prices:{total:number;owner:number;developer:number;recent:number;latest:string|null;unverified:number;
+    provisional:number;phase:number;mismatch:number;unavailable:number;evidence:number}|null;
+  facts:{total:number;visible:number;pending:number;conflict:number;expired:number;unverified:number};
   groups:Group[]|null;
 };
 const labels:Record<string,string>={
   context_changed:"تغيرت حالة المحادثة",source_changed:"تعذّر تثبيت المصدر",release_changed:"الإصدار اتغير",
   provider_error:"فشل التوليد",human_review:"مطلوب موظف",reviewed_incident:"تكرار رد مرفوض سبق تدريبه",
+  withdrawn_fact:"تكرار معلومة مسحوبة أو غير مؤكدة",
   premature_purpose:"سؤال الغرض قبل العرض",premature_budget:"سؤال الميزانية قبل وقته",budget_known:"الميزانية معروفة أو اتسألت قبل كده",purpose_known:"الغرض معروف",
   multiple_questions:"أكتر من سؤال",missing_price_date:"تاريخ ناقص",different_dated_quote:"مرجع السعر اتغير",
   unsupported_figure:"رقم أو شرط من غير سند",missing_current_unit:"تفاصيل الوحدة غير مؤكدة",
@@ -27,8 +30,12 @@ const count=(value:number)=>Number.isSafeInteger(value)&&value>=0;
 function valid(r:Review) {
   if(!r||!Array.isArray(r.releases)||r.releases.some(c=>!c||!Object.hasOwn(channels,c.channel)||
     !count(c.version)||typeof c.sequence!=="string"||!/^\d{1,19}$/.test(c.sequence))||!Number.isFinite(Date.parse(r.checked)))return false;
+  const f=r.facts;
+  if(!f||![f.total,f.visible,f.pending,f.conflict,f.expired,f.unverified].every(count)||
+    f.total!==f.visible+f.pending+f.conflict+f.expired+f.unverified)return false;
   const p=r.prices;
-  if(p!==null&&(!p||![p.total,p.owner,p.developer,p.recent,p.unverified].every(count)
+  if(p!==null&&(!p||![p.total,p.owner,p.developer,p.recent,p.unverified,p.provisional,p.phase,p.mismatch,p.unavailable,p.evidence].every(count)
+    ||p.unverified!==p.provisional+p.phase+p.mismatch+p.unavailable+p.evidence
     ||p.total!==p.developer+p.owner+p.unverified||p.recent>p.developer||
     !(p.latest===null||/^\d{4}-\d\d-\d\d$/.test(p.latest))))return false;
   return r.groups===null||(Array.isArray(r.groups)&&r.groups.length<=40&&r.groups.every(g=>g&&
@@ -50,7 +57,7 @@ export default function BrainQuality({token}:{token:string}) {
   },[token]);
   if(report===undefined)return <p role="status">جاري ربط القرارات بالإصدارات…</p>;
   if(!report)return <p role="alert" className="text-amber-800">تعذرت قراءة سجل القرارات المحلي. القياس غير متاح.</p>;
-  const p=report.prices;
+  const p=report.prices,f=report.facts;
   return <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm leading-7">
     <h3 className="font-black">نتائج الإصدارات · آخر ٧ أيام بتوقيت القاهرة</h3>
     <p>النسخ المعتمدة حاليًا في بيئة المراجعة</p>
@@ -60,9 +67,17 @@ export default function BrainQuality({token}:{token:string}) {
     </div>
     {p?<div className="rounded-xl bg-slate-50 p-3">
       <b>مصدر السعر للوحدات المتاحة</b>
-      <p>المطوّر {p.developer} · المالك {p.owner} · غير موثّق أو منتهي {p.unverified}</p>
+      <p>المطوّر {p.developer} · المالك {p.owner} · محجوب {p.unverified}</p>
+      {p.unverified>0&&<p className="text-amber-900">سعر غير نهائي {p.provisional} · مرحلة غير محددة {p.phase} · اختلاف المشروع {p.mismatch} · تعذّر التحقق من السداد {p.unavailable} · سعر أو دليل ناقص أو منتهي {p.evidence}</p>}
+      <p>ده فحص للسعر ومصدره وقت القراءة. كل عرض وخطة وطريقة نطق ليها مراجعة مستقلة.</p>
       <p>تاريخ المصدر في آخر أسبوع لـ {p.recent} من {p.developer} أسعار مطوّرين مؤكدة. أحدث تاريخ {p.latest||"غير متاح"}.</p>
     </div>:<p>تواريخ إثبات الأسعار غير متاحة.</p>}
+    <div className="rounded-xl bg-slate-50 p-3">
+      <b>معلومات البيع غير المالية</b>
+      <p>صالحة للقراءة {f.visible} من {f.total} سجل نشط أو معلّق</p>
+      <p>متعارضة {f.conflict} · منتهية {f.expired} · معلّقة {f.pending} · غير موثّقة {f.unverified}</p>
+      <p>العدّ حسب السجل. راجع السبب من «تصحيحات المصدر» ثم «حالة المعلومة».</p>
+    </div>
     <p>كل تفعيل بيتقاس لوحده، حتى لو رجعنا لإصدار سابق. زمن التوليد والفحص بالملي ثانية. القبول هنا موافقة الفحص فقط. التسليم وجودة الإجابة يحتاجوا أدلة مستقلة.</p>
     {report.groups===null?<p>سجل واتساب غير متاح.</p>:report.groups.length===0?
       <p>لسه مفيش ردود مرتبطة بإصدار في الفترة دي.</p>:<div className="grid min-w-0 gap-3 lg:grid-cols-2">

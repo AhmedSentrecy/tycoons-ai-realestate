@@ -22,7 +22,8 @@ const labels:Record<string,string>={
 };
 type Name={id:string;code:string;name:string;alias:string;spoken?:string};
 type Plan={id:string;label:string|null;status:string};
-type Fact={id:string;phase_id?:string|null;kind:string|null;project_name:string|null;developer:string|null;statement_ar:string;
+const factStates:Record<string,string>={all:"كل الحالات",visible:"صالحة للقراءة",conflict:"متعارضة",pending:"معلّقة",expired:"منتهية",unverified:"غير موثّقة"};
+type Fact={id:string;reason:string;confirmed_at:string|null;retractions:number;phase_id?:string|null;kind:string|null;project_name:string|null;developer:string|null;statement_ar:string;
   source_type:string;source_date:string|null;valid_until:string|null;status:string;visibility:string};
 type Action=keyof typeof options;
 type Preview={blocked?:boolean;fingerprint:string;before:Record<string,unknown>;after:Record<string,unknown>};
@@ -48,6 +49,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
   const [names,setNames]=useState<Name[]>([]);
   const [phases,setPhases]=useState<{id:string;name:string}[]>([]);
   const [facts,setFacts]=useState<Fact[]>([]);
+  const [filter,setFilter]=useState("all");
   const [after,setAfter]=useState("0");
   const [next,setNext]=useState<string|null>(null);
   const [fields,setFields]=useState<Record<string,string>>({});
@@ -65,7 +67,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
     let active=true;
     const read=async()=>{
       if(factAction){
-        const page=await adminApi.brainReview<{facts:Fact[];next:string|null}>(token,"choices",{facts:true,after});
+        const page=await adminApi.brainReview<{facts:Fact[];next:string|null}>(token,"choices",{facts:true,after,filter});
         if(active){setFacts(page.facts);setNext(page.next);}
       } else if(naming){
         const result=await adminApi.brainReview<{names:Name[]}>(token,"choices",{});
@@ -88,7 +90,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
     };
     void read().catch(()=>{if(active)setError("تعذّرت قراءة المصدر. حدّث الصفحة قبل المحاولة.");});
     return ()=>{active=false;};
-  },[isOwner,token,project,unitId,naming,pricing,factAction,after,adding,scope]);
+  },[isOwner,token,project,unitId,naming,pricing,action,factAction,after,filter,adding,scope]);
   if(!isOwner)return null;
   const change=(values:Record<string,string>)=>{
     if(values.unitId!==unitId)setWindowState(null);
@@ -121,7 +123,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
     <p className="mb-3 text-sm">التعديل يسري على القنوات المرتبطة عند القراءة التالية. سحب العرض أو اعتماد الخطة ممكن يأثر على أكتر من وحدة في نفس النطاق.</p>
     <fieldset disabled={busy} className="grid min-w-0 gap-3 text-sm sm:grid-cols-2">
       <label>نوع التغيير<select className={inputClass} value={action}
-        onChange={e=>{setAction(e.target.value as Action);setAfter("0");setPlans([]);setUnits([]);change({});}}>
+        onChange={e=>{setAction(e.target.value as Action);setFilter("all");setFacts([]);setNext(null);setAfter("0");setPlans([]);setUnits([]);change({});}}>
         {Object.entries(options).map(([k,v])=><option key={k} value={k}>{v}</option>)}
       </select></label>
       {adding?<div className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-2">
@@ -156,12 +158,16 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
         <label>صالح حتى<input type="date" className={inputClass} value={validUntil||""}
           onChange={e=>change({...fields,validUntil:e.target.value})}/></label>
       </div>:factAction?<div className="min-w-0 space-y-2 sm:col-span-2">
+        <label className="block">حالة المعلومة<select className={inputClass} value={filter}
+          onChange={e=>{setFilter(e.target.value);setAfter("0");setNext(null);setFacts([]);change({});}}>
+          {Object.entries(factStates).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+        </select></label>
         <label className="block">معلومة البيع<select className={inputClass+" min-w-0 max-w-full"} value={factId||""}
           onChange={e=>{const f=facts.find(x=>x.id===e.target.value);change({factId:e.target.value,
             statement:f?.statement_ar||"",sourceDate:f?.source_date||"",validUntil:f?.valid_until||""});}}>
           <option value="">اختار سجل المعلومة</option>
           {facts.map(f=><option key={f.id} value={f.id}>
-            {labels[f.visibility]} · {f.project_name||f.developer||f.kind}{f.phase_id?" · مرحلة "+f.phase_id:""} · {f.statement_ar.slice(0,55)} · {f.id}
+            {factStates[f.reason]||labels[f.visibility]} · {f.project_name||f.developer||f.kind}{f.phase_id?" · مرحلة "+f.phase_id:""} · {f.statement_ar.slice(0,55)} · {f.id}
           </option>)}
         </select></label>
         <div className="flex gap-3 text-teal-800">
@@ -170,7 +176,9 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
         </div>
         {fact&&<>
           <p className="break-words">{fact.statement_ar}</p>
-          <p>{labels[fact.visibility]} · {labels[fact.source_type]||fact.source_type} · {fact.source_date||"تاريخ غير مسجل"}</p>
+          <p>{factStates[fact.reason]||labels[fact.visibility]} · {labels[fact.source_type]||fact.source_type} · {fact.source_date||"تاريخ غير مسجل"}</p>
+          <p>آخر مراجعة {fact.confirmed_at||"غير مسجلة"} · نهاية الصلاحية {fact.valid_until||"غير محددة"}</p>
+          {fact.retractions>0&&<p>مرات سحب الصياغة السابقة {fact.retractions}</p>}
           {action==="hold_fact"?<p>التعليق يحجب المعلومة لحد المراجعة ويحافظ على أصلها. راجع باقي المعلومات المتعارضة لنفس الموضوع.</p>:
             fact.source_type!=="owner"?<p>المعلومة من مصدر خارجي. علّقها وراجع الدليل في معلومات البيع.</p>:<>
               <label className="block">النص المصحح<textarea className={inputClass} maxLength={160} value={statement||""}
