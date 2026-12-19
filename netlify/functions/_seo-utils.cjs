@@ -1458,6 +1458,22 @@ function renderProject(projects, slug, lang, article = null) {
   const ar = lang === "ar";
   const path = ar ? `/projects/${slug}` : `/en/projects/${slug}`;
   const alternatePath = ar ? `/en/projects/${slug}` : `/projects/${slug}`;
+  // The browser verifies live commercial terms through Brain. Until that
+  // succeeds the server response carries identity only: no cached price,
+  // marketing offer, payment term or Offer structured data can leak first.
+  if (process.env.TYCOONS_BRAIN_URL) {
+    const title = project.name;
+    const description = [project.name, project.developer,
+      ar ? "بنتأكد من الأسعار والتوافر وقت عرض الصفحة." : "Prices and availability are verified when the page opens."]
+      .filter(Boolean).join(" · ");
+    return renderPage({
+      lang, title, description, path, alternatePath,
+      body: `<main><section class="hero"><span class="eyebrow">${escapeHtml(project.developer)}</span><h1>${escapeHtml(title)}</h1><p class="lead">${escapeHtml(description)}</p></section></main>`,
+      image: "", robots: project.units.length || hasIndexableContent(project, lang) ? "index,follow" : "noindex,follow",
+      schemas: [{ "@context": "https://schema.org", "@type": "WebPage", name: title,
+        description, inLanguage: ar ? "ar-EG" : "en", url: `${SITE_URL}${path}` }],
+    });
+  }
   const location = projectLocation(project);
   const area = areaFor(location);
   const image = projectImage(project);
@@ -1838,6 +1854,7 @@ function renderUnit(projects, unitId, lang = "ar", plans = null, payment = null)
 
 // Area / developer pages: a box with the live launches there (links to the launch block and to /offers-and-launches).
 function collectionLaunchesHtml(projects, kind, slug, label, launchOffers) {
+  if (process.env.TYCOONS_BRAIN_URL) return "";
   const today = new Date().toISOString().slice(0, 10);
   const wantedDeveloper = kind === "developer" ? (developerInfo(slug) ? `@${developerInfo(slug).slug}` : slug) : "";
   const items = (Array.isArray(launchOffers) ? launchOffers : [])
@@ -3361,6 +3378,7 @@ const LAUNCHES_FAQ = [
 ];
 
 function renderLaunches(projects, offerRows = [], today = new Date().toISOString().slice(0, 10)) {
+  if (process.env.TYCOONS_BRAIN_URL) offerRows = [];
   const byId = new Map(projects.map((project) => [String(project.id || ""), project]));
   const live = (Array.isArray(offerRows) ? offerRows : [])
     .filter((row) => row && clean(row.title_ar, "") && row.active !== false && (!row.valid_until || String(row.valid_until).slice(0, 10) >= today))

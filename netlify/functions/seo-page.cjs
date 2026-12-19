@@ -34,6 +34,7 @@ const { attachPublishedGuides, isProjectGuideArticle } = require("./_localized-p
 const { projectForRemovedUnit, parseUnitParam } = require("./_unit-url.cjs");
 const { mergedArticleTarget, withoutMergedArticles } = require("./_merged-articles.cjs");
 const { renderTool, renderToolsIndex } = require("./_tools.cjs");
+const { serverPageUnits } = require("./_inventory-facts.cjs");
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const SUPABASE_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || "sb_publishable_6VFTijqKQB6RD7nIsSj_JQ_eEdoibGg";
@@ -218,11 +219,15 @@ exports.handler = async function handler(event) {
       html = renderGuidesIndex(lang, articles, projectsForGuides, projectIdsWithUnits);
     }
     if (!["guide", "guides", "static", "report"].includes(type)) {
-      const [units, projectsMeta] = await Promise.all([
+      const [fetchedUnits, projectsMeta] = await Promise.all([
         fetchUnits(),
         fetchProjectsMeta({ strict: type === "project" }),
         fetchDevelopers(),
       ]);
+      // Collection/project HTML is only an identity shell while Brain is linked:
+      // it must not replay a price or plan that has not been re-verified for this
+      // response. The one-unit route below performs its own live verification.
+      const units = type === "unit" ? fetchedUnits : serverPageUnits(fetchedUnits);
       const projects = groupProjects(units, projectsMeta);
       setLiveApartmentAreas(projects);
       if (type === "home") {
@@ -234,7 +239,7 @@ exports.handler = async function handler(event) {
       if (type === "price-index") html = renderPriceIndex(projects, lang);
       if (type === "author") html = renderAuthorPage(projects);
       if (type === "launches") {
-        const offers = await fetchRest("project_offers", { select: "project_id,kind,title_ar,body_ar,valid_until,created_at,updated_at,active,details", active: "eq.true", order: "created_at.desc", limit: "200" });
+        const offers = process.env.TYCOONS_BRAIN_URL ? [] : await fetchRest("project_offers", { select: "project_id,kind,title_ar,body_ar,valid_until,created_at,updated_at,active,details", active: "eq.true", order: "created_at.desc", limit: "200" });
         html = renderLaunches(projects, offers);
       }
       if (type === "project") {
@@ -290,11 +295,11 @@ exports.handler = async function handler(event) {
         html = renderApartments(projects, apartmentsRoute[1], lang, { ...Object.fromEntries(new URLSearchParams((event.rawUrl || "").split("?")[1])), ...params });
       } else if (type === "area") {
         const guides = await fetchRest("published_editorial_articles", { select: "title,slug,language,project_id,area_name,target_type,published_at", language: `eq.${lang}`, order: "published_at.desc", limit: "200" });
-        html = renderCollection(projects, "area", slug, lang, guides, await fetchLaunchOffers());
+        html = renderCollection(projects, "area", slug, lang, guides, process.env.TYCOONS_BRAIN_URL ? [] : await fetchLaunchOffers());
       }
       if (type === "developer") {
         const guides = await fetchRest("published_editorial_articles", { select: "title,slug,language,project_id,area_name,target_type,published_at", language: `eq.${lang}`, order: "published_at.desc", limit: "200" });
-        html = renderCollection(projects, "developer", slug, lang, guides, await fetchLaunchOffers());
+        html = renderCollection(projects, "developer", slug, lang, guides, process.env.TYCOONS_BRAIN_URL ? [] : await fetchLaunchOffers());
       }
     }
     if (!html) {

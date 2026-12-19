@@ -5,6 +5,7 @@ const { pageShell } = require("./lib/page-shell.cjs");
 const { renderProjectStatic } = require("./lib/data-pages.cjs");
 const { buildProjectSchemas } = require("../netlify/functions/_project-schema.cjs");
 const { renderProject, groupProjects, renderEditorialArticle } = require("../netlify/functions/_seo-utils.cjs");
+const { serverPageUnits } = require("../netlify/functions/_inventory-facts.cjs");
 const shell = '<!doctype html><html lang="ar" dir="rtl"><head><title>Home</title><link rel="canonical" href="https://tycoons-inv.com/"></head><body><div id="root"><main>Home</main></div><script type="module" src="/assets/app.js"></script></body></html>';
 const base = { title: 'Guide', description: 'Description', canonical: 'https://tycoons-inv.com/en/guides/comparison/', image: '', keywords: [], schemas: [], body: '<main><h1>Compare</h1></main>' };
 const html = pageShell(shell, { ...base, lang: 'en', alternates: [{ hreflang:'ar-EG', href:'https://tycoons-inv.com/guides/comparison/' }] });
@@ -47,6 +48,26 @@ for (const rendered of [staticHtml, serverHtml]) {
   const nodes=schemas(rendered);
   assert.deepEqual(nodes.find((s) => s['@type']==='RealEstateListing').offers,expected);
   assert.doesNotMatch(rendered, /"@type":"Product"/);
+}
+
+// Connected server pages fail closed until the browser verifies current terms.
+// Identity remains available to the route, while stale amounts, plans and Offer
+// schema are absent from the first HTML response.
+const previousBrain = process.env.TYCOONS_BRAIN_URL;
+try {
+  process.env.TYCOONS_BRAIN_URL = "http://127.0.0.1:1/offline";
+  const safeUnits = serverPageUnits([{ ...unit, down_payment_text: "5%", installments_text: "10 years" }]);
+  assert.equal(safeUnits[0].id, unit.id);
+  assert.equal(safeUnits[0].starting_price, null);
+  assert.equal(safeUnits[0].down_payment_text, "");
+  assert.equal(safeUnits[0].installments_text, "");
+  const linkedServer = renderProject(groupProjects([unit], [project]), project.slug, "ar");
+  assert.match(linkedServer, /بنتأكد من الأسعار والتوافر وقت عرض الصفحة/);
+  assert.match(linkedServer, /Alpha/);
+  assert.doesNotMatch(linkedServer, /8,000,000|8000000|RealEstateListing|OfferCatalog|Starting from|يبدأ من/);
+} finally {
+  if (previousBrain === undefined) delete process.env.TYCOONS_BRAIN_URL;
+  else process.env.TYCOONS_BRAIN_URL = previousBrain;
 }
 assert.match(staticHtml, /id="tycoons-page-schema"/);
 const projectReact = fs.readFileSync('src/pages/ProjectPage.tsx','utf8');

@@ -51,6 +51,19 @@ const faq = launchFaqItems({ ...offers[0], details }, "Park Sight", "الكاز�
 assert.ok(faq.length >= 6 && faq[0].answer.includes("4.4 مليون"), "price question answered from the developer's figures");
 assert.equal(launchFaqItems(offers[1], "Talala").length, 0, "no details, no launch questions");
 
+// A connected server response cannot independently prove a marketing row or
+// its embedded price table. It must stay empty until the client/Brain verifies it.
+const previousBrain = process.env.TYCOONS_BRAIN_URL;
+try {
+  process.env.TYCOONS_BRAIN_URL = "http://127.0.0.1:1/offline";
+  const linked = renderLaunches(projects, [{ ...offers[0], details }], "2026-12-03");
+  assert.match(linked, /مفيش طرح عقاري أو عرض ساري دلوقتي/);
+  assert.doesNotMatch(linked, /طرح Park Sight|4\.4 مليون|5\.3 مليون|جدية حجز/);
+} finally {
+  if (previousBrain === undefined) delete process.env.TYCOONS_BRAIN_URL;
+  else process.env.TYCOONS_BRAIN_URL = previousBrain;
+}
+
 const empty = renderLaunches(projects, []);
 assert.match(empty, /مفيش طرح عقاري أو عرض ساري دلوقتي/);
 assert.doesNotMatch(empty, /"@type":"ItemList"/);

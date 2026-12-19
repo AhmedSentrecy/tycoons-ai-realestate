@@ -28,6 +28,22 @@ function publicUnit(row) {
   return unit;
 }
 
+// A server-rendered collection/project response cannot prove that every price
+// it fetched is still the reviewed Brain price by the time the HTML is read.
+// Keep the listing identity and non-commercial fields for navigation, but let
+// the connected client verify commercial terms before it paints them. A unit
+// page is handled separately: seo-page verifies that one unit through Brain.
+function serverPageUnits(rows, linked = typeof process !== "undefined" && !!process.env?.TYCOONS_BRAIN_URL) {
+  const units = (Array.isArray(rows) ? rows : []).map(publicUnit);
+  if (!linked) return units;
+  return units.map((unit) => ({
+    ...unit,
+    starting_price: null,
+    down_payment_text: "",
+    installments_text: "",
+  }));
+}
+
 function uniqueUnits(rows) {
   const seen = new Set();
   return rows.filter((row) => {
@@ -86,4 +102,4 @@ function sameListing(row, verified) {
   return Object.entries(listingScope(row)).every(([field, value]) => current[field] === value);
 }
 
-module.exports = { listingScope, sameListing, publicUnit, hasInstallmentPrice, mean, uniqueUnits, unitInquiry, canonicalProjectSlug };
+module.exports = { listingScope, sameListing, publicUnit, serverPageUnits, hasInstallmentPrice, mean, uniqueUnits, unitInquiry, canonicalProjectSlug };
