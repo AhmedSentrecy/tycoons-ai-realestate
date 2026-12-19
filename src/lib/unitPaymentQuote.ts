@@ -81,12 +81,13 @@ export async function checkUnitPayment(unit: InventoryUnit, row: unknown): Promi
   const confirmed = record(details.confirmed_payment);
   const rough = record(details.rough_monthly);
   if (Object.hasOwn(property, "listing_terms_sha256")) {
-    if (rough.reason !== "confirmed_payment" || !details.confirmed_payment ||
+    if ((!brainLinked && (rough.reason !== "confirmed_payment" || !details.confirmed_payment)) ||
+      (rough.reason === "confirmed_payment") !== !!details.confirmed_payment ||
       Object.hasOwn(property, "down_payment") || Object.hasOwn(property, "installments")) return null;
     try {
       if (property.listing_terms_sha256 !== await listingTermsDigest(unit.down_payment_text, unit.installments_text)) return null;
     } catch { return null; }
-  } else if (property.down_payment !== unit.down_payment_text || property.installments !== unit.installments_text) return null;
+  } else if (brainLinked || property.down_payment !== unit.down_payment_text || property.installments !== unit.installments_text) return null;
   if (rough.status === "no_estimate" && rough.monthly_egp === null && rough.spoken === null) {
     if (rough.reason === "confirmed_payment" && typeof confirmed.spoken === "string" && confirmed.spoken.trim()) {
       return { ...(wording ? {wording} : {}), quote: { kind: "confirmed", spoken: confirmed.spoken }, monthly: null };

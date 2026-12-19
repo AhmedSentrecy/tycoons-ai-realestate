@@ -1,6 +1,9 @@
 import { inventoryFreshness, type InventoryUnit } from "@/lib/inventory";
 
 export interface SearchCriteria {
+  // A linked search only ranks non-payment criteria locally. It cannot
+  // approve a schedule from the short description of a unit.
+  reviewPlans?: boolean;
   regionLabel: string;
   regionTerms: string[];
   unitType: string;
@@ -270,6 +273,7 @@ function normalizeSearchQuery(value: string): string {
   // Capture square metres before generic normalization drops the superscript.
   // Leave project names, IDs and every other normalizeText consumer untouched.
   const measured = value.replace(/[٠-٩]/g, arabicDigitToLatin)
+    .replace(/٪/g, "%")
     .replace(/(\d)٫(?=\d)/g, "$1.")
     .replace(/(\d),(?=\d{1,2}\s*(?:m\b|million|مليون))/gi, "$1.")
     .replace(/(\d)[,٬](?=\d{3}(?:[,٬]\d{3})*(?!\d))/g, "$1")
@@ -525,7 +529,7 @@ function meaningfulTokens(normalized: string): string[] {
   )];
 }
 
-type ReviewedTerms = Partial<Record<"area" | "unit_type", { label:string; aliases:string[] }>>;
+type ReviewedTerms = Partial<Record<"area" | "unit_type", { label:string; aliases:string[] }>> & { checkPlans?: boolean };
 
 export function parseSearchQuery(query: string, reviewed?: ReviewedTerms): SearchCriteria {
   const { monthly, remaining: normalized } = monthlyClause(normalizeSearchQuery(query));
@@ -778,7 +782,8 @@ function rankUnit(unit: InventoryUnit, criteria: SearchCriteria, normalizedQuery
     }
   }
 
-  if (criteria.installmentsYearsMin !== null) {
+  if (criteria.reviewPlans) score += 1;
+  if (!criteria.reviewPlans && criteria.installmentsYearsMin !== null) {
     const years = firstNumber(unit.installments_text);
     if (years !== null && years >= criteria.installmentsYearsMin) {
       score += 18;
@@ -788,7 +793,7 @@ function rankUnit(unit: InventoryUnit, criteria: SearchCriteria, normalizedQuery
     }
   }
 
-  if (criteria.downPaymentMax !== null) {
+  if (!criteria.reviewPlans && criteria.downPaymentMax !== null) {
     const downPayment = paymentPercent(unit.down_payment_text);
     if (downPayment !== null && downPayment <= criteria.downPaymentMax) {
       score += 18;
@@ -798,7 +803,7 @@ function rankUnit(unit: InventoryUnit, criteria: SearchCriteria, normalizedQuery
     }
   }
 
-  if (criteria.downPaymentCashMax !== null) {
+  if (!criteria.reviewPlans && criteria.downPaymentCashMax !== null) {
     const requiredPercent = paymentPercent(unit.down_payment_text);
     const requiredCash = requiredPercent === null ? null : unit.starting_price * (requiredPercent / 100);
     if (requiredCash !== null && requiredCash <= criteria.downPaymentCashMax) {
@@ -909,6 +914,15 @@ function criteriaSummary(criteria: SearchCriteria): string {
 function searchInventoryUncached(units: InventoryUnit[], query: string, reviewed?: ReviewedTerms): SearchOutput {
   const normalizedQuery = normalizeSearchQuery(query);
   const criteria = parseSearchQuery(query, reviewed);
+  if (reviewed?.checkPlans && [criteria.installmentsYearsMin,criteria.downPaymentMax,criteria.downPaymentCashMax]
+    .some(value => value !== null)) {
+    criteria.reviewPlans = true;
+    // Only remove tokens which the parser actually consumed as conditions.
+    criteria.freeTokens = criteria.freeTokens.filter(token =>
+      !(criteria.installmentsYearsMin !== null && ["installments","payment","plan","تقسيط","سنين","سنوات"].includes(token)) &&
+      !((criteria.downPaymentMax !== null || criteria.downPaymentCashMax !== null) &&
+        ["مقدم","المقدم","down","payment","cash"].includes(token)));
+  }
   if (!normalizedQuery || criteria.clarification) {
     return {
       query,
@@ -925,7 +939,7 @@ function searchInventoryUncached(units: InventoryUnit[], query: string, reviewed
     if (criteria.budgetMax !== null) {
       return Math.abs(result.unit.starting_price - criteria.budgetMax) / criteria.budgetMax;
     }
-    if (criteria.downPaymentCashMax !== null) {
+    if (!criteria.reviewPlans && criteria.downPaymentCashMax !== null) {
       const requiredPercent = paymentPercent(result.unit.down_payment_text);
       const requiredCash = requiredPercent === null ? null : result.unit.starting_price * (requiredPercent / 100);
       return requiredCash === null ? Number.POSITIVE_INFINITY : Math.abs(requiredCash - criteria.downPaymentCashMax) / criteria.downPaymentCashMax;
@@ -956,7 +970,10 @@ function searchInventoryUncached(units: InventoryUnit[], query: string, reviewed
     }
   }
 
-  const ranked = dedupeUnits(candidates, byArea || projectScoped, criteria.monthlyInstallmentMax !== null)
+  // Two identical layouts may have different authoritative schedules.
+  const shortlist = criteria.reviewPlans ? candidates :
+    dedupeUnits(candidates, byArea || projectScoped, criteria.monthlyInstallmentMax !== null);
+  const ranked = shortlist
     .map((unit) => rankUnit(unit, criteria, normalizedQuery))
     .filter((result) => result.score > 0 || result.exact)
     .sort((a, b) => b.score - a.score || budgetDistance(a) - budgetDistance(b));

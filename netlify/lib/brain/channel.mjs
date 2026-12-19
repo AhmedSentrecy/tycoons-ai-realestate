@@ -3,6 +3,8 @@
 import {brainClient} from './client.mjs'
 import {digest} from './protocol.mjs'
 
+// A private symbol survives object spreads but never a JSON response.
+export const reviewedWindow = Symbol("reviewed payment window")
 const readers = new Map()
 
 export async function readChannel(channel, env = process.env, fetchImpl = fetch, projectId = null) {
@@ -36,7 +38,7 @@ export async function commercialRead(channel="website",projectId=null) {
 
 // Always compare the server's current price observation with the one used
 // for search/terms. The Brain alone supplies any approved spoken amount.
-export async function withPriceWordings(properties, byId, voice=false) {
+export async function withPriceWordings(properties, byId, voice=false, limits=null) {
   if (!process.env.TYCOONS_BRAIN_URL)return properties
   const output=properties.slice()
   const pending=properties.flatMap((property,index)=>{
@@ -47,8 +49,8 @@ export async function withPriceWordings(properties, byId, voice=false) {
   })
   for(let start=0;start<pending.length;start+=20){
     const batch=pending.slice(start,start+20)
-    const request=batch.map(({property,unitId})=>({unitId,unit_id:property.unit_id}))
-    const {items}=await verify({action:'quote',items:request,...(voice?{voice:true}:{})})
+    const request=batch.map(({property,unitId})=>({unitId,unit_id:property.unit_id,receipt:property[reviewedWindow]}))
+    const {items}=await verify({action:'quote',items:request,...(limits?{limits}:{}),...(voice?{voice:true}:{})})
     if(!Array.isArray(items)||items.length!==batch.length)throw Error('Unverified prices')
     batch.forEach(({property,index,unitId},i)=>{
       const {source_type,source_date,confirmed_at,valid_until=null}=property.data_provenance
@@ -59,7 +61,21 @@ export async function withPriceWordings(properties, byId, voice=false) {
       const {wording,unit_id:returned,fingerprint:stamp,project_spoken,developer_spoken,phase_spoken}=items[i]
       if(returned!==unit_id||fingerprint!==stamp||
           (wording!==null && (!wording?.price || !wording?.dated)))throw Error('Price or scope changed')
-      output[index]={...property,listing_observation_sha256:stamp,price_wording:wording??{requires_review:true},
+      const matches=[]
+      if(limits){
+        if(!Array.isArray(items[i].matches))throw Error('Missing terms check')
+        const confirmed=property.payment_details?.confirmed_payment
+        for(const side of ['base','offers']){
+          const plans=confirmed?.[side]??[]
+          for(const [index,plan] of plans.entries()){
+            const proof=side==='base'?[side,plan,null]:[side,plan.text,plan.valid_until]
+            if(items[i].matches.includes(digest(proof)))matches.push({source:side,position:index+1})
+          }
+        }
+      }
+      const {[reviewedWindow]:receipt,...publicFields}=property
+      if (!receipt)throw Error('Missing payment proof')
+      output[index]={...publicFields,...(limits?{payment_matches:matches}:{}),listing_observation_sha256:stamp,price_wording:wording??{requires_review:true},
         ...(voice&&project_spoken?{project_spoken}:{}),...(voice&&developer_spoken?{developer_spoken}:{}),
         ...(voice&&phase_spoken?{phase_spoken}:{})}
     })
@@ -98,16 +114,17 @@ export async function verifyPaymentWindow(unitId,raw) {
   if(!Array.isArray(win?.base) || !Array.isArray(win.offers))return null
   const fingerprint=digest(raw)
   const check=await verify({action:'verify_window',unitId,fingerprint})
-  const listing=check?.listing
+  const listing=check?.listing, paymentReceipt=check?.receipt
+  if(!/^[a-f0-9]{64}$/.test(paymentReceipt)) throw Error("Missing payment evidence")
   if(listing?.id!==unitId || !listing.project_id || !listing.unit_type)throw Error('Missing listing scope')
   if(!win.base.length && check?.fingerprint===fingerprint && !check.base?.length && !check.offers?.length)
-    return {...raw,listing,payment_window:{...win,offers:[]}}
+    return {...raw,listing,paymentReceipt,payment_window:{...win,offers:[]}}
   if(check?.fingerprint!==fingerprint || !Array.isArray(check.base) || !Array.isArray(check.offers) ||
     check.base.length!==win.base.length || check.offers.length!==win.offers?.length ||
     !check.base.every(row=>row?.confirmed_at))throw Error('Unverified plan')
   const base=win.base.map((row,i)=>({...row,evidence:check.base[i]}))
   const offers=win.offers.flatMap((row,i)=>check.offers[i]?.confirmed_at?[{...row,evidence:check.offers[i]}]:[])
-  return {...raw,listing,payment_window:{...win,base,offers},offerReview:offers.length!==win.offers.length}
+  return {...raw,listing,paymentReceipt,payment_window:{...win,base,offers},offerReview:offers.length!==win.offers.length}
 }
 
 // Selected properties only. A missing, inconsistent or merged project never

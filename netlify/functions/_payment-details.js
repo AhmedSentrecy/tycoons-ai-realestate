@@ -1,5 +1,6 @@
 // One authoritative unit window. Project descriptions, dated marketing
 // files, applied group posts and expert cards never establish a unit offer.
+import { reviewedWindow } from "../lib/brain/channel.mjs";
 import { salesCard } from "../../src/lib/projectExperts.ts";
 import { listingTermsDigest } from "../../src/lib/listingTerms.ts";
 import windowFetch from "./_payment-window-fetch.cjs";
@@ -45,7 +46,7 @@ function confirmedPaymentFor(unit, paymentWindow) {
   const win = windowText.windowLines(paymentWindow);
   if (!win.base.length) return null;
   const base = win.base.find((item) => item.method === "installments") || win.base[0];
-  const verified_plans = paymentPlan.publicPlans(win.base, win.offers);
+  const verified_plans = process.env.TYCOONS_BRAIN_URL ? undefined : paymentPlan.publicPlans(win.base, win.offers);
   return {
     base,
     verified_plans,
@@ -136,12 +137,20 @@ export async function withConfirmedPayment(entry, unit, projectDetails = entry.p
     return { unit_id, project, developer, location, unit_type, bedrooms, area_sqm, match, listing_verified: false,
       payment_details: { rough_monthly, notice } };
   }
+  if (current.paymentReceipt) safeEntry[reviewedWindow] = current.paymentReceipt;
   safeEntry.data_provenance = current.provenance;
   const rough_monthly = current.estimate;
   const payment = confirmedPaymentFor(unit, current.win);
-  if (!payment) return { ...safeEntry, listing_verified, payment_details: { ...details, rough_monthly } };
-  const { base, said, verified_plans } = payment;
   const { down_payment: _down, installments: _years, ...confirmedListing } = safeEntry;
+  if (!payment) {
+    // A reviewed price alone never confirms the old text fields. Retain the
+    // browser consistency proof and the actual SQL decision only.
+    const visible = current.paymentReceipt ? {
+      ...confirmedListing, listing_terms_sha256: await listingTermsDigest(unit.down_payment_text, unit.installments_text),
+    } : safeEntry;
+    return { ...visible, listing_verified, payment_details: { ...details, rough_monthly } };
+  }
+  const { base, said, verified_plans } = payment;
   return {
     ...confirmedListing,
     listing_terms_sha256: await listingTermsDigest(unit.down_payment_text, unit.installments_text),
@@ -149,7 +158,7 @@ export async function withConfirmedPayment(entry, unit, projectDetails = entry.p
     payment_details: {
       ...details,
       confirmed_payment: said,
-      verified_plans,
+      ...(verified_plans ? { verified_plans } : {}),
       rough_monthly,
       // A compatibility view of the same window. No inferred source date.
       latest_updates: [{ type: "payment_plan", details: base.text,

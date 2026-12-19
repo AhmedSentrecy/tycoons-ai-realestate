@@ -56,7 +56,8 @@ async function fetchMcpPayment(unit, fetchImpl = fetch) {
   const raw = await readSnapshot(unit?.id, fetchImpl);
   if (raw?.listing && !sameListing(unit, raw.listing))
     return { win: null, listingVerified: false, estimate: { status: "no_estimate", reason: "inventory_changed", monthly_egp: null, spoken: null } };
-  return checkedSnapshot(unit, raw);
+  const checked=checkedSnapshot(unit, raw);
+  return checked && raw?.paymentReceipt ? { ...checked, paymentReceipt:raw.paymentReceipt } : checked;
 }
 
 // React detail pages already address the real UUID. Reuse the exact MCP

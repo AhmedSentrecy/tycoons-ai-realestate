@@ -47,7 +47,12 @@ function verifiedPlanDecision(entry, criteria) {
 }
 
 function applyVerifiedPlanMatch(entry, criteria) {
-  const decision = verifiedPlanDecision(entry, criteria);
+  return describeDecision(entry, verifiedPlanDecision(entry, criteria));
+}
+
+// Linked search supplies the verdict from Brain. The existing unlinked
+// caller continues to use the local compatibility adapter above.
+function describeDecision(entry, decision) {
   if (!decision) return entry;
   const keep = line => !/مدة التقسيط|التقسيط|المقدم/u.test(String(line));
   const reasons = Array.isArray(entry.reasons) ? entry.reasons.filter(keep) : [];
@@ -65,4 +70,4 @@ function applyVerifiedPlanMatch(entry, criteria) {
     reasons: [...new Set(reasons)], differences: [...new Set(differences)] };
 }
 
-module.exports = { publicPlans, verifiedPlanDecision, applyVerifiedPlanMatch };
+module.exports = { publicPlans, verifiedPlanDecision, applyVerifiedPlanMatch, describeDecision };

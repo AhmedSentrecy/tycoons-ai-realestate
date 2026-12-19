@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { commercialRead, namedProject, projectContext, withPriceWordings } from "../lib/brain/channel.mjs";
+import { commercialRead, namedProject, projectContext, reviewedWindow, withPriceWordings } from "../lib/brain/channel.mjs";
 import { propertyRequest, scopedProperty, selectedTerms } from "../lib/brain/names.mjs";
 import buildRevision from "../site-revision.cjs";
 import { TOOL_DEFINITIONS, MAX_TOOL_RESULTS } from "../../src/lib/mcpToolDefinitions.ts";
@@ -164,8 +164,8 @@ export async function searchProperties(args, options = {}) {
     (!criteria.projectIds.length || criteria.projectIds.includes(unit.project_id)) &&
     scopedProperty(unit, scopes));
   if (scopes.length && !scopedUnits.length) return clarify();
-  const finalize = async rows => {
-    const ready = await withPriceWordings(rows, byId, options.voice);
+  const finalize = async (rows, limits) => {
+    const ready = await withPriceWordings(rows, byId, options.voice, limits);
     // A reviewed alias can be withdrawn or become ambiguous during a payment
     // lookup. The unit price check alone cannot authorize that project match.
     if (scopes.length && JSON.stringify(resolve(await commercialRead("filter"), target?.projectId)) !== JSON.stringify(criteria))
@@ -182,13 +182,37 @@ export async function searchProperties(args, options = {}) {
   const named = target ? {project_match:{requested:requested ?? target.requested,
     name:target.name,developer:target.developer}} : {};
   const result = searchInventory(inventory, requested !== undefined && query === requested ? target.name : criteria.query,
-    "ar-EG", selectedTerms(scopes));
+    "ar-EG", shared ? { ...selectedTerms(scopes), checkPlans:true } : undefined);
   if (result.criteria.clarification) {
     return {
       query, interpreted: result.interpreted, clarification: result.criteria.clarification.question,
       exact_count: 0, alternative_count: 0, returned_count: 0, results: [],
       notice: "Ask the clarification question before quoting any option.",
     };
+  }
+  if (result.criteria.reviewPlans) {
+    const {installmentsYearsMin:years, downPaymentMax:percent, downPaymentCashMax:cash} = result.criteria;
+    // Reuse the same unit, bounded worker pool, payment window and final
+    // price check as details. Never rank on a cached down payment or term.
+    const candidates = [...result.exact,...result.alternatives]
+      .filter(({unit}) => byId.get(unitId(unit)) === unit).slice(0, Math.max(limit,8));
+    const rows = await withPaymentDetails(candidates.map(({unit}) => publicUnit(unit)), byId,
+      options.onCheck, options.maxParallel);
+    const ready = await finalize(rows.filter(row => !stalePaymentSnapshot(row)), {years,percent,cash});
+    const exact = [], alternatives = [];
+    for (const row of ready) {
+      const original = candidates.find(({unit}) => unit === byId.get(row.unit_id));
+      const matches = row.listing_verified === true && Boolean(row.payment_matches?.length);
+      const combined = years !== null && (percent !== null || cash !== null);
+      const display = paymentPlan.describeDecision({...row,
+        reasons:original?.matchReasons ?? [], differences:original?.differences ?? []}, {matches,combined});
+      const match = original?.exact && matches;
+      (match ? exact : alternatives).push({...display,match:match ? "exact" : "alternative"});
+    }
+    const results = [...exact,...alternatives].slice(0,limit);
+    return {...named,query,interpreted:result.interpreted,exact_count:exact.length,alternative_count:alternatives.length,
+      returned_count:results.length,results,
+      notice:"Only checked schedules count. payment_matches positions start at 1 within the stated base or offers. Never mix schedules or claim a monthly estimate applies to a confirmed plan."};
   }
   if (result.criteria.monthlyInstallmentMax !== null) {
     // Validate the shortlist once, before applying the response limit. No price
@@ -209,12 +233,15 @@ export async function searchProperties(args, options = {}) {
     }
     const verified = applyMonthlyChecks({ ...result, alternatives: candidates }, amounts,
       new Set(candidates.map(item => item.unit).filter(unit => !checked.has(unit))));
-    const results = [...verified.exact, ...verified.alternatives].slice(0, limit).map(item => paymentPlan.applyVerifiedPlanMatch({
+    // This path checks the SQL monthly estimate. Linked combinations with
+    // an explicit deposit or term already went through the schedule check.
+    // An estimate by itself is never evidence of an approved plan.
+    const results = [...verified.exact, ...verified.alternatives].slice(0, limit).map(item => ({
       ...checked.get(item.unit),
       match: item.exact ? "exact" : "alternative",
       reasons: item.paymentEstimate ? item.matchReasons.filter(line => !/القسط الشهري/.test(line)) : [],
       differences: item.paymentEstimate ? item.differences.filter(line => !/القسط الشهري/.test(line)) : [],
-    }, result.criteria));
+    }));
     return {
       ...named, query, interpreted: result.interpreted,
       exact_count: results.filter(entry => entry.match === "exact").length,
@@ -255,7 +282,10 @@ export async function searchProperties(args, options = {}) {
     }
     return entry;
   });
-  const checkedPayments = withPayments.map(entry => paymentPlan.applyVerifiedPlanMatch(entry, result.criteria));
+  const checkedPayments = !comparesPayment ? withPayments : withPayments.map(entry =>
+    entry.listing_verified && entry.payment_details?.verified_plans?.length
+      ? paymentPlan.applyVerifiedPlanMatch(entry, result.criteria)
+      : { ...entry, match:"alternative", reasons:[], differences:[] });
   const stale = enriched.filter(stalePaymentSnapshot);
 
   return {
@@ -352,7 +382,8 @@ export async function checkedSelection(ids) {
     if (check.win && !confirmed_payment) {
       throw new ToolInputError("Confirmed payment could not be read. Refresh selection.", "payment_unavailable");
     }
-    return { unit, property: { ...identity, ...context, ...(property.listing_verified ? { listing_verified: true } : {}), data_provenance: check.provenance, payment_details: {
+    return { unit, property: { ...identity, ...context, ...(property[reviewedWindow] ? { [reviewedWindow]:property[reviewedWindow] } : {}),
+      ...(property.listing_verified ? { listing_verified: true } : {}), data_provenance: check.provenance, payment_details: {
       ...(confirmed_payment ? { confirmed_payment } : {}), rough_monthly,
     } } };
   }));

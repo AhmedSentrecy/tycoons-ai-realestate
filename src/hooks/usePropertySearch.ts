@@ -187,7 +187,11 @@ export async function searchInventoryForVoice(
     const details = await currentUnitDetails(selected.unit, signal, brainLinked);
     const payment = details?.checked.quote;
     signal?.throwIfAborted();
-    if (!payment || (brainLinked && !details?.checked.wording)) return { ...empty, instruction: "The unit schedule could not be verified. Do not quote an amount." };
+    const selectedPayment = verifiedPayment(selected);
+    if (!payment || (brainLinked && (!details?.checked.wording || selectedPayment?.kind !== payment.kind ||
+        selectedPayment.spoken !== payment.spoken))) {
+      return { ...empty, instruction: "The unit schedule changed or could not be verified. Repeat the selection before quoting." };
+    }
     return {
       exact_count: 1, alternative_count: 0, options: [{ ...optionPayload(selected), ...details?.checked.wording, payment }],
       instruction: "Use only this unit's verified payment text. Give an estimate only if expressly requested.",
