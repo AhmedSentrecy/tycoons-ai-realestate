@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { adminApi, AdminApiError, type BrainRule, type BrainView } from "../../lib/adminApi";
 import { useAdmin } from "./AdminContext";
-import { BrainRelease, BrainRollback, BrainHistory } from "./BrainRelease";
+import { BrainAuditReport, BrainRelease, BrainRollback, BrainHistory } from "./BrainRelease";
 import BrainCorrections from "./BrainCorrections";
 import BrainPerformanceTab from "./BrainPerformanceTab";
 import { matchRecordedReview, proposalDigest, screenBrainProposal } from "../../lib/brainTrainingReview";
@@ -170,7 +170,7 @@ export default function BrainTab(){
         <Badge tone={r.status==="draft"?"pending":"ok"}>{r.status==="draft"?"مسودة":"نشطة في المصدر"}</Badge>
         <button className="mr-auto font-bold text-teal-800" onClick={()=>setDialog(r)}>{r.status==="draft"?"مراجعة وتعديل":"اقتراح تعديل"}</button></div><p>{r.text_ar}</p></div>)}</>}
     {mode===1&&<Training key={token+":"+channel} token={token} view={view} channel={channel} reload={reload}/>}
-    {mode===2&&<><BrainHistory key={token+channel} channel={channel}/>
+    {mode===2&&<><BrainAuditReport/><BrainHistory key={token+channel} channel={channel}/>
       {!versions.length&&<EmptyState title="لا توجد إصدارات ظاهرة" text="القواعد المشتركة بتظهر ضمن إصدار القناة عند تجهيزه."/>}
       {versions.map(v=><div key={v.version} className={card}><b>الإصدار {v.version} · {v.rules_count} قاعدة</b>
         <p>{v.live?"شغّال":v.approved?"معتمد":"قيد المراجعة"} · {v.passed===true?"اختبار التوصيل ناجح":v.passed===false?"الاختبار فشل":"مفيش نتيجة اختبار مؤكدة"}</p>

@@ -176,6 +176,62 @@ function stamp(value:string) {
     ? date.toLocaleString("ar-EG",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Cairo"}) : "تاريخ غير متاح";
 }
 
+type AuditEvidence={approved:boolean;staticOnly:boolean;passed:boolean;readback:boolean;regressionCases:number|null};
+type AuditItem={sequence:string;channel:keyof typeof adapters;version:number;fromVersion?:number|null;
+  kind?:keyof typeof kinds;current:boolean;changedAt:string|null;actor:string|null;approvedAt:string|null;
+  approvedBy:string|null;fingerprint:string|null;evidence:AuditEvidence};
+type AuditReport={generatedAt:string;scope:"local_review";current:AuditItem[];events:AuditItem[];partial:boolean};
+
+export function BrainAuditReport() {
+  const {token,isOwner}=useAdmin();
+  const [report,setReport]=useState<AuditReport|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [failed,setFailed]=useState(false);
+  if(!isOwner)return null;
+  const read=async()=>{
+    if(busy)return;
+    setBusy(true);setFailed(false);
+    try {
+      const result=await adminApi.brainReview<AuditReport>(token,"release_report",{});
+      if(result.scope!=="local_review"||!Array.isArray(result.current)||!Array.isArray(result.events))throw Error();
+      setReport(result);
+    } catch {setReport(null);setFailed(true);}
+    finally {setBusy(false);}
+  };
+  const download=()=>{
+    if(!report)return;
+    const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:"application/json"}));
+    const link=document.createElement("a");
+    link.href=url;link.download="tycoons-brain-release-report.json";link.click();URL.revokeObjectURL(url);
+  };
+  return <section aria-label="تقرير اعتماد الإصدارات والرجوع" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div><b>تقرير اعتماد الإصدارات والرجوع</b><p className="text-xs text-slate-600">أرقام وبصمات وإيصالات فقط؛ من غير نصوص عملاء أو تدريب أو قواعد.</p></div>
+      <button className={button} disabled={busy} onClick={read}>{busy?"جاري إعداد التقرير…":report?"تحديث التقرير":"إعداد التقرير"}</button>
+    </div>
+    {failed&&<p role="alert">تعذّر إعداد التقرير من سجل التفعيل الحالي.</p>}
+    {report&&<>
+      <p>وقت التقرير بتوقيت القاهرة · {stamp(report.generatedAt)}</p>
+      <div className="grid min-w-0 gap-3 lg:grid-cols-2">{report.current.map(r=><article key={r.channel} className="min-w-0 rounded-xl border p-3">
+        <b>{adapters[r.channel]} · إصدار {r.version} · تفعيل {r.sequence}</b>
+        <p>{r.evidence.approved&&r.evidence.staticOnly&&r.evidence.passed?"إيصال الاعتماد موجود":"إيصال الاعتماد ناقص"} · {r.evidence.readback?"قراءة النسخة مثبتة":"قراءة النسخة غير مسجلة"}</p>
+        <p>{r.approvedAt?"اعتماد "+stamp(r.approvedAt):"وقت الاعتماد غير متاح"}</p>
+        {r.fingerprint?<bdi dir="ltr" className="block break-all font-mono text-xs">{r.fingerprint}</bdi>:<p className="text-amber-900">بصمة غير متاحة</p>}
+      </article>)}</div>
+      <details><summary className="cursor-pointer font-bold">أحدث التفعيلات وعمليات الرجوع · {report.events.length}</summary>
+        {report.events.map(r=><article key={r.channel+"-"+r.sequence} className="my-2 border-t pt-2 text-sm">
+          <b>{adapters[r.channel]} · {r.kind?kinds[r.kind]:"تغيير"} {r.fromVersion!=null?"من "+r.fromVersion+" إلى ":"لإصدار "}{r.version}</b>
+          <p>تفعيل {r.sequence}{r.current?" · الحالي":""}{r.changedAt?" · "+stamp(r.changedAt):""}</p>
+          <p>اعتماد ثابت {r.evidence.staticOnly?"موجود":"غير مسجل"} · اختبار {r.evidence.passed?"ناجح":"غير مثبت"} · حالات منع التكرار {r.evidence.regressionCases??"غير مسجلة"}</p>
+        </article>)}
+        {report.partial&&<p>معروض أحدث ١٠٠ تفعيل فقط.</p>}
+      </details>
+      <button className={button} onClick={download}>تنزيل JSON للمراجعة</button>
+      <p className="text-xs text-slate-600">التقرير من بيئة المراجعة المحلية، ومش إثبات نشر أو وصول رد لعميل.</p>
+    </>}
+  </section>;
+}
+
 export function BrainHistory({channel}:{channel:string}) {
   const {token,isOwner}=useAdmin();
   const [page,show]=useState<EventPage|null>(null);
