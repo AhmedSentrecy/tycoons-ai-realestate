@@ -20,6 +20,7 @@ const labels:Record<string,string>={
   identity:"تعريف غير صحيح بالمساعدة",internal_disclosure:"كشف تعليمات أو أداة داخلية",language:"لغة غير مناسبة للطلب",
   type_known:"سؤال متكرر عن نوع الوحدة",contact_source:"مصدر الرقم غير مثبت",contact_claim:"ادعاء تعديل التواصل",
   declined_call:"اقتراح مكالمة بعد رفضها",
+  discovery_question:"سؤال مفتوح محتاج تحديد المنطقة أو النوع قبل البحث",
   clarification_required:"المساحة أو الميزانية غير محسومة",
   withdrawn_fact:"تكرار معلومة مسحوبة أو غير مؤكدة",
   fact_scope:"المعلومة تخص مطور أو مشروع أو مرحلة مختلفة، أو الاختيار غير واضح",
