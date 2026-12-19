@@ -38,20 +38,39 @@ export async function commercialRead(channel="website",projectId=null) {
 // The MCP remains responsible for reading and validating the current record.
 export async function withPriceWording(property) {
   if (!process.env.TYCOONS_BRAIN_URL || !property?.listing_verified) return property
+  const {unit_id,starting_price_egp,availability,listing_verified,data_provenance}=property
+  const {wording,unit_id:returned}=await verify({unit_id,starting_price_egp,availability,listing_verified,data_provenance})
+  if(returned!==unit_id || !wording?.price || !wording?.dated)throw Error('Wrong price scope')
+  return {...property,price_wording:wording}
+}
+
+async function verify(input) {
   const url = new URL(process.env.TYCOONS_BRAIN_URL)
   if (url.search || url.hash || url.username || url.password ||
       !(url.protocol==='https:' || (url.protocol==='http:' && url.hostname==='127.0.0.1')))
     throw Error('Invalid Brain URL')
   url.searchParams.set('channel','website')
-  const {unit_id,starting_price_egp,availability,listing_verified,data_provenance}=property
   const res=await fetch(url,{method:'POST',cache:'no-store',redirect:'error',
     signal:AbortSignal.timeout(2500),
     headers:{'X-Brain-Key':process.env.BRAIN_KEY_WEBSITE,'Content-Type':'application/json'},
-    body:JSON.stringify({unit_id,starting_price_egp,availability,listing_verified,data_provenance})})
-  if(!res.ok)throw Error('Price wording unavailable')
-  const {wording,unit_id:returned}=await res.json()
-  if(returned!==unit_id || !wording?.price || !wording?.dated)throw Error('Wrong price scope')
-  return {...property,price_wording:wording}
+    body:JSON.stringify(input)})
+  if(!res.ok)throw Error('Brain verification unavailable')
+  return res.json()
+}
+
+// The Brain attests to this exact source observation. A new quote cannot
+// be paired with a previous RPC result, even if its public unit id survived.
+export async function verifyPaymentWindow(unitId,raw) {
+  const win=raw?.payment_window
+  if(!win?.base?.length)return raw
+  const fingerprint=digest([raw.inputs?.price,win])
+  const check=await verify({action:'verify_window',unitId,fingerprint})
+  if(check?.fingerprint!==fingerprint || !Array.isArray(check.base) || !Array.isArray(check.offers) ||
+    check.base.length!==win.base.length || check.offers.length!==win.offers?.length ||
+    !check.base.every(row=>row?.confirmed_at))throw Error('Unverified plan')
+  const base=win.base.map((row,i)=>({...row,evidence:check.base[i]}))
+  const offers=win.offers.flatMap((row,i)=>check.offers[i]?.confirmed_at?[{...row,evidence:check.offers[i]}]:[])
+  return {...raw,payment_window:{...win,base,offers},offerReview:offers.length!==win.offers.length}
 }
 
 export async function projectFacts(unit) {

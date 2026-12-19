@@ -8,6 +8,10 @@ const options={
   correct_fact:"تصحيح معلومة موثقة",hold_fact:"تعليق معلومة للمراجعة"
 };
 const labels:Record<string,string>={
+  coverage:"الوحدات المتأثرة",matched:"مطابقة",excluded:"مستثناة",missing:"بيانات ناقصة",unknown:"نطاق غير محدد",
+  phase:"المرحلة",delivery_text:"الاستلام",unit_types:"الأنواع",source_ref:"مرجع الدليل",years:"سنوات السداد",
+  valid_from:"سارية من",method:"الطريقة",down_payment_pct:"المقدم الأول ٪",installments:"أقساط",
+  deposit:"مقدم",deferred:"دفعة لاحقة",pct:"النسبة ٪",due_month:"الشهر من التعاقد",
   id:"المعرّف",project_name:"المشروع",unit_type:"النوع",price:"السعر بالجنيه",status:"الحالة",plan:"الخطة",schedule:"الدفعات",
   price_valid_until:"السعر صالح حتى",price_source_type:"مصدر السعر",sourceType:"المصدر",price_source_date:"تاريخ المصدر",sourceDate:"تاريخ المصدر",
   name:"الاسم",alias:"الاسم البديل",spoken:"النطق",details:"التفاصيل",position:"الترتيب",source_type:"المصدر",confirmed_at:"تاريخ التأكيد",
@@ -20,7 +24,7 @@ type Plan={id:string;label:string|null;status:string};
 type Fact={id:string;kind:string|null;project_name:string|null;developer:string|null;statement_ar:string;
   source_type:string;source_date:string|null;valid_until:string|null;status:string;visibility:string};
 type Action=keyof typeof options;
-type Preview={fingerprint:string;before:Record<string,unknown>;after:Record<string,unknown>};
+type Preview={blocked?:boolean;fingerprint:string;before:Record<string,unknown>;after:Record<string,unknown>};
 const button="rounded-xl bg-[#102435] px-4 py-2 text-sm font-bold text-white disabled:opacity-40";
 function Values({rows}:{rows:Record<string,unknown>}) {
   return <dl className="break-words text-sm">
@@ -87,13 +91,13 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
   const ready=factAction?fact&&(action==="hold_fact"?fact.status==="active":
     fact.source_type==="owner"&&statement?.trim()&&sourceDate&&(!fact.valid_until||validUntil)):naming?item&&name?.trim():unitId&&(pricing?Number(price)>0&&sourceType&&sourceDate:planId);
   const submit=async()=>{
-    if(!ready||busy)return;
+    if(!ready||busy||preview?.blocked)return;
     setBusy(true);setError("");
     try {
       if(!preview)setPreview(await adminApi.brainReview<Preview>(token,"inspect",input));
       else {
-        await adminApi.brainReview(token,"apply",input,{approved:true,fingerprint:preview.fingerprint});
-        notify("اتحفظ التغيير في المصدر المحلي");reload();
+        const result=await adminApi.brainReview<{run?:string}>(token,"apply",input,{approved:true,fingerprint:preview.fingerprint});
+        notify("اتحفظ التغيير في المصدر المحلي"+(result.run?" · مرجع المزامنة "+result.run:""));reload();
       }
     } catch {setPreview(null);setError("تعذّر تأكيد التغيير. راجع المصدر والنطاق والتاريخ وحدّث البيانات.");}
     finally {setBusy(false);}
@@ -165,8 +169,9 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
       <section className="min-w-0 rounded-lg bg-slate-50 p-3"><b>قبل</b><Values rows={preview.before}/></section>
       <section className="min-w-0 rounded-lg bg-teal-50 p-3"><b>بعد</b><Values rows={preview.after}/></section>
     </div>}
+    {preview?.blocked&&<p role="alert" className="my-2 text-amber-900">التأكيد متوقف. راجع نطاق الخطة والوحدات الناقصة أو المتعارضة قبل المزامنة.</p>}
     {error&&<p role="alert" className="my-2 text-red-700">{error}</p>}
-    <div className="mt-4"><button type="button" className={button} disabled={!ready||busy} onClick={submit}>
+    <div className="mt-4"><button type="button" className={button} disabled={!ready||busy||preview?.blocked} onClick={submit}>
       {busy?"جاري التحقق…":preview?"تأكيد التغيير محليًا":"مراجعة التغيير"}</button></div>
     <Evidence token={token}/>
   </section>;

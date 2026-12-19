@@ -22,7 +22,12 @@ begin
     where id=p_item and status='pending' and updated_at=p_stamp for update;
   if item.original->'verified'->>'message_id' is distinct from item.message_id
      or (item.original->'verified'->>'starting_price')::numeric is distinct from item.starting_price
-     or (item.original->'verified'->>'project_id')::uuid is distinct from item.project_id then
+     or (item.original->'verified'->>'project_id')::uuid is distinct from item.project_id
+     or exists (
+       select 1 from unnest(array['project_name','developer','phase','unit_type','bedrooms_text','area_sqm',
+         'down_payment_text','installments_text','delivery_text','finishing','payment_plans']) as f
+       where (item.original->'verified'->f) is distinct from (to_jsonb(item)->f)
+     ) then
     raise exception 'reading changed';
   end if;
   perform 1 from public.wa_message_log m join public.wa_groups g on g.group_id=m.group_id
@@ -48,6 +53,13 @@ begin
     target := (op->>'id')::uuid;
     select * into strict prior from public.units where id=target and project_id=item.project_id
       and last_updated_at=p_expected for update;
+    -- Locking the timestamp alone misses a concurrent relabel by a legacy
+    -- writer. Recheck physical identity inside the same transaction.
+    if prior.availability_status is distinct from 'available' or prior.area_sqm is distinct from item.area_sqm or
+       exists (select 1 from unnest(array['phase','unit_type','bedrooms_text','delivery_text','developer']) as f
+          where lower(trim(to_jsonb(prior)->>f)) is distinct from lower(trim(to_jsonb(item)->>f))) then
+      raise exception 'unit scope changed';
+    end if;
     if vals ?| array['project_id','project_name','developer'] or
        prior.price_source_date>evidence or prior.price_confirmed_at>p_sent or
        prior.price_valid_until is not null or

@@ -41,14 +41,23 @@ async function fetchPaymentWindow(unitId, fetchImpl = fetch) {
 
 // The server RPC reuses unit_payment_now in the same snapshot. Never return
 // its raw window, internal IDs or consistency fields to a public caller.
+async function readSnapshot(id, fetchImpl) {
+  const raw = await readWindow(id, fetchImpl, "unit_rough_monthly");
+  if (!process.env.TYCOONS_BRAIN_URL && !process.env.BRAIN_KEY_WEBSITE) return raw;
+  try {
+    const { verifyPaymentWindow } = await import("../lib/brain/channel.mjs");
+    return await verifyPaymentWindow(id, raw);
+  } catch { return null; }
+}
+
 async function fetchMcpPayment(unit, fetchImpl = fetch) {
-  return checkedSnapshot(unit, await readWindow(unit?.id, fetchImpl, "unit_rough_monthly"));
+  return checkedSnapshot(unit, await readSnapshot(unit?.id, fetchImpl));
 }
 
 // React detail pages already address the real UUID. Reuse the exact MCP
 // snapshot check and expose only the verified listing projection.
 async function readUnitPage(unitId, fetchImpl = fetch) {
-  const raw = await readWindow(unitId, fetchImpl, "unit_rough_monthly");
+  const raw = await readSnapshot(unitId, fetchImpl);
   if (!raw?.inputs) return null;
   const { price, down_payment, installments } = raw.inputs;
   const checked = checkedSnapshot({ starting_price: price, down_payment_text: down_payment, installments_text: installments }, raw);
@@ -72,6 +81,7 @@ function priceProvenance(value) {
 function checkedSnapshot(unit, raw) {
   if (!raw) return null;
   const win = publicWindow(raw.payment_window);
+  if (win && raw.offerReview) win.offerReview = true;
   const blocked = (reason) => ({ status: "no_estimate", reason, monthly_egp: null, spoken: null });
   // The first payment in confirmed speech also depends on today's price.
   // A cached listing must never carry a figure computed on a different price.
