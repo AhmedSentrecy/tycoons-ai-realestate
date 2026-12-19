@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { notifyEvidenceChange } from "@/lib/evidenceRefresh";
 import { adminApi, type AdminProject, type AdminUnit } from "../../lib/adminApi";
 import { useAdmin } from "./AdminContext";
 import { inputClass } from "./ui";
@@ -113,6 +114,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
       if(!preview)setPreview(await adminApi.brainReview<Preview>(token,"inspect",input));
       else {
         const result=await adminApi.brainReview<{run?:string}>(token,"apply",input,{approved:true,fingerprint:preview.fingerprint});
+        notifyEvidenceChange();
         notify("اتحفظ التغيير في المصدر المحلي"+(result.run?" · مرجع المزامنة "+result.run:""));reload();
       }
     } catch {setPreview(null);setError("تعذّر تأكيد التغيير. راجع المصدر والنطاق والتاريخ وحدّث البيانات.");}
@@ -270,3 +272,4 @@ function Evidence({token}:{token:string}) {
     </>}
   </section>;
 }
+

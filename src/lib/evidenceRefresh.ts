@@ -7,6 +7,8 @@ const readers = new Set<() => void>();
 let timer: number | undefined;
 let day = "";
 let generation = 0;
+const signalName = "tycoons-evidence-v1";
+let broadcast: BroadcastChannel | undefined;
 export const evidenceGeneration = () => generation;
 
 function reset() {
@@ -42,6 +44,11 @@ export function watchEvidence(recheck: () => void): () => void {
     schedule();
     window.addEventListener("pageshow", wake);
     document.addEventListener("visibilitychange", wake);
+    window.addEventListener(signalName, reset);
+    if (typeof BroadcastChannel !== "undefined") {
+      broadcast = new BroadcastChannel(signalName);
+      broadcast.onmessage = event => { if (event.data === "changed") reset(); };
+    }
   }
   return () => {
     readers.delete(recheck);
@@ -49,5 +56,22 @@ export function watchEvidence(recheck: () => void): () => void {
     window.clearTimeout(timer);
     window.removeEventListener("pageshow", wake);
     document.removeEventListener("visibilitychange", wake);
+    window.removeEventListener(signalName, reset);
+    broadcast?.close();
+    broadcast = undefined;
   };
 }
+
+export function notifyEvidenceChange() {
+  if (!brainLinked || typeof window === "undefined") return;
+  window.dispatchEvent(new Event(signalName));
+  if (typeof BroadcastChannel === "undefined") return;
+  if (broadcast) {
+    broadcast.postMessage("changed");
+    return;
+  }
+  const message = new BroadcastChannel(signalName);
+  message.postMessage("changed");
+  message.close();
+}
+
