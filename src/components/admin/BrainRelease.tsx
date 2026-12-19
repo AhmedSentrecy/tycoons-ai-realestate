@@ -124,7 +124,35 @@ type Recovery = {
   id:string;batch:string;rule:string;before:string;after:string|null;
   impact:{channel:string;from:number;to:number;sequence:number;approvedBy:string;approvedAt:string}[];
 };
+type Receipt={
+  readback:true;
+  replay:null|{blockedBefore:boolean;blockedAfter:true;correctedAfter:true};
+  application:null|{channel:"call"|"whatsapp";baseVersion:number;version:number;before:string;after:string;
+    backendBefore?:string;backendAfter?:string};
+};
+
+function LocalChecks({checks}:{checks:Receipt|null}) {
+  if(!checks)return <p className="text-slate-600">تفاصيل تجربة النسخة غير مسجّلة</p>;
+  const {application:app,replay}=checks;
+  return <div className="mt-2 space-y-1 rounded-xl bg-slate-50 p-3">
+    <b>نتيجة التجربة عند اعتماد النسخة</b>
+    <p>اتحققنا من قراءة نص الإصدار من قاعدة المراجعة.</p>
+    {replay?<p>{replay.blockedBefore?"الخطأ كان محجوب قبل التجربة":"الخطأ مرّ قبل التجربة"}، وبعدها اتحجب ومرّ التصحيح.</p>
+      :<p>مفيش مثال تصحيح جديد اتجرّب مع الإصدار ده.</p>}
+    {app?<div>
+      <p>اتقارنت مدخلات {app.channel==="call"?"جلسة سارة والرد الخلفي":"واتساب"} بين إصدار {app.baseVersion} وإصدار {app.version}.</p>
+      <details className="text-xs text-slate-700">
+        <summary className="cursor-pointer py-2 font-bold">بصمات المدخلات قبل وبعد</summary>
+        {([["قبل",app.before],["بعد",app.after],["الخلفية قبل",app.backendBefore],["الخلفية بعد",app.backendAfter]] as const)
+          .map(([label,value])=>value?<p key={label}>{label}<bdi className="block break-all font-mono" dir="ltr">{value}</bdi></p>:null)}
+      </details>
+    </div>:<p>مفيش مقارنة مسجّلة لمدخلات التطبيق.</p>}
+    <p className="text-xs text-slate-600">التجربة محلية. جودة الرد الفعلي ووصوله للعميل ما اتقاسوش هنا.</p>
+  </div>;
+}
+
 type EventItem={
+  checks:Receipt|null;
   sequence:string;previous:number|null;version:number;rule:string|null;actor:string|null;
   approvedAt:string|null;approvedBy:string|null;changedAt:string|null;fingerprint:string|null;
   kind:"activate"|"rollback"|"first"|"switch";current:boolean;cases:number|null;
@@ -171,6 +199,7 @@ export function BrainHistory({channel}:{channel:string}) {
           <p className="break-all">نفّذ التغيير <bdi>{e.actor||"غير مسجل"}</bdi>{e.changedAt&&" · "+stamp(e.changedAt)}</p>
           <p className="break-all">اعتمد النسخة <bdi>{e.approvedBy||"غير مسجل"}</bdi>{e.approvedAt&&" · "+stamp(e.approvedAt)}</p>
           {e.cases!==null&&<p>أمثلة منع التكرار في النسخة · {e.cases}</p>}
+          <LocalChecks checks={e.checks}/>
           {e.fingerprint?<p>بصمة النسخة <bdi className="block break-all font-mono text-xs">{e.fingerprint}</bdi></p>:<p>بصمة غير متاحة</p>}
         </details>
       </article>)}
