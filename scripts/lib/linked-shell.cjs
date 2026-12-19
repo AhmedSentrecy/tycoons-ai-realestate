@@ -1,7 +1,7 @@
 "use strict";
 // Stored HTML cannot attest prices, forecasts, sales terms or office details.
 // Leave canonical links, the root mount and navigation in place.
-const { linked } = require("../../netlify/lib/brain/enabled.cjs");
+const { linked, organization } = require("../../netlify/lib/brain/enabled.cjs");
 function homeShell(html) {
   if (!linked()) return html;
   return html
@@ -11,8 +11,7 @@ function homeShell(html) {
       const entry = JSON.parse(json);
       if (entry["@type"] === "FAQPage") return "";
       if (entry["@id"] !== "https://tycoons-inv.com/#organization") return full;
-      for (const field of ["address", "telephone", "contactPoint"]) delete entry[field];
-      return '<script type="application/ld+json">' + JSON.stringify(entry) + '</script>';
+      return '<script type="application/ld+json">' + JSON.stringify(organization(entry)) + '</script>';
     });
 }
 module.exports = { homeShell, linked };

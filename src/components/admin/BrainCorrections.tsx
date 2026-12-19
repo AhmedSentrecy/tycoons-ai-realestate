@@ -9,7 +9,7 @@ const options={
   add_fact:"إضافة معلومة من المالك",correct_fact:"تصحيح معلومة موثقة",hold_fact:"تعليق معلومة للمراجعة"
 };
 const labels:Record<string,string>={
-  project_id:"معرّف المشروع",phase_id:"معرّف المرحلة",existing:"سجلات حالية",scope:"النطاق",company:"تايكونز",project:"المشروع",
+  project_id:"معرّف المشروع",phase_id:"معرّف المرحلة",existing:"سجلات حالية",scope:"النطاق",company:"تايكونز",company_faq:"سؤال عام عن تايكونز على الموقع",project:"المشروع",
   coverage:"الوحدات المتأثرة",matched:"مطابقة",excluded:"مستثناة",missing:"بيانات ناقصة",unknown:"نطاق غير محدد",
   phase:"المرحلة",delivery_text:"الاستلام",unit_types:"الأنواع",source_ref:"مرجع الدليل",years:"سنوات السداد",
   valid_from:"سارية من",method:"الطريقة",down_payment_pct:"المقدم الأول ٪",installments:"أقساط",
@@ -136,7 +136,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
         <label>نطاق المعلومة<select value={scope||""} className={inputClass}
           onChange={e=>{setPhases([]);change({scope:e.target.value});}}>
           <option value="">اختار النطاق</option>
-          {["company","developer","project","phase"].map(k=><option key={k} value={k}>{labels[k]}</option>)}
+          {["company","developer","project","phase","company_faq"].map(k=><option key={k} value={k}>{labels[k]}</option>)}
         </select></label>
         {scope==="developer"&&<label>المطوّر<select className={inputClass} value={developer||""}
           onChange={e=>change({...fields,developer:e.target.value})}>
@@ -154,8 +154,9 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
           <option value="">اختار المرحلة المعتمدة</option>
           {phases.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
         </select></label>}
-        <label>موضوع المعلومة<input maxLength={48} className={inputClass} value={topic||""}
-          placeholder="مثال · بوابة الدخول" onChange={e=>change({...fields,topic:e.target.value})}/></label>
+        {scope==="company_faq"&&<p className="sm:col-span-2 text-amber-900">بعد الاعتماد هيظهر السؤال والإجابة على الموقع وفي معلومات القنوات. اكتب سؤال بالعربي من غير علامة استفهام. ما تكتبش بيانات شخصية أو شروط بيع هنا.</p>}
+        <label>{scope==="company_faq"?"السؤال العام":"موضوع المعلومة"}<input maxLength={48} className={inputClass} value={topic||""}
+          placeholder={scope==="company_faq"?"مثال · فين مكتب الاستقبال":"مثال · بوابة الدخول"} onChange={e=>change({...fields,topic:e.target.value})}/></label>
         <label className="sm:col-span-2">النص المعتمد<textarea className={inputClass} maxLength={160}
           value={statement||""} onChange={e=>change({...fields,statement:e.target.value})}/></label>
         <label>تاريخ المصدر<input type="date" className={inputClass} value={sourceDate||""}
@@ -244,6 +245,9 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
         </select></label>}
       </>}
     </fieldset>
+    {preview&&!preview.blocked&&String(preview.before.kind||preview.after.kind||"").startsWith("company.faq.")&&
+      <p className="rounded bg-amber-50 p-2 text-amber-950">{action==="hold_fact"?
+        "التعليق هيشيل الإجابة من الموقع ومن قراءات القنوات.":"التأكيد هيعرض الإجابة في أسئلة الموقع العامة وفي معلومات القنوات."}</p>}
     {preview&&<div className="my-3 grid gap-3 sm:grid-cols-2">
       <section className="min-w-0 rounded-lg bg-slate-50 p-3"><b>قبل</b><Values rows={preview.before}/></section>
       <section className="min-w-0 rounded-lg bg-teal-50 p-3"><b>بعد</b><Values rows={preview.after}/></section>

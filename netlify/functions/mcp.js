@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { commercialRead, namedProject, projectContext, projectPage, reviewedWindow, withPriceWordings } from "../lib/brain/channel.mjs";
+import { commercialRead, companyFaq, namedProject, projectContext, projectPage, reviewedWindow, withPriceWordings } from "../lib/brain/channel.mjs";
 import { propertyRequest, scopedProperty, selectedTerms } from "../lib/brain/names.mjs";
 import buildRevision from "../site-revision.cjs";
 import { TOOL_DEFINITIONS, MAX_TOOL_RESULTS } from "../../src/lib/mcpToolDefinitions.ts";
@@ -304,6 +304,11 @@ export async function searchProperties(args, options = {}) {
 
 async function getPropertyDetails(args, options = {}) {
   const input = requireObject(args);
+  if (Object.hasOwn(input, "company_faq")) {
+    if (!process.env.TYCOONS_BRAIN_URL || input.company_faq !== true || Object.keys(input).length !== 1)
+      throw new ToolInputError("Request the public company FAQ separately");
+    return companyFaq();
+  }
   if (Object.hasOwn(input, "project_slug")) {
     if (!process.env.TYCOONS_BRAIN_URL || Object.keys(input).length !== 1 ||
         typeof input.project_slug !== "string" || input.project_slug.length > 160)

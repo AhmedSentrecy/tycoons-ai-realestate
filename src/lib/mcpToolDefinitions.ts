@@ -60,7 +60,7 @@ export const TOOL_DEFINITIONS = [
     name: "get_property_details",
     title: "Get property details",
     description: brainLinked
-      ? "Use one current unit_id for verified unit details and payment text, or one exact project_slug for reviewed project facts only. Project facts are independent of unit availability."
+      ? "Use one current unit_id for verified unit details and payment text, or one exact project_slug for reviewed project facts only. Use company_faq alone for reviewed public company answers. Neither confirms unit availability."
       : "Get the current public details for one Tycoons inventory unit using a current unit_id from search_properties. If the ID is ambiguous, follow the clarification notice and never quote terms. Includes payment_details (confirmed_payment = the confirmed base plan and running offer of this very unit, which beats every other payment text, and then older offers and plans of the project are left out; otherwise live developer offer, project payment plan, reviewed updates). Only if asked for an estimate without confirmed terms or a written instalment, use payment_details.rough_monthly.spoken verbatim when status is ok. Never calculate a missing estimate. Also includes the full project_expert card (payment plans, available units, rent ranges, yield on amount paid until handover, resale, developer facts) when available.",
     inputSchema: {
       type: "object",
@@ -70,9 +70,9 @@ export const TOOL_DEFINITIONS = [
           type: "string",
           pattern: "^unit_[a-f0-9]{16}$",
         },
-        ...(brainLinked ? {project_slug: {type: "string", minLength: 1, maxLength: 160}} : {}),
+        ...(brainLinked ? {company_faq: {type:"boolean", const:true}, project_slug: {type: "string", minLength: 1, maxLength: 160}} : {}),
       },
-      ...(brainLinked ? {oneOf: [{required: ["unit_id"]}, {required: ["project_slug"]}]} : {required: ["unit_id"]}),
+      ...(brainLinked ? {oneOf: [{required: ["unit_id"]}, {required: ["project_slug"]}, {required: ["company_faq"]}]} : {required: ["unit_id"]}),
     },
     annotations: {
       readOnlyHint: true,

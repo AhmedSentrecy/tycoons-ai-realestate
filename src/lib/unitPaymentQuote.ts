@@ -6,7 +6,7 @@ import { listingTermsDigest, observationDigest } from "@/lib/listingTerms";
 export type UnitPaymentQuote = { kind: "confirmed" | "estimate"; spoken: string };
 export type PriceWording = {price_spoken: string; price_date_spoken: string; first_presentation?: string; project_spoken?: string; developer_spoken?: string; phase_spoken?: string};
 type Check = { quote: UnitPaymentQuote | null; monthly: number | null; wording?: PriceWording };
-type Payload = { property?: unknown; project?: unknown; query?: string; results?: { unit_id?: string }[];
+type Payload = { answers?: unknown; property?: unknown; project?: unknown; query?: string; results?: { unit_id?: string }[];
   exact_count?: number; alternative_count?: number; returned_count?: number;
   project_match?: { name?: string; developer?: string }; interpreted?: string; clarification?: string };
 
@@ -21,7 +21,7 @@ function eligible(unit: InventoryUnit) {
 }
 
 export async function paymentRequest(name: "search_properties" | "get_property_details",
-  args: { unit_id: string } | { project_slug: string } | { query: string; limit: 8 | 10 }, signal?: AbortSignal, voice = false): Promise<Payload | null> {
+  args: { company_faq: true } | { unit_id: string } | { project_slug: string } | { query: string; limit: 8 | 10 }, signal?: AbortSignal, voice = false): Promise<Payload | null> {
   if (signal?.aborted || !evidenceAvailable()) return null;
   const generation = evidenceGeneration();
   try {

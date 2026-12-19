@@ -926,7 +926,7 @@ ${alternate ? `<link rel="alternate" hreflang="ar-EG" href="${escapeHtml(ar ? ca
 <meta property="og:url" content="${escapeHtml(canonical)}"><meta property="og:locale" content="${ar ? "ar_EG" : "en_US"}">
 ${image ? `<meta property="og:image" content="${escapeHtml(image)}">` : ""}
 <meta name="twitter:card" content="${image ? "summary_large_image" : "summary"}">
-${[organizationSchema(), ...schemas]
+${[require("../lib/brain/enabled.cjs").organization(organizationSchema()), ...schemas]
   .map((schema) => `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", ...schema }).replace(/</g, "\\u003c")}</script>`)
   .join("")}
 ${String(body).includes('class="dhero"') ? '<link rel="preload" as="image" href="/images/hero-bg.webp" fetchpriority="high">' : ""}<link rel="preload" href="/fonts/alexandria-arabic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -1332,7 +1332,7 @@ ${facts.ready.length ? block("ready", "فين ألاقي استلام فوري؟
 </div>`;
 }
 function homeFaqHtml(faq) {
-  return `<section class="hfaq" aria-labelledby="hfaq-h"><h2 id="hfaq-h">أسئلة شائعة عن الشراء من المطور</h2>${faq.map(([q, a]) => `<div class="fq"><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></div>`).join("")}<p class="note"><a href="/faq">كل الأسئلة الشائعة ←</a></p></section>`;
+  return `<section class="hfaq" aria-labelledby="hfaq-h"><h2 id="hfaq-h">${brainPages.linked() ? "أسئلة عن تايكونز" : "أسئلة شائعة عن الشراء من المطور"}</h2>${faq.map(([q, a]) => `<div class="fq"><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></div>`).join("")}<p class="note"><a href="/faq">كل الأسئلة الشائعة ←</a></p></section>`;
 }
 function homeGuideStyles() {
   return `.dhero .byline{margin:10px 0 0;color:#d8c9a8;font-size:13px}.dhero .byline a{color:#fff}
@@ -1342,7 +1342,8 @@ function homeGuideStyles() {
 @media(max-width:620px){.keys ul{grid-template-columns:1fr}.qa h2{font-size:20px}.hfaq h2{font-size:22px}}`;
 }
 
-function renderDirectory(allProjects, lang, articles = []) {
+function renderDirectory(allProjects, lang, articles = [], answers = []) {
+  const verified = brainPages.linked();
   const ar = lang === "ar";
   const path = ar ? "/ar/" : "/en/directory/";
   const alternatePath = ar ? "/en/directory/" : "/ar/";
@@ -1381,7 +1382,7 @@ function renderDirectory(allProjects, lang, articles = []) {
   // Arabic buyer guide (answer paragraph, takeaways, Q&A sections, area table, FAQ).
   const facts = ar ? inventoryFacts(listedProjects) : null;
   const rows = ar ? areaRows(areaList) : [];
-  const faq = ar ? homeFaq(facts) : [];
+  const faq = verified ? brainPages.checkedAnswers(answers) : ar ? homeFaq(facts) : [];
 
   // Projects: every listed project is in the HTML (crawlable); CSS-only filters and "show all".
   const sorted = interleaveByDeveloper(listedProjects);
@@ -1412,20 +1413,20 @@ function renderDirectory(allProjects, lang, articles = []) {
   const title = ar
     ? `أسعار الكمبوندات في مصر 2026 — ${projectsAr(listedProjects.length)} بالتقسيط | Tycoons`
     : `Egypt Property Projects 2026 — ${listedProjects.length} Projects with Prices | Tycoons`;
-  const homePlan = ar && facts && facts.minDown !== null && facts.maxYears ? `: مقدم من ${facts.minDown}% وتقسيط لحد ${yearsAr(facts.maxYears)}` : "";
+  const homePlan = !verified && ar && facts && facts.minDown !== null && facts.maxYears ? `: مقدم من ${facts.minDown}% وتقسيط لحد ${yearsAr(facts.maxYears)}` : "";
   const description = ar
     ? `أسعار ${listedProjects.length} كمبوند ومشروع عقاري 2026 من ${developerGroups(listedProjects).length} مطور في التجمع الخامس والشيخ زايد والساحل الشمالي ومستقبل سيتي${homePlan}. قارن السعر وسعر المتر والاستلام.`
     : `Compare ${listedProjects.length} projects and ${unitCount} units in New Cairo, North Coast, Sheikh Zayed and Mostakbal City: prices, payment plans and delivery.`;
   const body = `<style>${directoryStyles()}${ar ? homeGuideStyles() : ""}${filterCss}</style>
-<section class="dhero"><div class="dwrap"><p class="crumbs"><a href="${ar ? "/" : "/en/"}">${ar ? "الرئيسية" : "Home"}</a> ‹ ${ar ? "دليل المشاريع" : "Project directory"}</p>
+${verified ? "<main>" : ""}<section class="dhero"><div class="dwrap"><p class="crumbs"><a href="${ar ? "/" : "/en/"}">${ar ? "الرئيسية" : "Home"}</a> ‹ ${ar ? "دليل المشاريع" : "Project directory"}</p>
 <h1>${ar ? "دليل الكمبوندات والمشاريع العقارية في مصر 2026" : "Egypt property project directory 2026"}</h1>
-<p class="lead">${ar ? escapeHtml(homeAnswer(listedProjects.length, unitCount, devList.length, facts)) : `Compare ${listedProjects.length} projects from Egypt's leading developers by updated price, size, payment plan and delivery — straight from developer inventory.`}</p>
-${ar ? `<p class="byline">كتبه وراجعه: <a href="${AUTHOR_PATH}" rel="author">أحمد محمود</a> — خبرة 11 سنة في السوق العقاري المصري${lastUpdated ? ` · آخر تحديث: ${escapeHtml(formatDate(lastUpdated, "ar"))}` : ""}</p>` : ""}
+<p class="lead">${verified ? (ar ? "اختار المشروع لمراجعة تفاصيل الوحدات وخطط السداد الحالية." : "Open a project for current unit and payment details.") : ar ? escapeHtml(homeAnswer(listedProjects.length, unitCount, devList.length, facts)) : `Compare ${listedProjects.length} projects from Egypt's leading developers by updated price, size, payment plan and delivery — straight from developer inventory.`}</p>
+${ar && !verified ? `<p class="byline">كتبه وراجعه: <a href="${AUTHOR_PATH}" rel="author">أحمد محمود</a> — خبرة 11 سنة في السوق العقاري المصري${lastUpdated ? ` · آخر تحديث: ${escapeHtml(formatDate(lastUpdated, "ar"))}` : ""}</p>` : ""}
 ${ar ? voiceBox() : ""}${searchMount(lang)}
 <div class="stats"><div><b>${listedProjects.length}</b><span>${ar ? "مشروع متاح" : "projects"}</span></div><div><b>${new Intl.NumberFormat("en-EG").format(unitCount)}</b><span>${ar ? "وحدة محدّثة" : "units"}</span></div><div><b>${devList.length}</b><span>${ar ? "مطور عقاري" : "developers"}</span></div>${lastUpdated ? `<div><b>${escapeHtml(formatDate(lastUpdated, lang))}</b><span>${ar ? "آخر تحديث للأسعار" : "last price update"}</span></div>` : ""}</div>
 </div></section>
-<main class="dmain">
-${ar ? homeTakeaways(listedProjects.length, unitCount, facts, rows) : ""}
+<${verified ? "div" : "main"} class="dmain">
+${ar && !verified ? homeTakeaways(listedProjects.length, unitCount, facts, rows) : ""}
 <div class="sh" id="areas"><div><h2>${ar ? "استكشف حسب المنطقة" : "Explore by area"}</h2><p>${ar ? "أسعار البداية من الوحدات المتاحة حاليًا" : "Starting prices from currently available units"}</p></div></div>
 <div class="areas">${areaCards}</div>
 ${otherAreaChips.length ? `<div class="chips"><span class="chip">${ar ? "مناطق تانية:" : "Other areas:"}</span>${[...otherAreas.entries()].filter(([, name]) => name).filter(([, name], i, list) => list.findIndex(([, n]) => n === name) === i).slice(0, 10).map(([slug, name]) => `<a class="chip" href="/${lang}/areas/${escapeHtml(slug)}">${escapeHtml(name)}</a>`).join("")}</div>` : ""}
@@ -1435,13 +1436,13 @@ ${devList.length > 14 ? `<div class="showall"><label class="more" for="all-devs"
 <section class="dproj" aria-labelledby="projects-h"><div class="sh"><div><h2 id="projects-h">${ar ? "المشاريع المتاحة" : "Available projects"}</h2><p>${ar ? "اختار فلتر عشان تضيّق النتايج" : "Pick a filter to narrow the list"}</p></div></div>
 ${filterBar}<input type="checkbox" id="show-all" hidden><div class="pgrid lim">${projectCards}</div>
 <div class="showall"><label class="more" for="show-all">${ar ? `اعرض كل المشاريع (${listedProjects.length})` : `Show all projects (${listedProjects.length})`}</label></div></section>
-${ar ? homeBuyerGuide(facts, rows) : ""}
-${ar ? homeFaqHtml(faq) : ""}
-${directoryDevelopersGuide(devList, lang)}
-${directoryAbout(ar, listedProjects.length, unitCount, devList.length)}
+${ar && !verified ? homeBuyerGuide(facts, rows) : ""}
+${ar && faq.length ? homeFaqHtml(faq) : ""}
+${verified ? "" : directoryDevelopersGuide(devList, lang)}
+${verified ? "" : directoryAbout(ar, listedProjects.length, unitCount, devList.length)}
 <div class="sh"><div><h2>${ar ? "أدلة تساعدك تقرر" : "Guides to help you decide"}</h2></div><a class="more" href="${ar ? "/guides/" : "/en/guides/"}">${ar ? "كل الأدلة ←" : "All guides →"}</a></div>
 <div class="guides3">${guideCards}</div>
-</main>
+${verified ? "</div>" : ""}</main>
 <div class="band"><div class="dwrap"><div><h2>${ar ? "محتار بين مشروعين؟" : "Torn between two projects?"}</h2><p>${ar ? "ابعتلنا الميزانية والمنطقة ونرشحلك أنسب 3 مشاريع." : "Send us your budget and preferred area and we'll shortlist the best 3 projects."}</p></div><a class="wa" href="https://wa.me/${WHATSAPP_NUMBER}" rel="noopener">${WA_ICON}<span>${ar ? "كلمنا على واتساب" : "Chat on WhatsApp"}</span></a></div></div>`;
   return renderPage({
     lang,
@@ -3461,7 +3462,18 @@ ${verified ? "" : `<section id="faq"><h2>الأسئلة الشائعة عن ال
   });
 }
 
-function renderStaticPage(type, liveProjects = null) {
+function renderStaticPage(type, liveProjects = null, answers = []) {
+  if (type === "faq" && brainPages.linked()) {
+    const faq = brainPages.checkedAnswers(answers);
+    const title = "الأسئلة الشائعة عن تايكونز";
+    const body = faq.map(([q,a]) => '<section><h2>'+escapeHtml(q)+'</h2><p>'+escapeHtml(a)+'</p></section>').join("");
+    return renderPage({
+      title, description: "إجابات عن الشركة تمت مراجعتها قبل العرض.", path: "/faq",
+      body: '<main><section class="hero"><h1>'+title+'</h1>'+(body || '<p>مفيش إجابات عامة مؤكدة حاليًا.</p>')+'</section></main>',
+      schemas: faq.length ? [{ "@context":"https://schema.org", "@type":"FAQPage",
+        mainEntity:faq.map(([name,text])=>({ "@type":"Question",name,acceptedAnswer:{ "@type":"Answer",text } })) }] : [],
+    });
+  }
   const liveSite = Array.isArray(liveProjects) && liveProjects.length ? computeLive(liveProjects) : null;
   const liveAbout = (text) => (!String(text).includes("{{live:") ? String(text)
     : liveSite ? fillLive(text, liveSite, "الموقع", "ar")

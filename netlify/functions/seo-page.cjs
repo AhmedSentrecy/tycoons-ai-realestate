@@ -207,7 +207,7 @@ exports.handler = async function handler(event) {
         const [units, projectsMeta] = await Promise.all([fetchUnits(), fetchProjectsMeta().catch(() => [])]);
         live = groupProjects(units, projectsMeta);
       }
-      html = renderStaticPage(slug, live);
+      html = renderStaticPage(slug, live, brainPages.linked() && slug === "faq" ? await brainPages.publicAnswers() : []);
     }
     if (type === "report") html = renderPriceReport(slug, lang);
     if (type === "guides") {
@@ -234,7 +234,7 @@ exports.handler = async function handler(event) {
       setLiveApartmentAreas(projects);
       if (type === "home") {
         const articles = await fetchRest("published_editorial_articles", { select: "title,slug,language,published_at,project_id", language: `eq.${lang}`, order: "published_at.desc", limit: "6" });
-        html = renderDirectory(projects, lang, articles);
+        html = renderDirectory(projects, lang, articles, brainPages.linked() && lang === "ar" ? await brainPages.publicAnswers() : []);
       }
       if (type === "areas-index") html = renderAreasIndex(projects, lang);
       if (type === "developers-index") html = renderDevelopersIndex(projects, lang);
@@ -320,7 +320,7 @@ exports.handler = async function handler(event) {
         body: notFound(lang),
       };
     }
-    if (brainPages.linked() && ["launches","unit","project"].includes(type)) {
+    if (brainPages.linked() && (["launches","unit","project","home"].includes(type) || (type === "static" && slug === "faq"))) {
       html = html.replace("</head>", '<script type="module" src="/widget/verified-page.js"></script></head>');
     }
     return {

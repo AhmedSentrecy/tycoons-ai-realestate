@@ -70,4 +70,16 @@ async function reviewedOffers(projects) {
   }
   return rows;
 }
-module.exports = { linked, reviewedRows, originalUnit, reviewedFacts, reviewedOffers, checkedUnit, checkedProject, checkedOffer };
+async function publicAnswers() {
+  const { companyFaq } = await import("./channel.mjs");
+  const { answers } = await companyFaq();
+  const pairs = Object.freeze(answers.map(row => Object.freeze([row.question, row.answer])));
+  reviewed.add(pairs);
+  return pairs;
+}
+
+function checkedAnswers(pairs) {
+  return Array.isArray(pairs) && reviewed.has(pairs) ? pairs : [];
+}
+
+module.exports = { linked, publicAnswers, checkedAnswers, reviewedRows, originalUnit, reviewedFacts, reviewedOffers, checkedUnit, checkedProject, checkedOffer };

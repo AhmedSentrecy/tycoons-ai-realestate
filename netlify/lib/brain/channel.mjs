@@ -111,8 +111,17 @@ async function verify(input,channel='website',env=process.env,fetchImpl=fetch) {
   return res.json()
 }
 
-// Called only from server pages. The raw rows are still from the existing
-// catalog. A proof authorizes this request only and contains no prices.
+// Projection shared by the existing MCP and server pages.
+export async function companyFaq() {
+  const {answers,version,sequence}=await verify({action:'company_faq'})
+  if(!Number.isSafeInteger(version)||!Number.isSafeInteger(sequence)||!Array.isArray(answers)||
+     !answers.every(r=>typeof r?.question==='string' && typeof r.answer==='string' &&
+       r.evidence?.sourceType==='owner' && r.evidence.sourceDate && r.evidence.confirmedAt))
+    throw Error('Company review unavailable')
+  return {answers,release:{version,sequence}}
+}
+
+// One request only. Raw rows stay on the existing inventory path.
 export async function directoryRows(rows) {
   const {marks,offers,version,sequence}=await verify({action:'directory_proof'})
   if(!Number.isSafeInteger(version)||!Number.isSafeInteger(sequence)||!Array.isArray(marks)||!Array.isArray(offers))
