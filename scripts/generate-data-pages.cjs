@@ -6,6 +6,7 @@ const path = require("node:path");
 const { renderProjectStatic, renderUnitStatic, pageShell } = require("./lib/data-pages.cjs");
 const { editorialArticleView, fetchDevelopers, projectLogo } = require("../netlify/functions/_seo-utils.cjs");
 const { projectAliases } = require("./lib/project-aliases.cjs");
+const { SALES_FACTS_PUBLIC_COLUMNS } = require("../netlify/functions/_numbers-faq.cjs");
 const { indexableUnitIds, projectPlanIds } = require("../netlify/functions/_unit-indexing.cjs");
 const { unitPath } = require("../netlify/functions/_unit-url.cjs");
 const { withoutMergedArticles } = require("../netlify/functions/_merged-articles.cjs");
@@ -71,7 +72,7 @@ async function main() {
   // Like the offers, a failed read only leaves the section out.
   const factsByProject = new Map();
   try {
-    for (const fact of await fetchRows("sales_facts_public", "project_id,category,kind,statement_ar,source_label,source_date,valid_until", { project_id: "not.is.null" })) {
+    for (const fact of await fetchRows("sales_facts_public", SALES_FACTS_PUBLIC_COLUMNS, { project_id: "not.is.null" })) {
       factsByProject.set(fact.project_id, [...(factsByProject.get(fact.project_id) || []), fact]);
     }
   } catch (error) {

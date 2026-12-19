@@ -30,18 +30,20 @@ const { name, facts } = extractFacts(html, parsePath(`/projects/${slug}`), { now
 const all = facts.map((f) => f.text).join("\n");
 ok(name.includes("أليفا"), "page name from the H1");
 ok(/14 سنة/.test(all), "offer: instalments up to 14 years");
-ok(/قسط شهري من 20 ألف/.test(all), "offer: monthly instalment from 20 thousand");
+ok(!/قسط شهري|20 ألف/.test(all), "a project promotion cannot supply a monthly amount for a unit");
 ok(/2%/.test(all), "offer: 2% first payment");
 ok(/11,500,000/.test(all), "price: starting price from the page");
 ok(/2029/.test(all), "delivery year from the table");
 ok(facts.some((f) => f.topic === "developer" && /iVilla/.test(f.text)), "developer signature: iVilla");
 ok(facts[0].topic === "offer", "the offer comes first");
+ok(facts[0].text.includes("Mountain View Aliva"), "project uses its exact showcase name in Arabic facts");
+ok(facts.some((f) => f.topic === "developer" && f.text.includes("Mountain View")), "developer uses the English name in the page breadcrumbs");
 ok(facts.every((f) => f.text.length <= 230), "facts fit the bubble");
 ok(!/واتساب|whatsapp|اطلب أحدث/i.test(all), "no page furniture in the facts");
 
 // The offer stops after its last day.
 const later = extractFacts(html, parsePath(`/projects/${slug}`), { now: Date.parse("2027-01-05T12:00:00+02:00") }).facts;
-ok(!later.some((f) => f.source === "offer" && /14 سنة/.test(f.text)), "expired offer is not said");
+ok(!later.some((f) => f.source === "offer" || /14 سنة|قسط شهري|خصم|أول دفعة/.test(f.text)), "expired terms cannot come back via page prose");
 
 // Developer page facts.
 const dev = developerFacts("mountain-view", false);
@@ -60,7 +62,8 @@ ok(free.every((l) => !l.ai && l.facts.length === 1), "free lines point to their 
 // ---------- number guard ----------
 const texts = facts.map((f) => f.text);
 ok(checkLine("تعرف إن أليفا فيها تقسيط لحد 14 سنة؟", texts), "AI line with a real number passes");
-ok(checkLine("قسط شهري يبدأ من ٢٠ ألف جنيه بس", texts), "Arabic digits are checked the same way");
+ok(checkLine("تقسيط لحد ١٤ سنة", texts), "Arabic digits are checked the same way");
+ok(!checkLine("قسط شهري يبدأ من ٢٠ ألف جنيه بس", texts), "the standalone monthly amount is gone from the facts");
 ok(!checkLine("تقسيط لحد 15 سنة", texts), "15 years is not in the facts (15% is a discount, not years)");
 ok(!checkLine("الأسعار بتبدأ من 9 مليون", texts), "invented price is refused");
 ok(!checkLine("شوف https://x.com", texts), "links are refused");
@@ -73,6 +76,17 @@ const merged = mergeLines({ lines: [
 ] }, facts, free);
 eq(merged.kept, 1, "one AI line kept");
 eq(merged.dropped, 2, "invented numbers and unknown facts dropped");
+const named = (text, id = facts[0].id) => mergeLines({ lines: [{ fact_ids: [id], topic: "offer", text }] }, facts, free).kept;
+eq(named("تعرف إن Mountain View Aliva فيها تقسيط لحد 14 سنة؟"), 1, "exact project in the cited fact");
+eq(named("فيه عرض من Mountain View لحد 14 سنة."), 1, "exact developer");
+for (const word of ["Other Project", "Mountain View Aliva Plus", "Mountain view Aliva", "Mountain View Aliva14", "Aliva", "APT"]) {
+  eq(named(`فيه عرض في ${word} لحد 14 سنة.`), 0, "no invented, partial, changed or extended names: " + word);
+}
+eq(named("فيه عرض في Mountain View Aliva لحد 12 سنة."), 0, "an allowed name never bypasses numeric evidence");
+eq(named("فيه عرض في Mountain View Aliva.", facts[2].id), 0, "no name borrowed from an uncited fact");
+eq(named("Mountain View Aliva"), 0, "an Arabic bubble still needs Arabic copy");
+eq(named("العرض ده فيه قسط شهري مناسب."), 0, "an active offer is no proof of monthly terms");
+eq(named("خصم على الاستلام متاح حاليًا.", facts.find((f) => f.topic === "delivery").id), 0, "a delivery fact cannot back a discount");
 ok(merged.lines[0].ai && merged.lines.slice(1).every((l) => !l.facts.includes(facts[0].id)), "free lines fill the facts the AI did not use");
 
 // ---------- cost ----------
@@ -90,7 +104,7 @@ ok(!cleanText("خد بالك: التسليم خلال 4 سنين. (f4)", false),
 ok(!cleanText("Delivery in 4 years f3", true), "fact ids are dropped in English too");
 ok(!cleanText("خد بالك: Garden APT 102 م² متاحة", false), "unit codes in Arabic are dropped");
 ok(!cleanText("الوحدة 3BR متاحة", false), "3BR is dropped");
-ok(cleanText("شقة 120 m² بمقدم 571,500 جنيه وقسط شهري 85,725", false), "EGP down payment / instalment lines stay, m² is fine");
+  ok(cleanText("شقة 120 m² بسعر 571,500 جنيه", false), "EGP and m² are valid Arabic line formats");
 ok(cleanText("A 3-bedroom flat from 9,000,000 EGP", true), "English lines keep English");
 eq(costUsd("anthropic", 1e6, 0, { ORB_ANTHROPIC_INPUT_USD_PER_MILLION: "0.2" }), 0.2, "price override");
 eq(cairoStarts(Date.parse("2026-11-20T23:30:00Z")).day, "2026-11-20T22:00:00.000Z", "Cairo day starts at local midnight");
@@ -112,12 +126,13 @@ function fakeDb({ rows = {}, spent = 0 } = {}) {
   };
 }
 
-function fakeFetch({ anthropic, openai, calls }) {
+const cleanHtml = '<h1>ماونتن فيو أليفا</h1><p class="crumbs"><a href="/developers/mountain-view">Mountain View</a></p><p>الأسعار في المشروع بتبدأ من 11,500,000 جنيه.</p>';
+function fakeFetch({ anthropic, openai, calls, pageHtml = cleanHtml }) {
   return async (url, init = {}) => {
     calls.push(String(url));
     const json = (status, body) => ({ ok: status < 400, status, headers: { get: (h) => (h === "content-type" ? "application/json" : null) }, json: async () => body, text: async () => JSON.stringify(body) });
     if (String(url).endsWith("/.netlify/functions/orb-lines-background")) return { ok: true, status: 202, headers: { get: () => null }, json: async () => ({}), text: async () => "" };
-    if (String(url).startsWith("https://tycoons-inv.com/")) return { ok: true, status: 200, headers: { get: () => "text/html; charset=utf-8" }, text: async () => html };
+    if (String(url).startsWith("https://tycoons-inv.com/")) return { ok: true, status: 200, headers: { get: () => "text/html; charset=utf-8" }, text: async () => pageHtml };
     if (String(url).includes("api.anthropic.com")) {
       const body = JSON.parse(init.body);
       assert.equal(body.model, "claude-haiku-5-5");
@@ -132,7 +147,80 @@ function fakeFetch({ anthropic, openai, calls }) {
 const aiReply = (text) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ content: [{ type: "text", text: JSON.stringify({ lines: [{ fact_ids: [facts[0].id], topic: "offer", text }] }) }], usage: { input_tokens: 2100, output_tokens: 700 } }) });
 const env = { ANTHROPIC_API_KEY: "a", OPENAI_API_KEY: "o", URL: "https://tycoons-inv.com" };
 
+const showcase = require("../content/project-showcase.json").projects;
+async function checkTerms() {
+  const projectPath = `/projects/${slug}`;
+  const heading = "<h1>ماونتن فيو أليفا</h1>";
+  const stale = heading + "<p>في العرض ده قسط شهري من 20 ألف جنيه.</p>" +
+    "<p>خصم 91% على العقار لفترة محدودة.</p><p>فيه عرض بتقسيط لحد 14 سنة.</p>" +
+    "<small>الأقساط الشهرية</small><strong>20,000 جنيه</strong><tr><td>عرض</td><td>2028</td></tr>" +
+    "<p>أسعار الوحدات الحالية تبدأ من 20 ألف جنيه للمتر.</p>";
+  for (const [day, live] of [["2026-12-18", true], ["2026-12-31T23:59:59.999+02:00", true], ["2027-01-01T00:00:00+02:00", false]]) {
+    const now = Date.parse(day);
+    const calls = [];
+    const page = extractFacts(stale, parsePath(projectPath), { now });
+    ok(!page.facts.some((f) => /شهري|91%|2028/.test(f.text)), "remove unsafe prose, stats and table terms before hashing");
+    eq(page.facts.some((f) => /14 سنة/.test(f.text)), live, "only the current showcase supplies the 14-year term");
+    const price = page.facts.find((f) => f.topic === "price");
+    ok(price, "non-payment unit price survives filtering");
+    const fetchImpl = fakeFetch({ calls, pageHtml: stale });
+    for (const pageHtml of [heading, stale]) {
+      const freeResponse = await getLines(projectPath, { db: null, now, fetchImpl: fakeFetch({ calls, pageHtml }) });
+      const lines = freeResponse.body.lines.map((l) => l.text).join(" ");
+      ok(!/شهري|91%/.test(lines), "no monthly instalment from a real offer or stale HTML");
+      eq(/14 سنة/.test(lines), live, "offer visibility follows Cairo date");
+      if (live) eq(freeResponse.cache, "no-store", "no browser/CDN caching past the deadline");
+    }
+    const db = fakeDb();
+    let observedHash;
+    db.get = async (_path, hash) => { observedHash = hash; return null; };
+    await getLines(projectPath, { db, env, now, fetchImpl });
+    const expected = require("node:crypto").createHash("sha256").update(JSON.stringify(["orb-3", "ar", page.facts.map(f => f.sourceText ?? f.text)])).digest("hex").slice(0, 32);
+    eq(observedHash, expected, "only permitted facts are hashed");
+    eq(Object.keys(db.rows).length, 0, "removing unavailable terms cannot claim a paid replacement");
+    db.get = async () => ({ status: "ready", lines: [
+      { facts: [price.id], topic: "price", text: "القسط الشهري من 20 ألف جنيه." },
+      { facts: [price.id], topic: "offer", text: "فيه عرض جديد على المشروع." },
+      { facts: ["f1"], topic: "offer", text: "العرض بتقسيط لحد 14 سنة." },
+      { facts: [price.id], topic: "price", text: "سعر المتر 20 ألف جنيه." },
+    ] });
+    const cached = await getLines(projectPath, { db, env, now, fetchImpl });
+    eq(cached.body.source, "cache", "ready lines are revalidated locally");
+    eq(cached.body.lines.map(l => l.text), [...(live ? ["العرض بتقسيط لحد 14 سنة."] : []), "سعر المتر 20 ألف جنيه."], "a matching number alone cannot support monthly or stale offer language");
+    db.get = async () => ({ status: "pending", updated_at: new Date(now).toISOString() });
+    eq((await runJob(projectPath, { db, env, now, fetchImpl })).reason, "filtered_terms", "a stale pending job cannot spend on filtered inputs");
+    ok(!calls.some(u => /orb-lines-background|anthropic|openai/.test(u)), "filtering is local and free");
+  }
+  const source = showcase[slug];
+  showcase["offer-date-test"] = { ...source, offer: { ...source.offer, confirmed: "2026-06-01" } };
+  const trial = showcase["offer-date-test"].offer;
+  const visible = () => extractFacts(heading, parsePath("/projects/offer-date-test"), { now: Date.parse("2026-07-31T21:00:00Z") }).facts.some(f => f.source === "offer");
+  try {
+    trial.valid_until = "2026-07-31";
+    ok(!visible(), "developer deadline already passed at Cairo summer midnight");
+    trial.valid_until = "2026-08-01";
+    ok(visible(), "both dates current");
+    trial.hide_after = "2026-07-31";
+    ok(!visible(), "earlier display cutoff wins");
+    trial.hide_after = "2026-09-31";
+    ok(!visible(), "normalised invalid calendar date is blocked");
+    trial.hide_after = "2026-12-31";
+    trial.valid_until = "not a date";
+    ok(!visible(), "invalid developer deadline is blocked");
+    delete trial.valid_until;
+    delete trial.hide_after;
+    ok(!visible(), "undated temporary offer is not verified");
+  } finally { delete showcase["offer-date-test"]; }
+}
+
 (async () => {
+  await checkTerms();
+  // Exercise the normal paid cache lifecycle on a clean, synthetic source. Aliva itself
+  // contains incomplete monthly amounts and must never pay to regenerate filtered facts.
+  const slug = "orb-clean-cache-test";
+  const original = showcase["mountain-view-aliva--mountain-view"];
+  showcase[slug] = { ...original, offer: { ...original.offer, plans: [{ title: "عرض تجريبي" }] } };
+  const { facts } = extractFacts(cleanHtml, parsePath(`/projects/${slug}`), { now: NOW });
   // First visitor: free lines at once; the AI job is handed to the background function.
   let calls = [];
   const db = fakeDb();
@@ -140,6 +228,11 @@ const env = { ANTHROPIC_API_KEY: "a", OPENAI_API_KEY: "o", URL: "https://tycoons
   let result = await getLines(`/projects/${slug}`, { env, now: NOW, db, fetchImpl: fakeFetch({ calls, anthropic: noAi, openai: noAi }) });
   eq(result.body.source, "free", "first visit: free lines right away");
   ok(result.body.lines.length > 0 && /14 سنة/.test(result.body.lines[0].text), "first visit already has the offer line");
+  ok(result.body.lines[0].text.includes("Mountain View Aliva"), "free lines use the exact project name");
+  ok(!result.body.lines.some((l) => /Apartment|iVilla/.test(l.text)), "free lines do not leak English product codes");
+  const oldTexts = facts.filter((f) => !/آخر تحديث/.test(f.text)).map((f) => f.sourceText ?? f.text);
+  const oldHash = require("node:crypto").createHash("sha256").update(JSON.stringify(["orb-3", "ar", oldTexts])).digest("hex").slice(0, 32);
+  eq(Object.values(db.rows)[0].facts_hash, oldHash, "displaying brand names does not request another paid rewrite");
   ok(calls.some((u) => u.endsWith("/.netlify/functions/orb-lines-background")), "AI job handed to the background function");
   ok(!calls.some((u) => /anthropic|openai/.test(u)), "the visitor's request never calls the AI");
   eq(Object.values(db.rows)[0].status, "pending", "page marked pending");
@@ -165,6 +258,10 @@ const env = { ANTHROPIC_API_KEY: "a", OPENAI_API_KEY: "o", URL: "https://tycoons
   eq(result.body.source, "cache", "next visit: from the cache");
   ok(result.body.lines[0].ai && /14 سنة/.test(result.body.lines[0].text), "AI line first");
   ok(!calls.some((u) => /anthropic|openai|orb-lines-background/.test(u)), "nothing spent for a cached page");
+  Object.values(db.rows)[0].lines = ["فيه عرض على ماونتن فيو أليفا لحد 14 سنة.", "فيه خصم في Pretend Gardens.", "فيه عرض في Mountain View Aliva بخصم 95%.", "آخر تحديث للسعر 2026"].map((text) => ({ text, topic: "offer", facts: [facts[0].id], ai: true }));
+  result = await getLines(`/projects/${slug}`, { env, now: NOW, db, fetchImpl: fakeFetch({ calls, anthropic: noAi, openai: noAi }) });
+  eq(result.body.lines.map((line) => line.text), ["فيه عرض على Mountain View Aliva لحد 14 سنة."], "old cached lines get the same name and date checks");
+  ok(!calls.some((u) => /anthropic|openai|orb-lines-background/.test(u)), "cache cleanup is local");
 
   // A stranger calling the background function cannot make it spend (no pending row).
   job = await runJob(`/projects/${slug}`, { env, now: NOW, db: fakeDb(), fetchImpl: fakeFetch({ calls: [], anthropic: noAi, openai: noAi }) });

@@ -33,9 +33,9 @@ assert.match(hook,/if \(!isCurrent\(\) \|\| dc !== dcRef\.current\) return;/, 'l
 assert.match(hook,/if \(!isCurrent\(\) \|\| pc !== pcRef\.current\) return;/, 'late peer-connection events must not tear down a newer session');
 assert.match(hook,/dc\.onclose = \(\) => \{ if \(isCurrent\(\) && dc === dcRef\.current\)/, 'late data-channel close events must be ignored');
 assert.match(hook,/if \(generation !== generationRef\.current\) return false;\s*cleanup\(\);/, 'an aborted old startup must not clean up its replacement');
-const voiceContext=fs.readFileSync('src/contexts/VoiceSessionContext.tsx','utf8');assert.match(voiceContext,/searchInventoryForVoice\(units, clean\)/);
+const voiceContext=fs.readFileSync('src/contexts/VoiceSessionContext.tsx','utf8');assert.match(voiceContext,/await searchInventoryForVoice\(units, clean, controller\.signal\)/);
 assert.match(voiceContext,/performance\.now\(\)/);assert.match(voiceContext,/\[voice-timing\] search/);
-const propertyHook=fs.readFileSync('src/hooks/usePropertySearch.ts','utf8');assert.match(propertyHook,/down_payment: item\.unit\.down_payment_text/);assert.match(propertyHook,/installments: item\.unit\.installments_text/);
+const propertyHook=fs.readFileSync('src/hooks/usePropertySearch.ts','utf8');assert.doesNotMatch(propertyHook,/down_payment: item\.unit|installments: item\.unit|estimated_monthly_installment_egp|estimated_down_payment_egp/);assert.match(propertyHook,/payment: verifiedPayment\(item\)/);
 assert.match(propertyHook,/inventoryFreshness\(units\)/);
 const inventory=fs.readFileSync('src/lib/inventory.ts','utf8');assert.match(inventory,/if \(inventoryPageIsComplete\(page\.rawCount\)\) break/);assert.doesNotMatch(inventory,/if \(page\.length < PAGE_SIZE\) break/);
 let fallbackDraft; const fallback=recContext.exports.beginVoiceRecording({},d=>{fallbackDraft=d;});
@@ -47,5 +47,30 @@ assert.equal(keptDraft.phone,'01198765432','the confirmed number from the assist
 const connect=fs.readFileSync('netlify/functions/openai-realtime-connect.js','utf8');
 assert.match(connect,/project_offers/,'the assistant is told about confirmed offers');assert.match(connect,/project_experts/,'the assistant is told about expert cards');assert.match(connect,/Never volunteer the disadvantage/);assert.match(connect,/leave out question words such as rent, yield, price/,'the assistant searches with property criteria only');assert.match(connect,/never 'correct' the client with the same figure/);
 assert.match(connect,/Call prepare_lead_summary as soon as the client states or corrects a first name or phone number/);
-assert.match(voiceContext,/withVoiceOffers\(searchInventoryForVoice\(units, clean\)\)/);assert.match(propertyHook,/project_slug: item\.unit\.project_slug/);
+assert.doesNotMatch(propertyHook,/withVoiceOffers|voiceOfferFor/);assert.match(propertyHook,/project_slug: item\.unit\.project_slug/);
 console.log('Voice recording mocks, locale and timeout configuration checks passed');
+
+const guard = { exports: {} };
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/lib/voiceSearch.ts','utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, guard);
+const { containsContact, voiceSearchOutput } = guard.exports;
+const gate = hook.indexOf('if (containsContact(query))');
+assert.ok(gate >= 0 && gate < hook.indexOf('await onSearchQuery(query)'));
+assert.match(hook, /sendFunctionOutput\(dc, callId, voiceSearchOutput\(payload\)\)/);
+assert.doesNotMatch(hook, /أنسب اختيارين/);
+let calls = 0;
+for (const query of ['٠١٠ ٠٠٠٠ ٠٠٠٠ فيلا', 'flat +20 (10) 0000-0000', 'x@example.invalid', '012\u200b00000000', 'wa.me/123']) {
+  if (!containsContact(query)) calls++;
+}
+assert.equal(calls, 0, 'never invoke a search or navigation callback with contact details');
+for (const query of ['شقة 150 متر بحدود 10550000 جنيه', '2 bedrooms 10,550,000', 'قسط شهري ٩٩ ألف']) assert.equal(containsContact(query), false);
+const choice = { payment: { kind: 'estimate', spoken: 'approved text' }, down_payment: 'old', installments: 'old', estimated_monthly_installment_egp: 104000 };
+const safe = voiceSearchOutput({ options: [choice], note: 'old' });
+assert.doesNotMatch(JSON.stringify(safe), /old|104000/);
+assert.match(safe.note, /اختيار واحد/);
+assert.equal(safe.options[0].payment.spoken, choice.payment.spoken);
+assert.equal(choice.down_payment, 'old');
+const clarification = voiceSearchOutput({ options: [], instruction: 'clarify', note: 'obsolete' });
+assert.equal(clarification.note, undefined);
+assert.equal(clarification.instruction, 'clarify');

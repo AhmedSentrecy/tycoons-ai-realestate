@@ -1,23 +1,14 @@
-// Payment details for the MCP (search_properties + get_property_details).
-// The units table only carries a short down payment / installments text. The full picture lives in:
-//   1. the project's live offer in content/project-showcase.json (same source as the voice assistant),
-//   2. the project row (projects.down_payment_text / installments_text / delivery_text / finishing / description),
-//   3. WhatsApp project updates the admin APPLIED (wa_project_updates.details, valid_until).
-// Pending (not yet reviewed) WhatsApp updates are never published.
-// It also attaches the project's expert card (Supabase project_experts, via src/lib/projectExperts.ts) as project_expert:
-// short in search results, full in get_property_details.
-import { voiceOfferFor } from "../../src/lib/voiceOffers.ts";
-import { projectExpertFull, projectExpertSummary } from "../../src/lib/projectExperts.ts";
+// One authoritative unit window. Project descriptions, dated marketing
+// files, applied group posts and expert cards never establish a unit offer.
+import { salesCard } from "../../src/lib/projectExperts.ts";
+import { listingTermsDigest } from "../../src/lib/listingTerms.ts";
 import windowFetch from "./_payment-window-fetch.cjs";
 import windowText from "./_payment-window.cjs";
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const PUBLISHABLE_KEY =
   process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_6VFTijqKQB6RD7nIsSj_JQ_eEdoibGg";
-const CACHE_TTL_MS = 5 * 60 * 1000;
-const UPDATE_TYPES = ["payment_plan", "offer", "price_change", "launch", "delivery"];
-
-const cache = new Map(); // project_id -> { expiresAt, value }
+const pendingProject = new Map();
 
 function clean(value, max = 600) {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
@@ -25,95 +16,29 @@ function clean(value, max = 600) {
 
 async function rest(path, key) {
   const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
-    signal: AbortSignal.timeout(2000),
+    cache: "no-store", signal: AbortSignal.timeout(2000),
     headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: "application/json" },
   });
   if (!response.ok) throw new Error(`supabase ${response.status}`);
   return response.json();
 }
 
-async function projectPlan(projectId) {
-  const rows = await rest(
-    `projects?id=eq.${encodeURIComponent(projectId)}&select=down_payment_text,installments_text,delivery_text,finishing,description&limit=1`,
-    PUBLISHABLE_KEY,
-  );
-  const row = rows?.[0];
-  if (!row) return null;
-  const plan = {
-    down_payment: clean(row.down_payment_text, 200),
-    installments: clean(row.installments_text, 200),
-    delivery: clean(row.delivery_text, 200),
-    finishing: clean(row.finishing, 200),
-    description: clean(row.description, 900),
-  };
-  return Object.values(plan).some(Boolean) ? Object.fromEntries(Object.entries(plan).filter(([, v]) => v)) : null;
+// Only non-commercial project context may accompany the unit response.
+export function paymentDetailsFor(unit) {
+  const id = unit?.project_id;
+  if (!id) return Promise.resolve(null);
+  if (pendingProject.has(id)) return pendingProject.get(id);
+  const pending = rest(
+    `projects?id=eq.${encodeURIComponent(id)}&select=delivery_text,finishing&limit=1`, PUBLISHABLE_KEY,
+  ).then(rows => {
+    if (!Array.isArray(rows) || rows.length !== 1) return null;
+    const plan = nonPaymentFacts({ delivery: clean(rows[0].delivery_text, 200), finishing: clean(rows[0].finishing, 200) });
+    return Object.values(plan).some(Boolean) ? { project_plan: plan } : null;
+  }).catch(() => null).finally(() => pendingProject.delete(id));
+  pendingProject.set(id, pending);
+  return pending;
 }
 
-async function appliedUpdates(projectId) {
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!serviceKey) return [];
-  const rows = await rest(
-    `wa_project_updates?project_id=eq.${encodeURIComponent(projectId)}&status=eq.applied` +
-      `&update_type=in.(${UPDATE_TYPES.join(",")})&order=message_date.desc&limit=3` +
-      "&select=update_type,message_date,down_payment_text,installments_text,delivery_text,finishing,valid_until,details",
-    serviceKey,
-  );
-  return (rows || [])
-    .map((row) => {
-      const update = {
-        type: row.update_type,
-        date: row.message_date ? String(row.message_date).slice(0, 10) : "",
-        down_payment: clean(row.down_payment_text, 200),
-        installments: clean(row.installments_text, 200),
-        delivery: clean(row.delivery_text, 200),
-        finishing: clean(row.finishing, 200),
-        valid_until: clean(row.valid_until, 60),
-        details: clean(row.details, 900),
-      };
-      return Object.fromEntries(Object.entries(update).filter(([, v]) => v));
-    })
-    .filter((update) => update.details || update.down_payment || update.installments);
-}
-
-/** Payment details for one unit's project (cached per project for 5 minutes). Never throws. */
-export async function paymentDetailsFor(unit, now = Date.now()) {
-  const projectId = unit?.project_id || "";
-  const key = projectId || `slug:${unit?.project_slug || unit?.project_name || ""}`;
-  const hit = cache.get(key);
-  if (hit && now < hit.expiresAt) return hit.value;
-
-  const offer = voiceOfferFor(unit?.project_slug, now);
-  const [plan, updates] = await Promise.all([
-    projectId ? projectPlan(projectId).catch(() => null) : null,
-    projectId ? appliedUpdates(projectId).catch(() => []) : [],
-  ]);
-
-  const details = {};
-  if (offer) {
-    details.current_offer = {
-      kind: offer.kind,
-      title: offer.title,
-      plans: offer.plans,
-      ...(offer.down_payment_breakdown ? { down_payment_breakdown: offer.down_payment_breakdown } : {}),
-    };
-  }
-  if (plan) details.project_plan = plan;
-  if (updates.length) details.latest_updates = updates;
-  const value = Object.keys(details).length
-    ? {
-        ...details,
-        notice:
-          "Official payment information for this project (developer offer, project plan, reviewed updates). Quote it as written; do not convert it into equal installments.",
-      }
-    : null;
-  cache.set(key, { expiresAt: now + CACHE_TTL_MS, value });
-  return value;
-}
-
-/**
- * The unit's confirmed payment from the one window, ready to say: the base plan, and the running offer named as an offer.
- * null when nothing is confirmed: the caller then keeps the older fields.
- */
 function confirmedPaymentFor(unit, paymentWindow) {
   const win = windowText.windowLines(paymentWindow);
   if (!win.base.length) return null;
@@ -137,76 +62,143 @@ function confirmedPaymentFor(unit, paymentWindow) {
   };
 }
 
-/**
- * One result with its confirmed payment inside payment_details (the field every reader already takes). A confirmed place has one
- * voice: the project's older payment texts, its other offers and applied offer updates are left out, because they speak about the
- * whole project or another phase (Royal Residence was given the extra year of its neighbours, 17 Dec 2026). The plan also stands
- * as the newest payment_plan update: Sara's instalment check compares with that list, so she never works out an instalment this
- * plan does not support.
- */
-export async function withConfirmedPayment(entry, unit, projectDetails = entry.payment_details) {
+// Shared project cards often span several phases and contain historical
+// payment examples. They cannot establish terms for a selected unit, even
+// if the selected unit has no confirmed plan. Project the non-payment facts
+// without modifying the source object or treating the remainder as verified.
+const planField = /^(?:payment(?:_|$).*|plans?|offers?|current_offer|down_payment.*|instal{1,2}ments?.*|deposit.*|discount.*|years|months|tenor|finance.*|financing.*|yield_example|paid_until.*|rent_vs_paid.*|gross_yield_on_paid|price|prices?|starting_price.*|rules|assistant_rules|evidence|sources)$/i;
+const planWords = /سعر|أسعار|جنيه|مليون|EGP|\bprice\b|مقدم|سداد|دفع[ةها]|قسط|قساط|تقسيط|خصم|كاش ?باك|عرض |عروض|الباق[يى] على|خطة|تمويل|\b(?:deposits?|payments?|instal{1,2}ments?|offers?|discounts?|down|dp|balance|tenor|finance|financing|cashback|cash back|repayment)\b/iu;
+function nonPaymentFacts(value, key = "") {
+  if (key === "payment_plans" && typeof value?.delivery === "string") {
+    const delivery = nonPaymentFacts(value.delivery, "delivery");
+    return delivery === undefined ? undefined : { delivery };
+  }
+  if (planField.test(key)) return undefined;
+  if (typeof value === "string") {
+    const words = value.normalize("NFKC").replace(/[\u064b-\u065f\u0640]/gu, "");
+    if (planWords.test(words)) return undefined;
+    const ratios = words.match(/[%٪]/gu) || [];
+    if (ratios.length > 1 || (ratios.length && !/green|landscap|built.up|خضرا|مساحات|مباني|yield|عائد/i.test(words + " " + key))) return undefined;
+    const periods = words.match(/\b(?:years?|yrs?|months?)\b|سنين|سنوات|سن[ةه]|شهور|شهر/giu) || [];
+    if (periods.length > 1 || (periods.length && !/delivery|handover|استلام|تسليم/i.test(key + " " + words))) return undefined;
+  }
+  if (Array.isArray(value)) return value.map(item => nonPaymentFacts(item, key)).filter(item => item !== undefined);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).flatMap(([field, item]) => {
+    const fact = nonPaymentFacts(item, field);
+    return fact === undefined ? [] : [[field, fact]];
+  }));
+}
+
+// Verify the selected unit before sending any commercial field to a caller.
+export async function withConfirmedPayment(entry, unit, projectDetails = entry.payment_details, unitRead, onCheck) {
   // Start the fresh unit check without waiting for any project's metadata.
-  const [current, project] = await Promise.all([unit ? windowFetch.fetchMcpPayment(unit) : null, projectDetails]);
-  const { confirmed_payment: _previous, rough_monthly: _oldEstimate, ...details } = project || {};
-  if (!current) {
-    const rough_monthly = { status: "no_estimate", reason: "payment_unavailable", monthly_egp: null, spoken: null };
-    const notice = "Unit payment unavailable. Do not quote or calculate a payment from project terms or previous results. Retry get_property_details.";
-    if (unit && !process.env.SUPABASE_SERVICE_ROLE_KEY && !_previous && !_oldEstimate) {
-      // Public-only installations still show general project information.
-      return { ...entry, payment_details: { ...details, rough_monthly, notice: notice + " Any project offer is general information only. Please do not convert it into equal installments." } };
-    }
+  const [current, project, expert] = await Promise.all([
+    unitRead ?? (unit ? windowFetch.fetchMcpPayment(unit) : null), projectDetails, entry.project_expert,
+  ]);
+  onCheck?.(entry.unit_id, current);
+  // Browser consumers must distinguish a checked listing from a cached
+  // selection, even if a payment estimate is withheld for a valid reason.
+  const listing_verified = unit?.availability_status === "available" && current?.listingVerified === true;
+  const details = {};
+  if (project?.project_plan) {
+    const { delivery, finishing } = project.project_plan;
+    details.project_plan = nonPaymentFacts({ delivery, finishing });
+  }
+  const { project_expert, description, ...listing } = entry;
+  const safeEntry = {
+    ...listing,
+    ...(expert ? { project_expert: {
+      ...nonPaymentFacts(expert),
+      notice: "General project facts, not unit payment terms. For payment use only the unit response. Quote rent as low, average and high only; never volunteer the disadvantage or ask_only_if_client_asks unless asked.",
+    } } : {}),
+    ...(description != null ? { description: nonPaymentFacts(description) } : {}),
+  };
+  if (!listing_verified) {
+    const rough_monthly = current?.estimate?.status === "no_estimate" ? current.estimate :
+      { status: "no_estimate", reason: "payment_unavailable", monthly_egp: null, spoken: null };
+    const notice = "Listing unverified. Refresh the inventory. Do not quote a price, availability or payment.";
     // A failed check must not expose a competing plan from an offer, expert
     // card, free text or cached unit terms. Keep the unit visible in search.
     // The failed RPC could also be hiding a repricing or withdrawal. Preserve
     // the unit's identity, without asserting the cached price or availability.
     const { unit_id, project, developer, location, unit_type, bedrooms, area_sqm, match } = entry;
-    return { unit_id, project, developer, location, unit_type, bedrooms, area_sqm, match,
+    return { unit_id, project, developer, location, unit_type, bedrooms, area_sqm, match, listing_verified: false,
       payment_details: { rough_monthly, notice } };
   }
   const rough_monthly = current.estimate;
   const payment = confirmedPaymentFor(unit, current.win);
-  if (!payment) return { ...entry, payment_details: { ...details, rough_monthly } };
+  if (!payment) return { ...safeEntry, listing_verified, payment_details: { ...details, rough_monthly } };
   const { base, said } = payment;
-  const { project_plan: plan, latest_updates: updates, current_offer: _offer, ...kept } = details;
-  const place = plan ? Object.fromEntries(Object.entries(plan).filter(([key]) => !["down_payment", "installments", "description"].includes(key))) : {};
-  const older = (updates || []).filter((update) => update.type !== "payment_plan" && update.type !== "offer")
-    .map(({ down_payment: _down, installments: _years, ...update }) => update);
+  const { down_payment: _down, installments: _years, ...confirmedListing } = safeEntry;
   return {
-    ...entry,
+    ...confirmedListing,
+    listing_terms_sha256: await listingTermsDigest(unit.down_payment_text, unit.installments_text),
+    listing_verified,
     payment_details: {
-      ...kept,
+      ...details,
       confirmed_payment: said,
       rough_monthly,
-      ...(Object.keys(place).length ? { project_plan: place } : {}),
-      latest_updates: [
-        { type: "payment_plan", date: windowText.cairoDay(), down_payment: `${base.down_payment_pct}%`, ...(base.years ? { installments: `${base.years} years` } : {}), details: base.text.includes("أقساط متساوية") ? base.text : `${base.text} (not stated as equal payments: no further monthly figure)` },
-        ...older,
-      ],
+      // A compatibility view of the same window. No inferred source date.
+      latest_updates: [{ type: "payment_plan", details: base.text,
+        ...(base.years ? { installments: `${base.years} years` } : {}),
+        ...(base.down_payment_pct ? { down_payment: `${base.down_payment_pct}%` } : {}) }],
     },
   };
 }
 
-/** Full expert card for one unit's project, or null when the project has no reviewed card. */
-export function projectExpertFor(unit) {
-  return projectExpertFull(unit?.project_slug);
+// Read the active Supabase view on this request, including the developer
+// profile join. No fallback to build-time cards on failure or withdrawal.
+export async function projectExpertFor(unit, full = false) {
+  if (!unit?.project_id || !unit.project_slug) return null;
+  try {
+    const rows = await rest(
+      `project_experts_web?project_id=eq.${encodeURIComponent(unit.project_id)}&select=project_id,slug,card_version,card&limit=2`,
+      PUBLISHABLE_KEY,
+    );
+    if (!Array.isArray(rows) || rows.length !== 1) return null;
+    const { project_id, slug, card, card_version } = rows[0];
+    if (String(project_id) !== unit.project_id || slug !== unit.project_slug || !card?.summary ||
+        card.project?.slug !== slug || card.card_version !== card_version) return null;
+    const { project, summary, developer_summary, rent, resale } = salesCard(card);
+    const result = { project: project.name_ar, card_version, key_facts: summary.key_facts, advantage: summary.advantage };
+    if (full) {
+      // No notes, examples, rules, hidden disadvantage, sources or raw profile.
+      const { founded, chairman, ceo } = developer_summary || {};
+      if (developer_summary) result.developer_summary = { founded, chairman, ceo };
+      if (rent) result.rent = rent;
+      if (resale) result.resale = resale;
+    }
+    return result;
+  } catch { return null; }
 }
 
 /** Adds payment_details and the short project_expert card to a list of public units (one lookup per project). */
-export async function withPaymentDetails(entries, unitsById) {
+export async function withPaymentDetails(entries, unitsById, onCheck, maxParallel) {
   const byProject = new Map();
-  for (const entry of entries) {
+  const enrich = (entry) => {
     const unit = unitsById.get(entry.unit_id);
-    if (!unit) continue;
-    const key = unit.project_id || unit.project_slug || unit.project_name;
-    if (!byProject.has(key)) byProject.set(key, paymentDetailsFor(unit));
-  }
-  return Promise.all(entries.map((entry) => {
-    const unit = unitsById.get(entry.unit_id);
-    const details = unit ? byProject.get(unit.project_id || unit.project_slug || unit.project_name) : null;
-    const expert = unit ? projectExpertSummary(unit.project_slug) : null;
+    // Start project metadata in the same worker as its unit check. Starting
+    // every project's two reads before the pool defeats the staff limit on
+    // cold caches. Keep a shared in-flight promise for each project.
+    const key = unit && (unit.project_id || unit.project_slug || unit.project_name);
+    if (unit && !byProject.has(key)) byProject.set(key, {
+      details: paymentDetailsFor(unit), expert: projectExpertFor(unit),
+    });
+    const { details, expert } = byProject.get(key) || {};
     return withConfirmedPayment({
       ...entry,
       ...(expert ? { project_expert: expert } : {}),
-    }, unit, details);
+    }, unit, details, undefined, onCheck);
+  };
+  if (!maxParallel) return Promise.all(entries.map(enrich));
+  // Bound per-unit payment reads for the larger staff selections and keep order.
+  const results = new Array(entries.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(entries.length, maxParallel) }, async () => {
+    for (let index = next++; index < entries.length; index = next++) {
+      results[index] = await enrich(entries[index]);
+    }
   }));
+  return results;
 }

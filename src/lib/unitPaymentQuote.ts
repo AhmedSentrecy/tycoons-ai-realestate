@@ -1,0 +1,84 @@
+import { inventoryUnitId, type InventoryUnit } from "@/lib/inventory";
+import { listingTermsDigest } from "@/lib/listingTerms";
+
+export type UnitPaymentQuote = { kind: "confirmed" | "estimate"; spoken: string };
+type Check = { quote: UnitPaymentQuote | null; monthly: number | null };
+type Payload = { property?: unknown; query?: string; results?: { unit_id?: string }[] };
+
+export function mentionsPayment(text: string): boolean {
+  return /تقسيط|قسط|قساط|مقدم|سداد|دفع|شهري|instal{1,2}ment|monthly|payment|deposit/i.test(text.replace(/[\u064B-\u065F]/g, ""));
+}
+
+function eligible(unit: InventoryUnit) {
+  return unit.id && unit.project_name && unit.unit_type && unit.availability_status === "available"
+    && unit.area_sqm && Number.isFinite(unit.area_sqm) && unit.area_sqm > 0
+    && Number.isFinite(unit.starting_price) && unit.starting_price > 0;
+}
+
+export async function paymentRequest(name: "search_properties" | "get_property_details",
+  args: { unit_id: string } | { query: string; limit: 8 }, signal?: AbortSignal): Promise<Payload | null> {
+  if (signal?.aborted) return null;
+  try {
+    const timeout = AbortSignal.timeout(12_000);
+    const guard = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const response = await fetch("/mcp", {
+      method: "POST", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", redirect: "error",
+      signal: guard,
+      headers: { "Content-Type": "application/json", "MCP-Protocol-Version": "2025-11-25" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+    });
+    if (!response.ok) return null;
+    const rpc = await response.json();
+    if (guard.aborted || rpc?.jsonrpc !== "2.0" || rpc.id !== 1 || rpc.error || rpc.result?.isError !== false) return null;
+    return rpc.result.structuredContent ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+// Both the shortlist and the single-unit card require the same live identity
+// and terms. An unavailable, withdrawn, ambiguous or changed unit cannot match.
+export async function checkUnitPayment(unit: InventoryUnit, row: unknown): Promise<Check | null> {
+  const property = record(row);
+  if (!eligible(unit) || property.listing_verified !== true || property.unit_id !== inventoryUnitId(unit) || property.availability !== "available"
+    || property.project !== unit.project_name || property.developer !== unit.developer || property.location !== unit.location
+    || property.unit_type !== unit.unit_type || property.bedrooms !== unit.bedrooms_text || property.area_sqm !== unit.area_sqm
+    || property.starting_price_egp !== unit.starting_price || property.delivery !== unit.delivery_text) return null;
+
+  const details = record(property.payment_details);
+  const confirmed = record(details.confirmed_payment);
+  const rough = record(details.rough_monthly);
+  if (Object.hasOwn(property, "listing_terms_sha256")) {
+    if (rough.reason !== "confirmed_payment" || !details.confirmed_payment ||
+      Object.hasOwn(property, "down_payment") || Object.hasOwn(property, "installments")) return null;
+    try {
+      if (property.listing_terms_sha256 !== await listingTermsDigest(unit.down_payment_text, unit.installments_text)) return null;
+    } catch { return null; }
+  } else if (property.down_payment !== unit.down_payment_text || property.installments !== unit.installments_text) return null;
+  if (rough.status === "no_estimate" && rough.monthly_egp === null && rough.spoken === null) {
+    if (rough.reason === "confirmed_payment" && typeof confirmed.spoken === "string" && confirmed.spoken.trim()) {
+      return { quote: { kind: "confirmed", spoken: confirmed.spoken }, monthly: null };
+    }
+    if (!details.confirmed_payment && typeof rough.reason === "string"
+      && ["developer_installment", "missing_years", "unsupported_down_payment"].includes(rough.reason)) {
+      return { quote: null, monthly: null };
+    }
+  }
+  if (!details.confirmed_payment && rough.status === "ok" && rough.reason === null
+    && typeof rough.monthly_egp === "number" && Number.isSafeInteger(rough.monthly_egp) && rough.monthly_egp > 0
+    && typeof rough.spoken === "string" && rough.spoken.trim()) {
+    return { quote: { kind: "estimate", spoken: rough.spoken }, monthly: rough.monthly_egp };
+  }
+  return null;
+}
+
+export async function resolveUnitPayment(unit: InventoryUnit, signal?: AbortSignal): Promise<UnitPaymentQuote | null> {
+  if (!eligible(unit)) return null;
+  const data = await paymentRequest("get_property_details", { unit_id: inventoryUnitId(unit) }, signal);
+  const checked = await checkUnitPayment(unit, data?.property);
+  return signal?.aborted ? null : checked?.quote ?? null;
+}

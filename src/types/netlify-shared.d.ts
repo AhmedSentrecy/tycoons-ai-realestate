@@ -139,12 +139,18 @@ declare module "*netlify/functions/_numbers-faq.cjs" {
     source_date?: string | null;
     valid_until?: string | null;
     project_id?: string | null;
+    developer?: string | null;
+    source_type?: string | null;
   }
   export interface NumbersFaqItem { question: string; answer: string }
-  export function numbersFaq(input: { projectName: string; developer?: string | null; card: unknown; facts?: NumbersFaqFact[] }): NumbersFaqItem[];
-  export function numbersFaqUpdated(input: { card: unknown; facts?: NumbersFaqFact[] }): string;
+  export interface NumbersFaqInput { projectId?: string | null; projectName?: string; developer?: string | null; card: unknown; facts?: NumbersFaqFact[]; now?: Date }
+  export function numbersFaqReport(input: NumbersFaqInput): { items: NumbersFaqItem[]; updated: string };
+  export function numbersFaq(input: NumbersFaqInput): NumbersFaqItem[];
+  export function numbersFaqUpdated(input: NumbersFaqInput): string;
   export function numbersFaqHtml(items: NumbersFaqItem[], options: { projectName: string; updated: string; escapeHtml: (value: unknown) => string }): string;
   export const LISTING_SITES: RegExp;
+  export const SALES_FACTS_PUBLIC_COLUMNS: string;
+  export function cairoDay(now?: Date): string;
 }
 
 declare module "*/_unit-financing.cjs" {

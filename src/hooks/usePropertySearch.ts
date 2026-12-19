@@ -1,5 +1,8 @@
-import { useCallback, useMemo, useState } from "react";
-import { inventoryFreshness, useInventory } from "@/lib/inventory";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { verifiedPayment, verifyMonthlySearch } from "@/lib/monthlySearch";
+import { checkUnitPayment, mentionsPayment, paymentRequest, resolveUnitPayment } from "@/lib/unitPaymentQuote";
+import { containsContact } from "@/lib/voiceSearch";
+import { inventoryFreshness, inventoryUnitId, useInventory } from "@/lib/inventory";
 import { searchInventory, type RankedInventoryUnit, type SearchOutput } from "@/lib/propertySearch";
 
 const EMPTY_RESULTS: SearchOutput = {
@@ -54,6 +57,7 @@ function promoteStructuredMatches(result: SearchOutput): SearchOutput {
 export function optionPayload(item: RankedInventoryUnit) {
   return {
     match: item.exact ? "exact" : "alternative",
+    unit_id: inventoryUnitId(item.unit),
     project: item.unit.project_name,
     developer: item.unit.developer,
     location: item.unit.location,
@@ -61,41 +65,112 @@ export function optionPayload(item: RankedInventoryUnit) {
     bedrooms: item.unit.bedrooms_text,
     area_sqm: item.unit.area_sqm,
     starting_price_egp: item.unit.starting_price,
-    down_payment: item.unit.down_payment_text,
-    installments: item.unit.installments_text,
     delivery: item.unit.delivery_text,
     finishing: item.unit.finishing,
     availability: item.unit.availability_status,
     project_slug: item.unit.project_slug || null,
     project_url: item.unit.project_slug ? `/projects/${item.unit.project_slug}` : null,
-    reasons: item.matchReasons,
-    differences: item.differences,
-    estimated_monthly_installment_egp: item.paymentEstimate?.monthlyInstallment ?? null,
-    estimated_down_payment_egp: item.paymentEstimate?.downPaymentValue ?? null,
+    reasons: item.matchReasons.filter(text => !mentionsPayment(text)),
+    differences: item.differences.filter(text => !mentionsPayment(text)),
+    payment: verifiedPayment(item),
   };
 }
 
 export function voicePayload(result: SearchOutput): Record<string, unknown> {
   const options = [...result.exact, ...result.alternatives].slice(0, 3).map(optionPayload);
   return {
-    search_request: result.query,
+    ...(result.criteria.monthlyInstallmentMax === null ? { search_request: result.query } : {}),
     exact_count: result.totalExact,
     alternative_count: result.totalAlternatives,
     options,
-    instruction: options.length
+    instruction: result.criteria.clarification
+      ? `Ask only this clarification, with no quote: ${result.criteria.clarification.question}`
+      : options.length
       ? "Mention only these options and clearly distinguish exact matches from alternatives."
       : "No close result was found. Ask the client to continue on WhatsApp.",
   };
 }
 
 export function runSearch(units: ReturnType<typeof useInventory>["units"], query: string): SearchOutput {
-  return promoteStructuredMatches(searchInventory(units, query));
+  const result = searchInventory(units, query);
+  return result.criteria.monthlyInstallmentMax === null ? promoteStructuredMatches(result) : result;
 }
 
-export function searchInventoryForVoice(units: ReturnType<typeof useInventory>["units"], query: string): Record<string, unknown> {
-  const result = runSearch(units, query);
-  lastVoicePayload = { ...voicePayload(result), inventory: inventoryFreshness(units) };
-  return lastVoicePayload;
+export async function searchInventoryForVoice(
+  units: ReturnType<typeof useInventory>["units"], query: string, signal?: AbortSignal,
+): Promise<Record<string, unknown>> {
+  const empty = { exact_count: 0, alternative_count: 0, options: [] };
+  lastVoicePayload = empty;
+  const clean = query.trim();
+  if (clean.length < 2 || clean.length > 300 || containsContact(clean)) {
+    return { ...empty, instruction: "Ask again using property criteria only, without contact details." };
+  }
+  signal?.throwIfAborted();
+  const local = runSearch(units, clean);
+  if (local.criteria.clarification) return voicePayload(local);
+  // A budget by monthly installment is verified by the same server shortlist.
+  if (local.criteria.monthlyInstallmentMax !== null) {
+    const result = await verifyMonthlySearch(local, signal);
+    signal?.throwIfAborted();
+    if (!result.exact.length && !result.alternatives.length) {
+      return { ...empty, instruction: "No verified selection can be quoted. Ask one property question or offer a recheck; do not claim no units exist." };
+    }
+    return { ...voicePayload(result), inventory: inventoryFreshness(units) };
+  }
+  // Payment-only questions need exactly one unit, including a unique public ID
+  // across the whole browser snapshot (not just the ranked shortlist).
+  if (mentionsPayment(clean)) {
+    const selected = local.totalExact === 1 ? local.exact[0] : null;
+    if (!selected || units.filter(unit => inventoryUnitId(unit) === inventoryUnitId(selected.unit)).length !== 1) {
+      return { ...empty, instruction: "Ask which unit and phase the client means before quoting terms." };
+    }
+    const payment = await resolveUnitPayment(selected.unit, signal);
+    signal?.throwIfAborted();
+    if (!payment) return { ...empty, instruction: "The unit schedule could not be verified. Do not quote an amount." };
+    return {
+      exact_count: 1, alternative_count: 0, options: [{ ...optionPayload(selected), payment }],
+      instruction: "Use only this unit's verified payment text. Give an estimate only if expressly requested.",
+    };
+  }
+  // Ordinary voice searches must not quote the browser's cached price. Use
+  // the server's order and match labels; reconcile IDs against the complete
+  // browser snapshot solely for project links and project expert enrichment.
+  const data = await paymentRequest("search_properties", { query: clean, limit: 8 }, signal);
+  signal?.throwIfAborted();
+  const rows = data?.results;
+  const unavailable = { ...empty, instruction: "Could not verify this selection. Do not quote a price or offer; do not claim that no units exist." };
+  if (data?.query !== clean || !Array.isArray(rows) || rows.length > 8) return unavailable;
+  const options = [];
+
+  for (const value of rows) {
+    if (!value || typeof value !== "object") continue;
+    const row = value as Record<string, unknown>;
+    const candidates = units.filter(unit => inventoryUnitId(unit) === row.unit_id);
+    if (candidates.length !== 1 || rows.filter(item => item?.unit_id === row.unit_id).length !== 1) continue;
+    const unit = candidates[0];
+    const checked = await checkUnitPayment(unit, row);
+    signal?.throwIfAborted();
+    if (!checked || row.finishing !== unit.finishing || !["exact", "alternative"].includes(String(row.match))) continue;
+    const item: RankedInventoryUnit = {
+      unit, score: 0, exact: row.match === "exact", matchReasons: [], differences: [], paymentEstimate: null,
+    };
+    options.push({
+      ...optionPayload(item),
+      payment: checked.quote?.kind === "confirmed" ? checked.quote : undefined,
+      // Same fresh projection as WhatsApp and staff. Never enrich from local advertising.
+      ...(row.project_expert && typeof row.project_expert === "object" ? { project_expert: row.project_expert } : {}),
+    });
+    if (options.length === 3) break;
+  }
+  if (!options.length) return unavailable;
+  const payload = {
+    search_request: clean, exact_count: options.filter(item => item.match === "exact").length,
+    alternative_count: options.filter(item => item.match === "alternative").length, options,
+    inventory: inventoryFreshness(units),
+    instruction: "Recommend one checked option. Counts cover only the returned selection; not the whole inventory.",
+  };
+  lastVoicePayload = payload;
+  return payload;
 }
 
 export function getLastSearchVoicePayload(): Record<string, unknown> {
@@ -106,40 +181,61 @@ export function usePropertySearch() {
   const inventory = useInventory();
   const ensureFresh = inventory.ensureFresh;
   const [query, setQuery] = useState("");
-  const [submitted, setSubmitted] = useState("");
-
-  const results = useMemo(
-    () => (submitted.trim() && inventory.units.length ? runSearch(inventory.units, submitted) : EMPTY_RESULTS),
-    [inventory.units, submitted],
-  );
+  const [submitted, setSubmitted] = useState<{ query: string } | null>(null);
+  const generation = useRef(0);
+  const source = useMemo(() => ({
+    result: submitted && inventory.units.length ? runSearch(inventory.units, submitted.query) : EMPTY_RESULTS,
+  }), [inventory.units, submitted]);
+  const [checked, setChecked] = useState<{ source: typeof source; result: SearchOutput } | null>(null);
+  const results = checked?.source === source ? checked.result : source.result;
+  useEffect(() => {
+    if (source.result.criteria.monthlyInstallmentMax === null || source.result.criteria.clarification) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    void verifyMonthlySearch(source.result, controller.signal).then(result => {
+      if (controller.signal.aborted) return;
+      setChecked({ source, result });
+      timer = setTimeout(() => setChecked(null), 60_000);
+    });
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [source]);
 
   const search = useCallback(
     (value?: string): SearchOutput | null => {
       const finalQuery = (value ?? query).trim();
       if (!finalQuery) return null;
+      generation.current++;
       setQuery(finalQuery);
-      setSubmitted(finalQuery);
+      setSubmitted({ query: finalQuery });
       if (!inventory.units.length) return null;
       const result = runSearch(inventory.units, finalQuery);
-      lastVoicePayload = voicePayload(result);
+      if (result.criteria.monthlyInstallmentMax === null) lastVoicePayload = voicePayload(result);
       return result;
     },
     [inventory.units, query],
   );
 
   const clear = useCallback(() => {
+    generation.current++;
     setQuery("");
-    setSubmitted("");
+    setSubmitted(null);
     lastVoicePayload = { exact_count: 0, alternative_count: 0, options: [] };
   }, []);
 
   const searchFresh = useCallback(async (value: string): Promise<SearchOutput | null> => {
     const finalQuery = value.trim();
     if (!finalQuery) return null;
+    const request = ++generation.current;
     const units = await ensureFresh();
-    setQuery(finalQuery); setSubmitted(finalQuery);
+    if (request !== generation.current) return null;
+    setQuery(finalQuery); setSubmitted({ query: finalQuery });
     const result = runSearch(units, finalQuery);
-    lastVoicePayload = { ...voicePayload(result), inventory: inventoryFreshness(units) };
+    if (result.criteria.monthlyInstallmentMax === null) {
+      lastVoicePayload = { ...voicePayload(result), inventory: inventoryFreshness(units) };
+    }
     return result;
   }, [ensureFresh]);
 
@@ -147,7 +243,7 @@ export function usePropertySearch() {
     query,
     setQuery,
     results,
-    hasSearched: submitted.trim().length > 0,
+    hasSearched: submitted !== null,
     search,
     searchFresh,
     clear,

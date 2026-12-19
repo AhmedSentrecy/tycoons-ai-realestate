@@ -153,7 +153,7 @@ assert.equal(init.body.result.protocolVersion, "2025-06-18");
 const list = await call(OWNER_KEY, "tools/list");
 assert.deepEqual(
   list.body.result.tools.map((t) => t.name),
-  ["list_agents", "search_leads", "get_lead", "agent_report", "whats_new", "list_followups", "add_war_room_card", "update_feedback", "search_units"],
+  ["list_agents", "search_leads", "get_lead", "agent_report", "whats_new", "list_followups", "add_war_room_card", "update_feedback", "search_units", "get_property_details"],
 );
 
 // --- list_agents

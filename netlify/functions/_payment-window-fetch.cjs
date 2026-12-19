@@ -11,7 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function askWindow(id, key, fetchImpl, ms, rpc) {
   const response = await fetchImpl(`${SUPABASE_URL}/rest/v1/rpc/${rpc}`, {
-    method: "POST",
+    method: "POST", cache: "no-store",
     headers: { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ p_unit: id }),
     signal: AbortSignal.timeout(ms),
@@ -66,14 +66,29 @@ async function fetchMcpPayment(unit, fetchImpl = fetch) {
   }
   // A malformed confirmation must not fall through to a project-wide plan.
   if (!win && (raw.reason === "confirmed_payment" || (raw.status === "ok" && raw.payment_window?.base?.length))) return null;
-  if (win) return { win, estimate: blocked("confirmed_payment") };
+  const source = raw.payment_window;
+  const strictWindow = source?.price_settled === true && source.phase_unknown === false &&
+    Array.isArray(source.base);
+  const priceVerified = raw.inputs?.price === unit.starting_price &&
+    Number.isFinite(unit.starting_price) && unit.starting_price > 0;
+  if (win) return { win, estimate: blocked("confirmed_payment"),
+    listingVerified: strictWindow && priceVerified && raw.status === "no_estimate" &&
+      raw.reason === "confirmed_payment" && raw.monthly_egp === null && raw.spoken === null };
   if (raw.status !== "ok") {
     const reason = typeof raw.reason === "string" && /^[a-z_]{1,50}$/.test(raw.reason) ? raw.reason : "invalid_result";
-    return { win: null, estimate: blocked(reason) };
+    // These reasons withhold the estimate without contradicting a verified price.
+    // Require a complete response and matching terms, including explicit empty fields.
+    const sameTerm = (key, cached) => Object.hasOwn(raw.inputs ?? {}, key) &&
+      (raw.inputs[key] ?? "") === (cached ?? "");
+    const listingVerified = raw.status === "no_estimate" && strictWindow &&
+      !source.base.length && priceVerified && raw.monthly_egp === null && raw.spoken === null &&
+      ["developer_installment", "missing_years", "unsupported_down_payment"].includes(reason) &&
+      sameTerm("down_payment", unit.down_payment_text) && sameTerm("installments", unit.installments_text);
+    return { win: null, estimate: blocked(reason), listingVerified };
   }
   // Inventory can be cached for five minutes. Never attach a fresh figure to
   // an old price or to payment terms suppressed by the inventory reader.
-  const { inputs, monthly_egp, spoken, payment_window: source } = raw;
+  const { inputs, monthly_egp, spoken } = raw;
   if (!inputs || inputs.down_payment !== unit.down_payment_text
       || inputs.installments !== unit.installments_text) {
     return { win: null, estimate: blocked("inventory_changed") };
@@ -82,7 +97,7 @@ async function fetchMcpPayment(unit, fetchImpl = fetch) {
       || !Number.isSafeInteger(monthly_egp) || monthly_egp <= 0 || typeof spoken !== "string" || !spoken.trim()) {
     return { win: null, estimate: blocked("invalid_result") };
   }
-  return { win: null, estimate: { status: "ok", reason: null, monthly_egp, spoken } };
+  return { win: null, estimate: { status: "ok", reason: null, monthly_egp, spoken }, listingVerified: priceVerified && raw.reason === null };
 }
 
 /**

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 
 import { publicUnit, canonicalProjectSlug } from "../../netlify/functions/_inventory-facts.cjs";
 
-const viteEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {};
+// Only public Supabase configuration. Never embed a server token in this module.
+const viteEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ??
+  (typeof window === "undefined" ? (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env : undefined) ?? {};
 
 const SUPABASE_URL =
   viteEnv.VITE_SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
@@ -125,7 +127,7 @@ function normalizeUnit(row: Record<string, unknown>): InventoryUnit | null {
     brochure_url: text(row.brochure_url),
     video_url: text(row.video_url),
     last_updated_at: text(row.last_updated_at),
-    source_type: "developer_data",
+    source_type: "inventory",
     images: parseImages(imageUrl, galleryUrls),
   };
 }
@@ -178,8 +180,14 @@ function ambiguityNotice(rows: InventoryUnit[]): string {
 
 // Build this once per full inventory snapshot, before search groups the
 // cheapest units. Never rejoin a search result to a different source row.
+// Share in-flight reads only. A completed list may contain an old price, a
+// removed listing or a now ambiguous ID. Re-read it for each new MCP request.
+export function currentInventory(): Promise<InventoryUnit[]> {
+  return pending?.promise ?? loadInventory(true);
+}
+
 export async function loadMcpInventory(): Promise<McpInventory> {
-  const all = await loadInventory();
+  const all = await currentInventory();
   const current = cache?.units === all ? cache : null;
   if (current?.mcp) return current.mcp;
 
@@ -248,7 +256,7 @@ async function readUnitRows(url: string, budget?: ReadBudget): Promise<Record<st
     try {
       response = await fetch(url, {
         headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Accept: "application/json" },
-        signal: budget?.signal,
+        cache: "no-store", signal: budget?.signal,
       });
       if (!response.ok) throw new Error(`inventory ${response.status}`);
       return await response.json();
@@ -325,7 +333,7 @@ async function fetchProjectSlugs(signal?: AbortSignal): Promise<Map<string, Proj
         offset: String(offset),
       });
       const response = await fetch(`${SUPABASE_URL}/rest/v1/projects?${params.toString()}`, {
-        signal,
+        cache: "no-store", signal,
         headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Accept: "application/json" },
       });
       if (!response.ok) return map;

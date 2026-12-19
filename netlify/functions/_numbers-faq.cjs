@@ -20,6 +20,13 @@ const LISTING_SITES = new RegExp(
 const clean = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
 const egp = (value) => new Intl.NumberFormat("en-US").format(Math.round(Number(value) || 0));
 const safe = (value) => !LISTING_SITES.test(String(value ?? ""));
+// Public view columns already defined in 2026-11-27-project-experts.sql.
+// Both readers must request the same scope and source metadata; no raw source URLs.
+const SALES_FACTS_PUBLIC_COLUMNS = "project_id,developer,category,kind,statement_ar,source_type,source_label,source_date,valid_until";
+const SOURCE_TYPES = new Set(["whatsapp", "web", "inventory", "owner", "research"]);
+const cairoDay = (now = new Date()) => new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit",
+}).format(now);
 
 function bedroomsAr(count) {
   if (count === 0 || count === "0") return "استوديو";
@@ -123,28 +130,63 @@ function priceNowAnswer(card) {
   return lines.length ? `سعر المتر دلوقتي: ${lines.join("، و")}.` : "";
 }
 
-function developerAnswer(card, facts, projectName) {
+function validDay(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return "";
+  const date = new Date(value + "T00:00:00Z");
+  return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value ? value : "";
+}
+
+// Public feeds are grouped upstream. Recheck scope and expiry here for cached or mixed inputs.
+function usableFact(fact, projectId, developer, today) {
+  if (!fact || typeof fact.statement_ar !== "string" || !clean(fact.statement_ar) || (fact.status != null && fact.status !== "active")) return false;
+  if (projectId !== undefined && (!projectId || fact.project_id !== projectId)) return false;
+  if (fact.phase_slug || (fact.developer && clean(fact.developer) !== clean(developer))) return false;
+  if (fact.valid_until != null && (!validDay(fact.valid_until) || fact.valid_until < today)) return false;
+  if (fact.source_date != null && (!validDay(fact.source_date) || fact.source_date > today)) return false;
+  if (fact.category === "track_record") {
+    if (!fact.source_date || typeof fact.source_label !== "string" || !clean(fact.source_label)) return false;
+    // A project-linked record also needs its developer identity. Source type is
+    // useful metadata, not by itself proof that a report was official.
+    if (projectId !== undefined && (typeof fact.developer !== "string" || !clean(fact.developer))) return false;
+    if (fact.source_type != null && (!SOURCE_TYPES.has(fact.source_type) || fact.source_type === "inventory")) return false;
+    const dates = fact.source_label.match(/\d{4}-\d{2}-\d{2}/g) || [];
+    if (dates.some(date => date !== fact.source_date)) return false;
+  }
+  return safe(fact.statement_ar) && safe(fact.source_label);
+}
+
+function developerParts(card) {
   const dev = card?.developer_summary || {};
   const parts = [];
   if (dev.founded) parts.push(`اتأسست سنة ${dev.founded}`);
-  if (dev.delivered_units_total?.value) parts.push(`سلّمت ${clean(dev.delivered_units_total.value)}${dev.delivered_units_total.basis ? ` (${clean(dev.delivered_units_total.basis)})` : ""}`);
-  if (dev.deliveries_2025?.value) parts.push(`وفي 2025 سلّمت ${clean(dev.deliveries_2025.value)}`);
-  const track = facts.filter((fact) => fact.category === "track_record").map((fact) => factText(fact, projectName));
-  const text = [parts.join("، "), ...track].filter(Boolean).join(". ");
-  return text ? `${text}.`.replace(/\.\.$/, ".") : "";
+  const figure = (prefix, field) => {
+    if (clean(field?.value)) parts.push(prefix + clean(field.value) + (clean(field.basis) ? ` (${clean(field.basis)})` : ""));
+  };
+  figure("سلّمت ", dev.delivered_units_total);
+  figure("وفي 2025 سلّمت ", dev.deliveries_2025);
+  return parts.join("، ");
 }
 
-/**
- * The questions and answers for one project. card: the expert card or null. facts: the project's active
- * sales facts. Returns [] when there is nothing with a number to say.
- */
-function numbersFaq({ projectName, developer, card, facts = [] }) {
+function datedRecord(fact, projectName) {
+  const text = factText(fact, projectName);
+  return text.includes(fact.source_date) ? text : text + "، " + fact.source_date;
+}
+
+// Build the answers and their date in a single pass using a single Cairo day.
+function numbersFaqReport({ projectId, projectName, developer, card, facts = [], now = new Date() }) {
+  const today = cairoDay(now);
   const name = clean(card?.project?.name_ar) || clean(projectName);
+  const devName = clean(card?.project?.developer) || clean(developer);
   const items = [];
-  const add = (question, answer) => {
-    if (clean(answer) && safe(answer) && safe(question)) items.push({ question: clean(question), answer: clean(answer) });
+  let updated = "";
+  const add = (question, answer, used = [], usesCard = true) => {
+    if (!clean(answer) || !safe(answer) || !safe(question)) return;
+    items.push({ question: clean(question), answer: clean(answer) });
+    const dates = used.map(fact => fact.source_date);
+    if (usesCard) dates.push(card?.card_version);
+    for (const date of dates) if (validDay(date) && date <= today && date > updated) updated = date;
   };
-  const own = (Array.isArray(facts) ? facts : []).filter((fact) => fact && clean(fact.statement_ar));
+  const own = (Array.isArray(facts) ? facts : []).filter(fact => usableFact(fact, projectId, devName, today));
   const deals = own.filter((fact) => fact.category === "offer" || fact.category === "urgency" || fact.category === "eoi");
 
   if (card) {
@@ -160,19 +202,20 @@ function numbersFaq({ projectName, developer, card, facts = [] }) {
     add(`إيه أنظمة السداد في ${name}؟`, plansAnswer(card));
     add(`سعر المتر في ${name} كام دلوقتي؟`, priceNowAnswer(card));
   }
-  if (deals.length) add(`إيه العروض الحالية في ${name}؟`, deals.map((fact) => factText(fact, projectName)).join(". "));
+  if (deals.length) add(`إيه العروض الحالية في ${name}؟`, deals.map((fact) => factText(fact, projectName)).join(". "), deals, false);
   const rentFacts = own.filter((fact) => fact.category === "rental");
-  if (!card && rentFacts.length) add(`الإيجار والعائد في ${name} كام؟`, rentFacts.map((fact) => factText(fact, projectName)).join(". "));
-  const devName = clean(card?.project?.developer) || clean(developer);
-  if (devName) add(`${devName} سلّمت إيه قبل كده؟`, developerAnswer(card, own, projectName));
-  return items;
+  if (!card && rentFacts.length) add(`الإيجار والعائد في ${name} كام؟`, rentFacts.map((fact) => factText(fact, projectName)).join(". "), rentFacts, false);
+  if (devName && (!clean(developer) || devName === clean(developer))) {
+    const profile = developerParts(card);
+    const track = own.filter(fact => fact.category === "track_record");
+    const text = [profile, ...track.map(fact => datedRecord(fact, projectName))].filter(Boolean).join(". ");
+    if (text) add(`${devName} سلّمت إيه قبل كده؟`, (text + ".").replace(/\.\.$/, "."), track, Boolean(profile));
+  }
+  return { items, updated };
 }
 
-/** Newest date behind the answers (card version or the newest fact), for «آخر تحديث». */
-function numbersFaqUpdated({ card, facts = [] }) {
-  const dates = [card?.card_version, ...facts.map((fact) => fact.source_date)].map((value) => String(value || "").slice(0, 10)).filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value));
-  return dates.sort().pop() || "";
-}
+function numbersFaq(input) { return numbersFaqReport(input).items; }
+function numbersFaqUpdated(input) { return numbersFaqReport(input).updated; }
 
 function dayAr(value) {
   const day = String(value || "").slice(0, 10);
@@ -188,4 +231,4 @@ function numbersFaqHtml(items, { projectName, updated, escapeHtml }) {
   return `<section class="mb-12" id="numbers"><h2 class="text-3xl font-extrabold">أسئلة بالأرقام عن ${escapeHtml(projectName)}</h2>${when ? `<p class="mt-3 text-sm text-[#556070]">آخر تحديث: ${escapeHtml(when)}. الأرقام بتتأكد وقت الحجز.</p>` : ""}${rows}</section>`;
 }
 
-module.exports = { numbersFaq, numbersFaqHtml, numbersFaqUpdated, LISTING_SITES };
+module.exports = { numbersFaqReport, numbersFaq, numbersFaqHtml, numbersFaqUpdated, LISTING_SITES, SALES_FACTS_PUBLIC_COLUMNS, cairoDay };

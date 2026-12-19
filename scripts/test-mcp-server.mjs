@@ -71,7 +71,7 @@ async function run() {
   testProjectExpertCards();
 
   // Sarah is told to search with property criteria only, not the rent/price question words.
-  assert.match(readFileSync("netlify/functions/mcp.js", "utf8"), /leave out question words such as rent, yield, price/);
+  assert.match(readFileSync("src/lib/mcpToolDefinitions.ts", "utf8"), /leave out question words such as rent, yield, price/);
 
   assert.deepEqual(config.rateLimit, {
     windowLimit: 60,
@@ -201,7 +201,9 @@ async function run() {
   const calculation = await rpc(6, "tools/call", {
     name: "calculate_payment_plan",
     arguments: {
-      unit_id: firstId,
+      // Unit-linked payment results are covered in the isolated selection test.
+      // This tool call exercises only hypothetical arithmetic.
+      price_egp: 10000000,
       down_payment_percent: 10,
       installment_years: 8,
       payments_per_year: 4,

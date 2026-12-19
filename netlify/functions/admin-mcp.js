@@ -19,6 +19,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
 import { checkPlan, PlanError } from "../../server/expert-cards/plan.ts";
+import { STAFF_INVENTORY_TOOLS, staffInventorySearch, staffInventoryDetails, InventoryInputError } from "./_staff-inventory.js";
 
 const SERVER_NAME = "tycoons-admin";
 const SERVER_VERSION = "1.0.0";
@@ -278,6 +279,10 @@ const summaryOfCard = (row) => ({
 });
 
 const TOOLS = [
+  ...STAFF_INVENTORY_TOOLS.map((tool) => ({
+    ...tool,
+    run: tool.name === "search_units" ? staffInventorySearch : staffInventoryDetails,
+  })),
   {
     name: "whatsapp_updates_list",
     description:
@@ -741,7 +746,7 @@ const TOOLS = [
     run: (_args, key) => callAdmin("admin", "rebuild", {}, key),
   },
 ];
-const TOOL_DEFINITIONS = TOOLS.map(({ name, description, inputSchema, _meta }) => ({ name, description, inputSchema, ...(_meta ? { _meta } : {}) }));
+const TOOL_DEFINITIONS = TOOLS.map(({ name, description, inputSchema, _meta, annotations }) => ({ name, description, inputSchema, ...(_meta ? { _meta } : {}), ...(annotations ? { annotations } : {}) }));
 const TOOL_BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool]));
 
 // ------------------------------------------------------------------ proposals (ChatGPT proposer link)
@@ -984,7 +989,7 @@ export async function handleRpc(body, key, protocolHeader, run = (tool, args) =>
     try {
       return { status: 200, protocolVersion, body: jsonRpcResult(body.id, toolResult(await run(tool, args))) };
     } catch (error) {
-      if (!(error instanceof ToolInputError)) console.error(`[Admin MCP] ${tool.name} failed`, error);
+      if (!(error instanceof ToolInputError || error instanceof InventoryInputError)) console.error(`[Admin MCP] ${tool.name} failed`, error);
       return { status: 200, protocolVersion, body: jsonRpcResult(body.id, toolError(error)) };
     }
   }
@@ -1045,7 +1050,8 @@ export default async function adminMcp(request, context) {
       role = null;
     }
   }
-  if (needsRole && !role) {
+  const staffRead = body?.method === "tools/call" && STAFF_INVENTORY_TOOLS.some(tool => tool.name === body.params?.name);
+  if (needsRole && (!role || (staffRead && !["owner", "editor", "proposer"].includes(role)))) {
     return new Response(JSON.stringify(jsonRpcError(body?.id, -32603, "Could not check the MCP link. Try again.")), { status: 503, headers: headers(undefined, corsOrigin) });
   }
   const run = role === "proposer" ? (tool, args) => proposerRun(tool, args, key) : (tool, args) => tool.run(args, key);

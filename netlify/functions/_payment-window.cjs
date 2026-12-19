@@ -22,6 +22,7 @@ function completePlan(item) {
 }
 
 function validDay(text) {
+  if (typeof text !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
   const n = Date.parse(text);
   return Number.isFinite(n) && new Date(n).toISOString().slice(0, 10) === text;
 }
@@ -37,7 +38,7 @@ function publicWindow(raw) {
     text: clean(item.spoken),
     ...(clean(item.first_payment_spoken) ? { first_payment: clean(item.first_payment_spoken, 160) } : {}),
     ...(item.stages && item.stages.big_payments > 0 ? { yearly: [number(item.stages.big_from), number(item.stages.big_to)] } : {}),
-    ...(item.valid_until ? { valid_until: String(item.valid_until).slice(0, 10) } : {}),
+    ...(item.valid_until ? { valid_until: item.valid_until } : {}),
   });
   const list = (items) => (Array.isArray(items) ? items : []).filter(completePlan).map(plan);
   const base = list(raw.base);
@@ -50,7 +51,7 @@ function publicWindow(raw) {
 function windowLines(win, now = new Date()) {
   if (!win || !Array.isArray(win.base) || !win.base.length) return { base: [], offers: [] };
   const today = cairoDay(now);
-  return { ...(win.place ? { place: win.place } : {}), base: win.base, offers: (win.offers || []).filter((offer) => offer.valid_until >= today) };
+  return { ...(win.place ? { place: win.place } : {}), base: win.base, offers: (win.offers || []).filter((offer) => validDay(offer?.valid_until) && offer.valid_until >= today) };
 }
 
 /** The unit's own list without the plans the window already says (same years and discount), so nothing is shown twice. */
