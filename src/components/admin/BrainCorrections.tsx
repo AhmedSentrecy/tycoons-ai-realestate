@@ -256,7 +256,8 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
   </section>;
 }
 type Gap={id:string;project_name:string;phase:string;delivery_text:string;unit_type:string;attachment:string|null;
-  kind:string|null;has_path:boolean|null;scope_check:string};
+  kind:string|null;has_path:boolean|null;scope_check:string;source_checked:boolean;source_day:string|null;
+  attachment_day:string|null;cue:boolean|null;named:boolean|null;phase_hint:boolean|null};
 function Evidence({token}:{token:string}) {
   const [data,setData]=useState<{rows:Gap[];next:string|null}|null>(null);
   const [busy,setBusy]=useState(false);
@@ -274,12 +275,24 @@ function Evidence({token}:{token:string}) {
     {busy&&<p role="status">جاري فحص الرسائل…</p>}
     {failed&&<p role="alert">تعذّرت قراءة مصدر المرفقات.</p>}
     {data&&<>
-      <p className="mt-2">مرفقات محتملة من نفس مجموعة المطوّر خلال ٤٥ يوم. محتاجة مراجعة الأصل والنطاق قبل استخدام أي خطة.</p>
+      <p className="mt-2">مرفقات محتملة من نفس مجموعة المطوّر خلال ٤٥ يوم بتوقيت القاهرة. راجع أصل الملف والمرحلة والنوع والاستلام قبل اعتماد أي خطة.</p>
       {!data.rows.length&&<p>مفيش طلبات تانية في القراءة الحالية.</p>}
       {data.rows.map(r=><div key={r.id+":"+r.attachment} className="my-2 rounded-lg bg-slate-50 p-3">
         <b>{r.project_name} · {r.unit_type} · وارد {r.id}</b>
         <p>{r.phase||"المرحلة غير محددة"} · {r.delivery_text||"الاستلام غير محدد"}</p>
-        {r.attachment?<p>مرفق {r.attachment} · {r.kind} · {r.has_path?"راجع المستند مع المطوّر":"مسار الملف مفقود"}</p>:<p>لم نجد مرفقًا مطابقًا في المجموعة.</p>}
+        {r.scope_check==="missing_scope"&&<p>بيانات النطاق ناقصة.</p>}
+        {r.scope_check==="date_as_phase"&&<p>راجع اسم المرحلة. الموجود أقرب لتاريخ استلام.</p>}
+        {r.scope_check==="verify_code"&&<p>اتأكد إن الكود يخص المرحلة.</p>}
+        {!r.source_checked?<p className="text-amber-900">تعذّر تأكيد مصدر الوارد أو توقيته. تم حجب الترشيحات.</p>:<>
+          <p>إرسال الوارد <bdi>{r.source_day}</bdi></p>
+          {r.attachment?<div className="mt-2 border-t pt-2">
+            <p>مرفق {r.attachment} · {r.kind} · أُرسل <bdi>{r.attachment_day}</bdi></p>
+            <p>{r.has_path?"محتوى الملف محتاج مراجعة":"مسار الملف مفقود"}</p>
+            <p>{r.named||r.phase_hint||r.cue
+              ?"المذكور في العنوان أو التعليق يشمل "+[r.named&&"المشروع",r.phase_hint&&"المرحلة",r.cue&&"السداد"].filter(Boolean).join("، ")
+              :"مفيش إشارة واضحة في العنوان أو التعليق."}</p>
+          </div>:<p>مفيش مرفق قابل للترشيح في الفترة دي.</p>}
+        </>}
       </div>)}
       {data.next&&<button type="button" onClick={()=>load(data.next!)} disabled={busy} className={button}>التالي</button>}
     </>}
