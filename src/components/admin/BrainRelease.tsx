@@ -180,7 +180,8 @@ type AuditEvidence={approved:boolean;staticOnly:boolean;passed:boolean;readback:
 type AuditItem={sequence:string;channel:keyof typeof adapters;version:number;fromVersion?:number|null;
   kind?:keyof typeof kinds;current:boolean;changedAt:string|null;actor:string|null;approvedAt:string|null;
   approvedBy:string|null;fingerprint:string|null;evidence:AuditEvidence};
-type AuditReport={generatedAt:string;scope:"local_review";current:AuditItem[];events:AuditItem[];partial:boolean};
+type AuditReport={generatedAt:string;scope:"local_review";complete:boolean;
+  missing:{channel:keyof typeof adapters;reasons:string[]}[];current:AuditItem[];events:AuditItem[];partial:boolean};
 
 export function BrainAuditReport() {
   const {token,isOwner}=useAdmin();
@@ -193,13 +194,14 @@ export function BrainAuditReport() {
     setBusy(true);setFailed(false);
     try {
       const result=await adminApi.brainReview<AuditReport>(token,"release_report",{});
-      if(result.scope!=="local_review"||!Array.isArray(result.current)||!Array.isArray(result.events))throw Error();
+      if(result.scope!=="local_review"||typeof result.complete!=="boolean"||!Array.isArray(result.missing)||
+        !Array.isArray(result.current)||!Array.isArray(result.events))throw Error();
       setReport(result);
     } catch {setReport(null);setFailed(true);}
     finally {setBusy(false);}
   };
   const download=()=>{
-    if(!report)return;
+    if(!report?.complete)return;
     const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:"application/json"}));
     const link=document.createElement("a");
     link.href=url;link.download="tycoons-brain-release-report.json";link.click();URL.revokeObjectURL(url);
@@ -212,6 +214,12 @@ export function BrainAuditReport() {
     {failed&&<p role="alert">تعذّر إعداد التقرير من سجل التفعيل الحالي.</p>}
     {report&&<>
       <p>وقت التقرير بتوقيت القاهرة · {stamp(report.generatedAt)}</p>
+      <p className={report.complete?"font-bold text-emerald-800":"font-bold text-amber-900"}>
+        {report.complete?"التقرير كامل للخمس قنوات الحالية":"التقرير ناقص ومش متاح للتنزيل كدليل اعتماد"}
+      </p>
+      {!report.complete&&report.missing.map(row=><p key={row.channel} className="text-sm text-amber-900">
+        {adapters[row.channel]} · ناقص: {row.reasons.join("، ")}
+      </p>)}
       <div className="grid min-w-0 gap-3 lg:grid-cols-2">{report.current.map(r=><article key={r.channel} className="min-w-0 rounded-xl border p-3">
         <b>{adapters[r.channel]} · إصدار {r.version} · تفعيل {r.sequence}</b>
         <p>{r.evidence.approved&&r.evidence.staticOnly&&r.evidence.passed?"إيصال الاعتماد موجود":"إيصال الاعتماد ناقص"} · {r.evidence.readback?"قراءة النسخة مثبتة":"قراءة النسخة غير مسجلة"}</p>
@@ -226,7 +234,7 @@ export function BrainAuditReport() {
         </article>)}
         {report.partial&&<p>معروض أحدث ١٠٠ تفعيل فقط.</p>}
       </details>
-      <button className={button} onClick={download}>تنزيل JSON للمراجعة</button>
+      <button className={button} disabled={!report.complete} onClick={download}>تنزيل JSON للمراجعة</button>
       <p className="text-xs text-slate-600">التقرير من بيئة المراجعة المحلية، ومش إثبات نشر أو وصول رد لعميل.</p>
     </>}
   </section>;
