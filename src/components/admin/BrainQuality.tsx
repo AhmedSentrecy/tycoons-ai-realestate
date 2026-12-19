@@ -22,6 +22,7 @@ const labels:Record<string,string>={
   declined_call:"اقتراح مكالمة بعد رفضها",
   clarification_required:"المساحة أو الميزانية غير محسومة",
   withdrawn_fact:"تكرار معلومة مسحوبة أو غير مؤكدة",
+  fact_scope:"المعلومة تخص مطور أو مشروع أو مرحلة مختلفة، أو الاختيار غير واضح",
   premature_purpose:"سؤال الغرض قبل العرض",premature_budget:"سؤال الميزانية قبل وقته",budget_known:"الميزانية معروفة أو اتسألت قبل كده",purpose_known:"الغرض معروف",
   multiple_questions:"أكتر من سؤال",missing_price_date:"تاريخ ناقص",different_dated_quote:"مرجع السعر اتغير",
   unsupported_figure:"رقم أو شرط من غير سند",missing_current_unit:"تفاصيل الوحدة غير مؤكدة",
