@@ -87,14 +87,16 @@ export async function verifyPaymentWindow(unitId,raw) {
   if(!Array.isArray(win?.base) || !Array.isArray(win.offers))return null
   const fingerprint=digest(raw)
   const check=await verify({action:'verify_window',unitId,fingerprint})
+  const listing=check?.listing
+  if(listing?.id!==unitId || !listing.project_id || !listing.unit_type)throw Error('Missing listing scope')
   if(!win.base.length && check?.fingerprint===fingerprint && !check.base?.length && !check.offers?.length)
-    return {...raw,payment_window:{...win,offers:[]}}
+    return {...raw,listing,payment_window:{...win,offers:[]}}
   if(check?.fingerprint!==fingerprint || !Array.isArray(check.base) || !Array.isArray(check.offers) ||
     check.base.length!==win.base.length || check.offers.length!==win.offers?.length ||
     !check.base.every(row=>row?.confirmed_at))throw Error('Unverified plan')
   const base=win.base.map((row,i)=>({...row,evidence:check.base[i]}))
   const offers=win.offers.flatMap((row,i)=>check.offers[i]?.confirmed_at?[{...row,evidence:check.offers[i]}]:[])
-  return {...raw,payment_window:{...win,base,offers},offerReview:offers.length!==win.offers.length}
+  return {...raw,listing,payment_window:{...win,base,offers},offerReview:offers.length!==win.offers.length}
 }
 
 // Selected properties only. A missing, inconsistent or merged project never
@@ -105,8 +107,8 @@ export async function projectContext(unit) {
   if (!scoped)return {}
   const files=scoped.knowledge.filter(row=>row.kind==="project_file" && row.projectId===unit.project_id)
   if (files.length!==1)return {}
-  const {slug,developer,expert,phases}=files[0]
-  if (!slug || unit.project_slug!==slug || !developer || unit.developer!==developer)return {}
+  const {slug,name,developer,expert,phases}=files[0]
+  if (!slug || unit.project_slug!==slug || !name || unit.project_name!==name || !developer || unit.developer!==developer)return {}
   const phase=Array.isArray(phases) && phases.find(row=>unit.phase && row.name===unit.phase)
   const facts=scoped.knowledge.filter(row=>row.kind==="track_record" &&
     ((row.scope==="project" && row.projectId===unit.project_id) ||

@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PaymentWindow } from "../../netlify/functions/_payment-window.cjs";
+import { listingScope, sameListing } from "../../netlify/functions/_inventory-facts.cjs";
+import { brainLinked } from "./brainLinked";
 import type { GroupedResult } from "./searchDisplay";
 
 type Candidate = { id: string; starting_price: number };
 
 // Never combine a price read and a payment read for different versions.
-export async function loadUnitPayment(unitId: string, price: number): Promise<PaymentWindow | null> {
+export async function loadUnitPayment(unitId: string, price: number, expected: object): Promise<PaymentWindow | null> {
   const response = await fetch(`/.netlify/functions/unit-payment?id=${encodeURIComponent(unitId)}`, {
     headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(4500),
   });
   if (!response.ok) throw Error("Unit verification unavailable");
   const body = await response.json();
-  if (body?.listing_verified !== true || body.price !== price) throw Error("Unit changed");
+  if (body?.listing_verified !== true || body.price !== price ||
+      ((brainLinked || body.listing != null) && !sameListing(expected, body.listing))) throw Error("Unit changed");
   return body.payment && Array.isArray(body.payment.base) ? body.payment : null;
 }
 
@@ -22,7 +25,7 @@ const waiting: (() => void)[] = [];
 let active = 0;
 async function confirm(row: Candidate, signal?: AbortSignal): Promise<boolean> {
   if (signal?.aborted || !row.id || !Number.isFinite(row.starting_price) || row.starting_price <= 0) return false;
-  const key = JSON.stringify([row.id, row.starting_price]);
+  const key = JSON.stringify([listingScope(row), row.starting_price]);
   const existing = pending.get(key);
   if (existing) return existing;
   if (active >= 4) await new Promise<void>(resolve => { waiting.push(resolve); });
@@ -31,7 +34,7 @@ async function confirm(row: Candidate, signal?: AbortSignal): Promise<boolean> {
     if (signal?.aborted) return false;
     const shared = pending.get(key);
     if (shared) return await shared;
-    const promise = loadUnitPayment(row.id, row.starting_price).then(() => true, () => false);
+    const promise = loadUnitPayment(row.id, row.starting_price, row).then(() => true, () => false);
     pending.set(key, promise);
     try { return await promise; }
     finally { if (pending.get(key) === promise) pending.delete(key); }

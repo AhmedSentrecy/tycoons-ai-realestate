@@ -4,7 +4,7 @@
 // Any unverifiable read yields no terms. No cached price, plan or offer may replace it.
 
 const { publicWindow } = require("./_payment-window.cjs");
-const { publicUnit } = require("./_inventory-facts.cjs");
+const { publicUnit, sameListing } = require("./_inventory-facts.cjs");
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -53,7 +53,10 @@ async function readSnapshot(id, fetchImpl) {
 }
 
 async function fetchMcpPayment(unit, fetchImpl = fetch) {
-  return checkedSnapshot(unit, await readSnapshot(unit?.id, fetchImpl));
+  const raw = await readSnapshot(unit?.id, fetchImpl);
+  if (raw?.listing && !sameListing(unit, raw.listing))
+    return { win: null, listingVerified: false, estimate: { status: "no_estimate", reason: "inventory_changed", monthly_egp: null, spoken: null } };
+  return checkedSnapshot(unit, raw);
 }
 
 // React detail pages already address the real UUID. Reuse the exact MCP
@@ -64,7 +67,8 @@ async function readUnitPage(unitId, fetchImpl = fetch) {
   const { price, down_payment, installments } = raw.inputs;
   const checked = checkedSnapshot({ starting_price: price, down_payment_text: down_payment, installments_text: installments }, raw);
   if (!checked?.listingVerified) return null;
-  return { price, payment: checked.win, listing_verified: true, data_provenance: checked.provenance };
+  return { price, payment: checked.win, listing_verified: true, data_provenance: checked.provenance,
+    ...(raw.listing ? { listing: raw.listing } : {}) };
 }
 
 // Read the evidence returned with this exact RPC snapshot. A catalog write

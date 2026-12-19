@@ -64,4 +64,24 @@ function unitInquiry(unit, slug, lang = "ar") {
   return "https://wa.me/201110100025?text=" + encodeURIComponent(lines.filter(Boolean).join("\n"));
 }
 
-module.exports = { publicUnit, hasInstallmentPrice, mean, uniqueUnits, unitInquiry, canonicalProjectSlug };
+// Bind a fresh confirmation to every field the caller is about to show.
+// Server and browser use the same projection. Only compare fields selected
+// by this query (a sibling row intentionally has fewer than a search result).
+const scopeFields = ["id", "project_id", "project_name", "project_slug", "developer", "unit_type",
+  "phase", "location", "bedrooms_text", "area_sqm", "delivery_text"];
+function listingScope(row) {
+  const unit = publicUnit(row);
+  return Object.fromEntries(scopeFields.filter(key => Object.hasOwn(unit, key)).map(key => {
+    const text = String(unit[key] ?? "").trim();
+    if (key === "project_slug") return [key, canonicalProjectSlug(text)];
+    if (key === "area_sqm" && (!text || text === "0")) return [key, ""];
+    return [key, text];
+  }));
+}
+function sameListing(row, verified) {
+  if (!verified || !row?.id || !row.project_id || !row.unit_type) return false;
+  const current = listingScope(verified);
+  return Object.entries(listingScope(row)).every(([field, value]) => current[field] === value);
+}
+
+module.exports = { listingScope, sameListing, publicUnit, hasInstallmentPrice, mean, uniqueUnits, unitInquiry, canonicalProjectSlug };

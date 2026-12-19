@@ -109,6 +109,8 @@ declare module "*netlify/functions/_payment-window.cjs" {
 
 declare module "*netlify/functions/_inventory-facts.cjs" {
   export function publicUnit(row: Record<string, unknown>): Record<string, unknown>;
+  export function listingScope(row: object): Record<string, string>;
+  export function sameListing(row: object, verified: unknown): boolean;
   export function canonicalProjectSlug(slug: string): string;
   export function unitInquiry(unit: { id: string; starting_price: number; area_sqm?: number | null }, slug?: string, lang?: string): string;
 }

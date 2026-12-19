@@ -92,6 +92,7 @@ export async function loadUnitSiblings(projectId: string, excludeId: string): Pr
     const rows = await getRows("units", params);
     return checkedListings(rows.map((row) => ({
       id: text(row.id),
+      project_id: projectId,
       unit_type: text(row.unit_type),
       bedrooms_text: text(row.bedrooms_text),
       area_sqm: numberValue(row.area_sqm),
@@ -108,7 +109,7 @@ export async function loadUnitPage(id: string): Promise<UnitPageData | null> {
   if (!parsed) return null;
   const unitParams = new URLSearchParams({
     select:
-      "id,project_id,project_name,developer,location,unit_type,bedrooms_text,area_sqm,starting_price,down_payment_text,installments_text,delivery_text,finishing,description,image_url,gallery_urls,brochure_url,video_url,last_updated_at",
+      "id,project_id,project_name,developer,location,unit_type,phase,bedrooms_text,area_sqm,starting_price,down_payment_text,installments_text,delivery_text,finishing,description,image_url,gallery_urls,brochure_url,video_url,last_updated_at",
     availability_status: "eq.available",
     limit: "2",
   });
@@ -129,7 +130,7 @@ export async function loadUnitPage(id: string): Promise<UnitPageData | null> {
   });
   const [[project], payment] = await Promise.all([
     projectId ? getRows("projects", projectParams) : Promise.resolve([] as Record<string, unknown>[]),
-    loadUnitPayment(text(unit.id), numberValue(unit.starting_price)),
+    loadUnitPayment(text(unit.id), numberValue(unit.starting_price), unit),
   ]);
 
   return {

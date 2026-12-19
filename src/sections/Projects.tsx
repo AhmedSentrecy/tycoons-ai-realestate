@@ -64,10 +64,12 @@ export default function Projects() {
               <span className="h-1.5 w-1.5 rounded-full bg-red-400 animate-pulse-dot" />
               <span className="text-xs font-semibold tracking-wide text-red-300">{tr("مباشر")}</span>
             </div>
-            <h2 className="text-3xl font-extrabold text-white sm:text-4xl">{tr("أحدث العروض والطروحات العقارية")}</h2>
+            <h2 className="text-3xl font-extrabold text-white sm:text-4xl">{brainLinked ? (isEnglish() ? "Selected properties" : "مشروعات مختارة") : tr("أحدث العروض والطروحات العقارية")}</h2>
             <p className="mt-3 max-w-md text-sm font-light leading-relaxed text-white/60">
-              {tr("أول فرصة لمشاريع لسه نازلة — من المطوّرين مباشرة، قبل السوق كله.")}</p>
-            {!isEnglish() && (
+              {brainLinked
+                ? (isEnglish() ? "Each price and its details refer to the same available unit." : "السعر والمواصفات لكل بطاقة يخصّوا نفس الوحدة المتاحة.")
+                : tr("أول فرصة لمشاريع لسه نازلة — من المطوّرين مباشرة، قبل السوق كله.")}</p>
+            {!brainLinked && !isEnglish() && (
               <a href="/offers-and-launches" className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-[#f0bd4f] hover:text-white">
                 عرض جميع العروض والطروحات العقارية ←
               </a>
