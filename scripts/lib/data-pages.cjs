@@ -410,7 +410,20 @@ function withProjectToc(html) {
   return `${html.slice(0, start)}<div class="mx-auto max-w-7xl px-5">${toc}</div>${body}${html.slice(end)}`;
 }
 
+// A stored HTML document cannot prove current availability. Preserve the
+// canonical route, public identity and index policy, but let React check the
+// selected units before rendering amounts, promotions or structured offers.
+function linkedIdentity(shell, canonical, title, developer, indexable) {
+  const description = [title, developer, "بنتأكد من الأسعار والتوافر وقت عرض الصفحة."].filter(Boolean).join(" · ");
+  return pageShell(shell, { title, canonical, description, keywords: [], image: "",
+    body: `<main dir="rtl" class="mx-auto max-w-4xl p-8"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p></main>`,
+    robots: indexable ? "index,follow" : "noindex,follow",
+    schemas: [{ "@type": "WebPage", name: title, description, inLanguage: "ar-EG", url: canonical }] });
+}
+
 function renderProjectStatic(shell, project, projectUnits, guides = [], faqContext = {}) {
+  if (process.env.TYCOONS_BRAIN_URL) return linkedIdentity(shell, `${SITE_URL}/projects/${project.slug}`,
+    project.name, project.developer, projectUnits.length > 0 || hasIndexableContent(project, "ar"));
   const units = uniqueUnits(projectUnits);
   // No units but a full written guide: render the normal page (indexable) instead of the thin notice.
   if (!units.length && !hasIndexableContent(project, "ar")) {
@@ -677,6 +690,8 @@ function unitTitle(unitType, bedroomsRaw, areaSqm, projectName, price) {
 
 function renderUnitStatic(shell, unit, project, siblings = [], { indexable = true, payment = null } = {}) {
   const canonical = `${SITE_URL}${unitPath({ ...unit, project_slug: project.slug })}`;
+  if (process.env.TYCOONS_BRAIN_URL) return linkedIdentity(shell, canonical,
+    [arabicField(unit.unit_type), unit.project_name].filter(Boolean).join(" · "), project.developer, indexable);
   const projectUrl = `${SITE_URL}/projects/${project.slug}`;
   const unitType = arabicField(unit.unit_type);
   const bedrooms = /office|admin|clinic|retail|shop|مكتب|عيادة|محل/i.test(unit.unit_type) ? "" : arabicField(unit.bedrooms_text);

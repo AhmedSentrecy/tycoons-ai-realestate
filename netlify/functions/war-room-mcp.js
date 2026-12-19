@@ -1,3 +1,4 @@
+import { commercialRead } from "../lib/brain/channel.mjs";
 import {contactPhones, matchesPhone, phoneDigits, phoneQuery} from "../../src/lib/warRoomPhones.ts";
 // Private MCP server for the Sales War Room + website inventory.
 //
@@ -784,6 +785,7 @@ async function agentReport(args, access) {
 const UPDATE_TYPES = new Set(["launch", "offer", "payment_plan", "price_change", "delivery", "finishing", "other"]);
 
 async function whatsNew(args) {
+  const linked = await commercialRead();
   const days = boundedInteger(args.days, 14, 1, 90);
   const limit = boundedInteger(args.limit, 100, 1, 300);
   const type = cleanText(args.type, 30) || "all";
@@ -915,7 +917,13 @@ async function whatsNew(args) {
     total: filtered.length,
     returned: Math.min(limit, filtered.length),
     newest_whatsapp_update: newest ? newest.slice(0, 10) : null,
-    items: filtered.slice(0, limit),
+    // Feed entries are review leads. A copied announcement cannot establish
+    // an active offer, available unit or current approved plan.
+    items: filtered.slice(0, limit).map(item => linked ? {
+      type:item.type, date:item.date, project:item.project, developer:item.developer,
+      area:item.area, source:item.source, verification:"review_only",
+      notice:"Use search_units and get_property_details before quoting a unit or terms."
+    } : item),
   };
 }
 

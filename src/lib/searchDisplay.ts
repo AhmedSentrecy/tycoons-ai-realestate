@@ -139,6 +139,8 @@ export interface GroupedResult {
   image: string;
   exact: boolean;
   unitsCount: number;
+  minUnit: InventoryUnit;
+  maxUnit: InventoryUnit;
   minPrice: number;
   maxPrice: number;
   minArea: number;
@@ -167,6 +169,8 @@ export function groupByProject(items: RankedInventoryUnit[]): GroupedResult[] {
         image: unit.images[0] || "",
         exact: item.exact,
         unitsCount: 1,
+        minUnit: unit,
+        maxUnit: unit,
         minPrice: price,
         maxPrice: price,
         minArea: area,
@@ -180,6 +184,8 @@ export function groupByProject(items: RankedInventoryUnit[]): GroupedResult[] {
     existing.unitsCount += 1;
     existing.exact = existing.exact || item.exact;
     if (price) {
+      if (!existing.minPrice || price < existing.minPrice) existing.minUnit = unit;
+      if (price > existing.maxPrice) existing.maxUnit = unit;
       existing.minPrice = existing.minPrice ? Math.min(existing.minPrice, price) : price;
       existing.maxPrice = Math.max(existing.maxPrice, price);
     }

@@ -4,7 +4,8 @@
 alter table public.units
   add column if not exists price_source_type text,
   add column if not exists price_source_date date,
-  add column if not exists price_confirmed_at timestamptz;
+  add column if not exists price_confirmed_at timestamptz,
+  add column if not exists price_valid_until date;
 
 create or replace function public.guard_unit_price_evidence() returns trigger
 language plpgsql security invoker set search_path='' as $$
@@ -13,6 +14,7 @@ begin
      (old.starting_price is distinct from new.starting_price
       or to_jsonb(old)->>'project_id' is distinct from to_jsonb(new)->>'project_id'
       or to_jsonb(old)->>'phase' is distinct from to_jsonb(new)->>'phase'
+      or (old.price_valid_until is not null and (new.price_valid_until is null or new.price_valid_until>old.price_valid_until))
       or old.availability_status is distinct from new.availability_status)
      and (new.price_confirmed_at is null or new.price_confirmed_at is not distinct from old.price_confirmed_at) then
     -- Writers that change the amount or re-list without a new attestation
@@ -20,12 +22,14 @@ begin
     new.price_source_type := null;
     new.price_source_date := null;
     new.price_confirmed_at := null;
+    new.price_valid_until := null;
   end if;
-  if num_nonnulls(new.price_source_type,new.price_source_date,new.price_confirmed_at)>0 and
+  if num_nonnulls(new.price_source_type,new.price_source_date,new.price_confirmed_at,new.price_valid_until)>0 and
     (num_nonnulls(new.price_source_type,new.price_source_date,new.price_confirmed_at)<>3
      or new.price_source_type not in ('owner','developer')
      or not isfinite(new.price_source_date) or not isfinite(new.price_confirmed_at)
      or new.price_source_date > (new.price_confirmed_at at time zone 'Africa/Cairo')::date
+     or (new.price_valid_until is not null and (not isfinite(new.price_valid_until) or new.price_valid_until < new.price_source_date))
      or new.price_confirmed_at > clock_timestamp()) then
     raise exception 'invalid price evidence';
   end if;

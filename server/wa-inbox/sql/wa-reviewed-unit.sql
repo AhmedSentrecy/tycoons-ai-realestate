@@ -34,7 +34,7 @@ begin
   perform 1 from public.projects where id=item.project_id and developer=item.developer for update;
   if not found or jsonb_array_length(p_ops) is distinct from 1 or
      (op->>'op' in ('create','update')) is not true or vals is null or
-     vals ?| array['id','price_source_type','price_source_date','price_confirmed_at'] or
+     vals ?| array['id','price_source_type','price_source_date','price_confirmed_at','price_valid_until'] or
      (vals->>'starting_price')::numeric is distinct from item.starting_price or
      (item.starting_price>0 and item.area_sqm>0) is not true or
      (vals->>'area_sqm')::numeric is distinct from item.area_sqm or
@@ -50,6 +50,7 @@ begin
       and last_updated_at=p_expected for update;
     if vals ?| array['project_id','project_name','developer'] or
        prior.price_source_date>evidence or prior.price_confirmed_at>p_sent or
+       prior.price_valid_until is not null or
        (prior.price_source_date=evidence and prior.starting_price is distinct from item.starting_price) then
       raise exception 'newer or conflicting price';
     end if;

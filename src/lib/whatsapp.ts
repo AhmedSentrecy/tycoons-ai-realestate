@@ -8,10 +8,6 @@ function clean(value: string, fallback = "Not specified"): string {
   return value?.trim() || fallback;
 }
 
-function price(value: number): string {
-  return `${new Intl.NumberFormat("en-EG", { maximumFractionDigits: 0 }).format(value)} EGP`;
-}
-
 function trackingId(): string {
   return `wa_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -42,9 +38,6 @@ export function buildUnitWhatsAppMessage(
     `Unit ID: ${unit.id}`,
     ...(/office|clinic|retail|admin|commercial|shop|مكتب|عيادة|محل/i.test(unit.unit_type) ? [] : [`Bedrooms: ${clean(unit.bedrooms_text)}`]),
     `Area: ${unit.area_sqm ? `${unit.area_sqm} sqm` : "Not specified"}`,
-    `Starting price: ${price(unit.starting_price)}`,
-    `Down payment: ${clean(unit.down_payment_text)}`,
-    `Installments: ${clean(unit.installments_text)}`,
     `Delivery: ${clean(unit.delivery_text)}`,
     `Finishing: ${clean(unit.finishing)}`,
     "",

@@ -1,3 +1,4 @@
+import { brainLinked } from "./brainLinked";
 import { useEffect, useState } from "react";
 import { liveOffers, type ProjectOfferRow } from "../../netlify/functions/_project-offers.cjs";
 
@@ -12,6 +13,9 @@ let allOffers: Promise<Map<string, ProjectOffer[]>> | null = null;
 
 /** Every live offer on the site (one small request per visit), grouped by project id. Never throws. */
 export function loadLiveOffers(): Promise<Map<string, ProjectOffer[]>> {
+  // A project news row has no unit/phase or payment-plan key. Linked
+  // screens use unit-payment for offers instead of re-quoting this copy.
+  if (brainLinked) return Promise.resolve(new Map());
   allOffers ??= fetch(
     `${SUPABASE_URL}/rest/v1/project_offers?${new URLSearchParams({ select: "project_id,kind,title_ar,body_ar,valid_until,created_at,active", active: "eq.true", limit: "2000" })}`,
     { cache: "no-store", headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Accept: "application/json" } },

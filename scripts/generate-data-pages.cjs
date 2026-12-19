@@ -82,7 +82,7 @@ async function main() {
   // A failed read only leaves the confirmed block out: the page keeps its older payment fields.
   let paymentByUnit = new Map();
   try {
-    paymentByUnit = await fetchPaymentWindows(units);
+    if (!process.env.TYCOONS_BRAIN_URL) paymentByUnit = await fetchPaymentWindows(units);
     console.log(`Confirmed payment read for ${paymentByUnit.size} units.`);
   } catch (error) {
     console.warn(`payment window skipped: ${error.message}`);

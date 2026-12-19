@@ -11,8 +11,9 @@ with src as materialized (
          case when u.price_source_type in ('owner','developer')
            and u.price_source_date <= (u.price_confirmed_at at time zone 'Africa/Cairo')::date
            and u.price_confirmed_at <= now()
+           and (u.price_valid_until is null or u.price_valid_until >= (now() at time zone 'Africa/Cairo')::date)
            then jsonb_build_object('source_type',u.price_source_type,
-             'source_date',u.price_source_date,
+             'source_date',u.price_source_date,'valid_until',u.price_valid_until,
              'confirmed_at',(u.price_confirmed_at at time zone 'Africa/Cairo')::date) end as evidence,
          public.unit_payment_now(u.id) as win
   from public.units u where u.id = p_unit and u.availability_status = 'available'

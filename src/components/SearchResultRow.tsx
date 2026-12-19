@@ -5,13 +5,13 @@ import { fallbackImageFor } from "@/lib/inventory";
 import type { GroupedResult } from "@/lib/searchDisplay";
 import {
   arabicDelivery,
-  arabicDownPayment,
   formatMillions,
   shortLocation,
   typesSummary,
   unitsCountLabel,
 } from "@/lib/searchDisplay";
 import { openUnitWhatsApp } from "@/lib/whatsapp";
+import { useGroupPrices } from "@/lib/checkedListings";
 import { unitPath } from "@/lib/unitUrl";
 
 interface Props {
@@ -22,15 +22,16 @@ interface Props {
 
 export default function SearchResultRow({ group, query, onNavigate }: Props) {
   const unit = group.best.unit;
+  const prices = useGroupPrices(group);
   const image = group.image || fallbackImageFor(unit);
   const chips: string[] = [];
   const types = typesSummary(group);
   if (types) chips.push(group.bedsRange ? `${types} · ${group.bedsRange}` : types);
   const loc = shortLocation(unit.location);
   if (loc) chips.push(loc);
-  const extra = arabicDownPayment(unit.down_payment_text) || arabicDelivery(unit.delivery_text);
+  const extra = arabicDelivery(unit.delivery_text);
   if (extra) chips.push(extra);
-  const diff = !group.best.exact && group.best.differences[0];
+  const diff = prices.best && !group.best.exact && group.best.differences.find(s => !/\d|[٠-٩]/.test(s));
 
   const projectPath = group.projectSlug ? `/projects/${group.projectSlug}` : unit.id ? unitPath(unit) : "";
 
@@ -67,8 +68,10 @@ export default function SearchResultRow({ group, query, onNavigate }: Props) {
       </div>
       <div className="shrink-0 text-left">
         <div className="whitespace-nowrap text-[15px] font-black text-[#9b793f]">
+          {prices.minimum ? <>
           {formatMillions(group.minPrice)}
           <span className="block text-[10px] font-semibold text-[#6b7585]">يبدأ من · جنيه</span>
+          </> : prices.message}
         </div>
         <div className="mt-1 flex justify-end gap-1.5">
           {projectPath && (

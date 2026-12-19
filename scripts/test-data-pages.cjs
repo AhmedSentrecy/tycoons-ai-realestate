@@ -175,15 +175,31 @@ assert.doesNotMatch(
 );
 
 // The confirmed plan and running offer reach the built page too (17 Dec 2026): it is what crawlers and the first paint read.
-const paidHtml = renderUnitStatic(shell, unit, project, [sibling], { payment: {
+const paidUnit = () => renderUnitStatic(shell, unit, project, [sibling], { payment: {
   base: [{ method: "installments", years: 12, discount_pct: 0, down_payment_pct: 1.5, text: "المقدم 1.5%، وبعد شهر 1.5%، والباقي على 12 سنة" }],
   offers: [{ method: "installments", years: 13, discount_pct: 0, down_payment_pct: 1.5, valid_until: "2099-12-31", text: "عرض لحد 31 ديسمبر (13 سنة بدل 12 سنة): المقدم 1.5%، والباقي على 13 سنة" }],
 } });
+const paidHtml = paidUnit();
 assert.match(paidHtml, /id="payment-now"/);
 assert.match(paidHtml, /عرض لحد 31 ديسمبر \(13 سنة بدل 12 سنة\)<\/strong>/);
 assert.equal((paidHtml.match(/إيه خطة السداد المتاحة؟/g) || []).length, 2, "one payment question, on the page and in its schema");
 assert.match(paidHtml, /"text":"المقدم 1\.5%، وبعد شهر 1\.5%، والباقي على 12 سنة\. وفيه عرض/);
 assert.doesNotMatch(unitHtml, /payment-now/);
+
+const previousMode = process.env.TYCOONS_BRAIN_URL;
+try {
+  process.env.TYCOONS_BRAIN_URL = "http://127.0.0.1:1/offline";
+  const linkedProject = renderProjectStatic(shell, { ...project, offers: [{ title_ar: "عرض ثابت", active:true }] }, [unit]);
+  for (const linked of [paidUnit(), linkedProject]) {
+    assert.match(linked, /Project Alpha/);
+    assert.match(linked, /assets\/app\.js/);
+    assert.doesNotMatch(linked, /عرض ثابت|عرض لحد 31 ديسمبر|1\.5%|payment-now|InStock|"price"|"offers"/);
+    assert.ok(!linked.includes(String(unit.starting_price)));
+  }
+} finally {
+  if (previousMode === undefined) delete process.env.TYCOONS_BRAIN_URL;
+  else process.env.TYCOONS_BRAIN_URL = previousMode;
+}
 
 const unitHtmlNoSiblings = renderUnitStatic(shell, unit, project, []);
 assert.doesNotMatch(unitHtmlNoSiblings, /بدائل قريبة/);

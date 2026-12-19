@@ -352,7 +352,8 @@ async function fetchProjectSlugs(signal?: AbortSignal): Promise<Map<string, Proj
 }
 
 export async function loadInventory(force = false): Promise<InventoryUnit[]> {
-  if (!force && cache && inventoryCacheIsFresh(cache.expiresAt)) return cache.units;
+  // Share an in-flight request only. Freshness metadata is not permission
+  // to return stored commercial terms to a later user interaction.
   if (!force && pending) return pending.promise;
 
   const generation = ++loadGeneration;

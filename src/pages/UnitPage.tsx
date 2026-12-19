@@ -97,6 +97,7 @@ export default function UnitPage() {
     const reload = async () => {
       const turn = ++generation;
       setLoadedId("");
+      setUnit(null);
       setSiblings([]);
       try {
         const data = await loadUnitPage(id);
@@ -115,10 +116,20 @@ export default function UnitPage() {
         setLoadedId(id);
       }
     };
-    const focus = () => { void reload(); };
+    const focus = () => {
+      if (navigator.onLine === false || document.hidden) {
+        generation++;
+        setUnit(null); setSiblings([]); setUnverified(true); setLoadedId(id);
+      } else void reload();
+    };
     focus();
-    window.addEventListener("focus", focus);
-    return () => { generation++; window.removeEventListener("focus", focus); };
+    for (const event of ["focus", "online", "offline", "pageshow"]) window.addEventListener(event, focus);
+    document.addEventListener("visibilitychange", focus);
+    return () => {
+      generation++;
+      for (const event of ["focus", "online", "offline", "pageshow"]) window.removeEventListener(event, focus);
+      document.removeEventListener("visibilitychange", focus);
+    };
   }, [id]);
 
   const loading = loadedId !== id;

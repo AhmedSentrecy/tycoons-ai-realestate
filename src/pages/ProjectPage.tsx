@@ -23,6 +23,7 @@ import { guidePath, loadProjectArticleBySlug, loadProjectGuidesBySlug, publicMar
 import GuideBody from "@/components/GuideBody";
 import PriceDateNote from "@/components/PriceDateNote";
 import { useDeveloper } from "@/lib/developers";
+import { useCheckedListings } from "@/lib/checkedListings";
 import { fallbackImageFor, useInventory, type InventoryUnit } from "@/lib/inventory";
 import { fillPriceTokens, type PriceTokenUnit } from "@/lib/priceTokens";
 import { buildProjectFaq, cleanPublicFaq, isCuratedFaq, projectsFromUnits, researchFaqItems } from "@/lib/projectFaq";
@@ -218,7 +219,7 @@ function sqmPrice(unit: { starting_price?: unknown; area_sqm?: unknown }) {
 export default function ProjectPage() {
   useSiteSky();
   const { slug = "" } = useParams();
-  const { units, loading, error } = useInventory();
+  const { units, loading: loadingInventory, error: inventoryError } = useInventory();
   useScrollTopOnNavigation(slug);
   const [content, setContent] = useState<ProjectPageContent | null>(null);
   const [loadedSlug, setLoadedSlug] = useState("");
@@ -232,7 +233,7 @@ export default function ProjectPage() {
     loadProjectArticleBySlug(slug).then((row) => { if (active) setProjectArticle(row); }).catch(() => { if (active) setProjectArticle(null); });
     return () => { active = false; };
   }, [slug]);
-  const projectUnits = useMemo(
+  const selectedUnits = useMemo(
     () => uniqueUnits(units.filter((unit) => {
       const nameSlug = slugify(unit.project_name);
       return unit.project_slug
@@ -241,6 +242,9 @@ export default function ProjectPage() {
     })),
     [slug, units],
   );
+  const { ready:projectUnits, checking } = useCheckedListings(selectedUnits);
+  const loading = loadingInventory || checking;
+  const error = inventoryError || (!checking && selectedUnits.length > 0 && !projectUnits.length ? "تعذر التحقق من الأسعار" : "");
   const project = projectUnits[0];
   // Arabic searched name for headings, the same rule as the pre-rendered page (arabicProjectName).
   const arabicHeadingName = tidyArabicName(PROJECT_NAMES_AR[slug]?.name || (PROJECT_NAMES_AR[slug]?.title || "").split(/\s+20\d\d|\s+—\s+/)[0].trim() || (PROJECT_NAMES_AR[slug]?.h1 || "").split(/\s+—\s+/)[0].trim()) || project?.project_name || "";
@@ -443,7 +447,7 @@ export default function ProjectPage() {
   const totalOptionCount = projectUnits.length + priceRanges.length;
   const pageUrl = `${SITE_URL}/projects/${slug}`;
   const message = encodeURIComponent(
-    `Hello Tycoons Investments,\nI am interested in this project:\n\nProject: ${project.project_name}\nDeveloper: ${project.developer}\nLocation: ${project.location}\nStarting price: ${formatPrice(minPrice)} EGP\nStatus: Available\n\nURL: ${pageUrl}\n\nPlease send me available options and details.\n\nSource: project_page\nPage: ${pageUrl}`,
+    `Hello Tycoons Investments,\nI am interested in this project:\n\nProject: ${project.project_name}\nDeveloper: ${project.developer}\nLocation: ${project.location}\n\nURL: ${pageUrl}\n\nPlease send me available options and details.\n\nSource: project_page\nPage: ${pageUrl}`,
   );
   const storedArticleSections = content?.article_sections.length
     ? content.article_sections

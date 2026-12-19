@@ -1,5 +1,7 @@
 // Homepage «طروحات عقارية جديدة» carousel: the projects the admin picked (projects.targeting.homepage_launch),
 // with live prices from available units. Falls back to the built-in list when nothing is picked.
+import { brainLinked } from "./brainLinked";
+import { checkedListings } from "./checkedListings";
 import type { Project } from "@/data/projects";
 import { arabicField } from "@/lib/arabicFields";
 import { deliveryYear } from "../../netlify/functions/_page-consistency.cjs";
@@ -96,11 +98,18 @@ export async function loadHomepageLaunches(): Promise<Project[]> {
   if (!projects.length) return [];
   const ids = projects.map((row) => text(row.id)).filter(Boolean);
   const units = await rest("units", new URLSearchParams({
-    select: "project_id,unit_type,bedrooms_text,area_sqm,starting_price,delivery_text",
+    select: "id,project_id,unit_type,bedrooms_text,area_sqm,starting_price,delivery_text",
     availability_status: "eq.available",
     project_id: `in.(${ids.join(",")})`,
     limit: "1000",
   })).catch(() => [] as Row[]);
+  // Verify only the candidate minimum of each card. Drop an invalid minimum
+  // instead of promoting an unchecked launch estimate or a more expensive row.
+  const candidates = projects.flatMap(p => units.filter(u => u.project_id === p.id && num(u.starting_price) > 0)
+    .sort((a,b)=>num(a.starting_price)-num(b.starting_price)).slice(0,1)
+    .map(u => ({ id:text(u.id), starting_price:num(u.starting_price), projectId:text(p.id) })));
+  const verified = new Map((brainLinked ? await checkedListings(candidates) : [])
+    .map(u => [u.projectId, u.starting_price]));
   return projects
     .map((row) => {
       const launch = ((row.targeting as Row | null)?.homepage_launch ?? {}) as Row;
@@ -108,7 +117,7 @@ export async function loadHomepageLaunches(): Promise<Project[]> {
       const launchRow = launchById.get(text(row.id));
       const prices = own.map((unit) => num(unit.starting_price)).filter((value) => value > 0);
       const launchMin = launchRow ? launchStartPrice(launchRow.details) : 0;
-      const min = launchMin || (prices.length ? Math.min(...prices) : 0);
+      const min = brainLinked ? verified.get(text(row.id)) || 0 : launchMin || (prices.length ? Math.min(...prices) : 0);
       const location = text(row.location);
       const [, regionSlug, areaAr] = AREAS.find(([pattern]) => pattern.test(location)) ?? [null, "new-cairo", location];
       const types = own.map((unit) => text(unit.unit_type)).filter(Boolean);

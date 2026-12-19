@@ -9,7 +9,7 @@ const options={
 };
 const labels:Record<string,string>={
   id:"المعرّف",project_name:"المشروع",unit_type:"النوع",price:"السعر بالجنيه",status:"الحالة",plan:"الخطة",schedule:"الدفعات",
-  price_source_type:"مصدر السعر",sourceType:"المصدر",price_source_date:"تاريخ المصدر",sourceDate:"تاريخ المصدر",
+  price_valid_until:"السعر صالح حتى",price_source_type:"مصدر السعر",sourceType:"المصدر",price_source_date:"تاريخ المصدر",sourceDate:"تاريخ المصدر",
   name:"الاسم",alias:"الاسم البديل",spoken:"النطق",details:"التفاصيل",position:"الترتيب",source_type:"المصدر",confirmed_at:"تاريخ التأكيد",
   source_date:"تاريخ المصدر",valid_until:"صالح حتى",statement_ar:"المعلومة",reviewed_at:"آخر مراجعة",kind:"الموضوع",
   conflict:"متعارضة",visible:"صالحة للقراءة",hidden:"محجوبة",needs_confirmation:"تحتاج تأكيد",active:"نشطة",
@@ -83,7 +83,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
   const item=selected?names[Number(selected)]:undefined;
   const input=action==="hold_fact"?{action,factId}:action==="correct_fact"?
     {action,factId,statement:statement?.trim(),sourceDate,validUntil:validUntil||null}:naming?{action,alias:item?.alias,code:item?.code,name:name?.trim(),...(spoken?.trim()?{spoken:spoken.trim()}:{})}:
-    pricing?{action,unitId,price:Number(price),sourceType,sourceDate}:{action,unitId,planId};
+    pricing?{action,unitId,price:Number(price),sourceType,sourceDate,validUntil:validUntil||null}:{action,unitId,planId};
   const ready=factAction?fact&&(action==="hold_fact"?fact.status==="active":
     fact.source_type==="owner"&&statement?.trim()&&sourceDate&&(!fact.valid_until||validUntil)):naming?item&&name?.trim():unitId&&(pricing?Number(price)>0&&sourceType&&sourceDate:planId);
   const submit=async()=>{
@@ -154,6 +154,7 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
             <option value="">حدد المصدر</option><option value="owner">المالك</option><option value="developer">المطور</option>
           </select></label>
           <label>تاريخ المصدر<input className={inputClass} type="date" value={sourceDate||""} onChange={e=>change({...fields,sourceDate:e.target.value})}/></label>
+          <label>السعر صالح حتى · لو فيه تاريخ انتهاء<input className={inputClass} type="date" value={validUntil||""} onChange={e=>change({...fields,validUntil:e.target.value})}/></label>
         </>:<label>خطة المشروع<select className={inputClass} value={planId||""} onChange={e=>change({...fields,planId:e.target.value})}>
           <option value="">اختار الخطة للمراجعة</option>
           {plans.map(p=><option key={p.id} value={p.id}>{p.id} · {p.label} · {labels[p.status]||p.status}</option>)}

@@ -1,3 +1,4 @@
+import { checkedListings, loadUnitPayment } from "./checkedListings";
 import { parseUnitParam } from "@/lib/unitUrl";
 
 import { publicUnit, canonicalProjectSlug } from "../../netlify/functions/_inventory-facts.cjs";
@@ -89,27 +90,16 @@ export async function loadUnitSiblings(projectId: string, excludeId: string): Pr
   });
   try {
     const rows = await getRows("units", params);
-    return rows.map((row) => ({
+    return checkedListings(rows.map((row) => ({
       id: text(row.id),
       unit_type: text(row.unit_type),
       bedrooms_text: text(row.bedrooms_text),
       area_sqm: numberValue(row.area_sqm),
       starting_price: numberValue(row.starting_price),
-    }));
+    })));
   } catch {
     return [];
   }
-}
-
-// Never combine a price read and a payment read for different versions.
-async function loadUnitPayment(unitId: string, price: number): Promise<PaymentWindow | null> {
-  const response = await fetch(`/.netlify/functions/unit-payment?id=${encodeURIComponent(unitId)}`, {
-    headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(4500),
-  });
-  if (!response.ok) throw Error("Unit verification unavailable");
-  const body = await response.json();
-  if (body?.listing_verified !== true || body.price !== price) throw Error("Unit changed");
-  return body.payment && Array.isArray(body.payment.base) ? body.payment : null;
 }
 
 export async function loadUnitPage(id: string): Promise<UnitPageData | null> {

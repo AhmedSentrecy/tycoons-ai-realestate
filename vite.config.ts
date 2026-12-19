@@ -5,6 +5,7 @@ import { defineConfig } from "vite"
 // https://vite.dev/config/
 export default defineConfig({
   base: "/",
+  define: { __TYCOONS_BRAIN_LINKED__: JSON.stringify(Boolean(process.env.TYCOONS_BRAIN_URL)) },
   plugins: [react()],
   build: {
     cssCodeSplit: true,

@@ -59,13 +59,14 @@ async function readUnitPage(unitId, fetchImpl = fetch) {
 // Read the evidence returned with this exact RPC snapshot. A catalog write
 // timestamp (images, description, etc.) cannot stand in for a price source.
 function priceProvenance(value) {
-  const { source_type, source_date, confirmed_at } = value || {};
+  const { source_type, source_date, confirmed_at, valid_until } = value || {};
   const day = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) &&
     Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", dateStyle: "short" }).format(new Date());
   if (!["owner", "developer"].includes(source_type) || !day(source_date) || !day(confirmed_at) ||
-      source_date > confirmed_at || confirmed_at > today) return null;
-  return { data_source: "Published inventory", source_type, source_date, confirmed_at, verification_status: "price_confirmed" };
+      source_date > confirmed_at || confirmed_at > today ||
+      (valid_until != null && (!day(valid_until) || valid_until < today))) return null;
+  return { data_source: "Published inventory", source_type, source_date, confirmed_at, ...(valid_until ? { valid_until } : {}), verification_status: "price_confirmed" };
 }
 
 function checkedSnapshot(unit, raw) {

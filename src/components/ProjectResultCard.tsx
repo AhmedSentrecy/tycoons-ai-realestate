@@ -1,3 +1,4 @@
+import { useGroupPrices } from "@/lib/checkedListings";
 import PaymentCheck from "@/components/PaymentCheck";
 import { sizedImageProps } from "@/lib/images";
 import { Link } from "react-router";
@@ -30,6 +31,7 @@ interface Props {
 
 export default function ProjectResultCard({ group, query }: Props) {
   const unit = group.best.unit;
+  const prices = useGroupPrices(group);
   const offers = useProjectOffers(unit.project_id);
   const criteria = parseSearchQuery(query);
   const paymentQuery = mentionsPayment(query) || [criteria.monthlyInstallmentMax, criteria.downPaymentCashMax,
@@ -43,7 +45,7 @@ export default function ProjectResultCard({ group, query }: Props) {
   const delivery = arabicDelivery(unit.delivery_text);
   if (delivery && facts.length < 4) facts.push(delivery);
 
-  const diff = !paymentQuery && !group.best.exact && group.best.differences.find(text => !mentionsPayment(text));
+  const diff = prices.best && !paymentQuery && !group.best.exact && group.best.differences.find(text => !mentionsPayment(text));
   const bestLabel = [arabicType(unit.unit_type), unit.area_sqm ? `${unit.area_sqm} م²` : "", arabicBeds(unit.bedrooms_text)]
     .filter(Boolean)
     .join(" · ");
@@ -67,8 +69,10 @@ export default function ProjectResultCard({ group, query }: Props) {
       </div>
       <div className="p-3.5">
         <div className="text-lg font-black text-[#9b793f]">
+          {prices.range ? <>
           {formatMillionsRange(group.minPrice, group.maxPrice)}
           <span className="mr-1 text-[11px] font-semibold text-[#6b7585]"> جنيه{group.maxPrice <= group.minPrice ? " · يبدأ من" : ""}</span>
+          </> : prices.message}
         </div>
         <h3 className="mt-0.5 text-[15px] font-extrabold text-[#0a1628]">{group.projectName}</h3>
         {!paymentQuery && <ProjectOfferBadge offers={offers} />}
@@ -93,7 +97,7 @@ export default function ProjectResultCard({ group, query }: Props) {
             <div className="mt-2.5 flex items-center justify-between border-t border-dashed border-[#e8dfcd] pt-2 text-xs text-[#536058]">
               <span>أقرب وحدة لطلبك:</span>
               <b className="text-[#0a1628]">
-                {bestLabel} · {formatMillions(unit.starting_price)}
+                {bestLabel}{prices.best && <> · {formatMillions(unit.starting_price)}</>}
               </b>
             </div>
           )

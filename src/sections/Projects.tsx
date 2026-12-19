@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { BedDouble, Ruler, KeyRound, MessageCircle, ChevronRight, ChevronLeft } from "lucide-react";
 import { projects as defaultProjects } from "@/data/projects";
 import type { Project } from "@/data/projects";
+import { brainLinked } from "@/lib/brainLinked";
 import { loadHomepageLaunches } from "@/lib/homepageLaunches";
 import DeveloperLogo from "@/components/DeveloperLogo";
 import { openProjectWhatsApp } from "@/lib/whatsapp";
@@ -18,14 +19,30 @@ const ease = [0.22, 1, 0.36, 1] as const;
 export default function Projects() {
   const scroller = useRef<HTMLDivElement>(null);
   // Projects picked in the admin («أحدث العروض والطروحات العقارية» tab); the built-in list until/unless set.
-  const [projects, setProjects] = useState<Project[]>(defaultProjects);
+  const [projects, setProjects] = useState<Project[]>(brainLinked ? [] : defaultProjects);
   useEffect(() => {
-    let active = true;
-    loadHomepageLaunches()
-      .then((items) => { if (active && items.length) setProjects(items); })
-      .catch(() => undefined);
-    return () => { active = false; };
+    let turn = 0;
+    const reload = () => {
+      const generation = ++turn;
+      if (brainLinked) {
+        setProjects([]);
+        if (document.hidden || navigator.onLine === false) return;
+      }
+      void loadHomepageLaunches().then(items => {
+        if (turn === generation && items.length) setProjects(items);
+      }).catch(() => undefined);
+    };
+    reload();
+    const events = brainLinked ? ["focus", "offline", "online"] : [];
+    for (const name of events) window.addEventListener(name, reload);
+    if (brainLinked) document.addEventListener("visibilitychange", reload);
+    return () => {
+      turn++;
+      for (const name of events) window.removeEventListener(name, reload);
+      document.removeEventListener("visibilitychange", reload);
+    };
   }, []);
+  if (brainLinked && !projects.length) return null;
   const scrollBy = (dir: number) =>
     scroller.current?.scrollBy({ left: dir * 420, behavior: "smooth" });
 
