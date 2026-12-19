@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { adminApi } from "../../lib/adminApi";
+import type { MeasuredLesson } from "../../lib/brainMeasuredLesson";
 
 type Group={
   mode:"draft"|"auto_reply";version:number;sequence:string;matched:boolean;
   total:number;accepted:number;held:number;failed:number;handoff:number;
-  p50:number;p90:number;measured:number;tokens:string|null;reason:string|null;
+  p50:number;p90:number;measured:number;tokens:string|null;reason:string|null;reproducible:boolean;
 };
 const toolTitles:Record<string,string>={
   search_properties:"البحث",get_property_details:"التفاصيل",compare_properties:"المقارنة",
@@ -90,14 +91,15 @@ function valid(r:Review) {
     ||p.total!==p.developer+p.owner+p.unverified||p.recent>p.developer||!validDates(p)||
     !(p.latest===null||/^\d{4}-\d\d-\d\d$/.test(p.latest))))return false;
   return r.groups===null||(Array.isArray(r.groups)&&r.groups.length<=40&&r.groups.every(g=>g&&
-    ["auto_reply","draft"].includes(g.mode)&&typeof g.matched==="boolean"&&
+    ["auto_reply","draft"].includes(g.mode)&&typeof g.matched==="boolean"&&typeof g.reproducible==="boolean"&&
+    (!g.reproducible||(g.reason!==null&&Object.hasOwn(labels,g.reason)))&&
     [g.accepted,g.held,g.failed,g.handoff,g.measured,g.p50,g.p90,g.version,g.total].every(count)&&
     g.accepted+g.held+g.failed+g.handoff===g.total&&g.measured<=g.total&&g.p50<=g.p90&&
     /^[1-9]\d*$/.test(g.sequence)&&(g.measured?typeof g.tokens==="string"&&/^\d+$/.test(g.tokens):g.tokens===null)&&
     (g.reason===null||typeof g.reason==="string")));
 }
 
-export default function BrainQuality({token}:{token:string}) {
+export default function BrainQuality({token,onLesson}:{token:string;onLesson?:(value:MeasuredLesson)=>void}) {
   const [report,setReport]=useState<Review|null>();
   useEffect(()=>{
     let active=true;
@@ -194,6 +196,10 @@ export default function BrainQuality({token}:{token:string}) {
         {!g.matched&&<p className="text-amber-800">مفيش إيصال تفعيل مطابق.</p>}
         <p>اجتاز {g.accepted} · اتوقف {g.held} · فشل {g.failed} · تحويل {g.handoff}</p>
         {g.reason&&<p>السبب الأكثر تكرارًا للتوقف أو الفشل · {labels[g.reason]||"غير مصنف"}</p>}
+        {g.reproducible&&g.matched&&g.reason&&onLesson&&<button className="font-bold text-teal-800"
+          onClick={()=>onLesson({channel:"whatsapp",reason:g.reason!,label:labels[g.reason!]})}>
+          جهّز درسًا بمثال يعيد السبب ده
+        </button>}
         <p>الوسيط {g.p50} · ٩٠٪ في حدود {g.p90} مللي ثانية</p>
         <p>التوكنات {g.tokens??"غير مقاسة"} · التغطية {g.measured} من {g.total}</p>
       </article>)}

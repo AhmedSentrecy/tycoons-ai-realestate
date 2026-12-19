@@ -6,6 +6,7 @@ import BrainCorrections from "./BrainCorrections";
 import BrainPerformanceTab from "./BrainPerformanceTab";
 import { matchRecordedReview, proposalDigest, screenBrainProposal } from "../../lib/brainTrainingReview";
 import { Badge, Chip, EmptyState, Modal, inputClass } from "./ui";
+import type { MeasuredLesson } from "../../lib/brainMeasuredLesson";
 
 const names: Record<string,string> = { shared:"مشترك", call:"المكالمات", whatsapp:"واتساب", website:"الموقع", orb:"المرشد", filter:"الفلتر" };
 // Historical evidence belongs to the authenticated reviewer. Do not bundle
@@ -77,7 +78,8 @@ function Review({rule, channel, rules, close, reload, evaluations}:{evaluations:
 type Lesson = BrainView["lessons"][number] & {conflicts?:{code:string;reason:string}[]};
 type Inbox = {total:number;lessons:Lesson[];after:string|null};
 
-function Training({token,view,channel,reload}:{token:string;view:BrainView;channel:string;reload:()=>void}) {
+function Training({token,view,channel,reload,measured,clearMeasured}:{token:string;view:BrainView;channel:string;reload:()=>void;
+  measured:MeasuredLesson|null;clearMeasured:()=>void}) {
   const [pending,showPending]=useState(false);
   const [pages,go]=useState<(string|null)[]>([null]);
   const [data,load]=useState<Inbox|null>(null);
@@ -95,6 +97,11 @@ function Training({token,view,channel,reload}:{token:string;view:BrainView;chann
   const move=(next:(string|null)[])=>{load(null);fail(false);go(next);};
   const lessons:Lesson[]=pending?data?.lessons??[]:recent;
   return <>
+    {measured&&<div className="rounded-xl bg-teal-50 p-3 text-sm">
+      <b>سبب مختار من القياس · {measured.label}</b>
+      <p>اختار الدرس المناسب واكتب مثالًا خياليًا يعيد السبب قبل الاعتماد. مفيش نص عميل اتنقل.</p>
+      <button className="font-bold text-teal-800" onClick={clearMeasured}>إلغاء الاختيار</button>
+    </div>}
     <div className="flex flex-wrap gap-2">
       <Chip active={!pending} onClick={()=>showPending(false)}>أحدث الدروس</Chip>
       <Chip active={pending} onClick={()=>{move([null]);showPending(true);}}>بانتظار المراجعة</Chip>
@@ -117,7 +124,7 @@ function Training({token,view,channel,reload}:{token:string;view:BrainView;chann
         ? "تجربة واتساب سابقة · "+matchRecordedReview(l.channel,l.digest,evaluations)
         : "لا توجد نتيجة محاكي مسجلة لنفس النص والقناة"}</p>
       {l.conflicts_with&&<p>تعارض محتمل مع {l.conflicts_with}</p>}
-      {l.reviewed?<p>سبق اعتماده ضمن إصدار</p>:<BrainRelease view={view} lesson={l} reload={reload}/>}
+      {l.reviewed?<p>سبق اعتماده ضمن إصدار</p>:<BrainRelease view={view} lesson={l} reload={reload} measured={measured} onMeasuredUsed={clearMeasured}/>}
     </article>)}
     {pending&&data&&<div className="flex flex-wrap gap-2">
       {data.after&&<button className={button} onClick={()=>move([...pages,data.after])}>دروس أقدم</button>}
@@ -132,6 +139,7 @@ export default function BrainTab(){
   const view=loaded?.token===token?loaded.data:null;
   const [channel,select]=useState("whatsapp");
   const [mode,show]=useState(0);
+  const [measured,setMeasured]=useState<MeasuredLesson|null>(null);
   const [filter,search]=useState("");
   const [dialogState,setDialogState]=useState<{token:string;rule:BrainRule|null}|undefined>();
   const dialog=dialogState?.token===token?dialogState.rule:undefined;
@@ -149,7 +157,7 @@ export default function BrainTab(){
   if(mode===3)return <section dir="rtl" className="space-y-4">
     <h2 className="text-xl font-black">العقل</h2>
     <div className="flex flex-wrap items-center gap-2">{modes.map((v,i)=><Chip key={v} active={mode===i} onClick={()=>{setDialog(undefined);show(i);}}>{v}</Chip>)}</div>
-    <BrainPerformanceTab/>
+    <BrainPerformanceTab onLesson={value=>{setMeasured(value);select(value.channel);show(1);}}/>
   </section>;
   if(failed)return <div className={card}>تعذر تحميل العقل. <button onClick={reload}>إعادة المحاولة</button> · <button onClick={()=>show(3)}>الأداء</button></div>;
   if(!view)return <p role="status">جاري تحميل القواعد… <button onClick={()=>show(3)}>الأداء</button></p>;
@@ -161,7 +169,7 @@ export default function BrainTab(){
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-black">العقل</h2>
         <button className={button} onClick={()=>setDialog(null)}>درس جديد</button></div>
       <p className="mb-3 text-slate-600">بيئة محلية معزولة. حفظ الدرس يضيفه للمراجعة. التفعيل محتاج اعتماد منفصل.</p>
-      <div className="flex flex-wrap gap-2">{Object.entries(names).map(([k,v])=><Chip key={k} active={channel===k} onClick={()=>{select(k);search("");}}>{v}</Chip>)}</div>
+      <div className="flex flex-wrap gap-2">{Object.entries(names).map(([k,v])=><Chip key={k} active={channel===k} onClick={()=>{select(k);search("");if(k!=="whatsapp")setMeasured(null);}}>{v}</Chip>)}</div>
     </div>
     <div className="flex flex-wrap items-center gap-2">{modes.map((v,i)=><Chip key={v} active={mode===i} onClick={()=>{setDialog(undefined);show(i);}}>{v}</Chip>)}<button onClick={reload} className="mr-auto text-sm">تحديث</button></div>
     {mode===0&&<><input className={inputClass} value={filter} onChange={e=>search(e.target.value)} placeholder="ابحث بالكود أو بكلمة من القاعدة"/>
@@ -169,7 +177,7 @@ export default function BrainTab(){
       {rules.map(r=><div key={r.code} className={card}><div className="flex items-center gap-2"><b>{r.code} · {r.section}</b>
         <Badge tone={r.status==="draft"?"pending":"ok"}>{r.status==="draft"?"مسودة":"نشطة في المصدر"}</Badge>
         <button className="mr-auto font-bold text-teal-800" onClick={()=>setDialog(r)}>{r.status==="draft"?"مراجعة وتعديل":"اقتراح تعديل"}</button></div><p>{r.text_ar}</p></div>)}</>}
-    {mode===1&&<Training key={token+":"+channel} token={token} view={view} channel={channel} reload={reload}/>}
+    {mode===1&&<Training key={token+":"+channel} token={token} view={view} channel={channel} reload={reload} measured={channel==="whatsapp"?measured:null} clearMeasured={()=>setMeasured(null)}/>}
     {mode===2&&<><BrainAuditReport/><BrainHistory key={token+channel} channel={channel}/>
       {!versions.length&&<EmptyState title="لا توجد إصدارات ظاهرة" text="القواعد المشتركة بتظهر ضمن إصدار القناة عند تجهيزه."/>}
       {versions.map(v=><div key={v.version} className={card}><b>الإصدار {v.version} · {v.rules_count} قاعدة</b>

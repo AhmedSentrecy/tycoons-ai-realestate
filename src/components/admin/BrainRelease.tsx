@@ -2,6 +2,7 @@ import { useState } from "react";
 import { adminApi, type BrainView } from "../../lib/adminApi";
 import { useAdmin } from "./AdminContext";
 import { Modal, inputClass } from "./ui";
+import { measuredExample, type MeasuredLesson } from "../../lib/brainMeasuredLesson";
 
 const button = "rounded-xl bg-[#102435] px-4 py-2 text-sm font-bold text-white disabled:opacity-40";
 type Conflict = {code:string;reason:string;current?:string};
@@ -22,9 +23,10 @@ type Trial = {
   after:string;
   releases:{channel:string;version:number;body:string;fingerprint:string}[];
 };
-type Props = {view:BrainView; lesson:BrainView["lessons"][number]; reload:()=>void};
+type Props = {view:BrainView; lesson:BrainView["lessons"][number]; reload:()=>void;
+  measured?:MeasuredLesson|null;onMeasuredUsed?:()=>void};
 
-export function BrainRelease({view,lesson,reload}:Props) {
+export function BrainRelease({view,lesson,reload,measured=null,onMeasuredUsed}:Props) {
   const {isOwner,token,notify}=useAdmin();
   const [open,show]=useState(false);
   const [target,select]=useState("");
@@ -32,9 +34,10 @@ export function BrainRelease({view,lesson,reload}:Props) {
   const [reverse,setReverse]=useState(false);
   const [sample,setSample]=useState({asked:"",rejected:"",corrected:""});
   const enabled=["shared","whatsapp","call","website"].includes(lesson.channel??"");
-  const example=enabled&&Object.values(sample).some(s=>s.trim())?
-    {asked:sample.asked.trim(),rejected:sample.rejected.trim(),corrected:sample.corrected.trim(),...(withGreetings?{withGreetings:true}:{}),...(reverse?{reverse:true}:{})}:undefined;
-  const incomplete=(withGreetings||reverse||!!example)&&Object.values(sample).some(s=>s.trim().length<4);
+  const measuredSelection=enabled?measured:null;
+  const prepared=measuredExample(sample,measuredSelection);
+  const example=prepared.example?{...prepared.example,...(withGreetings?{withGreetings:true}:{}),...(reverse?{reverse:true}:{})}:undefined;
+  const incomplete=prepared.incomplete||(withGreetings||reverse)&&Object.values(sample).some(s=>s.trim().length<4);
   const [trial,setTrial]=useState<Trial|null>(null);
   const [conflicts,setConflicts]=useState<Conflict[]>([]);
   const [checked,confirm]=useState(false);
@@ -55,7 +58,7 @@ export function BrainRelease({view,lesson,reload}:Props) {
       else {
         await adminApi.brainReview(token,"release",input,{id:trial.id,staticOnly:true,approved:true});
         notify("اتفعّل الإصدار في بيئة المراجعة المحلية");
-        reload();
+        onMeasuredUsed?.();reload();
       }
     } catch { reset();setFailed(true); }
     finally {setBusy(false);}
@@ -75,6 +78,9 @@ export function BrainRelease({view,lesson,reload}:Props) {
       {enabled&&<fieldset className="mb-3 space-y-2 rounded-xl border p-3">
         <legend className="px-1 font-bold">اختبار اعتراض تجريبي · اختياري</legend>
         <p>اكتب مثال من خيالك من غير أسماء أو أرقام أو روابط. العقل بيفحص الردين في إصدار كل قناة معنيّة، وبيحفظ بصمات المثال فقط.</p>
+        {measuredSelection&&<p className="rounded-lg bg-teal-50 p-2 font-bold">
+          السبب المختار من القياس · {measuredSelection.label}. لازم المثال المرفوض يعيد نفس السبب قبل الاعتماد.
+        </p>}
         {(Object.keys(sampleFields) as (keyof typeof sampleFields)[]).map(field=>
           <label key={field} className="block">{sampleFields[field]}
             <textarea value={sample[field]} disabled={busy} maxLength={200} rows={2} className={inputClass}
@@ -85,7 +91,7 @@ export function BrainRelease({view,lesson,reload}:Props) {
           اختبر نفس الرد بعد تحية قصيرة واعرض المقدمات قبل الاعتماد
         </label>
         {withGreetings&&<p>اكتب الردين من غير تحية. سؤال العميل لازم يفضل زي المثال. كل مقدمة بتتجرّب لوحدها.</p>}
-        {target&&target!=="+"&&<label className="flex gap-2">
+        {!measuredSelection&&target&&target!=="+"&&<label className="flex gap-2">
           <input type="checkbox" checked={reverse} disabled={busy} onChange={e=>{reset();setReverse(e.target.checked);}}/>
           تصحيح حكم سابق على نفس الردين
         </label>}
