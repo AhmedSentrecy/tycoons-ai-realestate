@@ -15,19 +15,21 @@
 // Approve writes to public.units through admin_apply_ops and logs the change in
 // admin_change_requests, exactly like a manual edit in the units tab.
 // Table: public.wa_unit_inbox, public.wa_groups (see migration.sql). Deploy with verify_jwt = false.
-import { bestUnit, checkReading, identity, matchesSaved, planKey, snapshot } from "./source.ts";
+import { bestUnit, packReading, identity, matchesSaved, planKey, snapshot } from "./source.ts";
 import {
-  UNIT_TYPES, bedrooms as cleanBedrooms, describe, mainPlan, priceAfterFinishing, sameArea, planFromFields, plans as checkPlans, pricePerMeterOutlier, sameListing, smallGenericVilla, staleUnits, typeByPrice,
+  UNIT_TYPES, bedrooms as cleanBedrooms, describe, hasSalesContact, mainPlan, priceAfterFinishing, sameArea, planFromFields, plans as checkPlans, pricePerMeterOutlier, sameListing, smallGenericVilla, staleUnits, typeByPrice,
   unitKey, unitLabel, unitToReplace, unitType, withinDailyCap, type UnitType,
 } from "./rules.ts";
 import { settleDuplicates } from "./duplicates.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { canonicalDeveloper, cleanDeveloperName, developerKey, developersByProject, doubtsFor, findRaises, groupNameDeveloper, hotKind, HOT_UPDATE_TYPES, hasPlace, hasProjectName, isUnknownDeveloper, matchPhase, priceBand, priceDiff, projectKey, resolveDeveloper, type DeveloperRow, type Doubt, type PriceVerdict } from "./review.ts";
+import { canonicalDeveloper, cleanDeveloperName, developerKey, developersByProject, doubtsFor, findRaises, groupNameDeveloper, hotKind, HOT_UPDATE_TYPES, hasPlace, hasProjectName, isUnknownDeveloper, matchPhase, uncertainPhase, priceBand, priceDiff, projectKey, resolveDeveloper, type DeveloperRow, type Doubt, type PriceVerdict } from "./review.ts";
 import {
   DRAFT_FIELDS, GROUPING_SCHEMA, candidateValue, checkedValue, developerCheckPrompt, draftDoubts, firstJson, groupingCheckPrompt, groupingPrompt, projectCheckPrompt, researchPrompt, searchedUrls, unitSummary, verifyFacts, verifyGrouping,
   type DraftField, type NameCount,
 } from "./research.ts";
 
+const localBrain=Deno.env.get("BRAIN_LOCAL")==="1";
+if(localBrain && new URL(Deno.env.get("SUPABASE_URL")!).hostname!=="127.0.0.1") throw Error("local Supabase required");
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -548,7 +550,8 @@ async function phaseSpellings(projectIds: string[], siteUnits?: Promise<Json[]>)
   const add = (projectId: string, spelling: unknown, name: string) => {
     if (!text(spelling) || !name) return;
     const map = out.get(projectId) ?? new Map<string, string>();
-    if (!map.has(text(spelling))) map.set(text(spelling), name);
+    const old = map.get(text(spelling));
+    map.set(text(spelling), old == null || old === name ? name : "");
     out.set(projectId, map);
   };
   for (let start = 0; start < ids.length; start += 200) {
@@ -575,14 +578,14 @@ async function phaseSpellings(projectIds: string[], siteUnits?: Promise<Json[]>)
 function resolvePhase(raw: unknown, waName: unknown, spellings: Map<string, string> | undefined): string {
   const known = spellings ? [...spellings.keys()] : [];
   const fromRaw = known.length ? matchPhase(raw, known) : "";
-  if (fromRaw) return spellings!.get(fromRaw)!;
+  if (fromRaw && spellings!.get(fromRaw)) return spellings!.get(fromRaw)!;
   if (text(raw)) return text(raw).slice(0, 120);
   const fromName = known.length ? matchPhase(waName, known) : "";
   return fromName ? spellings!.get(fromName)! : "";
 }
 
 /**
- * Options only the reading import (importReadings) passes; every other caller gets exactly the old behavior.
+ * Options only the reading import (importReadings) passes. Direct intake keeps the first row's legacy key.
  * phaseInKey: the reader's phase joins the dedupe_key, so two units of one message that differ only by phase are two
  * rows. A unit with no phase keeps the old key unchanged, and a row already saved under the old key is respected
  * (see intake).
@@ -601,7 +604,34 @@ interface IntakeOptions {
 /** Note on a row the reading import saved set aside until its source check (see IntakeOptions.stageForCheck). */
 const IMPORT_STAGING = "import_staging";
 
+// JSONB can reorder object keys. Preserve array order and types when checking a replay.
+const stableJson = (value: unknown) => JSON.stringify(value, (_, item) =>
+  item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : item);
+
+// The direct reader may be retrying after part of a long message was committed.
+// A key collision alone proves neither the unit nor its plans were saved.
+async function verifyReplay(values: Json) {
+  const { data: row, error } = await db.from("wa_unit_inbox").select(`${INBOX_COLUMNS},dedupe_key`)
+    .eq("dedupe_key", values.dedupe_key).maybeSingle();
+  fail(error);
+  const extra = ["location", "description", "unit_type_raw", "area_group", "original", "payment_plans"];
+  if (!row || !values.source_group_id || values.source_group_id !== row.source_group_id
+      || row.dedupe_key !== values.dedupe_key || row.status !== (values.status ?? "pending")
+      || !["pending", "held"].includes(row.status) || !matchesSaved(snapshot(values), row)
+      || extra.some(field => stableJson(values[field] ?? null) !== stableJson(row[field] ?? null))) {
+    return { stored: false, reason: "ambiguous_duplicate" };
+  }
+  if (row.status === "held") return { stored: false, reason: "held_7_days", id: row.id };
+  return { stored: false, reason: "verified_replay", verified: true, message_id: values.message_id, id: row.id };
+}
+
 async function intake(body: Json, options: IntakeOptions = {}) {
+  // Never use contaminated listing fields to infer a price or a public label.
+  // A contaminated prose description can be rebuilt from clean facts.
+  if (TEXT_FIELDS.some(field => field !== "description" && hasSalesContact(body[field]))
+      || (Array.isArray(body.payment_plans) && body.payment_plans.some(plan => hasSalesContact(plan?.later)))) {
+    return { stored: false, reason: "needs_contact_review" };
+  }
   const values: Json = {};
   for (const field of TEXT_FIELDS) values[field] = text(body[field]).slice(0, 2000) || null;
   values.project_name = text(values.project_name).split(" @ ")[0].trim() || null;
@@ -609,7 +639,10 @@ async function intake(body: Json, options: IntakeOptions = {}) {
   values.area_sqm = positiveNumber(body.area_sqm);
   values.area_group = AREA_GROUPS.includes(text(body.area_group)) ? text(body.area_group) : null;
   // The price after finishing (a reading may keep the price before finishing and note the total).
-  values.starting_price = priceAfterFinishing(positiveNumber(body.starting_price), body.internal_notes, body.description);
+  values.starting_price = priceAfterFinishing(positiveNumber(body.starting_price), hasSalesContact(body.internal_notes) ? "" : body.internal_notes, hasSalesContact(body.description) ? "" : body.description);
+  if (values.starting_price !== priceAfterFinishing(positiveNumber(body.starting_price), body.internal_notes, body.description)) {
+    return { stored: false, reason: "needs_finishing_review" };
+  }
   const image = text(body.image_url || body.media_url);
   values.image_url = /^https?:\/\/[^\s]+$/i.test(image) ? image.slice(0, 2000) : null;
   values.source_group = text(body.source_group).slice(0, 300) || null;
@@ -670,7 +703,7 @@ async function intake(body: Json, options: IntakeOptions = {}) {
   }
   values.bedrooms_text = cleanBedrooms(values.bedrooms_text) || null;
   // The reader no longer writes a description (it was most of what a reading cost): it is written from the fields.
-  if (text(values.description).length < 40) values.description = describe(values).slice(0, 2000) || null;
+  if (text(values.description).length < 40 || hasSalesContact(values.description)) values.description = describe(values).slice(0, 2000) || null;
   // 3. Every payment plan the message gives, checked against the original price. The two old fields follow the
   //    list's longest installment plan; a message with no plan leaves them empty (nothing is borrowed from the project).
   //    A reading that only has the two old fields (the ChatGPT import) keeps them as written and becomes a one-plan list.
@@ -685,22 +718,39 @@ async function intake(body: Json, options: IntakeOptions = {}) {
     values.installments_text = main?.installments_text || null;
   }
   if (project) values.match_unit_id = await matchUnit(values);
-  if (options.stageForCheck) (values.original as Json).verified = snapshot(values);
+  if (localBrain || options.stageForCheck) (values.original as Json).verified = snapshot(values);
   values.dedupe_key = values.message_id
     ? await sha256([values.message_id, norm(values.project_name), norm(values.unit_type), norm(values.bedrooms_text), values.area_sqm ?? "", values.starting_price ?? ""].join("|"))
     : null;
   const rawPhase = norm((values.original as Json).phase);
-  if (options.phaseInKey && values.dedupe_key && rawPhase) {
-    // The old key (no phase) may already hold this very unit (saved before this option existed): then it is a duplicate.
-    // If it holds the same unit of ANOTHER phase, this one gets its own key with the phase.
-    const { data: old, error: oldError } = await db.from("wa_unit_inbox").select("id,original,phase").eq("dedupe_key", values.dedupe_key).maybeSingle();
-    fail(oldError);
-    if (old) {
-      const oldPhase = norm(((old.original ?? {}) as Json).phase) || norm(old.phase);
-      if (!oldPhase) return { stored: false, reason: "ambiguous_legacy_phase" };
-      if (oldPhase === rawPhase) return { stored: false, reason: "duplicate", id: old.id, dedupe_key: values.dedupe_key, expected: snapshot(values) };
+  if (!options.phaseInKey && values.dedupe_key && !rawPhase) {
+    // A phase-less retry must not silently create another copy of a phased unit.
+    const { data: siblings, error } = await db.from("wa_unit_inbox").select("project_name,unit_type,bedrooms_text,phase,original")
+      .eq("message_id", values.message_id).eq("area_sqm", values.area_sqm).eq("starting_price", values.starting_price);
+    fail(error);
+    if (!siblings || siblings.length >= 1000 || siblings.some((row: Json) =>
+      norm(row.project_name) === norm(values.project_name) && norm(row.unit_type) === norm(values.unit_type)
+      && norm(row.bedrooms_text) === norm(values.bedrooms_text) && (norm((row.original as Json)?.phase) || norm(row.phase)))) {
+      return { stored: false, reason: "ambiguous_duplicate" };
     }
-    values.dedupe_key = await sha256([values.message_id, norm(values.project_name), norm(values.unit_type), norm(values.bedrooms_text), values.area_sqm ?? "", values.starting_price ?? "", `phase:${rawPhase}`].join("|"));
+  }
+  if (values.dedupe_key && rawPhase) {
+    const phasedKey = await sha256([values.message_id, norm(values.project_name), norm(values.unit_type), norm(values.bedrooms_text), values.area_sqm ?? "", values.starting_price ?? "", `phase:${rawPhase}`].join("|"));
+    // Import uses phase keys on every new phased row. Direct intake preserves the legacy
+    // key on the first row, then separates explicit siblings. Neither route overwrites.
+    const { data: rows, error } = await db.from("wa_unit_inbox").select("id,original,phase,dedupe_key")
+      .in("dedupe_key", [values.dedupe_key, phasedKey]);
+    fail(error);
+    const old = rows?.find((row: Json) => row.dedupe_key === values.dedupe_key);
+    const phased = rows?.find((row: Json) => row.dedupe_key === phasedKey);
+    const oldPhase = old && (norm(((old.original ?? {}) as Json).phase) || norm(old.phase));
+    if (old && !oldPhase) return { stored: false, reason: "ambiguous_legacy_phase" };
+    if (oldPhase === rawPhase) {
+      if (phased) return { stored: false, reason: "ambiguous_duplicate" };
+      if (options.phaseInKey) return { stored: false, reason: "duplicate", id: old.id, dedupe_key: values.dedupe_key, expected: snapshot(values) };
+    } else if (old || phased || options.phaseInKey) {
+      values.dedupe_key = phasedKey;
+    }
   }
   // The 7-day rule: the same type was updated on the site less than 7 days ago and this is not cheaper.
   const launch = values.message_id ? (await launchMessages([values.message_id])).has(text(values.message_id)) : false;
@@ -716,6 +766,7 @@ async function intake(body: Json, options: IntakeOptions = {}) {
 
   const { data, error } = await db.from("wa_unit_inbox").upsert(values, { onConflict: "dedupe_key", ignoreDuplicates: true }).select("id");
   fail(error);
+  if (!options.phaseInKey && values.dedupe_key && !data?.length) return verifyReplay(values);
   // The reading import also gets the key, to check the row really exists (unchanged answer for other callers).
   const extra = options.phaseInKey ? { dedupe_key: values.dedupe_key, expected: snapshot(values) } : {};
   if (lock) return { stored: false, reason: "held_7_days", until: lock.until, id: data?.[0]?.id ?? null, ...extra };
@@ -791,9 +842,9 @@ async function sourceDates(rows: Json[]) {
   const messageIds = [...new Set(rows.map((row) => text(row.message_id)).filter(Boolean))];
   const dates = new Map<string, number>();
   await inParallel(chunksOf(messageIds, MESSAGE_ID_CHUNK), async (chunk) => {
-    const { data, error } = await db.from("wa_message_log").select("message_id,created_at").in("message_id", chunk);
+    const { data, error } = await db.from("wa_message_log").select(localBrain?"message_id,source_sent_at":"message_id,created_at").in("message_id", chunk);
     fail(error);
-    for (const log of (data ?? []) as Json[]) dates.set(text(log.message_id), Date.parse(text(log.created_at)));
+    for (const log of (data ?? []) as Json[]) dates.set(text(log.message_id), Date.parse(text(localBrain?log.source_sent_at:log.created_at)));
   });
   for (const [id, date] of dates) if (!Number.isFinite(date)) dates.delete(id);
   return dates;
@@ -843,9 +894,10 @@ async function importReadings(user: AdminUser, body: Json) {
     if (!["chatgpt_read", "stored"].includes(text(log.status))) { messages.push({ id, result: "not_a_reading", status: log.status }); continue; }
     if (!text(log.message_id)) { messages.push({ id, result: "no_message_id" }); continue; }
     const raw = (log.ai_units ?? {}) as Json;
-    const issue = checkReading(log, raw);
+    const packed = packReading(log, raw);
+    const issue = packed.error;
     if (issue) { messages.push({ id, result: issue, review_left: 1 }); continue; }
-    const all = Array.isArray(raw) ? raw : Array.isArray(raw.units) ? (raw.units as unknown[]) : [];
+    const all = packed.units;
     const sent: Json[] = [];
     const skipped: { index: number; reason: string; project_name?: string; availability_status?: string }[] = [];
     all.forEach((unit, index) => {
@@ -1267,7 +1319,7 @@ async function list(body: Json) {
       planError: (row: Json) => Array.isArray(((row.original ?? {}) as Json).plan_errors) && (((row.original ?? {}) as Json).plan_errors as unknown[]).length > 0,
       pricePerMeterOff: (row: Json) => !launchUnits[String(row.id)] && prices.checks[String(row.id)]?.ppm_off === true,
       unknownType: (row: Json) => Boolean(text(row.unit_type)) && !fixedType(row, aliases),
-      phaseMissing: (row: Json) => !launchUnits[String(row.id)] && prices.checks[String(row.id)]?.phase_missing === true,
+      phaseMissing: (row: Json) => (Boolean(text(row.phase)) || !launchUnits[String(row.id)]) && prices.checks[String(row.id)]?.phase_missing === true,
     };
     for (const row of rows) {
       const why = refused.get(Number(row.id));
@@ -1377,7 +1429,7 @@ async function siteUnitsOf(projectIds: string[]): Promise<Json[]> {
   const parts = await inParallel(chunksOf(ids, 50), async (chunk) => {
     const out: Json[] = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await db.from("units").select("id,project_id,developer,phase,unit_type,unit_type_raw,bedrooms_text,area_sqm,starting_price,down_payment_text,installments_text,last_updated_at,availability_status,delivery_text,finishing")
+      const { data, error } = await db.from("units").select("id,project_id,developer,phase,unit_type,unit_type_raw,bedrooms_text,area_sqm,starting_price,down_payment_text,installments_text,last_updated_at,availability_status,delivery_text,finishing,payment_plans")
         .in("project_id", chunk).order("id").range(from, from + 999);
       fail(error);
       out.push(...((data ?? []) as Json[]));
@@ -1434,7 +1486,7 @@ async function priceChecks(rows: Json[], dates: Map<string, number> = new Map(),
     // 13 Dec 2026: a price per m2 far from the project's own units waits for the admin, whatever the type rule says.
     const liveUnits = own.filter((unit) => text(unit.availability_status) === "available" && Number(unit.area_sqm) > 0);
     const extra: Pick<PriceCheck, "ppm_off" | "type_suggestion" | "phase_missing"> = {};
-    if (phased && !phase) extra.phase_missing = true;
+    if ((phased && !phase) || uncertainPhase(phase, spellings.get(text(row.project_id)))) extra.phase_missing = true;
     if (pricePerMeterOutlier(price, row.area_sqm, liveUnits.map((unit) => Number(unit.starting_price) / Number(unit.area_sqm)))) extra.ppm_off = true;
     if (!rowType) {
       const suggested = typeByPrice(row, liveUnits);
@@ -1578,12 +1630,19 @@ async function checkSourceOrder(saved: Json, site?: Json) {
 }
 
 async function approve(user: AdminUser, body: Json) {
+  if(localBrain && (user.role!=="owner" || body.auto===true)) throw new HttpError(403,"individual_owner_review_required");
   const item = await loadInbox(body.id);
   const expected = (item.original as Json)?.verified as Json | undefined;
+  if (localBrain && (!expected || !item.updated_at || body.reviewed_at !== item.updated_at
+      || ((item.original as Json)?.plan_errors as unknown[])?.length)) {
+    throw new HttpError(409, "review_fresh_source_required");
+  }
   if (expected && (!matchesSaved(expected, item) || !matchesSaved(expected, { ...item, ...cleanEdits((body.values as Json) ?? {}) }))) {
     throw new HttpError(409, "source_readback_mismatch");
   }
-  const saved = (await save(body, user)).item as Json;
+  // Review the exact previously displayed row. A stale click, edited reading
+  // or failed audit must not even save an inbox edit or create an alias.
+  const saved = localBrain ? item : (await save(body, user)).item as Json;
   if (expected && !matchesSaved(expected, saved)) throw new HttpError(409, "source_readback_mismatch");
   const { data: project } = await db.from("projects").select("id,name,developer,location").eq("id", text(saved.project_id)).maybeSingle();
   if (!project) throw new HttpError(400, "project_required");
@@ -1639,6 +1698,9 @@ async function approve(user: AdminUser, body: Json) {
     if (value || !replaceId || PAYMENT_FIELDS.includes(field)) unitValues[field] = value || null;
   }
   if (!replaceId || unitValues.location !== undefined) unitValues.location = unitValues.location || project.location || "Egypt";
+  // Also protect older queued descriptions, manual edits and secondary plan terms.
+  if (hasSalesContact(rawType) || UNIT_TEXT_FIELDS.some(field => hasSalesContact(unitValues[field]))
+      || unitPlans.some(plan => hasSalesContact(plan.later))) throw new HttpError(409, "sales_contact_in_unit");
   // Photos the admin picked from the project's Supabase photos (cover first, same format as the media editor).
   const picked = [...new Set([body.image_url, ...(Array.isArray(body.gallery_urls) ? body.gallery_urls : [])].map(text).filter(Boolean))];
   if (picked.length > MAX_GALLERY) throw new HttpError(400, "gallery_too_long");
@@ -1663,6 +1725,16 @@ async function approve(user: AdminUser, body: Json) {
     ops = [{ op: "update", id: replaceId, values: unitValues }];
   } else {
     ops = [{ op: "create", values: { ...unitValues, project_id: project.id, project_name: project.name, developer: project.developer } }];
+  }
+  if(localBrain) {
+    if(!messageAt || !saved.updated_at || status!=="available")
+      throw new HttpError(409,"review_source_required");
+    const {data,error}=await db.rpc("wa_apply_reviewed_unit",{
+      p_item:saved.id,p_stamp:saved.updated_at,p_actor:user.id,p_sent:new Date(messageAt).toISOString(),
+      p_expected:matches[0]?.last_updated_at??null,p_ops:ops,
+    });
+    if(error||!data?.unit_id)throw new HttpError(409,"review_source_changed");
+    return {ok:true,unit_id:data.unit_id,action,hidden_units:[]};
   }
   const { data: result, error } = await db.rpc("admin_apply_ops", { ops });
   if (error) throw new HttpError(409, `apply_failed:${error.message}`);
@@ -1711,6 +1783,7 @@ async function hideStaleUnits(user: AdminUser, project: Json, siteUnits: Json[],
  * a single "وافق" (updates the matched site unit, or adds a new one). Answer: what was approved and what was skipped.
  */
 async function approveReady(user: AdminUser, body: Json) {
+  if(localBrain)throw new HttpError(403,"individual_owner_review_required");
   const wanted = new Set((Array.isArray(body.ids) ? body.ids : []).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0));
   if (!wanted.size) throw new HttpError(400, "id_required");
   const current = await list({ status: "pending", ids: [...wanted] });
@@ -3259,15 +3332,16 @@ async function importUpdates() {
   // Both lists are read to the end: one request stops at 1,000 rows, and from 5 Dec 2026 every message after the
   // 1,000th waited here unseen. Ids first, then the text of the new messages only.
   const [logs, done] = await Promise.all([
-    readAll((from, to) => db.from("wa_message_log").select("id").not("ai_updates", "is", null)
-      .in("status", ["chatgpt_read", "chatgpt_project_update", "stored", "project_update", ...SITE_STATUSES]).order("id").range(from, to)),
+    readAll((from, to) => db.from("wa_message_log").select("id,status,error").not("ai_updates", "is", null)
+      .in("status", ["chatgpt_read", "chatgpt_project_update", "stored", "project_update", "error", ...SITE_STATUSES]).order("id").range(from, to)),
     readAll((from, to) => db.from("wa_project_updates").select("id,message_log_id").order("id").range(from, to)),
   ]);
   const seen = new Set(done.map((row) => Number(row.message_log_id)));
   // A long queue is copied over a few runs, newest messages first, so one run stays inside the server's CPU limit.
-  const freshIds = logs.map((log) => Number(log.id)).filter((id) => !seen.has(id)).slice(-UPDATE_MESSAGES_PER_RUN);
+  const freshIds = logs.filter(log => log.status !== "error" || text(log.error).startsWith("reader_units_pending:"))
+    .map((log) => Number(log.id)).filter((id) => !seen.has(id)).slice(-UPDATE_MESSAGES_PER_RUN);
   const fresh = (await inParallel(chunksOf(freshIds, 100), async (chunk) => {
-    const { data, error } = await db.from("wa_message_log").select("id,created_at,group_name,ai_updates").in("id", chunk).order("id");
+    const { data, error } = await db.from("wa_message_log").select("id,created_at,group_name,status,error,ai_updates").in("id", chunk).order("id");
     fail(error);
     return (data ?? []) as Json[];
   })).flat();
@@ -3276,10 +3350,13 @@ async function importUpdates() {
     const [projects, aliases] = await Promise.all([allProjects(), allAliases()]);
     const rows: Json[] = [];
     for (const log of fresh) {
+      if (log.status === "error" && (!text(log.error).startsWith("reader_units_pending:")
+          || (log.ai_updates as Json)?.unit_intake_failed !== true)) continue;
       const items = Array.isArray((log.ai_updates as Json)?.updates) ? ((log.ai_updates as Json).updates as Json[]) : [];
       const keys = new Set<string>();
       for (const item of items) {
         if (!item || typeof item !== "object") continue;
+        if (Object.values(item).some(hasSalesContact)) continue;
         let type = UPDATE_TYPES.includes(text(item.update_type)) ? text(item.update_type) : "other";
         // An "other" update whose words say launch / offer joins the top-priority path (Dec 2026).
         if (type === "other") type = hotKind(`${text(item.headline_ar)} ${text(item.details)} ${text(item.summary_ar)}`) || "other";
@@ -3307,18 +3384,27 @@ async function importUpdates() {
       added += inserted?.length ?? 0;
     }
   }
-  return { added, superseded: await supersedeOld() };
+  const partial = new Set(logs.filter(log => log.status === "error").map(log => Number(log.id)));
+  return { added, superseded: await supersedeOld(partial) };
 }
 
 /** Keep competing updates from the newest Cairo day for review, regardless of insertion order. */
-async function supersedeOld(): Promise<number> {
-  const pending = await readAll((from, to) => db.from("wa_project_updates").select("id,project_id,project_name,update_type,message_date")
+async function supersedeOld(partial?: Set<number>): Promise<number> {
+  // Never let an announcement from a failed intake displace a different
+  // pending offer, including a later pass started outside the import.
+  if (!partial) {
+    const failed = await readAll((from, to) => db.from("wa_message_log").select("id")
+      .eq("status", "error").not("ai_updates", "is", null).order("id").range(from, to));
+    partial = new Set(failed.map(log => Number(log.id)));
+  }
+  const pending = await readAll((from, to) => db.from("wa_project_updates").select("id,project_id,project_name,update_type,message_date,message_log_id")
     .eq("status", "pending").order("id").range(from, to));
   // Newest message first, whatever order the rows were read or added in.
   pending.sort((a, b) => (Date.parse(text(b.message_date)) || 0) - (Date.parse(text(a.message_date)) || 0) || Number(b.id) - Number(a.id));
   const newest = new Map<string, string>();
   const old: number[] = [];
   for (const row of pending) {
+    if (partial.has(Number(row.message_log_id))) continue;
     const key = updateKey(row);
     const when = Date.parse(text(row.message_date));
     if (!Number.isFinite(when)) continue;
@@ -4159,7 +4245,10 @@ async function readBody(req: Request): Promise<Json> {
   return ((await req.json().catch(() => ({}))) ?? {}) as Json;
 }
 
-Deno.serve(async (req: Request) => {
+const serveInbox=localBrain
+  ? (handler:(req:Request)=>Promise<Response>)=>Deno.serve({hostname:"127.0.0.1",port:Number(Deno.env.get("BRAIN_ADMIN_PORT")||"8002")},handler)
+  : Deno.serve;
+serveInbox(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   // Sara's file as plain text for any system that reads it before a call:
   // GET …/wa-inbox?action=sara_file&key=<wa_inbox_key>

@@ -292,7 +292,7 @@ export default function WhatsAppInboxTab({
     if (missing(item).length) return setEditing(item);
     setBusyId(item.id);
     try {
-      const result = await adminApi.waInboxApprove(token, item.id, {}, item.match_unit_id || "", "available");
+      const result = await adminApi.waInboxApprove(token, item.id, {}, item.match_unit_id || "", "available", [], item.updated_at);
       notify(result.action === "update" ? "اتحدثت الوحدة الموجودة على الموقع" : "اتضافت وحدة جديدة على الموقع");
       onChanged();
       reload();
@@ -1483,7 +1483,7 @@ function EditDialog({
     setBusy(true);
     try {
       if (approve) {
-        const result = await adminApi.waInboxApprove(token, item.id, values, replaceId, availability, images);
+        const result = await adminApi.waInboxApprove(token, item.id, values, replaceId, availability, images, item.updated_at);
         const hidden = result.hidden_units?.length ?? 0;
         await onDone(`${result.action === "update" ? "اتحدثت الوحدة الموجودة على الموقع" : "اتضافت وحدة جديدة على الموقع"}${hidden ? ` — واتنقلت ${hidden} وحدة قديمة بسعر أقل 20%+ لـ «محتاجة تأكيد» (اتشالت من الموقع)` : ""}`);
       } else {

@@ -124,5 +124,36 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
     {error&&<p role="alert" className="my-2 text-red-700">{error}</p>}
     <div className="mt-4"><button type="button" className={button} disabled={!ready||busy} onClick={submit}>
       {busy?"جاري التحقق…":preview?"تأكيد التغيير محليًا":"مراجعة التغيير"}</button></div>
+    <Evidence token={token}/>
+  </section>;
+}
+type Gap={id:string;project_name:string;phase:string;delivery_text:string;unit_type:string;attachment:string|null;
+  kind:string|null;has_path:boolean|null;scope_check:string};
+function Evidence({token}:{token:string}) {
+  const [data,setData]=useState<{rows:Gap[];next:string|null}|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [failed,setFailed]=useState(false);
+  const load=async(after="0")=>{
+    if(busy)return;
+    setBusy(true);setFailed(false);setData(null);
+    try{setData(await adminApi.brainReview<{rows:Gap[];next:string|null}>(token,"gaps",{after}));}
+    catch{setFailed(true);}
+    finally{setBusy(false);}
+  };
+  return <section className="mt-5 border-t pt-4 text-sm">
+    <button className="font-bold text-teal-800" type="button" disabled={busy} onClick={()=>load()}>
+      مراجعة خطط السداد الناقصة في الوارد</button>
+    {busy&&<p role="status">جاري فحص الرسائل…</p>}
+    {failed&&<p role="alert">تعذّرت قراءة مصدر المرفقات.</p>}
+    {data&&<>
+      <p className="mt-2">مرفقات محتملة من نفس مجموعة المطوّر خلال ٤٥ يوم. محتاجة مراجعة الأصل والنطاق قبل استخدام أي خطة.</p>
+      {!data.rows.length&&<p>مفيش طلبات تانية في القراءة الحالية.</p>}
+      {data.rows.map(r=><div key={r.id+":"+r.attachment} className="my-2 rounded-lg bg-slate-50 p-3">
+        <b>{r.project_name} · {r.unit_type} · وارد {r.id}</b>
+        <p>{r.phase||"المرحلة غير محددة"} · {r.delivery_text||"الاستلام غير محدد"}</p>
+        {r.attachment?<p>مرفق {r.attachment} · {r.kind} · {r.has_path?"راجع المستند مع المطوّر":"مسار الملف مفقود"}</p>:<p>لم نجد مرفقًا مطابقًا في المجموعة.</p>}
+      </div>)}
+      {data.next&&<button type="button" onClick={()=>load(data.next!)} disabled={busy} className={button}>التالي</button>}
+    </>}
   </section>;
 }

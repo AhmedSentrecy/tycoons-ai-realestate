@@ -15,8 +15,9 @@ type Row = Record<string, unknown>;
 (globalThis as unknown as { __fakeDb: unknown }).__fakeDb = {
   nextId: 1,
   unique: { wa_message_log: "message_id" },
+  defaults: { wa_message_log: { status: "received" } },
   tables: {
-    media_admin_settings: [{ key: "wa_inbox_key", value: KEY }, { key: "wa_reader_daily_cap", value: "3.5" }],
+    media_admin_settings: [{ key: "wa_waha_base_url", value: "http://waha.invalid" }, { key: "wa_inbox_key", value: KEY }, { key: "wa_reader_daily_cap", value: "3.5" }],
     wa_groups: [
       { group_id: "g-mar@g.us", name: "Marakez / Tai Tycoons", track: true, developer: "Marakez" },
       { group_id: "g-brokers@g.us", name: "New Cairo deals", track: true, developer: null },
@@ -38,6 +39,7 @@ const logOf = (id: string) => logs().find((row) => row.message_id === id)!;
 // ---------- everything the function sends out is answered here ----------
 const claude: { model: string; system: number; text: string; image: boolean }[] = [];
 const intake: Row[] = [];
+let intakeId = 0;
 /** What "Claude" answers, by model: the test sets it before each message. */
 let answers: Record<string, Row> = {};
 /** When set, Claude answers with this error status (the API is busy or the request is refused). */
@@ -66,7 +68,7 @@ globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
     if (intakeDown) return Promise.reject(new Error("The operation was aborted due to timeout"));
     const units = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(form.units_b64), (c) => c.charCodeAt(0)))).units as Row[];
     intake.push({ message_id: form.message_id, units });
-    return Promise.resolve(new Response(JSON.stringify({ units: units.length, stored: units.length, results: shortResponse && units.length === 1 ? [] : units.map((_, i) => ({ stored: true, id: 1 + i })) }), { status: 200 }));
+    return Promise.resolve(new Response(JSON.stringify({ units: units.length, stored: units.length, results: shortResponse && units.length === 1 ? [] : units.map(() => ({ stored: true, id: ++intakeId })) }), { status: 200 }));
   }
   if (files[url]) return Promise.resolve(new Response(files[url], { status: 200 }));
   return Promise.resolve(new Response("not found", { status: 404 }));
@@ -350,7 +352,10 @@ shortResponse = true;
 csv("List version 2");
 const lost = await send("g-mar@g.us", "Latest", shared);
 shortResponse = false;
-assertEquals([logOf(lost).status, updatesOf(lost)], ["error", []]);
+assertEquals([logOf(lost).status, updatesOf(lost)], ["error", [["DISTRICT 5", "offer"]]]);
+assertEquals((logOf(lost).ai_updates as Row).unit_intake_failed, true);
+assertEquals(logOf(lost).units_found, 101);
+assertEquals(logOf(lost).units_stored ?? null, null);
 assert(String(logOf(lost).error).includes("offset=100"));
 const message = "DISTRICT 5 3 bedrooms available " + "a".repeat(4070) + " 15% after delivery";
 answers = { [HAIKU]: reading([unit()]) };

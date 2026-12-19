@@ -24,6 +24,7 @@ const planList = (row: Row): Plan[] => (plansOf(row).length ? plansOf(row) : pla
  * A cash plan's down payment says nothing: readings write 0, 100 or nothing for the same plan.
  */
 const says = (a: Plan, b: Plan) => a.kind === b.kind && (a.years ?? 0) === (b.years ?? 0) && (a.discount_pct || 0) === (b.discount_pct || 0) &&
+  text(a.later) === text(b.later) &&
   (a.kind === "cash" || b.down_payment_pct == null || a.down_payment_pct === b.down_payment_pct);
 const covers = (a: Plan[], b: Plan[]) => b.every((plan) => a.some((mine) => says(mine, plan)));
 const READY = /\brtm\b|ready|immediate|فوري|جاهز/i;

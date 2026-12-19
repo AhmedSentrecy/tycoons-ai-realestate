@@ -436,7 +436,7 @@ export type BrainPerformance = {
   not_measured:string[];
 };
 export const adminApi = {
-  brainReview: <T,>(token:string, operation:"choices"|"trial"|"release"|"rollback"|"inspect"|"apply",
+  brainReview: <T,>(token:string, operation:"gaps"|"choices"|"trial"|"release"|"rollback"|"inspect"|"apply",
     input:Record<string,unknown>, approval?:Record<string,unknown>) =>
     call<T>("brain_review",{command:{operation,input,approval}},token),
   brainPerformance: (token:string) => call<BrainPerformance>("brain_performance",{},token),
@@ -533,11 +533,12 @@ export const adminApi = {
     replaceUnitId: string,
     availabilityStatus: "available" | "new_launch",
     images: string[] = [],
+    reviewedAt?: string,
   ) =>
     // hidden_units: older units of the same kind whose price is 20%+ lower, moved to «محتاجة تأكيد» (off the site).
     call<{ ok: boolean; unit_id: string; action: "create" | "update"; hidden_units?: string[] }>(
       "approve",
-      { id, values, replace_unit_id: replaceUnitId, availability_status: availabilityStatus, image_url: images[0] ?? "", gallery_urls: images },
+      { id, values, reviewed_at: reviewedAt, replace_unit_id: replaceUnitId, availability_status: availabilityStatus, image_url: images[0] ?? "", gallery_urls: images },
       token,
       WA_INBOX_API,
     ),

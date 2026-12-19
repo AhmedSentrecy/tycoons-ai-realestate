@@ -294,10 +294,12 @@ assert.equal(sameUnit({ ...oldVilla, area_sqm: 392 }, { ...newTown, area_sqm: 39
 assert.deepEqual(staleUnits([oldVilla], newTown, new Date("2026-12-13T10:00:00Z")), [], "a townhouse's price does not hide a bare villa");
 assert.deepEqual(staleUnits([{ ...oldVilla, unit_type: "Townhouse" }], newTown, new Date("2026-12-13T10:00:00Z")), ["old"]);
 
-// ---- the reader carries its own copy of the rules (each Edge Function is deployed from its own folder) ----
-import { readFileSync } from "node:fs";
-assert.equal(readFileSync("server/wa-direct/rules.ts", "utf8"), readFileSync("server/wa-inbox/rules.ts", "utf8"),
-  "server/wa-direct/rules.ts must be an exact copy of server/wa-inbox/rules.ts: copy the file after every change");
+// Both entry points must resolve to one implementation, including in Deno.
+import * as directRules from "../server/wa-direct/rules.ts";
+import * as inboxRules from "../server/wa-inbox/rules.ts";
+assert.equal(directRules.plans, inboxRules.plans);
+assert.equal(directRules.sameUnit, inboxRules.sameUnit);
+assert.equal(directRules.hasSalesContact, inboxRules.hasSalesContact);
 
 // ---- the projects that ride along with a message: the group's developer only ----
 import { SYSTEM_PROMPT, knownProjectsText } from "../server/wa-direct/prompt.ts";
