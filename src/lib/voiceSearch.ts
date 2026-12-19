@@ -1,3 +1,5 @@
+import { brainLinked } from "./brainLinked";
+
 // Reject contact details before navigation, analytics and query understanding.
 // This check is limited to recognizable written contact details, not audio.
 export function containsContact(text: string): boolean {
@@ -19,6 +21,9 @@ export function voiceSearchOutput(payload: Record<string, unknown>): Record<stri
   }) : [];
   const output = { ...payload, ok: true, options } as Record<string, unknown>;
   delete output.note;
+  // The current release determines how to present the shortlist. Keep
+  // verified results, clarification and failure information only.
+  if (brainLinked) return output;
   if (options.length) {
     output.note = "رشّحي اختيار واحد مناسب ووضّحي لو بديل. ما تذكريش قسط من عندك. لو العميل سأل، استخدمي نص السداد المراجَع لنفس الوحدة بس.";
   } else if (!payload.instruction) {

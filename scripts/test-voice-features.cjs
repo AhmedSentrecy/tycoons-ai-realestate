@@ -50,7 +50,14 @@ assert.match(connect,/Call prepare_lead_summary as soon as the client states or 
 assert.doesNotMatch(propertyHook,/withVoiceOffers|voiceOfferFor/);assert.match(propertyHook,/project_slug: item\.unit\.project_slug/);
 console.log('Voice recording mocks, locale and timeout configuration checks passed');
 
-const guard = { exports: {} };
+const flags = { exports: {} };
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/lib/brainLinked.ts','utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, flags);
+const guard = { exports: {}, require: (id) => {
+  assert.equal(id, './brainLinked');
+  return flags.exports;
+} };
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/lib/voiceSearch.ts','utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, guard);

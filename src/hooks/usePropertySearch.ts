@@ -88,6 +88,7 @@ export function voicePayload(result: SearchOutput): Record<string, unknown> {
     options,
     instruction: result.criteria.clarification
       ? `Ask only this clarification, with no quote: ${result.criteria.clarification.question}`
+      : brainLinked ? (options.length ? "Only the listed results were checked." : "No verified selection.")
       : options.length
       ? "Mention only these options and clearly distinguish exact matches from alternatives."
       : "No close result was found. Ask the client to continue on WhatsApp.",
@@ -113,7 +114,7 @@ export async function searchInventoryForVoice(
   if (local.criteria.clarification) return voicePayload(local);
   // A budget by monthly installment is verified by the same server shortlist.
   if (local.criteria.monthlyInstallmentMax !== null) {
-    const result = await verifyMonthlySearch(local, signal);
+    const result = await verifyMonthlySearch(local, signal, brainLinked);
     signal?.throwIfAborted();
     if (!result.exact.length && !result.alternatives.length) {
       return { ...empty, instruction: "No verified selection can be quoted. Ask one property question or offer a recheck; do not claim no units exist." };
@@ -127,7 +128,7 @@ export async function searchInventoryForVoice(
     if (!selected || units.filter(unit => inventoryUnitId(unit) === inventoryUnitId(selected.unit)).length !== 1) {
       return { ...empty, instruction: "Ask which unit and phase the client means before quoting terms." };
     }
-    const details = await currentUnitDetails(selected.unit, signal);
+    const details = await currentUnitDetails(selected.unit, signal, brainLinked);
     const payment = details?.checked.quote;
     signal?.throwIfAborted();
     if (!payment || (brainLinked && !details?.checked.wording)) return { ...empty, instruction: "The unit schedule could not be verified. Do not quote an amount." };
@@ -139,7 +140,7 @@ export async function searchInventoryForVoice(
   // Ordinary voice searches must not quote the browser's cached price. Use
   // the server's order and match labels; reconcile IDs against the complete
   // browser snapshot solely for project links and project expert enrichment.
-  const data = await paymentRequest("search_properties", { query: clean, limit: 8 }, signal);
+  const data = await paymentRequest("search_properties", { query: clean, limit: 8 }, signal, brainLinked);
   signal?.throwIfAborted();
   const rows = data?.results;
   const unavailable = { ...empty, instruction: "Could not verify this selection. Do not quote a price or offer; do not claim that no units exist." };
@@ -160,7 +161,7 @@ export async function searchInventoryForVoice(
     // Re-read the selected project before quoting a unit, even if the
     // previous search row still looks valid. Do not reuse its older price.
     const scoped: boolean = brainLinked && !options.length && row.match === "exact";
-    const details = scoped ? await currentUnitDetails(unit, signal) : null;
+    const details = scoped ? await currentUnitDetails(unit, signal, brainLinked) : null;
     signal?.throwIfAborted();
     if (scoped && (!details || details.property.finishing !== unit.finishing)) continue;
     const checked = details?.checked ?? shortlist;
@@ -184,7 +185,8 @@ export async function searchInventoryForVoice(
     search_request: clean, exact_count: options.filter(item => item.match === "exact").length,
     alternative_count: options.filter(item => item.match === "alternative").length, options,
     inventory: inventoryFreshness(units),
-    instruction: "Recommend one checked option. Counts cover only the returned selection; not the whole inventory.",
+    instruction: brainLinked ? "Counts cover only the checked selection." :
+      "Recommend one checked option. Counts cover only the returned selection; not the whole inventory.",
   };
   lastVoicePayload = payload;
   return payload;

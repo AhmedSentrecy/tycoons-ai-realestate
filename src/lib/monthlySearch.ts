@@ -13,14 +13,16 @@ export function verifiedPayment(item: RankedInventoryUnit): UnitPaymentQuote | u
 // Voice can open the results page while it is resolving the same shortlist.
 // Share only the in-flight read for this inventory snapshot, never its answer.
 type Read = { promise: ReturnType<typeof paymentRequest>; controller: AbortController; readers: number };
-const pending = new WeakMap<SearchOutput, Read>();
+const screenReads = new WeakMap<SearchOutput, Read>();
+const voiceReads = new WeakMap<SearchOutput, Read>();
 
-async function readShortlist(result: SearchOutput, signal?: AbortSignal) {
+async function readShortlist(result: SearchOutput, signal?: AbortSignal, voice = false) {
+  const pending = voice ? voiceReads : screenReads;
   let read = pending.get(result);
   if (!read) {
     const controller = new AbortController();
     const promise = Promise.resolve().then(() =>
-      paymentRequest("search_properties", { query: result.query.trim(), limit: 8 }, controller.signal));
+      paymentRequest("search_properties", { query: result.query.trim(), limit: 8 }, controller.signal, voice));
     read = { promise, controller, readers: 0 };
     pending.set(result, read);
   }
@@ -41,7 +43,7 @@ async function readShortlist(result: SearchOutput, signal?: AbortSignal) {
   }
 }
 
-export async function verifyMonthlySearch(result: SearchOutput, signal?: AbortSignal): Promise<SearchOutput> {
+export async function verifyMonthlySearch(result: SearchOutput, signal?: AbortSignal, voice = false): Promise<SearchOutput> {
   if (result.criteria.monthlyInstallmentMax === null || result.criteria.clarification) return result;
   const candidates = [...result.exact, ...result.alternatives];
   const query = result.query.trim();
@@ -51,7 +53,7 @@ export async function verifyMonthlySearch(result: SearchOutput, signal?: AbortSi
   // must not turn an unverified alternative into a monthly match.
   if (signal?.aborted || !candidates.length || query.length > 300 || query.length < 2
     || /@|(?:[0-9٠-٩۰-۹][\s().-]*){10}/.test(query)) return provisional();
-  const data = await readShortlist(result, signal);
+  const data = await readShortlist(result, signal, voice);
   const rows = data?.results;
   if (signal?.aborted || data?.query !== query || !Array.isArray(rows) || rows.length > 8) return provisional();
 

@@ -183,7 +183,8 @@ export default function BrainCorrections({reload}:{reload:()=>void}) {
         <option value="">اختار الاسم الحالي</option>
         {names.map((n,i)=><option key={i} value={i}>{n.name} · {n.alias} · {n.code}</option>)}
       </select></label>
-        <label>الاسم الصحيح<input className={inputClass} maxLength={160} value={name||""} onChange={e=>change({...fields,name:e.target.value})}/></label>
+        <label>الاسم الصحيح<input readOnly={item?.code==="project_names"} className={inputClass} maxLength={160} value={name||""} onChange={e=>change({...fields,name:e.target.value})}/></label>
+        {item?.code==="project_names"&&<p className="text-slate-600 sm:col-span-2">اسم المشروع من سجله الأصلي. تصحيح النطق يشمل كل الأسماء المعتمدة لنفس المشروع.</p>}
         <label>النطق في الصوت<input className={inputClass} maxLength={160} value={spoken||""} placeholder="فاضي للاحتفاظ بالنطق الحالي" onChange={e=>change({...fields,spoken:e.target.value})}/></label>
       </>:<>
         <label>المشروع<select className={inputClass} value={project||""} onChange={e=>{setUnits([]);setPlans([]);change({project:e.target.value});}}>

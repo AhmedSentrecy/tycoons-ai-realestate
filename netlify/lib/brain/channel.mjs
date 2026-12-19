@@ -36,7 +36,7 @@ export async function commercialRead(channel="website",projectId=null) {
 
 // Always compare the server's current price observation with the one used
 // for search/terms. The Brain alone supplies any approved spoken amount.
-export async function withPriceWordings(properties, byId) {
+export async function withPriceWordings(properties, byId, voice=false) {
   if (!process.env.TYCOONS_BRAIN_URL)return properties
   const output=properties.slice()
   const pending=properties.flatMap((property,index)=>{
@@ -48,18 +48,19 @@ export async function withPriceWordings(properties, byId) {
   for(let start=0;start<pending.length;start+=20){
     const batch=pending.slice(start,start+20)
     const request=batch.map(({property,unitId})=>({unitId,unit_id:property.unit_id}))
-    const {items}=await verify({action:'quote',items:request})
+    const {items}=await verify({action:'quote',items:request,...(voice?{voice:true}:{})})
     if(!Array.isArray(items)||items.length!==batch.length)throw Error('Unverified prices')
     batch.forEach(({property,index,unitId},i)=>{
       const {source_type,source_date,confirmed_at,valid_until=null}=property.data_provenance
       const {unit_id,starting_price_egp}=property
       const scope=byId.get(unit_id)
       const fingerprint=digest([unitId,unit_id,starting_price_egp,source_type,source_date,confirmed_at,valid_until,
-        scope.project_id,scope.unit_type,scope.phase??''])
-      const {wording,unit_id:returned,fingerprint:stamp}=items[i]
+        scope.project_id,scope.unit_type,scope.phase??'',scope.project_name,scope.developer])
+      const {wording,unit_id:returned,fingerprint:stamp,project_spoken}=items[i]
       if(returned!==unit_id||fingerprint!==stamp||
           (wording!==null && (!wording?.price || !wording?.dated)))throw Error('Price or scope changed')
-      output[index]={...property,price_wording:wording??{requires_review:true}}
+      output[index]={...property,price_wording:wording??{requires_review:true},
+        ...(voice&&project_spoken?{project_spoken}:{})}
     })
   }
   return output

@@ -2,7 +2,7 @@ import { inventoryUnitId, type InventoryUnit } from "@/lib/inventory";
 import { listingTermsDigest } from "@/lib/listingTerms";
 
 export type UnitPaymentQuote = { kind: "confirmed" | "estimate"; spoken: string };
-export type PriceWording = {price_spoken: string; price_date_spoken: string};
+export type PriceWording = {price_spoken: string; price_date_spoken: string; project_spoken?: string};
 type Check = { quote: UnitPaymentQuote | null; monthly: number | null; wording?: PriceWording };
 type Payload = { property?: unknown; query?: string; results?: { unit_id?: string }[] };
 
@@ -17,7 +17,7 @@ function eligible(unit: InventoryUnit) {
 }
 
 export async function paymentRequest(name: "search_properties" | "get_property_details",
-  args: { unit_id: string } | { query: string; limit: 8 }, signal?: AbortSignal): Promise<Payload | null> {
+  args: { unit_id: string } | { query: string; limit: 8 }, signal?: AbortSignal, voice = false): Promise<Payload | null> {
   if (signal?.aborted) return null;
   try {
     const timeout = AbortSignal.timeout(12_000);
@@ -25,7 +25,8 @@ export async function paymentRequest(name: "search_properties" | "get_property_d
     const response = await fetch("/mcp", {
       method: "POST", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", redirect: "error",
       signal: guard,
-      headers: { "Content-Type": "application/json", "MCP-Protocol-Version": "2025-11-25" },
+      headers: { "Content-Type": "application/json", "MCP-Protocol-Version": "2025-11-25",
+        ...(voice ? {"X-Tycoons-Channel":"voice"} : {}) },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
     });
     if (!response.ok) return null;
@@ -52,7 +53,9 @@ export async function checkUnitPayment(unit: InventoryUnit, row: unknown): Promi
 
   const said = record(property.price_wording);
   const wording = typeof said.price === "string" && said.price.trim() && typeof said.dated === "string" &&
-    said.dated.trim() && !said.requires_review ? {price_spoken:said.price, price_date_spoken:said.dated} : undefined;
+    said.dated.trim() && !said.requires_review ? {price_spoken:said.price, price_date_spoken:said.dated,
+      ...(typeof property.project_spoken==="string"&&property.project_spoken.trim()?
+        {project_spoken:property.project_spoken}:{})} : undefined;
   const details = record(property.payment_details);
   const confirmed = record(details.confirmed_payment);
   const rough = record(details.rough_monthly);
@@ -80,9 +83,9 @@ export async function checkUnitPayment(unit: InventoryUnit, row: unknown): Promi
   return null;
 }
 
-export async function currentUnitDetails(unit: InventoryUnit, signal?: AbortSignal) {
+export async function currentUnitDetails(unit: InventoryUnit, signal?: AbortSignal, voice = false) {
   if (!eligible(unit)) return null;
-  const data = await paymentRequest("get_property_details", { unit_id: inventoryUnitId(unit) }, signal);
+  const data = await paymentRequest("get_property_details", { unit_id: inventoryUnitId(unit) }, signal, voice);
   const checked = await checkUnitPayment(unit, data?.property);
   if (signal?.aborted || !checked) return null;
   const property = record(data?.property);

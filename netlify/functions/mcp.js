@@ -167,7 +167,7 @@ export async function searchProperties(args, options = {}) {
     }));
     return {
       query, interpreted: result.interpreted, exact_count: verified.totalExact,
-      alternative_count: verified.totalAlternatives, returned_count: results.length, results: await withPriceWordings(results, byId),
+      alternative_count: verified.totalAlternatives, returned_count: results.length, results: await withPriceWordings(results, byId, options.voice),
       notice: "Only this shortlist was checked. A monthly match is approximate. Quote only this unit's approved spoken text. Do not derive a monthly amount from other fields.",
     };
   }
@@ -211,13 +211,13 @@ export async function searchProperties(args, options = {}) {
     exact_count: result.totalExact - stale.filter(entry => entry.match === "exact").length,
     alternative_count: result.totalAlternatives - stale.filter(entry => entry.match === "alternative").length,
     returned_count: withPayments.length,
-    results: await withPriceWordings(withPayments, byId),
+    results: await withPriceWordings(withPayments, byId, options.voice),
     notice:
       "Availability, prices, payment plans, delivery, and finishing are time-sensitive and must be reconfirmed with Tycoons Investments.",
   };
 }
 
-async function getPropertyDetails(args) {
+async function getPropertyDetails(args, options = {}) {
   const input = requireObject(args);
   const id = cleanText(input.unit_id, 64);
   if (!/^unit_[a-f0-9]{16}$/.test(id)) {
@@ -260,7 +260,7 @@ async function getPropertyDetails(args) {
     return { property, notice: property.payment_details.notice };
   }
   return {
-    property: (await withPriceWordings([property], byId))[0],
+    property: (await withPriceWordings([property], byId, options.voice))[0],
     notice:
       "This is the latest public inventory record. Reconfirm availability and all commercial terms before making a decision.",
   };
@@ -783,7 +783,10 @@ async function handleRpc(request, body, context) {
       pagePath: "/mcp",
     };
     try {
-      const result = await handler(toolArgs);
+      // A presentation hint only. It never affects access or eligibility.
+      const voice = request.headers.get("X-Tycoons-Channel") === "voice" &&
+        (name === "get_property_details" || name === "search_properties");
+      const result = voice ? await handler(toolArgs, { voice }) : await handler(toolArgs);
       const degraded = detailDegradation(name, result);
       if (degraded) reportToolOutcome(request, name, "degraded", degraded);
       await logToolCall(context, { ...usage, ok: true, resultCount: agentResultCount(result) });
