@@ -418,7 +418,32 @@ async function whatsappClicksReport(token: string, days: 7 | 30 | 90): Promise<W
   return data as WhatsAppClicksReport;
 }
 
+export type BrainRule = {code:string;channel:string;section:string;text_ar:string;status:"draft"|"active";stamp:string};
+export type BrainView = {
+  evaluations?:Record<string,string>;
+  rules: BrainRule[];
+  lessons: {id:string;reviewed?:boolean;channel:string|null;proposed_text:string|null;digest:string|null;status:string;conflicts_with:string|null}[];
+  versions: {channel:string;batch?:string|null;version:number;rules_count:number;approved:boolean;live:boolean;passed:boolean|null}[];
+};
+export type BrainPerformanceRow = {day:string;n:number;failed:number|null;sample:number|null;p50:number|null;p90:number|null;cost:number|null;last_seen:string|null};
+export type BrainInventoryAge = {status:"unavailable"} | {
+  status:"ok";n:number;missing:number;future:number;within_24h:number;within_7d:number;older:number;newest_record:string|null;
+};
+export type BrainPerformance = {
+  checked:string;days:string[];current_day_partial:true;
+  sources:{src:"crm"|"mcp"|"webmcp"|"orb"|"usage";status:"ok"|"unavailable";rows:BrainPerformanceRow[]}[];
+  inventory?:BrainInventoryAge;
+  not_measured:string[];
+};
 export const adminApi = {
+  brainReview: <T,>(token:string, operation:"choices"|"trial"|"release"|"rollback"|"inspect"|"apply",
+    input:Record<string,unknown>, approval?:Record<string,unknown>) =>
+    call<T>("brain_review",{command:{operation,input,approval}},token),
+  brainPerformance: (token:string) => call<BrainPerformance>("brain_performance",{},token),
+  brainRead: (token:string) => call<BrainView>("brain_read",{},token),
+  brainEdit: (token:string, rule:BrainRule, proposal:string) => call<{code:string}>("brain_edit_draft",{code:rule.code,stamp:rule.stamp,proposal},token),
+  brainPropose: (token:string, channel:string, said:string, proposal:string, requestId:string) =>
+    call<{lesson_id:string;added:boolean}>("brain_propose",{channel,said,proposal,requestId},token),
   login: (username: string, password: string) => call<{ token: string; user: AdminUser }>("login", { username, password }),
   me: (token: string) => call<{ user: AdminUser } & AdminSettings>("me", {}, token),
   logout: (token: string) => call<{ ok: boolean }>("logout", {}, token),

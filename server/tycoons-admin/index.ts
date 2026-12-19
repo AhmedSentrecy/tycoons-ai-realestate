@@ -15,6 +15,7 @@
 // - Sessions: random token, only its SHA-256 stored, 7 days. 8 failed logins / 15 min per IP.
 // - Writes to live tables go through public.admin_apply_ops (atomic, column whitelist).
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { adminReview } from "./brain.ts";
 import { assessArticleReview } from "./article-review.mjs";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -1347,7 +1348,9 @@ async function triggerRebuild() {
   return true;
 }
 
-Deno.serve(async (req: Request) => {
+const listen = Deno.env.get("BRAIN_LOCAL") === "1"
+  ? {hostname:"127.0.0.1", port:Number(Deno.env.get("BRAIN_ADMIN_PORT") || "8001")} : {};
+Deno.serve(listen, async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply({ error: "method_not_allowed" }, 405);
   try {
@@ -1400,6 +1403,36 @@ Deno.serve(async (req: Request) => {
       case "rebuild": return reply(await rebuild(user));
       case "project_research_faq": return reply(await projectResearchFaq(body));
       case "project_research_faq_save": return reply(await saveProjectResearchFaq(user, body));
+      case "brain_review":
+      case "brain_performance":
+      case "brain_read":
+      case "brain_propose":
+      case "brain_edit_draft": {
+        requireOwner(user);
+        const url = Deno.env.get("BRAIN_DB_URL");
+        if (!url || Deno.env.get("BRAIN_LOCAL") !== "1") return reply({ error: "brain_unavailable" }, 503);
+        try {
+          const parsed = new URL(url);
+          if (parsed.hostname !== "127.0.0.1" || parsed.search || parsed.hash ||
+              !["postgresql:","postgres:"].includes(parsed.protocol) || new URL(SUPABASE_URL).hostname !== "127.0.0.1") {
+            return reply({error:"brain_unavailable"},503);
+          }
+          const { default: postgres } = await import("npm:postgres@3.4.7");
+          const sql = postgres(url, { ssl: false, max: 1, prepare: false, connect_timeout: 5, connection:{statement_timeout:5000} });
+          try {
+            const result = await adminReview(user, action, body, async (statement, args) =>
+              Array.from(await sql.unsafe(statement, args)), {
+                url:Deno.env.get("BRAIN_LOCAL_OWNER_URL") || "",
+                key:Deno.env.get("BRAIN_LOCAL_OWNER_KEY") || "",
+              });
+            return reply(result.data, result.status);
+          } finally {
+            await sql.end({ timeout: 2 }).catch(() => {});
+          }
+        } catch {
+          return reply({ error: "brain_unavailable" }, 503);
+        }
+      }
       case "agent_usage": return reply(await agentUsage(user, body));
       default: return reply({ error: "unknown_action" }, 400);
     }
