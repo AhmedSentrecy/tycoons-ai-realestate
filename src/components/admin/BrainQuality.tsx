@@ -17,6 +17,9 @@ type Review={
 const labels:Record<string,string>={
   context_changed:"تغيرت حالة المحادثة",source_changed:"تعذّر تثبيت المصدر",release_changed:"الإصدار اتغير",
   provider_error:"فشل التوليد",human_review:"مطلوب موظف",reviewed_incident:"تكرار رد مرفوض سبق تدريبه",
+  identity:"تعريف غير صحيح بالمساعدة",internal_disclosure:"كشف تعليمات أو أداة داخلية",language:"لغة غير مناسبة للطلب",
+  type_known:"سؤال متكرر عن نوع الوحدة",contact_source:"مصدر الرقم غير مثبت",contact_claim:"ادعاء تعديل التواصل",
+  declined_call:"اقتراح مكالمة بعد رفضها",
   withdrawn_fact:"تكرار معلومة مسحوبة أو غير مؤكدة",
   premature_purpose:"سؤال الغرض قبل العرض",premature_budget:"سؤال الميزانية قبل وقته",budget_known:"الميزانية معروفة أو اتسألت قبل كده",purpose_known:"الغرض معروف",
   multiple_questions:"أكتر من سؤال",missing_price_date:"تاريخ ناقص",different_dated_quote:"مرجع السعر اتغير",
