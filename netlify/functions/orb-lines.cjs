@@ -402,7 +402,7 @@ async function runJob(rawPath, { env = process.env, fetchImpl = fetch, now = Dat
   }
 
   const ask = prompt(name, facts, page.en);
-  if (brain) ask.system = brain.instructions + "\nUse only supplied facts. Follow the output schema in " + lang + ".";
+  if (brain) ask.system = brain.guide[lang];
   for (const provider of usable) {
     const started = { provider, model: modelOf(provider, env) };
     try {

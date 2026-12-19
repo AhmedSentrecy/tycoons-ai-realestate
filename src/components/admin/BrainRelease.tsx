@@ -8,7 +8,12 @@ type Conflict = {code:string;reason:string;current?:string};
 type Check = {passed:boolean;code:string};
 type Result = {rejected:Check;corrected:Check};
 const sampleFields={asked:"اعتراض تجريبي",rejected:"الرد الغلط",corrected:"الرد المصحح"};
+const adapters={
+  website:"صوت الموقع والبحث الخلفي",filter:"فلتر البحث",orb:"المرشد بالعربي والإنجليزي",
+  call:"جلسة سارة والرد الخلفي",whatsapp:"واتساب",
+};
 type Trial = {
+  siteReview?:{channel:"website"|"filter"|"orb";baseVersion:number;version:number};
   simulator?:{channel:string;baseVersion:number;version:number;before:string;after:string};
   voiceSimulator?:{channel:string;baseVersion:number;version:number;before:string;after:string};
   replays?:Record<string,{before:Result;after:Result}>;
@@ -96,6 +101,11 @@ export function BrainRelease({view,lesson,reload}:Props) {
           <p>اتغيّرت تعليمات جلسة الصوت والرد الخلفي من إصدار {trial.voiceSimulator.baseVersion} لمعاينة إصدار {trial.voiceSimulator.version}.</p>
           <p>التجربة من غير صوت. النطق المسموع وسرعة الرد محتاجين تقييم منفصل.</p>
         </section>}
+        {trial.siteReview&&<section className="rounded-xl bg-slate-50 p-3">
+          <b>تجربة تعليمات الموقع</b>
+          <p>اتغيّرت تعليمات {adapters[trial.siteReview.channel]} من إصدار {trial.siteReview.baseVersion} لمعاينة إصدار {trial.siteReview.version}.</p>
+          <p>استخدمنا نفس الكود اللي بيجهّز تعليمات التطبيق من غير فتح جلسة.</p>
+        </section>}
         {Object.entries(trial.replays||{}).map(([channel,replay])=>
           <section key={channel} aria-label={"نتيجة اختبار الاعتراض · "+channel} className="rounded-xl border p-3">
             <b>نتيجة فحص الردين · {channel==="call"?"المكالمات":channel==="website"?"الموقع":"واتساب"}</b>
@@ -127,24 +137,25 @@ type Recovery = {
 type Receipt={
   readback:true;
   replay:null|{blockedBefore:boolean;blockedAfter:true;correctedAfter:true};
-  application:null|{channel:"call"|"whatsapp";baseVersion:number;version:number;before:string;after:string;
+  application:null|{channel:keyof typeof adapters;baseVersion:number;version:number;before:string;after:string;
     backendBefore?:string;backendAfter?:string};
 };
 
 function LocalChecks({checks}:{checks:Receipt|null}) {
   if(!checks)return <p className="text-slate-600">تفاصيل تجربة النسخة غير مسجّلة</p>;
   const {application:app,replay}=checks;
+  const labels=app?.channel==="orb"?["العربي قبل","العربي بعد","الإنجليزي قبل","الإنجليزي بعد"]:["قبل","بعد","الخلفية قبل","الخلفية بعد"];
   return <div className="mt-2 space-y-1 rounded-xl bg-slate-50 p-3">
     <b>نتيجة التجربة عند اعتماد النسخة</b>
     <p>اتحققنا من قراءة نص الإصدار من قاعدة المراجعة.</p>
     {replay?<p>{replay.blockedBefore?"الخطأ كان محجوب قبل التجربة":"الخطأ مرّ قبل التجربة"}، وبعدها اتحجب ومرّ التصحيح.</p>
       :<p>مفيش مثال تصحيح جديد اتجرّب مع الإصدار ده.</p>}
     {app?<div>
-      <p>اتقارنت مدخلات {app.channel==="call"?"جلسة سارة والرد الخلفي":"واتساب"} بين إصدار {app.baseVersion} وإصدار {app.version}.</p>
+      <p>اتقارنت مدخلات {adapters[app.channel]} بين إصدار {app.baseVersion} وإصدار {app.version}.</p>
       <details className="text-xs text-slate-700">
         <summary className="cursor-pointer py-2 font-bold">بصمات المدخلات قبل وبعد</summary>
-        {([["قبل",app.before],["بعد",app.after],["الخلفية قبل",app.backendBefore],["الخلفية بعد",app.backendAfter]] as const)
-          .map(([label,value])=>value?<p key={label}>{label}<bdi className="block break-all font-mono" dir="ltr">{value}</bdi></p>:null)}
+        {[app.before,app.after,app.backendBefore,app.backendAfter]
+          .map((value,i)=>value?<p key={labels[i]}>{labels[i]}<bdi className="block break-all font-mono" dir="ltr">{value}</bdi></p>:null)}
       </details>
     </div>:<p>مفيش مقارنة مسجّلة لمدخلات التطبيق.</p>}
     <p className="text-xs text-slate-600">التجربة محلية. جودة الرد الفعلي ووصوله للعميل ما اتقاسوش هنا.</p>
