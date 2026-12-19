@@ -34,10 +34,11 @@ export function BrainRelease({view,lesson,reload,measured=null,onMeasuredUsed}:P
   const [reverse,setReverse]=useState(false);
   const [sample,setSample]=useState({asked:"",rejected:"",corrected:""});
   const enabled=["shared","whatsapp","call","website"].includes(lesson.channel??"");
-  const measuredSelection=enabled?measured:null;
+  const fromQuality=!!lesson.origin||lesson.needs_example===true;
+  const measuredSelection=enabled&&!fromQuality?measured:null;
   const prepared=measuredExample(sample,measuredSelection);
   const example=prepared.example?{...prepared.example,...(withGreetings?{withGreetings:true}:{}),...(reverse?{reverse:true}:{})}:undefined;
-  const incomplete=prepared.incomplete||(withGreetings||reverse)&&Object.values(sample).some(s=>s.trim().length<4);
+  const incomplete=prepared.incomplete||(fromQuality||withGreetings||reverse)&&Object.values(sample).some(s=>s.trim().length<4);
   const [trial,setTrial]=useState<Trial|null>(null);
   const [conflicts,setConflicts]=useState<Conflict[]>([]);
   const [checked,confirm]=useState(false);
@@ -76,8 +77,9 @@ export function BrainRelease({view,lesson,reload,measured=null,onMeasuredUsed}:P
       </label>
       <p className="my-3 whitespace-pre-wrap break-words">{lesson.proposed_text}</p>
       {enabled&&<fieldset className="mb-3 space-y-2 rounded-xl border p-3">
-        <legend className="px-1 font-bold">اختبار اعتراض تجريبي · اختياري</legend>
+        <legend className="px-1 font-bold">اختبار اعتراض تجريبي · {fromQuality||measuredSelection?"مطلوب":"اختياري"}</legend>
         <p>اكتب مثال من خيالك من غير أسماء أو أرقام أو روابط. العقل بيفحص الردين في إصدار كل قناة معنيّة، وبيحفظ بصمات المثال فقط.</p>
+        {fromQuality&&<p className="font-bold text-teal-900">القياس مرتبط بالدرس ده. الرد الغلط لازم يكرّر نفس سبب الرفض المسجّل، والتصحيح لازم يعدّي الفحص.</p>}
         {measuredSelection&&<p className="rounded-lg bg-teal-50 p-2 font-bold">
           السبب المختار من القياس · {measuredSelection.label}. لازم المثال المرفوض يعيد نفس السبب قبل الاعتماد.
         </p>}
@@ -91,7 +93,7 @@ export function BrainRelease({view,lesson,reload,measured=null,onMeasuredUsed}:P
           اختبر نفس الرد بعد تحية قصيرة واعرض المقدمات قبل الاعتماد
         </label>
         {withGreetings&&<p>اكتب الردين من غير تحية. سؤال العميل لازم يفضل زي المثال. كل مقدمة بتتجرّب لوحدها.</p>}
-        {!measuredSelection&&target&&target!=="+"&&<label className="flex gap-2">
+        {!fromQuality&&!measuredSelection&&target&&target!=="+"&&<label className="flex gap-2">
           <input type="checkbox" checked={reverse} disabled={busy} onChange={e=>{reset();setReverse(e.target.checked);}}/>
           تصحيح حكم سابق على نفس الردين
         </label>}

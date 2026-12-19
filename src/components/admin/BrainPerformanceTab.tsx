@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { adminApi, type BrainPerformance } from "../../lib/adminApi";
 import { useAdmin } from "./AdminContext";
-import BrainQuality from "./BrainQuality";
+import BrainQuality, {type StartLesson} from "./BrainQuality";
 import { isPerformanceReport } from "../../lib/brainPerformance";
 import type { MeasuredLesson } from "../../lib/brainMeasuredLesson";
 
@@ -45,7 +45,7 @@ export function PerformanceReport({report}:{report:BrainPerformance}) {
     </section>)}
   </section>;
 }
-export default function BrainPerformanceTab({onLesson}:{onLesson?:(value:MeasuredLesson)=>void}) {
+export default function BrainPerformanceTab({onLesson,onTrain}:{onTrain?:StartLesson;onLesson?:(value:MeasuredLesson)=>void}) {
   const {token,isOwner}=useAdmin();
   const [generation,setGeneration]=useState(0);
   const [showQuality,toggle]=useState(false);
@@ -63,7 +63,7 @@ export default function BrainPerformanceTab({onLesson}:{onLesson?:(value:Measure
     <button className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold" onClick={()=>setGeneration(v=>v+1)}>تحديث القياس</button>
     <button className="ms-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold" aria-expanded={showQuality} onClick={()=>toggle(v=>!v)}>
       {showQuality?"إخفاء نتائج الإصدارات":"نتائج الإصدارات"}</button>
-    {showQuality&&<BrainQuality key={token+":"+generation} token={token} onLesson={onLesson}/>}
+    {showQuality&&<BrainQuality key={token+":"+generation} token={token} onLesson={onLesson} onTrain={onTrain}/>}
     {!current?<p role="status">جاري قراءة المؤشرات…</p>:current.failed||!current.report?
       <p role="alert" className="text-amber-800">تعذر تحميل المؤشرات. لا توجد نتيجة مؤكدة.</p>:<PerformanceReport report={current.report}/>}
   </div>;

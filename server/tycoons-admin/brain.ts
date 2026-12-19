@@ -14,6 +14,7 @@ export async function brainAction(role: string, action: string, input: Record<st
         from brain.rules where status in ('draft','active')) r) as rules,
       (select coalesce(json_agg(l),'[]') from
         (select id::text,channel,proposed_text,status,conflicts_with,
+          coalesce(starts_with(note,'training/quality-'),false) as needs_example,
           exists(select 1 from brain.releases v where v.approved_at is not null and v.test_result->'change'->>'lessonId'=brain.lessons.id::text) as reviewed,
           encode(sha256(convert_to(proposed_text,'UTF8')),'hex') as digest from brain.lessons order by created_at desc,id desc limit 50) l) as lessons,
       (select coalesce(json_agg(v),'[]') from

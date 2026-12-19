@@ -1,12 +1,13 @@
+import type { MeasuredLesson } from "../../lib/brainMeasuredLesson";
 import { useCallback, useEffect, useState } from "react";
-import { adminApi, AdminApiError, type BrainRule, type BrainView } from "../../lib/adminApi";
+import { adminApi, AdminApiError, type BrainRule, type BrainView, type LessonOrigin } from "../../lib/adminApi";
 import { useAdmin } from "./AdminContext";
 import { BrainAuditReport, BrainRelease, BrainRollback, BrainHistory } from "./BrainRelease";
 import BrainCorrections from "./BrainCorrections";
 import BrainPerformanceTab from "./BrainPerformanceTab";
+import { MeasuredReason } from "./BrainQuality";
 import { matchRecordedReview, proposalDigest, screenBrainProposal } from "../../lib/brainTrainingReview";
 import { Badge, Chip, EmptyState, Modal, inputClass } from "./ui";
-import type { MeasuredLesson } from "../../lib/brainMeasuredLesson";
 
 const names: Record<string,string> = { shared:"مشترك", call:"المكالمات", whatsapp:"واتساب", website:"الموقع", orb:"المرشد", filter:"الفلتر" };
 // Historical evidence belongs to the authenticated reviewer. Do not bundle
@@ -14,7 +15,7 @@ const names: Record<string,string> = { shared:"مشترك", call:"المكالم
 const modes = ["القواعد","التدريب","الإصدارات","الأداء","تصحيحات المصدر"];
 const button = "rounded-xl bg-[#102435] px-4 py-2 text-sm font-bold text-white disabled:opacity-40";
 const card = "rounded-2xl border border-slate-200 bg-white p-4 text-sm leading-7";
-function Review({rule, channel, rules, close, reload, evaluations}:{evaluations:Record<string,string>;rule:BrainRule|null;channel:string;rules:BrainRule[];close:()=>void;reload:()=>void}) {
+function Review({rule, channel, rules, close, reload, evaluations,origin}:{origin?:LessonOrigin;evaluations:Record<string,string>;rule:BrainRule|null;channel:string;rules:BrainRule[];close:()=>void;reload:()=>void}) {
   const { token, notify, handleError }=useAdmin();
   const [note,setNote]=useState("");
   const [proposal,setProposal]=useState(rule?.text_ar??"");
@@ -34,7 +35,7 @@ function Review({rule, channel, rules, close, reload, evaluations}:{evaluations:
   },[text,channel]);
   const current=preview?.text===text&&preview.channel===channel?preview:null;
   const historical=current?.digest?matchRecordedReview(channel,current.digest,evaluations):null;
-  const canSave=!!text&&!busy&&!duplicate&&text!==rule?.text_ar.trim()&&(edit||!!note.trim());
+  const canSave=!!text&&!busy&&!duplicate&&text!==rule?.text_ar.trim()&&(edit||!!origin||!!note.trim());
   const save=async()=>{
     if (!canSave) return;
     setBusy(true);setError("");
@@ -43,18 +44,25 @@ function Review({rule, channel, rules, close, reload, evaluations}:{evaluations:
         await adminApi.brainEdit(token,rule,text);
         notify("اتحفظت المسودة من غير نشر");
       } else {
-        const result=await adminApi.brainPropose(token,channel,note.trim(),text,key);
-        notify("اتسجل الدرس رقم "+result.lesson_id+" للمراجعة");
+        const result:{lesson_id:string;added:boolean;reviewed?:boolean}=origin?
+          await adminApi.brainReview<{lesson_id:string;added:boolean}>(token,"quality_lesson",{channel,proposal:text,origin}):
+          await adminApi.brainPropose(token,channel,note.trim(),text,key);
+        notify(result.reviewed?"الدرس رقم "+result.lesson_id+" اتراجع قبل كده. راجع سجل الإصدارات.":
+          result.added?"اتسجل الدرس رقم "+result.lesson_id+" للمراجعة":"الدرس رقم "+result.lesson_id+" اتسجل قبل كده.");
       }
       close();reload();
     } catch(err) {
-      if(err instanceof AdminApiError && err.status===409) setError("القاعدة اتغيرت من وقت ما فتحتها. انسخ اقتراحك وحدّث القائمة قبل التعديل.");
+      if(err instanceof AdminApiError && err.status===409) setError(origin?"تعذّر تأكيد السبب والإصدار في سجل الأداء. حدّث القياس وراجع النتيجة.":"القاعدة اتغيرت من وقت ما فتحتها. انسخ اقتراحك وحدّث القائمة قبل التعديل.");
       else {setError("تعذر التأكد من الحفظ. جرّب بنفس النص أو راجع القائمة.");handleError(err);}
     } finally {setBusy(false);}
   };
   return <Modal title={(edit?"تعديل مسودة":"درس جديد")+" · "+names[channel]} onClose={()=>{if(!busy) close();}} wide>
     {rule&&<div className="mb-3 rounded-lg bg-slate-100 p-3"><b>الحالي · {rule.code}</b><p>{rule.text_ar}</p></div>}
-    {!edit&&<label className="block">الموقف من غير بيانات شخصية
+    {origin&&<>
+      <MeasuredReason origin={origin}/>
+      <p>اكتب اقتراحك من غير اسم أو رقم أو كلام عميل. ده درس للمراجعة فقط. هتحتاج مثال يكرّر نفس سبب الرفض في التجربة.</p>
+    </>}
+    {!edit&&!origin&&<label className="block">الموقف من غير بيانات شخصية
       <textarea className={inputClass} rows={3} maxLength={3000} disabled={busy} value={note} onChange={e=>{setNote(e.target.value);setKey(crypto.randomUUID());}}/>
       <button type="button" disabled={busy||!note.trim()||!!proposal} className="mb-2 text-sm font-bold text-teal-800 disabled:opacity-40" onClick={()=>setProposal(note.trim())}>استخدم كلامي كمسودة</button>
     </label>}
@@ -124,6 +132,7 @@ function Training({token,view,channel,reload,measured,clearMeasured}:{token:stri
         ? "تجربة واتساب سابقة · "+matchRecordedReview(l.channel,l.digest,evaluations)
         : "لا توجد نتيجة محاكي مسجلة لنفس النص والقناة"}</p>
       {l.conflicts_with&&<p>تعارض محتمل مع {l.conflicts_with}</p>}
+      {l.origin?<MeasuredReason origin={l.origin}/>:l.needs_example&&<p>درس من سجل الأداء. راجع السبب في قائمة «بانتظار المراجعة».</p>}
       {l.reviewed?<p>سبق اعتماده ضمن إصدار</p>:<BrainRelease view={view} lesson={l} reload={reload} measured={measured} onMeasuredUsed={clearMeasured}/>}
     </article>)}
     {pending&&data&&<div className="flex flex-wrap gap-2">
@@ -141,7 +150,7 @@ export default function BrainTab(){
   const [mode,show]=useState(0);
   const [measured,setMeasured]=useState<MeasuredLesson|null>(null);
   const [filter,search]=useState("");
-  const [dialogState,setDialogState]=useState<{token:string;rule:BrainRule|null}|undefined>();
+  const [dialogState,setDialogState]=useState<{token:string;rule:BrainRule|null;origin?:LessonOrigin}|undefined>();
   const dialog=dialogState?.token===token?dialogState.rule:undefined;
   const setDialog=(rule:BrainRule|null|undefined)=>setDialogState(rule===undefined?undefined:{token,rule});
   const [failedToken,setFailedToken]=useState<string|null>(null);
@@ -157,7 +166,9 @@ export default function BrainTab(){
   if(mode===3)return <section dir="rtl" className="space-y-4">
     <h2 className="text-xl font-black">العقل</h2>
     <div className="flex flex-wrap items-center gap-2">{modes.map((v,i)=><Chip key={v} active={mode===i} onClick={()=>{setDialog(undefined);show(i);}}>{v}</Chip>)}</div>
-    <BrainPerformanceTab onLesson={value=>{setMeasured(value);select(value.channel);show(1);}}/>
+    <BrainPerformanceTab onTrain={(origin,scope)=>{
+      setMeasured(null);select(scope);search("");show(1);setDialogState({token,rule:null,origin});
+    }} onLesson={value=>{setMeasured(value);select(value.channel);show(1);}}/>
   </section>;
   if(failed)return <div className={card}>تعذر تحميل العقل. <button onClick={reload}>إعادة المحاولة</button> · <button onClick={()=>show(3)}>الأداء</button></div>;
   if(!view)return <p role="status">جاري تحميل القواعد… <button onClick={()=>show(3)}>الأداء</button></p>;
@@ -184,6 +195,6 @@ export default function BrainTab(){
         <p>{v.live?"شغّال":v.approved?"معتمد":"قيد المراجعة"} · {v.passed===true?"اختبار التوصيل ناجح":v.passed===false?"الاختبار فشل":"مفيش نتيجة اختبار مؤكدة"}</p>
         {v.live&&v.batch&&<BrainRollback key={token+v.batch} batch={v.batch} names={names} reload={reload}/>}</div>)}</>}
     {mode===4&&<BrainCorrections key={token} reload={reload}/>}
-    {dialog!==undefined&&<Review evaluations={evaluations} rule={dialog} channel={channel} rules={view.rules} close={()=>setDialog(undefined)} reload={reload}/>}
+    {dialog!==undefined&&<Review evaluations={evaluations} origin={dialogState?.origin} rule={dialog} channel={channel} rules={view.rules} close={()=>setDialog(undefined)} reload={reload}/>}
   </section>
 }

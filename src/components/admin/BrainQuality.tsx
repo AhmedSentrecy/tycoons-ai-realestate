@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
-import { adminApi } from "../../lib/adminApi";
+import { adminApi, type LessonOrigin } from "../../lib/adminApi";
+
 import type { MeasuredLesson } from "../../lib/brainMeasuredLesson";
 
+export type StartLesson=(origin:LessonOrigin,channel:"shared"|"whatsapp")=>void;
 type Group={
+  issues:{reason:string;held:number;failed:number;can_train:boolean}[];
   mode:"draft"|"auto_reply";version:number;sequence:string;matched:boolean;
   total:number;accepted:number;held:number;failed:number;handoff:number;
   p50:number;p90:number;measured:number;tokens:string|null;reason:string|null;reproducible:boolean;
@@ -58,6 +61,16 @@ const labels:Record<string,string>={
 const channels:Record<string,string>={website:"الموقع",call:"سارة",whatsapp:"واتساب",filter:"القارئ",orb:"مرشد الموقع"};
 const count=(value:number)=>Number.isSafeInteger(value)&&value>=0;
 const isoDay=(day:unknown)=>typeof day==="string"&&/^\d{4}-\d\d-\d\d$/.test(day);
+function validIssues(g:Group){
+  const rows=g.issues;
+  return Array.isArray(rows)&&rows.length<=64&&rows.every(i=>i&&typeof i.reason==="string"&&
+    /^[a-z_]{1,48}$/.test(i.reason)&&count(i.held)&&count(i.failed)&&i.failed+i.held>0&&
+    typeof i.can_train==="boolean"&&(!i.can_train||(g.matched&&i.held>0)))&&
+    new Set(rows.map(i=>i.reason)).size===rows.length&&
+    rows.reduce((n,i)=>n+i.held,0)===g.held&&rows.reduce((n,i)=>n+i.failed,0)===g.failed&&
+    (g.reason===null?rows.length===0:rows.some(i=>i.reason===g.reason));
+}
+const reasonText=(reason:string)=>Object.hasOwn(labels,reason)?labels[reason]:"غير مصنف";
 function validDates(p:NonNullable<Review["prices"]>){
   if(!Array.isArray(p.dates)||p.dates.length>2||new Set(p.dates.map(d=>d?.source)).size!==p.dates.length)return false;
   for(const d of p.dates){
@@ -92,14 +105,20 @@ function valid(r:Review) {
     !(p.latest===null||/^\d{4}-\d\d-\d\d$/.test(p.latest))))return false;
   return r.groups===null||(Array.isArray(r.groups)&&r.groups.length<=40&&r.groups.every(g=>g&&
     ["auto_reply","draft"].includes(g.mode)&&typeof g.matched==="boolean"&&typeof g.reproducible==="boolean"&&
-    (!g.reproducible||(g.reason!==null&&Object.hasOwn(labels,g.reason)))&&
+    Array.isArray(g.issues)&&g.reproducible===g.issues.some(i=>i?.reason===g.reason&&i.can_train)&&
     [g.accepted,g.held,g.failed,g.handoff,g.measured,g.p50,g.p90,g.version,g.total].every(count)&&
     g.accepted+g.held+g.failed+g.handoff===g.total&&g.measured<=g.total&&g.p50<=g.p90&&
     /^[1-9]\d*$/.test(g.sequence)&&(g.measured?typeof g.tokens==="string"&&/^\d+$/.test(g.tokens):g.tokens===null)&&
-    (g.reason===null||typeof g.reason==="string")));
+    validIssues(g)));
 }
 
-export default function BrainQuality({token,onLesson}:{token:string;onLesson?:(value:MeasuredLesson)=>void}) {
+export function MeasuredReason({origin}:{origin:LessonOrigin}){
+  return <p className="my-2 rounded-xl bg-teal-50 p-3 font-bold text-teal-950">
+    {origin.mode==="draft"?"مسودة الموظف":"الرد التلقائي"} · إصدار {origin.version} · تفعيل {origin.sequence} · {reasonText(origin.reason)}
+  </p>;
+}
+
+export default function BrainQuality({token,onTrain,onLesson}:{token:string;onTrain?:StartLesson;onLesson?:(value:MeasuredLesson)=>void}) {
   const [report,setReport]=useState<Review|null>();
   useEffect(()=>{
     let active=true;
@@ -195,11 +214,22 @@ export default function BrainQuality({token,onLesson}:{token:string;onLesson?:(v
         <b>{g.mode==="draft"?"مسودة الموظف":"الرد التلقائي"} · إصدار {g.version} · تفعيل {g.sequence}</b>
         {!g.matched&&<p className="text-amber-800">مفيش إيصال تفعيل مطابق.</p>}
         <p>اجتاز {g.accepted} · اتوقف {g.held} · فشل {g.failed} · تحويل {g.handoff}</p>
-        {g.reason&&<p>السبب الأكثر تكرارًا للتوقف أو الفشل · {labels[g.reason]||"غير مصنف"}</p>}
-        {g.reproducible&&g.matched&&g.reason&&onLesson&&<button className="font-bold text-teal-800"
-          onClick={()=>onLesson({channel:"whatsapp",reason:g.reason!,label:labels[g.reason!]})}>
-          جهّز درسًا بمثال يعيد السبب ده
-        </button>}
+        {g.reason&&<p>السبب الأكثر تكرارًا للتوقف أو الفشل · {reasonText(g.reason)}</p>}
+        {g.issues.map(i=><div key={i.reason} className="my-2 space-y-2 rounded-xl bg-slate-50 p-3">
+          <p>{reasonText(i.reason)} · اتوقف {i.held} · فشل {i.failed}</p>
+          {onTrain&&i.can_train&&Object.hasOwn(labels,i.reason)&&<>
+            <p>حوّل السبب لدرس بعد مراجعتك. هنطلب مثال تجريبي من غير أي محادثة أو بيانات شخصية.</p>
+            <div className="flex flex-wrap gap-2">{(["whatsapp","shared"] as const).map(channel=>
+              <button key={channel} type="button" className="rounded-lg border border-teal-700 px-3 py-2 font-bold text-teal-900"
+                onClick={()=>onTrain({mode:g.mode,version:g.version,sequence:g.sequence,reason:i.reason},channel)}>
+                {channel==="shared"?"درس مشترك من النتيجة":"درس لواتساب من النتيجة"}
+              </button>)}</div>
+            {onLesson&&<button type="button" className="font-bold text-teal-800"
+              onClick={()=>onLesson({channel:"whatsapp",reason:i.reason,label:labels[i.reason]})}>
+              جرّب السبب على درس واتساب موجود
+            </button>}
+          </>}
+        </div>)}
         <p>الوسيط {g.p50} · ٩٠٪ في حدود {g.p90} مللي ثانية</p>
         <p>التوكنات {g.tokens??"غير مقاسة"} · التغطية {g.measured} من {g.total}</p>
       </article>)}
