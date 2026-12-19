@@ -5,7 +5,12 @@ import { Modal, inputClass } from "./ui";
 
 const button = "rounded-xl bg-[#102435] px-4 py-2 text-sm font-bold text-white disabled:opacity-40";
 type Conflict = {code:string;reason:string;current?:string};
+type Check = {passed:boolean;code:string};
+type Result = {rejected:Check;corrected:Check};
+const sampleFields={asked:"اعتراض تجريبي",rejected:"الرد الغلط",corrected:"الرد المصحح"};
 type Trial = {
+  simulator?:{channel:string;baseVersion:number;version:number;before:string;after:string};
+  replay?:{before:Result;after:Result};
   id:string;
   before:string|null;
   after:string;
@@ -17,6 +22,11 @@ export function BrainRelease({view,lesson,reload}:Props) {
   const {isOwner,token,notify}=useAdmin();
   const [open,show]=useState(false);
   const [target,select]=useState("");
+  const [sample,setSample]=useState({asked:"",rejected:"",corrected:""});
+  const enabled=lesson.channel==="shared"||lesson.channel==="whatsapp";
+  const example=enabled&&Object.values(sample).some(s=>s.trim())?
+    {asked:sample.asked.trim(),rejected:sample.rejected.trim(),corrected:sample.corrected.trim()}:undefined;
+  const incomplete=example&&Object.values(example).some(s=>s.length<4);
   const [trial,setTrial]=useState<Trial|null>(null);
   const [conflicts,setConflicts]=useState<Conflict[]>([]);
   const [checked,confirm]=useState(false);
@@ -25,9 +35,9 @@ export function BrainRelease({view,lesson,reload}:Props) {
   if(!isOwner || lesson.reviewed || lesson.status!=="new") return null;
   const reset=()=>{confirm(false);setTrial(null);setFailed(false);setConflicts([]);};
   const submit=async()=>{
-    if(busy || !target || (trial&&!checked)) return;
+    if(busy || !target || incomplete || (trial&&!checked)) return;
     setBusy(true);setFailed(false);
-    const input={lessonId:lesson.id,...(target==="+"?{}:{target})};
+    const input={lessonId:lesson.id,example,...(target==="+"?{}:{target})};
     try {
       if(!trial) {
         const result=await adminApi.brainReview<Trial|{conflicts:Conflict[]}>(token,"trial",input);
@@ -43,7 +53,7 @@ export function BrainRelease({view,lesson,reload}:Props) {
     finally {setBusy(false);}
   };
   return <div className="mt-3">
-    <button className={button} onClick={()=>{reset();select("");show(true);}}>مراجعة الإصدار</button>
+    <button className={button} onClick={()=>{reset();setSample({asked:"",rejected:"",corrected:""});select("");show(true);}}>مراجعة الإصدار</button>
     {open&&<Modal title="تجربة إصدار محلي" onClose={()=>{if(!busy)show(false);}} wide>
       <label className="block">إزاي هتستخدم الدرس؟
         <select className={inputClass} disabled={busy} value={target} onChange={e=>{reset();select(e.target.value);}}>
@@ -54,6 +64,16 @@ export function BrainRelease({view,lesson,reload}:Props) {
         </select>
       </label>
       <p className="my-3 whitespace-pre-wrap break-words">{lesson.proposed_text}</p>
+      {enabled&&<fieldset className="mb-3 space-y-2 rounded-xl border p-3">
+        <legend className="px-1 font-bold">اختبار اعتراض واتساب · اختياري</legend>
+        <p>اكتب مثال من خيالك من غير أسماء أو أرقام أو روابط. بعد الاعتماد، العقل هيوقف تكرار الرد الغلط لنفس السؤال. بيحفظ بصمات النصوص فقط.</p>
+        {(Object.keys(sampleFields) as (keyof typeof sampleFields)[]).map(field=>
+          <label key={field} className="block">{sampleFields[field]}
+            <textarea value={sample[field]} disabled={busy} maxLength={200} rows={2} className={inputClass}
+              onChange={e=>{reset();setSample({...sample,[field]:e.target.value});}}/>
+          </label>)}
+        {incomplete&&<p role="status">كمّل الأمثلة الثلاثة عشان تجرب الدرس.</p>}
+      </fieldset>}
       {conflicts.length>0&&<div role="alert" className="my-3 space-y-3 rounded-xl bg-amber-50 p-3 text-amber-950">
         <b>الإصدار متوقف للمراجعة</b>
         {conflicts.map(c=><div key={c.code}>
@@ -64,7 +84,18 @@ export function BrainRelease({view,lesson,reload}:Props) {
       {trial&&<div className="my-3 space-y-3">
         {trial.before&&<div className="rounded-xl bg-slate-100 p-3"><b>قبل التعديل</b><p>{trial.before}</p></div>}
         <div className="rounded-xl bg-teal-50 p-3"><b>بعد التعديل</b><p>{trial.after}</p></div>
-        <p>نجحت تجربة توصيل النص للقنوات دي. مفيش ردود عملاء أو تقييم جودة في الاختبار.</p>
+        <p>نجحت تجربة توصيل النص للقنوات دي. مفيش موديل شغّال أو رسائل اتبعتت.</p>
+        {trial.simulator&&<section className="rounded-xl bg-slate-50 p-3">
+          <b>محاكي واتساب</b>
+          <p>مدخلات الرد اتغيرت من إصدار {trial.simulator.baseVersion} لمعاينة إصدار {trial.simulator.version}.</p>
+          <p>دي مقارنة للتعليمات، مفيش رد متولّد من موديل.</p>
+        </section>}
+        {trial.replay&&<section aria-label="نتيجة اختبار الاعتراض" className="rounded-xl border p-3">
+          <b>نتيجة فحص الردين</b>
+          <p>قبل الدرس · الرد الغلط {trial.replay.before.rejected.passed?"مرّ":"اتحجب"}</p>
+          <p>بعد الدرس · الرد الغلط {trial.replay.after.rejected.passed?"مرّ":"اتحجب"} والرد المصحح {trial.replay.after.corrected.passed?"مرّ":"اتحجب"}</p>
+          <p>الاختبار بيقارن صيغة الاعتراض والرد. اختلاف المعنى أو الصياغة محتاج مراجعة بشرية.</p>
+        </section>}
         {trial.releases.map(r=><details key={r.channel} className="rounded-xl border p-3">
           <summary className="cursor-pointer font-bold">{r.channel} · إصدار {r.version}</summary>
           <code dir="ltr" className="block break-all text-xs">{r.fingerprint}</code>
@@ -73,8 +104,8 @@ export function BrainRelease({view,lesson,reload}:Props) {
         <label className="flex gap-2"><input type="checkbox" checked={checked} onChange={e=>confirm(e.target.checked)}/>
           راجعت النص والقنوات. دي تعليمات ثابتة من غير أسعار أو عروض أو بيانات عميل.</label>
       </div>}
-      {failed&&<p role="alert">تعذّر تأكيد الإصدار. حدّث القائمة وراجع أي تعديل متعارض أو نص مكرر.</p>}
-      <button disabled={!target||busy||conflicts.length>0||!!trial&&!checked} className={button} onClick={submit}>
+      {failed&&<p role="alert">تعذّر تأكيد الإصدار. راجع الأمثلة والتعارضات وحدّث القائمة لو النص اتغيّر.</p>}
+      <button disabled={!target||busy||incomplete||conflicts.length>0||!!trial&&!checked} className={button} onClick={submit}>
         {busy?"جاري التحقق…":trial?"اعتماد وتفعيل محلي":"تجربة ومعاينة"}</button>
     </Modal>}
   </div>;
