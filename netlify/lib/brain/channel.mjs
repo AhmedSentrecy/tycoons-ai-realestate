@@ -36,20 +36,35 @@ function observe(channel,release,quoted=[]) {
   }
 }
 
-export async function reviewedTool(run,usage={}) {
+// An offer, a directory price or a statement can change without a new
+// rule release. Keep only the exact scopes and their hashes in this call.
+function observeContent(source,value) {
+  const batch=toolRead.getStore()
+  if(!batch)return
+  const mark=digest(value),prior=batch.sources.get(source)
+  if(prior && prior!==mark)batch.sourceChanged=true
+  batch.sources.set(source,mark)
+}
+
+export function reviewedPage(run) {
+  return reviewedTool(run,{},true)
+}
+
+export async function reviewedTool(run,usage={},page=false) {
   if(toolRead.getStore())return run()
   const {TYCOONS_BRAIN_URL:url,BRAIN_KEY_FILTER:filter,BRAIN_KEY_WEBSITE:website}=process.env
   if(!url&&!filter&&!website)return run()
   if(!url||!website)throw Error('Incomplete Brain configuration')
-  const context={read:{},changed:false,invalid:false,sourceChanged:false,windows:new Map()}
-  const {read,windows}=context
+  const context={read:{},changed:false,invalid:false,sourceChanged:false,windows:new Map(),sources:new Map(),page}
+  const {read,windows,sources}=context
   try {
     return await toolRead.run(context,async()=>{
       const result=await run()
       if(context.invalid||context.changed||context.sourceChanged)throw Error('Inconsistent tool evidence')
       if(Object.keys(read).length){
         const receipt=digest([...windows])
-        const proof=await verify({action:'check_tool',read,ids:[...windows.keys()],receipt,selection:context.selection})
+        const content=sources.size?{sources:[...sources.keys()],stamp:digest([...sources])}:undefined
+        const proof=await verify({action:'check_tool',read,ids:[...windows.keys()],receipt,selection:context.selection,content})
         context.changed=proof?.changed===true
         context.sourceChanged=proof?.current===false&&proof.changed===false
         if(proof?.current!==true||proof.changed!==false)throw Error('Tool read changed')
@@ -196,6 +211,7 @@ export async function companyFaq() {
      !answers.every(r=>typeof r?.question==='string' && typeof r.answer==='string' &&
        r.evidence?.sourceType==='owner' && r.evidence.sourceDate && r.evidence.confirmedAt))
     throw Error('Company review unavailable')
+  observeContent("faq",answers)
   return {answers,release:{version,sequence}}
 }
 
@@ -204,6 +220,7 @@ export async function directoryRows(rows) {
   const {marks,offers,version,sequence}=await verify({action:'directory_proof'})
   if(!Number.isSafeInteger(version)||!Number.isSafeInteger(sequence)||!Array.isArray(marks)||!Array.isArray(offers))
     throw Error('Directory verification unavailable')
+  observeContent("directory",marks)
   const allowed=new Set(marks),candidates=new Set(offers)
   return rows.flatMap(row=>{
     if(row.availability_status!=='available')return []
@@ -234,6 +251,9 @@ export async function verifyPaymentWindow(unitId,raw) {
   const listing=check?.listing, paymentReceipt=check?.receipt
   if(!/^[a-f0-9]{64}$/.test(paymentReceipt)) throw Error("Missing payment evidence")
   if(listing?.id!==unitId || !listing.project_id || !listing.unit_type)throw Error('Missing listing scope')
+  // A server-rendered page does not request spoken quote wording.
+  // Bind the original payment receipt directly for its final check.
+  if(toolRead.getStore()?.page)observe('website',check.release,[{unitId,receipt:paymentReceipt}])
   if(!win.base.length && check?.fingerprint===fingerprint && !check.base?.length && !check.offers?.length)
     return {...raw,listing,paymentReceipt,payment_window:{...win,offers:[]}}
   if(check?.fingerprint!==fingerprint || !Array.isArray(check.base) || !Array.isArray(check.offers) ||
@@ -250,6 +270,7 @@ export async function projectContext(unit) {
   if (!unit?.project_id)return {}
   const scoped=await commercialRead("website",unit.project_id)
   if (!scoped)return {}
+  observeContent("detail:"+unit.project_id,scoped.knowledge)
   return scopedContext(unit,scoped)
 }
 
@@ -258,6 +279,7 @@ export async function projectContext(unit) {
 export async function projectPage(slug) {
   const scoped=await verify({action:'project_brief',slug})
   if(!scoped?.id || !Array.isArray(scoped.knowledge) || !scoped.release?.sequence || !scoped.release?.version)return null
+  observeContent("project:"+slug,{id:scoped.id,knowledge:scoped.knowledge})
   const file=scoped.knowledge.find(row=>row.kind==='project_file' && row.projectId===scoped.id)
   if(!file?.name||!file.developer||file.slug!==slug)return null
   const context=scopedContext({project_id:scoped.id,project_slug:slug,project_name:file.name,developer:file.developer},scoped)

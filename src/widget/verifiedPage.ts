@@ -6,6 +6,10 @@ import { evidenceAvailable, watchEvidence } from "../lib/evidenceRefresh";
 const marker = 'script[src="/widget/verified-page.js"]';
 const metadata = 'meta[name="description"],meta[name="robots"],meta[property^="og:"],meta[name^="twitter:"],script[type="application/ld+json"]';
 
+// Some directory headers, statistics and price cards are siblings of
+// <main>. Replace the entire evidence-bearing region in a single step.
+const region = "[data-tycoons-reviewed]";
+
 function listen(main: HTMLElement) {
   let pending: AbortController | undefined;
   let widget = main.querySelector("[data-tycoons-search]");
@@ -39,7 +43,7 @@ function listen(main: HTMLElement) {
       const html = await res.text();
       if (pending !== controller || controller.signal.aborted || !evidenceAvailable()) throw Error();
       const next = new DOMParser().parseFromString(html, "text/html");
-      const verified = next.querySelector("main");
+      const verified = next.querySelector<HTMLElement>(region);
       if (!verified || !next.head.querySelector(marker) ||
           next.head.querySelector<HTMLLinkElement>("link[rel=canonical]")?.href !==
           document.head.querySelector<HTMLLinkElement>("link[rel=canonical]")?.href) throw Error();
@@ -64,5 +68,5 @@ function listen(main: HTMLElement) {
   window.addEventListener("pagehide", hold);
   window.addEventListener("pageshow", event => { if (event.persisted) void refresh(); });
 }
-const main = document.querySelector("main");
+const main = document.querySelector<HTMLElement>(region);
 if (main && brainLinked && document.head.querySelector(marker)) listen(main);

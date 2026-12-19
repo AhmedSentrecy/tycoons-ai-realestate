@@ -175,7 +175,7 @@ exports.handler = async function handler(event) {
 
   const slug = decodeURIComponent(rawSlug.replace(/^\/+|\/+$/g, ""));
 
-  try {
+  async function render() {
     let html = null;
     if (type === "guide") {
       // An article merged into one strong page 301s there (netlify.toml catches it first; this
@@ -320,7 +320,10 @@ exports.handler = async function handler(event) {
         body: notFound(lang),
       };
     }
-    if (brainPages.linked() && (["launches","unit","project","home"].includes(type) || (type === "static" && slug === "faq"))) {
+    // Every page that rendered verified inventory must clear both the
+    // price at the top and the result rows when the source changes.
+    if (brainPages.linked() && (["launches","unit","project","home","areas-index","developers-index",
+        "price-index","area","developer","author"].includes(type) || (type === "static" && ["faq","about"].includes(slug)))) {
       html = html.replace("</head>", '<script type="module" src="/widget/verified-page.js"></script></head>');
     }
     return {
@@ -335,6 +338,11 @@ exports.handler = async function handler(event) {
       },
       body: html,
     };
+  }
+  try {
+    if (!brainPages.linked()) return await render();
+    const { reviewedPage } = await import("../lib/brain/channel.mjs");
+    return await reviewedPage(render);
   } catch (error) {
     console.error("[seo-page]", brainPages.linked() ? "verified read unavailable" : error);
     return {
