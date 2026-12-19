@@ -1,4 +1,4 @@
-import { readChannel } from '../lib/brain/channel.mjs';
+import { reviewedVoice } from '../lib/brain/channel.mjs';
 
 function corsHeaders(contentType) {
   return {
@@ -100,13 +100,17 @@ export async function handler(event) {
     };
   }
 
-  let shared;
+  const usage = {};
   try {
-    shared = await readChannel("website");
+    return await reviewedVoice(shared => openSession(shared, apiKey, sdp), usage);
   } catch {
-    return { statusCode: 503, headers: corsHeaders("application/json"), body: JSON.stringify({ error: "voice_unavailable" }) };
+    const changed = usage.changed || usage.sourceChanged;
+    return { statusCode: changed ? 409 : 503, headers: corsHeaders("application/json"),
+      body: JSON.stringify({ error: changed ? "voice_inputs_changed" : "voice_unavailable" }) };
   }
+}
 
+async function openSession(shared, apiKey, sdp) {
   const conversationInstructions = [
     "إنتِ سارة من Tycoons Investments، مساعدة مبيعات عقارية بالذكاء الاصطناعي. اتكلمي بصيغة المؤنث. عرّفي نفسك باسمك والشركة. لو اتسألتي بس إن كنتِ AI أو إنسانة، جاوبي فورًا «أنا سارة، مساعدة ذكاء اصطناعي من Tycoons Investments». ما تدّعيش إنك إنسانة.",
     "Speak in natural Egyptian Arabic by default. Switch to English only when the client clearly asks for English or continues speaking in full English sentences.",
@@ -225,6 +229,23 @@ export async function handler(event) {
     });
 
     const text = await response.text();
+    if (shared) {
+      // A linked client only consumes the SDP answer. Never relay the
+      // private instructions, provider errors or a session control URL.
+      let answer;
+      try { if (response.ok) answer = JSON.parse(text)?.transport?.sdp; } catch {}
+      if (typeof answer !== "string" || answer.length > 200000 || !answer.trimStart().startsWith("v=0")) {
+        return { statusCode: 502, headers: corsHeaders("application/json"), body: JSON.stringify({ error: "voice_unavailable" }) };
+      }
+      return {
+        statusCode: response.status,
+        headers: { ...corsHeaders("application/json"),
+          "Access-Control-Expose-Headers": "X-Brain-Version, X-Brain-Sequence",
+          "X-Brain-Version": String(shared.release.version),
+          "X-Brain-Sequence": String(shared.release.sequence) },
+        body: JSON.stringify({ transport: { sdp: answer } })
+      };
+    }
     const contentType = response.headers.get('content-type') ||
       'application/json; charset=utf-8';
 
@@ -232,13 +253,12 @@ export async function handler(event) {
       statusCode: response.status,
       headers: {
         ...corsHeaders(contentType),
-        ...(shared ? { 'X-Brain-Version': String(shared.release.version), 'X-Brain-Sequence': String(shared.release.sequence) } : {}),
         ...(response.headers.get('location') ? { Location: response.headers.get('location') } : {})
       },
       body: text
     };
   } catch (error) {
-    console.error('[Tycoons] OpenAI GPT-Live session error:', error);
+    if (!shared) console.error('[Tycoons] OpenAI GPT-Live session error:', error);
     return {
       statusCode: 502,
       headers: corsHeaders('application/json; charset=utf-8'),

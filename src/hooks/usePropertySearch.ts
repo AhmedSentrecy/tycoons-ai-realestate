@@ -244,7 +244,8 @@ export async function searchInventoryForVoice(
     instruction: brainLinked ? "Counts cover only the checked selection." :
       "Recommend one checked option. Counts cover only the returned selection; not the whole inventory.",
   };
-  lastVoicePayload = payload;
+  // A linked result is for one delivery only, never an offline fallback.
+  if (!brainLinked) lastVoicePayload = payload;
   return payload;
 }
 

@@ -46,6 +46,17 @@ function observeContent(source,value) {
   batch.sources.set(source,mark)
 }
 
+// Bind the new voice transport to the same committed release, names,
+// pronunciations and reviewed facts used by both instruction builders.
+// Nothing from the microphone, the provider or a customer enters the proof.
+export function reviewedVoice(run, usage) {
+  return reviewedTool(async()=>{
+    const shared=await commercialRead('website')
+    if(shared)observeContent('voice',shared.knowledge)
+    return run(shared)
+  },usage)
+}
+
 export function reviewedPage(run) {
   return reviewedTool(run,{},true)
 }

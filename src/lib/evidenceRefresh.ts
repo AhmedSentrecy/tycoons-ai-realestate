@@ -16,6 +16,7 @@ export const evidenceGeneration = () => generation;
 declare const __TYCOONS_LOCAL_CHANGES__: boolean;
 const listen = brainLinked && typeof __TYCOONS_LOCAL_CHANGES__ !== "undefined" && __TYCOONS_LOCAL_CHANGES__
   && typeof window !== "undefined" && window.location.hostname === "127.0.0.1";
+export const localReviewStream = listen;
 let feed: EventSource | null = null;
 let ready = !listen;
 export const evidenceAvailable = () => ready;
