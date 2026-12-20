@@ -10,6 +10,17 @@ const cairoDay = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZo
 const escape = (value) => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const number = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
 
+function validDay(text) {
+  if (typeof text !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const n = Date.parse(text);
+  return Number.isFinite(n) && new Date(n).toISOString().slice(0, 10) === text;
+}
+
+function active(item) {
+  return item && (item.status == null || item.status === "confirmed" || item.status === "active") &&
+    !item.cancelled && !item.cancelled_at && !item.canceled && !item.canceled_at;
+}
+
 /** Only what a page may show: no ids, notes or sources. null when nothing is confirmed. */
 function publicWindow(raw) {
   if (!raw || typeof raw !== "object" || raw.price_settled === false || raw.phase_unknown === true) return null;
@@ -17,24 +28,25 @@ function publicWindow(raw) {
     method: item.method === "cash" ? "cash" : "installments",
     years: number(item.years),
     discount_pct: number(item.discount_pct),
-    down_payment_pct: number(item.down_payment_pct),
+    down_payment_pct: item.down_payment_pct == null || item.down_payment_pct === "" ||
+      !Number.isFinite(Number(item.down_payment_pct)) ? null : Number(item.down_payment_pct),
     text: clean(item.spoken),
     ...(clean(item.first_payment_spoken) ? { first_payment: clean(item.first_payment_spoken, 160) } : {}),
     ...(item.stages && item.stages.big_payments > 0 ? { yearly: [number(item.stages.big_from), number(item.stages.big_to)] } : {}),
     ...(item.valid_until ? { valid_until: String(item.valid_until).slice(0, 10) } : {}),
   });
-  const list = (items) => (Array.isArray(items) ? items : []).filter((item) => item && clean(item.spoken)).map(plan);
+  const list = (items) => (Array.isArray(items) ? items : []).filter((item) => active(item) && clean(item.spoken)).map(plan);
   const base = list(raw.base);
   if (!base.length) return null;
   const place = clean(raw.place, 160);
-  return { ...(place ? { place } : {}), base, offers: list(raw.offers).filter((offer) => /^\d{4}-\d{2}-\d{2}$/.test(offer.valid_until || "")) };
+  return { ...(place ? { place } : {}), base, offers: list(raw.offers).filter((offer) => validDay(offer.valid_until)) };
 }
 
 /** The window's lines that are true today: an offer disappears the day after its last day, even from a cached answer. */
 function windowLines(win, now = new Date()) {
   if (!win || !Array.isArray(win.base) || !win.base.length) return { base: [], offers: [] };
   const today = cairoDay(now);
-  return { ...(win.place ? { place: win.place } : {}), base: win.base, offers: (win.offers || []).filter((offer) => offer.valid_until >= today) };
+  return { ...(win.place ? { place: win.place } : {}), base: win.base, offers: (win.offers || []).filter((offer) => active(offer) && validDay(offer.valid_until) && offer.valid_until >= today) };
 }
 
 /** The unit's own list without the plans the window already says (same years and discount), so nothing is shown twice. */

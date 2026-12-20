@@ -546,6 +546,7 @@ function searchableText(unit: InventoryUnit): string {
   const value = normalizeText(
     [
       unit.project_name,
+      unit.phase,
       unit.developer,
       unit.location,
       unit.unit_type,
@@ -871,6 +872,28 @@ function criteriaSummary(criteria: SearchCriteria): string {
   return parts.length ? `فهمنا طلبك: ${parts.join(" · ")}` : "رتبنا النتائج حسب أقرب تطابق لكلامك";
 }
 
+// Resolve a phase before grouping layouts or comparing prices. A shared
+// name without an identifiable parent cannot safely select a cheapest unit.
+function phaseScope(units: InventoryUnit[], query: string) {
+  const words = ` ${normalizeText(query)} `;
+  const named = (value: string) => value && words.includes(` ${value} `);
+  const phases = new Set<string>();
+  const projects = new Map<string, string>();
+  for (const unit of units) {
+    const phase = normalizeText(unit.phase || "");
+    if (phase.length >= 3 && named(phase)) phases.add(phase);
+    const project = normalizeText(unit.project_name);
+    if (named(project)) projects.set(unit.project_id || project, project);
+  }
+  const longest = [...phases].sort((a, b) => b.length - a.length)[0];
+  if (!longest) return units;
+  const projectLength = Math.max(0, ...[...projects.values()].map(name => name.length));
+  const parent = (unit: InventoryUnit) => unit.project_id || normalizeText(unit.project_name);
+  const matches = units.filter(unit => normalizeText(unit.phase || "") === longest &&
+    (!projectLength || projects.get(parent(unit))?.length === projectLength));
+  return new Set(matches.map(parent)).size === 1 ? matches : [];
+}
+
 function searchInventoryUncached(units: InventoryUnit[], query: string): SearchOutput {
   const normalizedQuery = normalizeSearchQuery(query);
   const criteria = parseSearchQuery(query);
@@ -906,18 +929,23 @@ function searchInventoryUncached(units: InventoryUnit[], query: string): SearchO
     return (typeMismatch ? 100 : 0) + (regionMismatch ? 30 : 0) + result.differences.length;
   };
 
-  const ranked = dedupeUnits(units)
+  const scoped = phaseScope(units, query);
+  const cheapest = scoped !== units && /(?:^| )(cheapest|ارخص)(?: |$)/.test(normalizeText(query));
+  if (cheapest) criteria.freeTokens = criteria.freeTokens.filter(token => token !== "cheapest" && token !== "ارخص");
+  const ranked = dedupeUnits(scoped)
     .map((unit) => rankUnit(unit, criteria, normalizedQuery))
     .filter((result) => result.score > 0 || result.exact)
     .sort((a, b) => b.score - a.score || budgetDistance(a) - budgetDistance(b));
 
   const exactAll = ranked
     .filter((result) => result.exact)
-    .sort((a, b) => budgetDistance(a) - budgetDistance(b) || b.score - a.score);
+    .sort((a, b) => cheapest ? a.unit.starting_price - b.unit.starting_price
+      : budgetDistance(a) - budgetDistance(b) || b.score - a.score);
   const alternativesAll = ranked
     .filter((result) => !result.exact)
     .sort(
       (a, b) =>
+        (cheapest ? a.unit.starting_price - b.unit.starting_price : 0) ||
         mismatchWeight(a) - mismatchWeight(b) ||
         budgetDistance(a) - budgetDistance(b) ||
         b.score - a.score ||

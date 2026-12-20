@@ -1,6 +1,6 @@
 // Payment details for the MCP (search_properties + get_property_details).
 // The units table only carries a short down payment / installments text. The full picture lives in:
-//   1. the project's live offer in content/project-showcase.json (same source as the voice assistant),
+//   1. the unit’s current confirmed offers and any fixed project plan,
 //   2. the project row (projects.down_payment_text / installments_text / delivery_text / finishing / description),
 //   3. WhatsApp project updates the admin APPLIED (wa_project_updates.details, valid_until).
 // Pending (not yet reviewed) WhatsApp updates are never published.
@@ -15,7 +15,7 @@ const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL |
 const PUBLISHABLE_KEY =
   process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_6VFTijqKQB6RD7nIsSj_JQ_eEdoibGg";
 const CACHE_TTL_MS = 5 * 60 * 1000;
-const UPDATE_TYPES = ["payment_plan", "offer", "price_change", "launch", "delivery"];
+const UPDATE_TYPES = ["payment_plan", "price_change", "launch", "delivery"];
 
 const cache = new Map(); // project_id -> { expiresAt, value }
 
@@ -88,7 +88,8 @@ export async function paymentDetailsFor(unit, now = Date.now()) {
   ]);
 
   const details = {};
-  if (offer) {
+  // A cached announcement cannot prove that a unit offer is still running.
+  if (offer?.kind === "fixed_plan") {
     details.current_offer = {
       kind: offer.kind,
       title: offer.title,
@@ -102,7 +103,7 @@ export async function paymentDetailsFor(unit, now = Date.now()) {
     ? {
         ...details,
         notice:
-          "Official payment information for this project (developer offer, project plan, reviewed updates). Quote it as written; do not convert it into equal installments.",
+          "Official payment information for this project (project plan, reviewed updates). Quote it as written; do not convert it into equal installments.",
       }
     : null;
   cache.set(key, { expiresAt: now + CACHE_TTL_MS, value });
@@ -145,6 +146,10 @@ async function confirmedPaymentFor(unit) {
 export async function withConfirmedPayment(entry, unit) {
   const payment = unit ? await confirmedPaymentFor(unit) : null;
   if (!payment) return entry;
+  return attachPayment(entry, payment);
+}
+
+function attachPayment(entry, payment) {
   const { win, said } = payment;
   const { project_plan: plan, latest_updates: updates, current_offer: _offer, ...kept } = entry.payment_details || {};
   const place = plan ? Object.fromEntries(Object.entries(plan).filter(([key]) => !["down_payment", "installments", "description"].includes(key))) : {};
@@ -158,7 +163,7 @@ export async function withConfirmedPayment(entry, unit) {
       ...kept,
       ...(Object.keys(place).length ? { project_plan: place } : {}),
       latest_updates: [
-        { type: "payment_plan", date: windowText.cairoDay(), down_payment: `${base.down_payment_pct}%`, ...(base.years ? { installments: `${base.years} years` } : {}), details: base.text.includes("أقساط متساوية") ? base.text : `${base.text} (not stated as equal payments: no further monthly figure)` },
+        { type: "payment_plan", date: windowText.cairoDay(), ...(base.down_payment_pct != null ? { down_payment: `${base.down_payment_pct}%` } : {}), ...(base.years ? { installments: `${base.years} years` } : {}), details: base.text.includes("أقساط متساوية") ? base.text : `${base.text} (not stated as equal payments: no further monthly figure)` },
         ...older,
       ],
     },
@@ -171,7 +176,7 @@ export function projectExpertFor(unit) {
 }
 
 /** Adds payment_details and the short project_expert card to a list of public units (one lookup per project). */
-export async function withPaymentDetails(entries, unitsById) {
+export async function withPaymentDetails(entries, unitsById, criteria) {
   const byProject = new Map();
   for (const entry of entries) {
     const unit = unitsById.get(entry.unit_id);
@@ -181,14 +186,42 @@ export async function withPaymentDetails(entries, unitsById) {
   }
   const resolved = new Map();
   await Promise.all([...byProject.entries()].map(async ([key, promise]) => resolved.set(key, await promise)));
-  return Promise.all(entries.map((entry) => {
+  return Promise.all(entries.map(async (entry) => {
     const unit = unitsById.get(entry.unit_id);
     const details = unit ? resolved.get(unit.project_id || unit.project_slug || unit.project_name) : null;
     const expert = unit ? projectExpertSummary(unit.project_slug) : null;
-    return withConfirmedPayment({
+    const enriched = {
       ...entry,
       ...(details ? { payment_details: details } : {}),
       ...(expert ? { project_expert: expert } : {}),
-    }, unit);
+    };
+    const payment = unit ? await confirmedPaymentFor(unit) : null;
+    if (!payment) return applyVerifiedPlanMatch(enriched, [], criteria);
+    const { base, offers } = payment.win;
+    return applyVerifiedPlanMatch(attachPayment(enriched, payment), [...base, ...offers], criteria);
   }));
+}
+
+// Check each confirmed plan independently. Never pair a base deposit with an offer term.
+export function applyVerifiedPlanMatch(entry, plans, criteria) {
+  const { installmentsYearsMin: years, downPaymentMax: pct, downPaymentCashMax: cash } = criteria || {};
+  if (years == null && pct == null && cash == null) return entry;
+  const price = entry.starting_price_egp;
+  const matches = plans.some(plan => {
+    const down = plan.down_payment_pct;
+    if (plan.method !== "installments" || !(plan.years > 0) || plan.years > 25) return false;
+    if (years != null && plan.years < years) return false;
+    if (pct == null && cash == null) return true;
+    if (!Number.isFinite(down) || down < 0 || down > 100) return false;
+    if (pct != null && down > pct) return false;
+    return cash == null || (price > 0 && price * down / 100 <= cash);
+  });
+  const keep = line => !/التقسيط|المقدم/u.test(line);
+  const reasons = entry.reasons.filter(keep);
+  const differences = entry.differences.filter(keep);
+  const paymentDifference = differences.length < entry.differences.length;
+  if (matches) reasons.push("شروط السداد متحققة في نفس الخطة المؤكدة");
+  else differences.push("شروط السداد مش متحققة في نفس الخطة المؤكدة");
+  const exact = matches && !differences.length && (entry.match === "exact" || paymentDifference);
+  return { ...entry, reasons, differences, match: exact ? "exact" : "alternative" };
 }
