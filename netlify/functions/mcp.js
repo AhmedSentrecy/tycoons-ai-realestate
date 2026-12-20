@@ -44,7 +44,7 @@ const TOOL_DEFINITIONS = [
     name: "search_properties",
     title: "Search Tycoons properties",
     description:
-      "Search the current public Tycoons Investments inventory in Arabic or English. Returns exact matches before clearly labelled alternatives. For payment filters, counts cover the checked shortlist. Quote offers only from confirmed_payment.offers. Units from projects with a reviewed expert card also carry project_expert (key facts, advantage, and a disadvantage to mention only if the client asks). Availability and commercial terms must be reconfirmed.",
+      "Search the current public Tycoons Investments inventory in Arabic or English. Returns exact matches before clearly labelled alternatives. For payment filters, counts cover the checked shortlist. Units from projects with a reviewed expert card also carry project_expert (key facts, advantage, and a disadvantage to mention only if the client asks). Availability and commercial terms must be reconfirmed.",
     inputSchema: {
       type: "object",
       additionalProperties: false,

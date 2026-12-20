@@ -1,6 +1,6 @@
 // Payment details for the MCP (search_properties + get_property_details).
 // The units table only carries a short down payment / installments text. The full picture lives in:
-//   1. the unit’s current confirmed offers and any fixed project plan,
+//   1. the project's live offer in content/project-showcase.json (same source as the voice assistant),
 //   2. the project row (projects.down_payment_text / installments_text / delivery_text / finishing / description),
 //   3. WhatsApp project updates the admin APPLIED (wa_project_updates.details, valid_until).
 // Pending (not yet reviewed) WhatsApp updates are never published.
@@ -15,7 +15,7 @@ const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL |
 const PUBLISHABLE_KEY =
   process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_6VFTijqKQB6RD7nIsSj_JQ_eEdoibGg";
 const CACHE_TTL_MS = 5 * 60 * 1000;
-const UPDATE_TYPES = ["payment_plan", "price_change", "launch", "delivery"];
+const UPDATE_TYPES = ["payment_plan", "offer", "price_change", "launch", "delivery"];
 
 const cache = new Map(); // project_id -> { expiresAt, value }
 
@@ -78,8 +78,9 @@ async function appliedUpdates(projectId) {
 export async function paymentDetailsFor(unit, now = Date.now()) {
   const projectId = unit?.project_id || "";
   const key = projectId || `slug:${unit?.project_slug || unit?.project_name || ""}`;
+  const today = windowText.cairoDay(new Date(now));
   const hit = cache.get(key);
-  if (hit && now < hit.expiresAt) return hit.value;
+  if (hit?.today === today && now < hit.expiresAt) return hit.value;
 
   const offer = voiceOfferFor(unit?.project_slug, now);
   const [plan, updates] = await Promise.all([
@@ -88,8 +89,7 @@ export async function paymentDetailsFor(unit, now = Date.now()) {
   ]);
 
   const details = {};
-  // A cached announcement cannot prove that a unit offer is still running.
-  if (offer?.kind === "fixed_plan") {
+  if (offer) {
     details.current_offer = {
       kind: offer.kind,
       title: offer.title,
@@ -98,15 +98,16 @@ export async function paymentDetailsFor(unit, now = Date.now()) {
     };
   }
   if (plan) details.project_plan = plan;
-  if (updates.length) details.latest_updates = updates;
+  const visible = updates.filter(update => update.type !== "offer" || !update.valid_until || update.valid_until.slice(0, 10) >= today);
+  if (visible.length) details.latest_updates = visible;
   const value = Object.keys(details).length
     ? {
         ...details,
         notice:
-          "Official payment information for this project (project plan, reviewed updates). Quote it as written; do not convert it into equal installments.",
+          "Official payment information for this project (developer offer, project plan, reviewed updates). Quote it as written; do not convert it into equal installments.",
       }
     : null;
-  cache.set(key, { expiresAt: now + CACHE_TTL_MS, value });
+  cache.set(key, { today, expiresAt: now + CACHE_TTL_MS, value });
   return value;
 }
 

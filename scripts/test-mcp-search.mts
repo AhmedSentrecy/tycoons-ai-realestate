@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyVerifiedPlanMatch } from "../netlify/functions/_payment-details.js";
+import showcase from "../content/project-showcase.json";
+import { paymentDetailsFor, applyVerifiedPlanMatch } from "../netlify/functions/_payment-details.js";
 import windowText from "../netlify/functions/_payment-window.cjs";
 import { searchInventory } from "../src/lib/propertySearch.ts";
 import type { InventoryUnit } from "../src/lib/inventory.ts";
@@ -37,4 +38,26 @@ test("cancelled and expired offers disappear while the active one stays", () => 
   const visible = windowText.windowLines(win, new Date("2026-12-20T10:00:00Z"));
   assert.equal(visible.offers.length, 1);
   assert.equal(visible.offers[0].text, "active");
+});
+
+test("an Aliva unit keeps its live showcase offer without a confirmed window", async () => {
+  const unit = { project_slug: "mountain-view-aliva--mountain-view" } as const;
+  const details = await paymentDetailsFor(unit, Date.parse("2026-12-20T12:00:00Z"));
+  assert.equal(details.current_offer.kind, "confirmed_offer");
+  assert.equal(details.current_offer.title, showcase.projects[unit.project_slug].offer.title);
+});
+
+test("yesterday's valid_until hides an offer even within the five-minute cache", async () => {
+  const project_slug = "mountain-view-aliva--mountain-view" as const;
+  const project = showcase.projects[project_slug];
+  const original = project.offer;
+  try {
+    Object.assign(project, { offer: { ...original, valid_until: "2026-12-21" } });
+    const before = await paymentDetailsFor({ project_slug }, Date.parse("2026-12-21T21:59:00Z"));
+    const after = await paymentDetailsFor({ project_slug }, Date.parse("2026-12-21T22:01:00Z"));
+    assert.ok(before.current_offer);
+    assert.equal(after?.current_offer, undefined);
+  } finally {
+    project.offer = original;
+  }
 });
