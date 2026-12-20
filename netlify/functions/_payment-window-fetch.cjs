@@ -8,30 +8,38 @@ const { publicWindow } = require("./_payment-window.cjs");
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function askWindow(id, key, fetchImpl, ms) {
-  const response = await fetchImpl(`${SUPABASE_URL}/rest/v1/rpc/unit_payment_now`, {
+async function askWindow(id, key, fetchImpl, ms, rpc) {
+  const response = await fetchImpl(`${SUPABASE_URL}/rest/v1/rpc/${rpc}`, {
     method: "POST",
     headers: { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ p_unit: id }),
     signal: AbortSignal.timeout(ms),
   });
   if (!response.ok) throw new Error(`status ${response.status}`);
-  return publicWindow(await response.json());
+  return response.json();
 }
 
 /** The answer takes about 15 ms; the first call of a function that just started can fail, so a failed call is asked once more. */
-async function fetchPaymentWindow(unitId, fetchImpl = fetch) {
+async function readWindow(unitId, fetchImpl, rpc) {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const id = String(unitId || "").trim();
   if (!key || !UUID.test(id)) return null;
   for (const ms of [1500, 2000]) {
     try {
-      return await askWindow(id, key, fetchImpl, ms);
+      return await askWindow(id, key, fetchImpl, ms, rpc);
     } catch (error) {
       console.warn(`[payment-window] ${id.slice(0, 8)}: ${error.name === "Error" ? error.message : error.name}`);
     }
   }
   return null;
+}
+
+async function fetchPaymentWindow(unitId, fetchImpl = fetch) {
+  return publicWindow(await readWindow(unitId, fetchImpl, "unit_payment_now"));
+}
+
+async function fetchMonthlySnapshot(unitId, fetchImpl = fetch) {
+  return readWindow(unitId, fetchImpl, "unit_rough_monthly");
 }
 
 /**
@@ -58,4 +66,4 @@ async function fetchPaymentWindows(units, fetchImpl = fetch, parallel = 12) {
   return windows;
 }
 
-module.exports = { fetchPaymentWindow, fetchPaymentWindows, UUID };
+module.exports = { fetchMonthlySnapshot, fetchPaymentWindow, fetchPaymentWindows, UUID };
