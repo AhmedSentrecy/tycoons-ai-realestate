@@ -44,7 +44,7 @@ const TOOL_DEFINITIONS = [
     name: "search_properties",
     title: "Search Tycoons properties",
     description:
-      "Search the current public Tycoons Investments inventory in Arabic or English. Returns exact matches before clearly labelled alternatives. For payment filters, counts cover the checked shortlist. Units from projects with a reviewed expert card also carry project_expert (key facts, advantage, and a disadvantage to mention only if the client asks). Availability and commercial terms must be reconfirmed.",
+      "Search the current public Tycoons Investments inventory in Arabic or English. Returns exact matches before clearly labelled alternatives. Units from projects with a reviewed expert card also carry project_expert (key facts, advantage, and a disadvantage to mention only if the client asks). Availability and commercial terms must be reconfirmed.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -261,7 +261,6 @@ function publicUnit(unit, includeMedia = false) {
   const output = {
     unit_id: unitId(unit),
     project: unit.project_name,
-    ...(unit.phase ? { phase: unit.phase } : {}),
     developer: unit.developer,
     location: unit.location,
     unit_type: unit.unit_type,
@@ -360,14 +359,13 @@ async function searchProperties(args) {
   const { installmentsYearsMin, downPaymentMax, downPaymentCashMax } = result.criteria;
   const checked = [installmentsYearsMin, downPaymentMax, downPaymentCashMax].some(v => v != null);
   const withPayments = await withPaymentDetails(matches, byId, result.criteria);
-  const exact = withPayments.filter(entry => entry.match === "exact").length;
   if (checked) withPayments.sort((a, b) => Number(b.match === "exact") - Number(a.match === "exact"));
 
   return {
     query,
     interpreted: result.interpreted,
-    exact_count: checked ? exact : result.totalExact,
-    alternative_count: checked ? withPayments.length - exact : result.totalAlternatives,
+    exact_count: result.totalExact,
+    alternative_count: result.totalAlternatives,
     returned_count: withPayments.length,
     results: withPayments,
     notice:

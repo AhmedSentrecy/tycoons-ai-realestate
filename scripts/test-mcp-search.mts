@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import showcase from "../content/project-showcase.json";
-import { paymentDetailsFor, applyVerifiedPlanMatch } from "../netlify/functions/_payment-details.js";
+import { paymentDetailsFor, applyVerifiedPlanMatch, withPaymentDetails } from "../netlify/functions/_payment-details.js";
 import windowText from "../netlify/functions/_payment-window.cjs";
 import { searchInventory } from "../src/lib/propertySearch.ts";
 import type { InventoryUnit } from "../src/lib/inventory.ts";
@@ -26,7 +26,38 @@ test("cheapest stays in the named project and phase before grouping", () => {
   const result = searchInventory(rows, "cheapest Sarai Club Views");
   assert.deepEqual(result.exact.map(item => item.unit.starting_price), [3]);
   assert.equal(result.totalAlternatives, 0);
-  assert.equal(searchInventory(rows, "cheapest Club Views").totalExact, 0);
+  const shared = searchInventory(rows, "apartment Club Views");
+  assert.equal(shared.totalAlternatives, 2);
+  assert.equal(searchInventory(rows, "Sheya").exact[0].unit.project_name, "Sarai");
+});
+
+// Fixed inventory keeps the main counts independent of live availability.
+const inventory = Array.from({ length: 20 }, (_, i) => ({
+  project_id: String(i), project_name: `Project ${i}`, location: "New Cairo",
+  unit_type: i < 11 ? "Apartment" : "Townhouses", delivery_text: "Ready to Move",
+  description: i < 7 ? "First phase" : "", starting_price: 1000000,
+  phase: ["Ready to Move", "Ready to Move", "Phase 1", "Phase 1", "Townhouses"][i],
+  bedrooms_text: "2", installments_text: "8 years", down_payment_text: "5%",
+} as InventoryUnit));
+
+for (const [query, expected] of [
+  ["ready to move apartment new cairo", 11],
+  ["apartment phase 1", 7],
+  ["townhouses in new cairo", 9],
+] as const) {
+  test(`generic phase keeps main results for ${query}`, () => {
+    assert.equal(searchInventory(inventory, query).totalExact, expected);
+  });
+}
+
+test("without a confirmed window, payment filters keep the unit text match", async () => {
+  const unit = { ...inventory[0], project_id: "" };
+  const result = searchInventory([unit], "Project 0 apartment مقدم 5% تقسيط 8 سنة");
+  assert.equal(result.totalExact, 1);
+  const entry = { unit_id: "u", match: "exact", reasons: result.exact[0].matchReasons, differences: [] };
+  const [checked] = await withPaymentDetails([entry], new Map([["u", unit]]), result.criteria);
+  assert.equal(checked.match, "exact");
+  assert.deepEqual(checked.reasons, entry.reasons);
 });
 
 test("cancelled and expired offers disappear while the active one stays", () => {

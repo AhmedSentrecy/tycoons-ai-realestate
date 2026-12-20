@@ -197,7 +197,7 @@ export async function withPaymentDetails(entries, unitsById, criteria) {
       ...(expert ? { project_expert: expert } : {}),
     };
     const payment = unit ? await confirmedPaymentFor(unit) : null;
-    if (!payment) return applyVerifiedPlanMatch(enriched, [], criteria);
+    if (!payment) return enriched;
     const { base, offers } = payment.win;
     return applyVerifiedPlanMatch(attachPayment(enriched, payment), [...base, ...offers], criteria);
   }));
