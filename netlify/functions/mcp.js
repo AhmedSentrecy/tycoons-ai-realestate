@@ -357,13 +357,20 @@ async function searchProperties(args) {
   const { installmentsYearsMin, downPaymentMax, downPaymentCashMax } = result.criteria;
   const checked = [installmentsYearsMin, downPaymentMax, downPaymentCashMax].some(v => v != null);
   const withPayments = await withPaymentDetails(matches, byId, result.criteria);
-  if (checked) withPayments.sort((a, b) => Number(b.match === "exact") - Number(a.match === "exact"));
+  let exactDelta = 0;
+  if (checked) {
+    // Adjust inventory totals only for labels changed on the returned rows.
+    exactDelta = withPayments.filter(row => row.match === "exact").length
+      - matches.filter(row => row.match === "exact").length;
+    withPayments.sort((a, b) => Number(b.match === "exact") - Number(a.match === "exact"));
+  }
 
   return {
     query,
     interpreted: result.interpreted,
-    exact_count: result.totalExact,
-    alternative_count: result.totalAlternatives,
+    exact_count: Math.max(0, result.totalExact + exactDelta),
+    alternative_count: Math.max(0, result.totalAlternatives - exactDelta),
+    ...(checked ? { payment_note: "Payment labels were verified on the returned results only." } : {}),
     returned_count: withPayments.length,
     results: withPayments,
     notice:

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import mcp from "../netlify/functions/mcp.js";
+import windowFetch from "../netlify/functions/_payment-window-fetch.cjs";
+import { loadInventory } from "../src/lib/inventory.ts";
 import showcase from "../content/project-showcase.json";
 import { paymentDetailsFor, applyVerifiedPlanMatch, withPaymentDetails } from "../netlify/functions/_payment-details.js";
 import windowText from "../netlify/functions/_payment-window.cjs";
@@ -61,3 +64,37 @@ test("yesterday's valid_until hides an offer even within the five-minute cache",
     project.offer = original;
   }
 });
+
+for (const [query, confirmedYears, delta] of [
+  ["D2N office مقدم 5% تقسيط 16 سنة", 16, 8],
+  ["D2N office مقدم 5% تقسيط 8 سنة", 6, -10],
+  ["D2N office", 16, 0],
+] as const) {
+  test(`search_properties adjusts only returned payment labels for ${query}`, async t => {
+    // More layouts than the response limit, so counting just the shortlist fails.
+    const rows = Array.from({ length: 12 }, (_, i) => ({
+      id: String(i), project_name: "D2N", unit_type: "Office", bedrooms_text: String(i),
+      starting_price: 1000000 + i, down_payment_text: "5%", installments_text: "8 years",
+    }));
+    t.mock.method(globalThis, "fetch", async url => Response.json(String(url).includes("/units?") ? rows : []));
+    t.mock.method(windowFetch, "fetchPaymentWindow", async () => ({
+      base: [{ method: "installments", down_payment_pct: 5, years: confirmedYears, text: "Confirmed" }],
+      offers: [],
+    }));
+    const baseline = searchInventory(await loadInventory(true), query);
+    const response = await mcp(new Request("https://tycoons-inv.com/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
+        params: { name: "search_properties", arguments: { query, limit: 10 } } }),
+    }));
+    const { result } = await response.json();
+    assert.equal(result.isError, false, result.content[0].text);
+    const data = result.structuredContent;
+    assert.equal(data.results.length, delta === 8 ? 8 : 10);
+    assert.ok(data.results.every(row => row.match === (delta < 0 ? "alternative" : "exact")));
+    assert.equal(data.exact_count, baseline.totalExact + delta);
+    assert.equal(data.alternative_count, baseline.totalAlternatives - delta);
+    assert.equal(Boolean(data.payment_note), delta !== 0);
+  });
+}
