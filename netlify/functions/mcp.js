@@ -338,10 +338,8 @@ async function searchProperties(args) {
   if (query.length < 2) throw new ToolInputError("query must contain at least 2 characters");
 
   const limit = boundedInteger(input.limit, 5, 1, MAX_TOOL_RESULTS);
-  const units = await loadInventory();
+  const { units, byId } = await inventoryWithIds();
   const result = searchInventory(units, query);
-  // The public ID omits phase. Resolve payments from the scoped rows only.
-  const byId = new Map([...result.exact, ...result.alternatives].map(({ unit }) => [unitId(unit), unit]));
   const matches = [
     ...result.exact.map((item) => ({
       match: "exact",

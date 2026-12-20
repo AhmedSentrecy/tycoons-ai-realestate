@@ -16,42 +16,11 @@ test("deposit and years must belong to one confirmed plan", () => {
   assert.equal(applyVerifiedPlanMatch(entry, [{ ...base, years: 10 }], criteria).match, "exact");
 });
 
-test("cheapest stays in the named project and phase before grouping", () => {
-  const unit = (project: string, phase: string, price: number) => ({
-    project_id: project, project_name: project, phase, starting_price: price,
-    bedrooms_text: "2", unit_type: "Apartment", installments_text: "", down_payment_text: "",
-  } as InventoryUnit);
-  const rows = [unit("Other", "Club Views", 1), unit("Sarai", "Sheya", 2),
-    unit("Sarai", "Club Views", 4), unit("Sarai", "Club Views", 3)];
-  const result = searchInventory(rows, "cheapest Sarai Club Views");
-  assert.deepEqual(result.exact.map(item => item.unit.starting_price), [3]);
-  assert.equal(result.totalAlternatives, 0);
-  const shared = searchInventory(rows, "apartment Club Views");
-  assert.equal(shared.totalAlternatives, 2);
-  assert.equal(searchInventory(rows, "Sheya").exact[0].unit.project_name, "Sarai");
-});
-
-// Fixed inventory keeps the main counts independent of live availability.
-const inventory = Array.from({ length: 20 }, (_, i) => ({
-  project_id: String(i), project_name: `Project ${i}`, location: "New Cairo",
-  unit_type: i < 11 ? "Apartment" : "Townhouses", delivery_text: "Ready to Move",
-  description: i < 7 ? "First phase" : "", starting_price: 1000000,
-  phase: ["Ready to Move", "Ready to Move", "Phase 1", "Phase 1", "Townhouses"][i],
-  bedrooms_text: "2", installments_text: "8 years", down_payment_text: "5%",
-} as InventoryUnit));
-
-for (const [query, expected] of [
-  ["ready to move apartment new cairo", 11],
-  ["apartment phase 1", 7],
-  ["townhouses in new cairo", 9],
-] as const) {
-  test(`generic phase keeps main results for ${query}`, () => {
-    assert.equal(searchInventory(inventory, query).totalExact, expected);
-  });
-}
-
 test("without a confirmed window, payment filters keep the unit text match", async () => {
-  const unit = { ...inventory[0], project_id: "" };
+  const unit = {
+    project_name: "Project 0", unit_type: "Apartment", starting_price: 1000000,
+    installments_text: "8 years", down_payment_text: "5%",
+  } as InventoryUnit;
   const result = searchInventory([unit], "Project 0 apartment مقدم 5% تقسيط 8 سنة");
   assert.equal(result.totalExact, 1);
   const entry = { unit_id: "u", match: "exact", reasons: result.exact[0].matchReasons, differences: [] };

@@ -613,7 +613,7 @@ function dedupeUnits(units: InventoryUnit[]): InventoryUnit[] {
   return [...grouped.values()];
 }
 
-function rankUnit(unit: InventoryUnit, criteria: SearchCriteria, normalizedQuery: string, scopedPhase = ""): RankedInventoryUnit {
+function rankUnit(unit: InventoryUnit, criteria: SearchCriteria, normalizedQuery: string): RankedInventoryUnit {
   const haystack = searchableText(unit);
   const matchReasons: string[] = [];
   const differences: string[] = [];
@@ -656,7 +656,7 @@ function rankUnit(unit: InventoryUnit, criteria: SearchCriteria, normalizedQuery
     matchReasons.push("الموقع مطابق");
   }
 
-  const tokenMatches = criteria.freeTokens.filter((token) => haystack.includes(token) || scopedPhase.includes(token));
+  const tokenMatches = criteria.freeTokens.filter((token) => haystack.includes(token));
   const tokenCoverage = criteria.freeTokens.length ? tokenMatches.length / criteria.freeTokens.length : 1;
   score += tokenMatches.length * 12;
 
@@ -828,7 +828,7 @@ function rankUnit(unit: InventoryUnit, criteria: SearchCriteria, normalizedQuery
     projectPhoneticMatch ||
     developerNameMatch ||
     developerPhoneticMatch ||
-    ((criteria.freeTokens.length >= 2 || scopedPhase !== "") && tokenCoverage === 1);
+    (criteria.freeTokens.length >= 2 && tokenCoverage === 1);
   if (criteria.freeTokens.length && !hasStructuredCriteria && !freeTextExact) {
     differences.push("الاسم أو الوصف مش مطابق بشكل كافي");
   }
@@ -871,33 +871,7 @@ function criteriaSummary(criteria: SearchCriteria): string {
   return parts.length ? `فهمنا طلبك: ${parts.join(" · ")}` : "رتبنا النتائج حسب أقرب تطابق لكلامك";
 }
 
-// Resolve a phase before grouping layouts or comparing prices. A shared
-// name without an identifiable parent cannot safely select a cheapest unit.
-function phaseScope(units: InventoryUnit[], query: string) {
-  const words = ` ${normalizeText(query)} `;
-  const named = (value: string) => value && words.includes(` ${value} `);
-  const phases = new Set<string>();
-  const projects = new Map<string, string>();
-  for (const unit of units) {
-    const phase = normalizeText(unit.phase || "");
-    if (phase.length >= 3 && named(phase)) phases.add(phase);
-    const project = normalizeText(unit.project_name);
-    if (named(project)) projects.set(unit.project_id || project, project);
-  }
-  const longest = [...phases].sort((a, b) => b.length - a.length)[0];
-  if (!longest) return units;
-  const projectLength = Math.max(0, ...[...projects.values()].map(name => name.length));
-  // Inventory also uses ordinary search terms and building labels as phases.
-  const generic = /^(ready to move|townhouses?|apartments?|villas?|residences?|plaza|square|campus|(?:new|first) release|(?:early|immediate) delivery|[a-z]+[0-9]+)$/;
-  const label = /^(?:phase|sector|block|zone|building|cluster|plot|delivery) | floor(?: |$)| delivery /;
-  if (!projectLength && (generic.test(longest) || label.test(longest))) return units;
-  const parent = (unit: InventoryUnit) => unit.project_id || normalizeText(unit.project_name);
-  const matches = units.filter(unit => normalizeText(unit.phase || "") === longest &&
-    (!projectLength || projects.get(parent(unit))?.length === projectLength));
-  return new Set(matches.map(parent)).size === 1 ? matches : units;
-}
-
-function searchInventoryUncached(units: InventoryUnit[], query: string, allowScope = true): SearchOutput {
+function searchInventoryUncached(units: InventoryUnit[], query: string): SearchOutput {
   const normalizedQuery = normalizeSearchQuery(query);
   const criteria = parseSearchQuery(query);
   if (!normalizedQuery) {
@@ -932,26 +906,18 @@ function searchInventoryUncached(units: InventoryUnit[], query: string, allowSco
     return (typeMismatch ? 100 : 0) + (regionMismatch ? 30 : 0) + result.differences.length;
   };
 
-  const scoped = allowScope ? phaseScope(units, query) : units;
-  const scopedPhase = scoped !== units ? normalizeText(scoped[0].phase || "") : "";
-  const cheapest = scoped !== units && /(?:^| )(cheapest|ارخص)(?: |$)/.test(normalizeText(query));
-  if (cheapest) criteria.freeTokens = criteria.freeTokens.filter(token => token !== "cheapest" && token !== "ارخص");
-  const ranked = dedupeUnits(scoped)
-    .map((unit) => rankUnit(unit, criteria, normalizedQuery, scopedPhase))
+  const ranked = dedupeUnits(units)
+    .map((unit) => rankUnit(unit, criteria, normalizedQuery))
     .filter((result) => result.score > 0 || result.exact)
     .sort((a, b) => b.score - a.score || budgetDistance(a) - budgetDistance(b));
 
-  if (scoped !== units && !ranked.length) return searchInventoryUncached(units, query, false);
-
   const exactAll = ranked
     .filter((result) => result.exact)
-    .sort((a, b) => cheapest ? a.unit.starting_price - b.unit.starting_price
-      : budgetDistance(a) - budgetDistance(b) || b.score - a.score);
+    .sort((a, b) => budgetDistance(a) - budgetDistance(b) || b.score - a.score);
   const alternativesAll = ranked
     .filter((result) => !result.exact)
     .sort(
       (a, b) =>
-        (cheapest ? a.unit.starting_price - b.unit.starting_price : 0) ||
         mismatchWeight(a) - mismatchWeight(b) ||
         budgetDistance(a) - budgetDistance(b) ||
         b.score - a.score ||

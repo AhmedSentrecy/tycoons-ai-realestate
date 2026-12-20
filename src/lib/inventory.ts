@@ -29,7 +29,6 @@ export interface InventoryUnit {
   project_id: string;
   project_slug: string;
   project_name: string;
-  phase?: string;
   developer: string;
   location: string;
   unit_type: string;
@@ -106,7 +105,6 @@ function normalizeUnit(row: Record<string, unknown>): InventoryUnit | null {
     project_id: text(row.project_id),
     project_slug: "",
     project_name: projectName,
-    phase: text(row.phase),
     developer: text(row.developer),
     location: text(row.location),
     unit_type: unitType,
@@ -185,7 +183,6 @@ async function fetchPage(offset: number): Promise<InventoryPage> {
     "id",
     "project_id",
     "project_name",
-    "phase",
     "developer",
     "location",
     "unit_type",
