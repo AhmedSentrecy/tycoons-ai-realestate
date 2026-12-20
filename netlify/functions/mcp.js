@@ -7,7 +7,7 @@ import {
 } from "../../src/lib/inventory.ts";
 import { searchInventory } from "../../src/lib/propertySearch.ts";
 import { agentResultCount, recordAgentToolCall } from "../../src/lib/agentUsage.ts";
-import { paymentDetailsFor, projectExpertFor, withConfirmedPayment, withPaymentDetails } from "./_payment-details.js";
+import { paymentDetailsFor, projectExpertFor, withMonthlyDetails, withPaymentDetails } from "./_payment-details.js";
 
 const SITE_URL = "https://tycoons-inv.com";
 const WHATSAPP_NUMBER = "201110100025";
@@ -76,7 +76,7 @@ const TOOL_DEFINITIONS = [
     name: "get_property_details",
     title: "Get property details",
     description:
-      "Get the current public details for one Tycoons inventory unit using the stable unit_id returned by search_properties, including payment_details (confirmed_payment = the confirmed base plan and running offer of this very unit, which beats every other payment text, and then older offers and plans of the project are left out; otherwise live developer offer, project payment plan, reviewed updates) and the full project_expert card (payment plans, available units, rent ranges, yield on amount paid until handover, resale, developer facts) when available.",
+      "Get the current public details for one Tycoons inventory unit using the stable unit_id returned by search_properties, including payment_details.rough_monthly (quote spoken only when status is ok) and payment_details (confirmed_payment = the confirmed base plan and running offer of this very unit, which beats every other payment text, and then older offers and plans of the project are left out; otherwise live developer offer, project payment plan, reviewed updates) and the full project_expert card (payment plans, available units, rent ranges, yield on amount paid until handover, resale, developer facts) when available.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -384,7 +384,7 @@ async function getPropertyDetails(args) {
   const paymentDetails = await paymentDetailsFor(unit);
   const projectExpert = projectExpertFor(unit);
   return {
-    property: await withConfirmedPayment({
+    property: await withMonthlyDetails({
       ...publicUnit(unit, true),
       ...(paymentDetails ? { payment_details: paymentDetails } : {}),
       ...(projectExpert ? { project_expert: projectExpert } : {}),

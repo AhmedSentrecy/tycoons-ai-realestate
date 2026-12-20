@@ -113,8 +113,10 @@ export async function paymentDetailsFor(unit, now = Date.now()) {
  * The unit's confirmed payment from the one window, ready to say: the base plan, and the running offer named as an offer.
  * null when nothing is confirmed: the caller then keeps the older fields.
  */
-async function confirmedPaymentFor(unit) {
-  const win = windowText.windowLines(await windowFetch.fetchPaymentWindow(unit?.id));
+async function confirmedPaymentFor(unit, snapshot) {
+  const win = windowText.windowLines(snapshot?.payment_window
+    ? windowText.publicWindow(snapshot.payment_window)
+    : await windowFetch.fetchPaymentWindow(unit?.id));
   if (!win.base.length) return null;
   return {
     win,
@@ -142,8 +144,8 @@ async function confirmedPaymentFor(unit) {
  * as the newest payment_plan update: Sara's instalment check compares with that list, so she never works out an instalment this
  * plan does not support.
  */
-export async function withConfirmedPayment(entry, unit) {
-  const payment = unit ? await confirmedPaymentFor(unit) : null;
+export async function withConfirmedPayment(entry, unit, snapshot) {
+  const payment = unit ? await confirmedPaymentFor(unit, snapshot) : null;
   if (!payment) return entry;
   const { win, said } = payment;
   const { project_plan: plan, latest_updates: updates, current_offer: _offer, ...kept } = entry.payment_details || {};
@@ -163,6 +165,33 @@ export async function withConfirmedPayment(entry, unit) {
       ],
     },
   };
+}
+
+// Keep the estimate and confirmed terms on the same live snapshot.
+// Never expose the raw payment window, plan IDs or internal inputs.
+function roughMonthly(unit, raw, confirmed) {
+  const blocked = (reason) => ({ status: "no_estimate", reason, monthly_egp: null, spoken: null });
+  if (confirmed || raw?.reason === "confirmed_payment" || raw?.payment_window?.base?.length) {
+    return blocked("confirmed_payment");
+  }
+  if (!raw) return blocked("payment_unavailable");
+  const { status, reason, monthly_egp, spoken, inputs, payment_window: win } = raw;
+  if (status === "no_estimate" && typeof reason === "string" && /^[a-z_]{1,50}$/.test(reason)) {
+    return blocked(reason);
+  }
+  if (status !== "ok" || reason !== null || !Number.isSafeInteger(monthly_egp) || monthly_egp <= 0 ||
+      typeof spoken !== "string" || !spoken.trim() || win?.price_settled !== true ||
+      win.phase_unknown !== false || !Array.isArray(win.base)) return blocked("invalid_result");
+  if (inputs?.price !== unit.starting_price || inputs.installments !== unit.installments_text ||
+      (inputs.down_payment ?? "") !== unit.down_payment_text) return blocked("inventory_changed");
+  return { status, reason, monthly_egp, spoken };
+}
+
+export async function withMonthlyDetails(entry, unit) {
+  const snapshot = await windowFetch.fetchMonthlySnapshot(unit.id);
+  const result = await withConfirmedPayment(entry, unit, snapshot);
+  const rough_monthly = roughMonthly(unit, snapshot, result.payment_details?.confirmed_payment);
+  return { ...result, payment_details: { ...result.payment_details, rough_monthly } };
 }
 
 /** Full expert card for one unit's project, or null when the project has no reviewed card. */
