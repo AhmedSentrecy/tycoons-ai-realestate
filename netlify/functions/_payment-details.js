@@ -227,7 +227,10 @@ export async function withPaymentDetails(entries, unitsById, criteria) {
     if (!byProject.has(key)) byProject.set(key, paymentDetailsFor(unit));
   }
   const resolved = new Map();
-  await Promise.all([...byProject.entries()].map(async ([key, promise]) => resolved.set(key, await promise)));
+  const [snapshots] = await Promise.all([
+    windowFetch.fetchMonthlySnapshots(entries.map((entry) => unitsById.get(entry.unit_id)?.id)),
+    ...[...byProject.entries()].map(async ([key, promise]) => resolved.set(key, await promise)),
+  ]);
   const results = await Promise.all(entries.map(async (entry) => {
     const unit = unitsById.get(entry.unit_id);
     const details = unit ? resolved.get(unit.project_id || unit.project_slug || unit.project_name) : null;
@@ -238,7 +241,7 @@ export async function withPaymentDetails(entries, unitsById, criteria) {
       ...(expert ? { project_expert: expert } : {}),
     };
     if (!unit) return enriched;
-    const snapshot = await windowFetch.fetchMonthlySnapshot(unit.id);
+    const snapshot = snapshots.get(String(unit.id).trim()) ?? null;
     if (staleReason(unit, snapshot)) return null;
     const payment = await confirmedPaymentFor(unit, snapshot);
     if (!payment) return enriched;

@@ -30,17 +30,18 @@ globalThis.fetch = async (input, init = {}) => {
       .map(row => Object.fromEntries(columns.map(c => [c, row[c]]))));
   }
   if (pathname === "/rest/v1/projects" || pathname === "/rest/v1/wa_project_updates") return Response.json([]);
-  if (pathname === "/rest/v1/rpc/unit_payment_now" || pathname === "/rest/v1/rpc/unit_rough_monthly") {
-    const { p_unit } = JSON.parse(init.body);
-    requests.push(p_unit);
-    const row = rows.find(r => r.id === p_unit);
-    const snapshot = {
-      status: "no_estimate", reason: "confirmed_payment", inputs: { price: row.starting_price },
+  if (/^\/rest\/v1\/rpc\/(unit_payment_now|units?_rough_monthly)$/.test(pathname)) {
+    const { p_unit, p_units } = JSON.parse(init.body);
+    requests.push(...(p_units ?? [p_unit]));
+    const snapshotOf = id => ({
+      status: "no_estimate", reason: "confirmed_payment", inputs: { price: rows.find(r => r.id === id).starting_price },
       payment_window: {
         price_settled: true, phase_unknown: false, offers: [],
-        base: [{ method: "installments", spoken: row.phase + " only", years: 8, down_payment_pct: 5 }],
+        base: [{ method: "installments", spoken: rows.find(r => r.id === id).phase + " only", years: 8, down_payment_pct: 5 }],
       },
-    };
+    });
+    if (p_units) return Response.json(Object.fromEntries(p_units.map(id => [id, snapshotOf(id)])));
+    const snapshot = snapshotOf(p_unit);
     return Response.json(pathname.endsWith("unit_payment_now") ? snapshot.payment_window : snapshot);
   }
   unexpected.push(pathname);
