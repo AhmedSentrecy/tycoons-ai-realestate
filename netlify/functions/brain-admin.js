@@ -15,9 +15,23 @@ export default async function brainAdmin(request) {
     const args = await request.json();
     switch (args.action) {
       case "dashboard":
-        return reply(Object.assign({}, ...await Promise.all(["rules","releases","live"].map(a => rpc(a)))));
+        return reply(Object.assign({}, await rpc("lessons", { hash }), ...await Promise.all(["rules","releases","live"].map(a => rpc(a)))));
+      case "simulation": {
+        if (!Number.isSafeInteger(args.release) || typeof args.passed !== "boolean" ||
+            !/^[a-f0-9]{64}$/.test(args.releaseHash) ||
+            !["ai-sim","sim_call"].includes(args.source) ||
+            (args.source === "ai-sim" && args.messages !== 30) ||
+            typeof args.link !== "string" || !URL.canParse(args.link) ||
+            !args.link.startsWith("https://") || args.link.length > 2000) return reply({}, 400);
+        const { release, releaseHash, source, passed, link, messages } = args;
+        return reply(await rpc("simulation", { hash, release, releaseHash, source, passed, link, messages }));
+      }
+      case "preview":
       case "lesson": {
         const draft = await proposal(args);
+        if (args.action === "preview") return reply(draft);
+        if (args.confirm !== true || args.proposed !== draft.proposed ||
+            JSON.stringify(args.conflicts) !== JSON.stringify(draft.conflicts)) return reply({}, 409);
         return reply({ ...draft, ...await rpc("draft", { ...draft, nonce: randomUUID(), kind: "dashboard" }) });
       }
       case "publish":

@@ -945,7 +945,7 @@ function headers(protocolVersion = LATEST_PROTOCOL_VERSION, origin = null) {
     "X-Robots-Tag": "noindex, nofollow",
     "MCP-Protocol-Version": protocolVersion,
     ...(origin
-      ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept, MCP-Protocol-Version, MCP-Session-Id" }
+      ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, MCP-Protocol-Version, MCP-Session-Id" }
       : {}),
   };
 }
@@ -1019,7 +1019,9 @@ export default async function adminMcp(request, context) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: headers(undefined, corsOrigin) });
 
   const key = context?.params?.key || new URL(request.url).pathname.split("/").filter(Boolean).pop();
-  const brain = ownerKey(key);
+  const header = request.headers.get("authorization");
+  const bearer = /^Bearer ([^ ]+)$/i.exec(header || "")?.[1];
+  const brain = key === "brain" ? ownerKey(bearer) : !header && ownerKey(key);
   if (!brain && !(await linkIsLive(key))) return new Response(JSON.stringify({ error: "not_found" }), { status: 404, headers: headers(undefined, corsOrigin) });
   if (request.method !== "POST") {
     return new Response(JSON.stringify(jsonRpcError(null, -32600, "Only POST is supported")), { status: 405, headers: { ...headers(undefined, corsOrigin), Allow: "POST, OPTIONS" } });

@@ -19,28 +19,40 @@ global.fetch = async (url, options) => {
   if (action === "rules") return Response.json({ rules: [
     { code: "shared.20", alias: "ش20", channel: "shared", readers: ["call"], status: "draft", text_ar: "اعرض السعر النهائي" },
   ] });
+  if (action === "lessons") return Response.json({ lessons: [] });
+  if (action === "simulation") return Response.json({ saved:true });
   if (action === "draft") return Response.json({ saved: true });
   if (action === "live") return Response.json({ live: [] });
   if (action === "releases") return Response.json({ releases: [] });
   throw Error("Unexpected action");
 };
-async function api(token, action) {
-  return (await admin(new Request("https://example.org/", { method: "POST", headers: { "x-admin-token": token }, body: JSON.stringify({ action }) }))).status;
+async function api(token, action, payload={}) {
+  return (await admin(new Request("https://example.org/", { method: "POST", headers: { "x-admin-token": token }, body: JSON.stringify({ action,...payload }) }))).status;
 }
-for (const action of ["dashboard","lesson","publish","rollback","unknown"]) {
+for (const action of ["dashboard","preview","simulation","lesson","publish","rollback","unknown"]) {
   for (const token of [editor, link, brain, ""]) assert.equal(await api(token,action),403);
 }
 assert.ok(actions.every(a => a === "owner"));
 assert.equal(await api(owner,"dashboard"),200);
 assert.equal(await api(owner,"publish"),400);
-async function call(token, name, args = {}) {
+const report = { release: 1, releaseHash: key(), source:"ai-sim", link:"https://example.org/report", passed:true, messages:30 };
+assert.equal(await api(owner,"simulation",report),200);
+for (const invalid of [{messages:29},{source:"other"},{passed:"true"},{releaseHash:"bad"},{link:"file:///tmp"}])
+  assert.equal(await api(owner,"simulation",{...report,...invalid}),400);
+assert.equal(await api(owner,"preview",{text:"درس",channel:"call"}),200);
+assert.equal(actions.includes("draft"),false);
+assert.equal(await api(owner,"lesson",{text:"درس",channel:"call"}),409);
+async function call(token, name, args = {}, authorization) {
   const req = new Request("https://example.org/mcp/admin/" + token, {
-    method: "POST", headers: { "Content-Type": "application/json" },
+    method: "POST", headers: { "Content-Type": "application/json", ...(authorization ? {authorization} : {}) },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: name ? "tools/call" : "tools/list", params: { name, arguments: args } }),
   });
   return (await (await adminMcp(req)).json()).result;
 }
 const names = (await call(brain)).tools.map(t => t.name);
+assert.deepEqual((await call("brain",null,{},"Bearer "+brain)).tools.map(t=>t.name),names);
+assert.equal(await call("brain",null,{},"Bearer "+link),undefined);
+assert.equal((await call("brain","simulation",report,"Bearer "+brain)).isError,true);
 assert.deepEqual(names, ["brain_rules_list","brain_rule_get","brain_releases_list","brain_live_status","brain_lesson_add","brain_rule_propose"]);
 assert.ok(!(await call(link)).tools.some(t => t.name.startsWith("brain_")));
 for (const name of names) assert.equal((await call(link,name)).isError,true);
