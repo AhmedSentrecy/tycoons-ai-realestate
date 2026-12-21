@@ -149,6 +149,26 @@ try {
   assert.deepEqual(unconfirmed.payment_details.rough_monthly, expected);
   console.log("MCP: price mismatch blocked, cash-first and stale payment checks passed");
 
+  // Search must agree with details. A missing installment deposit must never
+  // fall back to the cash amount, regardless of the order in the window.
+  for (const expectedDeposit of [deposit, undefined]) {
+    const plan = { ...installment, first_payment_spoken: expectedDeposit };
+    for (const base of [[cash, plan], [plan, cash]]) {
+      await db.query("update public.units set win = $1::jsonb where id = $2",
+        [JSON.stringify({ ...empty, base }), illume.id]);
+      const { results } = await tool("search_properties", { query: "Illume Residence studio", limit: 5 });
+      const match = results.find(row => row.unit_id === inventoryUnitId(illume));
+      assert.ok(match, "the mixed-plan unit must remain searchable");
+      for (const payment of [match.payment_details, await details(illume)]) {
+        assert.equal(payment.confirmed_payment.first_payment_amount, expectedDeposit);
+        assert.equal(payment.latest_updates[0].down_payment, "5%");
+        assert.equal(payment.latest_updates[0].installments, "10 years");
+        assert.deepEqual(payment.rough_monthly, blocked("confirmed_payment"));
+      }
+    }
+  }
+  console.log("Search and details: both plan orders passed with and without an installment deposit");
+
   // Exercise the actual concurrent search, including both AbortSignal timeouts.
   slowId = single.id;
   let timer;
