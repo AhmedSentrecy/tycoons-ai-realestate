@@ -77,10 +77,10 @@ for (const [query, confirmedYears, delta] of [
       starting_price: 1000000 + i, down_payment_text: "5%", installments_text: "8 years",
     }));
     t.mock.method(globalThis, "fetch", async url => Response.json(String(url).includes("/units?") ? rows : []));
-    t.mock.method(windowFetch, "fetchMonthlySnapshot", async (id: string) => ({
+    t.mock.method(windowFetch, "fetchMonthlySnapshots", async (ids: string[]) => new Map(ids.map(id => [id, {
       inputs: { price: rows[Number(id)].starting_price },
       payment_window: { base: [{ method: "installments", down_payment_pct: 5, years: confirmedYears, spoken: "Confirmed" }] },
-    }));
+    }])));
     const baseline = searchInventory(await loadInventory(true), query);
     const response = await mcp(new Request("https://tycoons-inv.com/mcp", {
       method: "POST",
@@ -103,10 +103,12 @@ test("a confirmed plan follows the current price, even within the inventory cach
   const row = { id: "1", project_name: "D2N", unit_type: "Office", starting_price: 1000000 };
   t.mock.method(globalThis, "fetch", async url => Response.json(String(url).includes("/units?") ? [row] : []));
   let price = row.starting_price;
-  t.mock.method(windowFetch, "fetchMonthlySnapshot", async () => ({
+  const live = () => ({
     inputs: { price }, reason: "confirmed_payment",
     payment_window: { base: [{ method: "installments", spoken: "confirmed terms" }] },
-  }));
+  });
+  t.mock.method(windowFetch, "fetchMonthlySnapshot", async () => live());
+  t.mock.method(windowFetch, "fetchMonthlySnapshots", async (ids: string[]) => new Map(ids.map(id => [id, live()])));
   await loadInventory(true);
   async function call(name: string, args: object) {
     const response = await mcp(new Request("https://offline.invalid/mcp", {
@@ -135,4 +137,36 @@ test("a confirmed plan follows the current price, even within the inventory cach
   assert.equal(filtered.exact_count + filtered.alternative_count, 0);
   price = row.starting_price;
   assert.deepEqual(await details(), before);
+});
+
+test("one search asks the database once for all its units", async t => {
+  const id = (n: number) => `${String(n).repeat(8)}-1111-4111-8111-111111111111`;
+  const ids = [id(1), id(2), id(3)];
+  const before = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "offline-test";
+  t.after(() => { if (before === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = before; });
+  t.mock.method(console, "warn", () => {});
+  const calls: string[] = [];
+  const api = (many: () => Response) => async (url: string, init: { body: string }) => {
+    const rpc = String(url).split("/rpc/")[1];
+    calls.push(rpc);
+    return rpc === "units_rough_monthly" ? many() : Response.json({ unit: JSON.parse(init.body).p_unit });
+  };
+
+  const all = () => Response.json(Object.fromEntries(ids.map(unit => [unit, { unit }])));
+  const found = await windowFetch.fetchMonthlySnapshots([...ids, ids[0], "", undefined, "x' or 1=1"], api(all) as never);
+  assert.deepEqual([...found], ids.map(unit => [unit, { unit }]));
+  assert.deepEqual(calls, ["units_rough_monthly"]);
+
+  // Before the function exists in the database, units are asked one by one, with the same answer.
+  calls.length = 0;
+  const single = await windowFetch.fetchMonthlySnapshots(ids, api(() => new Response("", { status: 404 })) as never);
+  assert.deepEqual(new Map([...single].sort()), found);
+  assert.deepEqual(calls.sort(), ["unit_rough_monthly", "unit_rough_monthly", "unit_rough_monthly", "units_rough_monthly"]);
+
+  // A busy database is asked once more, never once per unit.
+  calls.length = 0;
+  const busy = await windowFetch.fetchMonthlySnapshots(ids, api(() => new Response("", { status: 503 })) as never);
+  assert.equal(busy.size, 0);
+  assert.deepEqual(calls, ["units_rough_monthly", "units_rough_monthly"]);
 });
