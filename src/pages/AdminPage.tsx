@@ -21,6 +21,7 @@ import WhatsAppInboxTab, { WhatsAppGroupsPanel } from "../components/admin/Whats
 import ProjectGatePanel from "../components/admin/ProjectGatePanel";
 import ProjectUpdatesTab from "../components/admin/ProjectUpdatesTab";
 import SalesFactsTab from "../components/admin/SalesFactsTab";
+import BrainTab from "../components/admin/BrainTab";
 import { AdminMcpTab } from "../components/admin/AdminMcpTab";
 import { PhaseLinksTab } from "../components/admin/PhaseLinksTab";
 import ExpertCardsTab from "../components/admin/ExpertCardsTab";
@@ -234,7 +235,7 @@ function LoginScreen({ onLogin }: { onLogin: (token: string, user: AdminUser) =>
   );
 }
 
-type Tab = "projects" | "media" | "units" | "developers" | "launches" | "articles" | "faq" | "approvals" | "users" | "agents" | "whatsapp" | "wainbox" | "waupdates" | "salesfacts" | "expertcards" | "developerinfo" | "adminmcp" | "phaselinks" | "wagate" | "wagroups" | "waapi";
+type Tab = "brain" | "projects" | "media" | "units" | "developers" | "launches" | "articles" | "faq" | "approvals" | "users" | "agents" | "whatsapp" | "wainbox" | "waupdates" | "salesfacts" | "expertcards" | "developerinfo" | "adminmcp" | "phaselinks" | "wagate" | "wagroups" | "waapi";
 
 /**
  * The admin tabs in 4 groups, so related pages sit next to each other and the bar never needs a
@@ -246,7 +247,8 @@ const NAV_GROUPS: { label: string; tabs: { tab: Tab; label: string; hint?: strin
     { tab: "projects", label: "المشاريع" },
     { tab: "developerinfo", label: "معلومات المطور", hint: "مرة واحدة لكل مطور: التأسيس والإدارة والمبيعات والتسليمات" },
     { tab: "expertcards", label: "تفاصيل المشروع", hint: "ثابتة لكل مشروع: السداد وسعر المتر والإيجار والعائد" },
-    { tab: "salesfacts", label: "Offers and news", hint: "عروض وأخبار ليها ميعاد وبتخلص" },
+    { tab: "salesfacts", label: "معلومات البيع", hint: "عروض وأخبار ليها ميعاد وبتخلص" },
+    { tab: "brain", label: "العقل", ownerOnly: true },
     { tab: "launches", label: "أحدث العروض والطروحات" },
     { tab: "faq", label: "أسئلة المشاريع" },
   ] },
@@ -276,8 +278,8 @@ const NAV_GROUPS: { label: string; tabs: { tab: Tab; label: string; hint?: strin
   ] },
 ];
 
-function AdminNav({ tab, setTab, isOwner, pendingTotal }: { tab: Tab; setTab: (tab: Tab) => void; isOwner: boolean; pendingTotal: number }) {
-  const groups = NAV_GROUPS.map((group) => ({ ...group, tabs: group.tabs.filter((item) => isOwner || !item.ownerOnly) }));
+function AdminNav({ siteSession, tab, setTab, isOwner, pendingTotal }: { siteSession: boolean; tab: Tab; setTab: (tab: Tab) => void; isOwner: boolean; pendingTotal: number }) {
+  const groups = NAV_GROUPS.map((group) => ({ ...group, tabs: group.tabs.filter((item) => (isOwner || !item.ownerOnly) && (item.tab !== "brain" || siteSession)) }));
   const active = groups.find((group) => group.tabs.some((item) => item.tab === tab)) ?? groups[0];
   const badge = (item: Tab) => (item === "approvals" && isOwner && pendingTotal > 0 ? pendingTotal : 0);
   return (
@@ -486,7 +488,7 @@ function Dashboard({ token, user, onSignOut }: { token: string; user: AdminUser;
               خروج
             </button>
           </div>
-          <AdminNav tab={tab} setTab={setTab} isOwner={isOwner} pendingTotal={pendingTotal} />
+          <AdminNav siteSession={/^[a-f0-9]{64}$/.test(token)} tab={tab} setTab={setTab} isOwner={isOwner} pendingTotal={pendingTotal} />
           {isOwner && <AutomationStatusBar state={automation} onOpen={() => setTab("waapi")} />}
         </header>
 
@@ -554,6 +556,7 @@ function Dashboard({ token, user, onSignOut }: { token: string; user: AdminUser;
           {tab === "expertcards" && <ExpertCardsTab />}
           {tab === "developerinfo" && <DeveloperInfoTab />}
           {tab === "salesfacts" && <SalesFactsTab projects={projects} />}
+          {tab === "brain" && isOwner && <BrainTab />}
           {tab === "adminmcp" && isOwner && <AdminMcpTab />}
           {tab === "phaselinks" && <PhaseLinksTab />}
           {tab === "launches" && <HomepageLaunchesTab projects={projects} />}
