@@ -354,11 +354,11 @@ async function searchProperties(args) {
   const { installmentsYearsMin, downPaymentMax, downPaymentCashMax } = result.criteria;
   const checked = [installmentsYearsMin, downPaymentMax, downPaymentCashMax].some(v => v != null);
   const withPayments = await withPaymentDetails(matches, byId, result.criteria);
-  let exactDelta = 0;
+  // Account for both relabelled and withheld rows on the returned page.
+  const exactDelta = withPayments.filter(row => row.match === "exact").length
+    - matches.filter(row => row.match === "exact").length;
+  const alternativeDelta = withPayments.length - matches.length - exactDelta;
   if (checked) {
-    // Adjust inventory totals only for labels changed on the returned rows.
-    exactDelta = withPayments.filter(row => row.match === "exact").length
-      - matches.filter(row => row.match === "exact").length;
     withPayments.sort((a, b) => Number(b.match === "exact") - Number(a.match === "exact"));
   }
 
@@ -366,7 +366,7 @@ async function searchProperties(args) {
     query,
     interpreted: result.interpreted,
     exact_count: Math.max(0, result.totalExact + exactDelta),
-    alternative_count: Math.max(0, result.totalAlternatives - exactDelta),
+    alternative_count: Math.max(0, result.totalAlternatives + alternativeDelta),
     ...(checked ? { payment_note: "Payment labels were verified on the returned results only." } : {}),
     returned_count: withPayments.length,
     results: withPayments,
@@ -403,12 +403,20 @@ async function getPropertyDetails(args) {
 
   const paymentDetails = await paymentDetailsFor(unit);
   const projectExpert = projectExpertFor(unit);
+  const property = await withMonthlyDetails({
+    ...publicUnit(unit, true),
+    ...(paymentDetails ? { payment_details: paymentDetails } : {}),
+    ...(projectExpert ? { project_expert: projectExpert } : {}),
+  }, unit);
+  const reason = property.payment_details.rough_monthly.reason;
+  if (reason === "inventory_changed" || reason === "unit_unavailable") {
+    return {
+      property: { unit_id: id, payment_details: { rough_monthly: property.payment_details.rough_monthly } },
+      notice: "This listing changed or is unavailable. Do not quote it. Run search_properties again after inventory refresh.",
+    };
+  }
   return {
-    property: await withMonthlyDetails({
-      ...publicUnit(unit, true),
-      ...(paymentDetails ? { payment_details: paymentDetails } : {}),
-      ...(projectExpert ? { project_expert: projectExpert } : {}),
-    }, unit),
+    property,
     notice:
       "This is the latest public inventory record. Reconfirm availability and all commercial terms before making a decision.",
   };
