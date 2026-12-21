@@ -1,4 +1,11 @@
-import { captionKey, dhash, similar, textKey } from "./near.ts";
+import {
+  captionKey,
+  crossGroupText,
+  dhash,
+  sameCaption,
+  similar,
+  textKey,
+} from "./near.ts";
 import { fingerprint, sameDetails } from "./photo.ts";
 import jpeg from "npm:jpeg-js@0.4.4";
 
@@ -78,4 +85,76 @@ Deno.test("a moved marker survives an identical coarse hash", () => {
   assert(!!a && !!b && similar(a.hash, b.hash));
   assert(!sameDetails(a, b));
   assert(!sameDetails(a, null));
+});
+
+Deno.test("short or unnamed text only matches within the sender group", () => {
+  const catalog = [{ name: "Noll" }, { name: "June" }];
+  for (
+    const message of [
+      "New Year offer 15% discount",
+      "Noll 15% discount",
+      "New Year offer 15% discount with delivery in June and a payment plan",
+      "Knoll has a discount on every apartment this week",
+    ]
+  ) {
+    assert(!crossGroupText(textKey(message), catalog));
+  }
+  assert(!crossGroupText(textKey(offer), []));
+  assert(crossGroupText(textKey(offer), catalog));
+  assert(!crossGroupText("noll " + "a".repeat(34), catalog));
+  assert(crossGroupText("noll " + "a".repeat(35), catalog));
+});
+
+Deno.test("same SHA ignores contact-only edits including multi-line footers", () => {
+  const a = offer + "\nAhmed Ali\n01012345678\n01112345678";
+  const b = "🔥 " + offer +
+    "\nFor more info\nOmar Adel\nWhatsApp: https://wa.me/201212345678";
+  assert(sameCaption(a, b, true));
+  assert(!sameCaption(a, b, false));
+  assert(sameCaption("", "📞 Contact me: 01012345678", true));
+  assert(
+    sameCaption(offer + "  📞 ٠١٠١٢٣٤٥٦٧٨", offer + "  01212345678", true),
+  );
+});
+
+Deno.test("identical bytes cannot override a different fact or project", () => {
+  const base = offer + " 1/12/2027\nContact me: 01012345678";
+  for (
+    const [a, b] of [
+      ["12345678901", "12345678902"],
+      ["125", "126"],
+      ["10%", "11%"],
+      ["2028", "2029"],
+      ["1/12", "11/2"],
+      ["Noll", "Nile"],
+    ]
+  ) {
+    assert(!sameCaption(base, base.replace(a, b), true));
+  }
+  assert(
+    !sameCaption("Project A\n01012345678", "Project B\n01212345678", true),
+  );
+  assert(!sameCaption("Price: 201012345678", "Price: 201012345679", true));
+});
+Deno.test("common project words need the catalog location", () => {
+  const projects = [{ name: "June", location: "North Coast, Egypt" }];
+  assert(
+    !crossGroupText(
+      textKey("Delivery in June with a 15% discount for cash buyers"),
+      projects,
+    ),
+  );
+  assert(
+    crossGroupText(
+      textKey("June North Coast with a 15% discount for cash buyers"),
+      projects,
+    ),
+  );
+  assert(
+    !sameCaption(
+      "15%\nMina City\n01012345678",
+      "15%\nMina Hills\n01012345678",
+      true,
+    ),
+  );
 });
