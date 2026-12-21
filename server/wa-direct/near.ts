@@ -8,8 +8,18 @@ const contact =
   /^(?:contact(?: me| us)?|for (?:more )?(?:info(?:rmation)?|details)|call(?: me)?|mobile|whatsapp|للتواصل|للاستفسار|لمزيد من المعلومات)(?=$|[\s:-])[:\s-]*/iu;
 // Only infer an unlabelled signature with a familiar given name next to
 // a phone at the end. An arbitrary two-word line may be the project.
-const name =
-  /^(?:ahmed|moham[ea]d|mahmoud|omar|ali|youssef|kareem|dina|sara|radwa|alyaa|أحمد|احمد|محمد|محمود|عمر|علي|يوسف|كريم|سارة)(?: +\p{L}+){1,2}$/u;
+const givenName =
+  /^(?:ahmed|moham[ea]d|mahmoud|omar|ali|youssef|kareem|dina|sara|radwa|alyaa|alaa|hossam|bass[ae]m|bassm|yasmin|gawhara|shady|mina|fouad|thana|nahla|hajer|salma|zaki|أحمد|احمد|محمد|محمود|عمر|علي|يوسف|كريم|سارة)$/u;
+
+function signature(value: string, allowSingle = false) {
+  if (
+    /\b(?:city|residence|tower|towers|mall|park|gardens|heights|bay|hills|project|villa|price|delivery)\b|مشروع|سعر|تسليم/u
+      .test(value)
+  ) return false;
+  const [first, ...last] = value.split(" ");
+  return givenName.test(first) && (allowSingle || last.length > 0) &&
+    last.length <= 2 && last.every((part) => /^\p{L}+$/u.test(part));
+}
 
 export function textKey(body: string): string {
   const lines = digits(body).toLowerCase()
@@ -40,8 +50,8 @@ export function textKey(body: string): string {
       return " ";
     }).replace(/\s+/g, " ").trim();
     if (i === lines.length - 1 && rest !== clean.trim() && result.length) {
-      if (!rest && result.length > 1 && name.test(result.at(-1)!)) result.pop();
-      if (name.test(rest)) continue;
+      if (!rest && result.length > 1 && signature(result.at(-1)!)) result.pop();
+      if (signature(rest)) continue;
     }
     if (
       labelled && /^(?:\+?\d[ -]?){7,15}$/.test(rest) &&
@@ -54,8 +64,90 @@ export function textKey(body: string): string {
   ) ?? []).join(" ");
 }
 
-// Even telephone-like numbers in captions must agree. Also preserve changed
-// project names and other caption facts on identical files.
+// A catalog miss (including an unavailable catalog) must stay in the group.
+// Common words that double as brand names need more context than one token.
+const ambiguous = new Set([
+  "ever",
+  "june",
+  "red",
+  "signature",
+  "belong",
+  "blanks",
+  "mindset",
+  "notion",
+  "scenario",
+  "scenes",
+  "salt",
+  "nest",
+  "rivers",
+  "terraces",
+  "triangle",
+  "stride",
+]);
+
+export function crossGroupText(
+  key: string,
+  projects: { name?: unknown; location?: unknown }[],
+) {
+  if (key.length < 40) return false;
+  const padded = " " + key + " ";
+  return projects.some(({ name, location }) => {
+    if (typeof name !== "string") return false;
+    const project = textKey(name);
+    if (!/\p{L}/u.test(project) || !padded.includes(" " + project + " ")) {
+      return false;
+    }
+    if (!ambiguous.has(project)) return true;
+    // "June" can be a date, while "June North Coast" names the project.
+    return typeof location === "string" && location.split(",").some((part) => {
+      const area = textKey(part);
+      return area.length >= 3 &&
+        padded.includes(" " + project + " " + area + " ");
+    });
+  });
+}
+
+// Only relax contact matching for the same SHA. Keep non-contact URLs and
+// their numbers, and never treat arbitrary trailing words as a signature.
+function fileCaption(body: string) {
+  const lines = digits(body).toLowerCase()
+    .replace(/(?:https?:\/\/)?wa\.me\/\+?\d+\S*/g, " whatsapp ")
+    .replace(
+      /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200b-\u200f\ufe0f\u20e3*_~|]/gu,
+      " ",
+    )
+    .split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  let footer = false;
+  while (lines.length) {
+    const last = lines.at(-1)!;
+    const stripped = last.replace(/what['’]?s\s*app/gi, "whatsapp")
+      .replace(contact, "").replace(contact, "").trim();
+    const rest = stripped.replace(mobile, " ").replace(/\s+/g, " ").trim();
+    if (!rest) {
+      footer = true;
+      lines.pop();
+      continue;
+    }
+    const labelled = contact.test(last);
+    if ((footer || rest !== stripped || labelled) && signature(rest, true)) {
+      lines.pop();
+    }
+    break;
+  }
+  const content = lines.join("\n");
+  return JSON.stringify([
+    textKey(content),
+    content.match(/(?:https?:\/\/|www\.)\S+/g),
+  ]);
+}
+
+export function sameCaption(a: string, b: string, exact: boolean) {
+  return exact
+    ? fileCaption(a) === fileCaption(b)
+    : captionKey(a) === captionKey(b);
+}
+
+// Recompressed images still require every caption number to agree.
 export function captionKey(body: string) {
   return JSON.stringify([textKey(body), digits(body).match(/\d+/g)]);
 }
