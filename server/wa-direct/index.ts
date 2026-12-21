@@ -11,7 +11,7 @@
 //      wa-inbox copies to «تحديثات المشاريع»; nothing is published from here
 // Every message that passed the filter is logged in public.wa_message_log.
 // Reading cost (13 Dec 2026, after November's credit was spent in six days):
-//   - a text already read in another group in the last 7 days, or the very same file, is not read again;
+//   - wa_near_duplicate_skip defaults on: compare completed texts and photos across groups for 14 days;
 //   - reading stops for the day at the daily cap (setting wa_reader_daily_cap, US dollars, shared with the research
 //     in wa-inbox). A message that arrives after that waits (status "waiting_budget") and is read by the "drain"
 //     action (pg_cron) once there is room again, launches and offers first; after 3 days it is given up;
@@ -25,6 +25,8 @@
 // Secrets: ANTHROPIC_API_KEY (Edge Function secret). Settings: wa_inbox_key, wa_waha_base_url, wa_waha_key.
 // Deploy with verify_jwt = false (WAHA cannot send a Supabase JWT; the ?key= check protects it).
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { textKey, captionKey, similar } from "./near.ts";
+import { fingerprint, sameDetails, type Photo } from "./photo.ts";
 import * as XLSX from "npm:xlsx@0.18.5";
 import { SYSTEM_PROMPT, UNITS_SCHEMA, knownProjectsText } from "./prompt.ts";
 import { contentKey, firstModel, isHotMessage, mayReadNow, needsSecondRead, LIGHT_MODEL, STRONG_MODEL, type ReaderMode } from "./rules.ts";
@@ -70,7 +72,7 @@ async function settings() {
   if (settingsCache) return settingsCache;
   const { data, error } = await db.from("media_admin_settings").select("key,value").in("key", ["wa_inbox_key", "wa_waha_base_url", "wa_waha_key", "anthropic_api_key", "wa_research_mode", "wa_intensive_until", "wa_command_mcp_key", "wa_command_owner"]);
   if (error) throw new Error("settings_unavailable");
-  settingsCache = Object.fromEntries((data ?? []).map((row) => [row.key, text(row.value)]));
+  settingsCache = Object.fromEntries((data ?? []).map((row) => [String(row.key), text(row.value)] as const));
   return settingsCache;
 }
 
@@ -531,6 +533,51 @@ async function repeatOf(key: string, logId: number | null): Promise<number | nul
   return twin ? Number(twin.id) : null;
 }
 
+const COMPLETED = READ_STATUSES.filter(s => s !== "waiting_budget" && s !== "reading");
+
+// Never send WAHA credentials to storage. Missing originals mean read normally.
+async function confirmPhoto(photo: Photo, id: number, url: string) {
+  const archive = SUPABASE_URL + "/storage/v1/object/public/property-images/wa-archive/" + id + ".";
+  if (!url.startsWith(archive) || !/^(jpeg|jpg|png)$/.test(url.slice(archive.length))) return false;
+  try {
+    const res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(4000) });
+    if (!res.ok || Number(res.headers.get("content-length")) > 5_000_000) return false;
+    return sameDetails(photo, fingerprint(new Uint8Array(await res.arrayBuffer())));
+  } catch { return false; }
+}
+
+// Existing bodies work immediately. Images retain SHA as a prefix, with an
+// optional dHash suffix. Only fetch captions for visually matching candidates.
+async function nearRepeat(m: Incoming, key: string, enabled: boolean, photo: Photo = null) {
+  const image = m.kind === "image";
+  const normalized = image ? captionKey(m.body) : textKey(m.body);
+  if (!normalized || m.body.length >= 4000) return null;
+  const since = new Date(Date.now() - (enabled ? 14 : REPEAT_DAYS) * 86_400_000).toISOString();
+  let after = 0;
+  for (;;) {
+    let query = db.from("wa_message_log").select(image ? "id,content_key" : "id,body")
+      .eq("kind", m.kind).in("status", COMPLETED).gte("created_at", since).gt("id", after);
+    if (!enabled || (image && !photo)) query = image ? query.like("content_key", key + "%") : query.eq("content_key", key);
+    const { data, error } = await query.order("id").limit(500);
+    if (error || !data?.length) return null;
+    for (const row of data as Json[]) {
+      after = Number(row.id);
+      if (after === m.logId) continue;
+      if (!image) {
+        const body = text(row.body);
+        if (body.length < 4000 && textKey(body) === normalized) return after;
+        continue;
+      }
+      const [sha, prior] = text(row.content_key).split(":");
+      if (sha !== key && !(enabled && photo && prior && similar(photo.hash, prior))) continue;
+      const { data: candidate } = await db.from("wa_message_log").select("body,media_temp_url").eq("id", after).maybeSingle();
+      if (!candidate || text(candidate.body).length >= 4000 || captionKey(text(candidate.body)) !== normalized) continue;
+      if (sha === key || await confirmPhoto(photo, after, text(candidate.media_temp_url))) return after;
+    }
+    if (data.length < 500) return null;
+  }
+}
+
 /**
  * Reads one logged message and hands its units to wa-inbox. Stops early, at no cost, when the content is a repeat or
  * when the day's Claude cap is spent (then the message waits for the drain).
@@ -542,11 +589,13 @@ async function readMessage(m: Incoming) {
   if (kind === "image" && await freshSetting("wa_read_images") === "off") return await logUpdate(logId, { status: "kind_off" });
   if (kind === "sheet" && await freshSetting("wa_read_sheets") === "off") return await logUpdate(logId, { status: "kind_off" });
   // 1. The same text announcement in another group: read once.
-  const textKey = kind === "text" ? contentKey(body) : "";
-  if (textKey) {
-    const key = await sha256(textKey);
-    const twin = await repeatOf(key, logId);
-    await logUpdate(logId, { content_key: key });
+  const developer = !SITE_GROUP.test(m.groupName);
+  const near = developer && (kind === "text" || kind === "image") && await freshSetting("wa_near_duplicate_skip") !== "off";
+  if (developer && kind === "text") {
+    const legacy = contentKey(body);
+    const key = legacy ? await sha256(legacy) : "";
+    const twin = near || key ? await nearRepeat(m, key, near) : null;
+    if (key) await logUpdate(logId, { content_key: key });
     if (twin) return await logUpdate(logId, { status: "duplicate_content", error: `same text as message ${twin}` });
   }
   // 2. The day's cap. Launches, offers and price changes are read first and may use the reserved part.
@@ -562,7 +611,7 @@ async function readMessage(m: Incoming) {
   if (kind === "sheet" && m.mediaUrl) {
     seenKey = sheetKey(m.fileName);
     const { data: seen } = await db.from("wa_sheet_seen").select("last_processed").eq("group_id", m.groupId).eq("file_key", seenKey).maybeSingle();
-    if (seen && Date.now() - new Date(seen.last_processed).getTime() < SHEET_REPEAT_DAYS * 86_400_000) {
+    if (developer && seen && Date.now() - new Date(seen.last_processed).getTime() < SHEET_REPEAT_DAYS * 86_400_000) {
       return await logUpdate(logId, { status: "duplicate_sheet", error: `same sheet (${seenKey}) already read on ${seen.last_processed}` });
     }
   }
@@ -570,8 +619,9 @@ async function readMessage(m: Incoming) {
     bytes = await downloadMedia(m.mediaUrl);
     // 3. The very same file (a forward to another group): read once. Never matched by caption or file name.
     const key = await sha256(bytes);
-    const twin = await repeatOf(key, logId);
-    await logUpdate(logId, { content_key: key });
+    const photo = near && kind === "image" ? fingerprint(bytes) : null;
+    const twin = !developer ? null : kind === "image" ? await nearRepeat(m, key, near, photo) : await repeatOf(key, logId);
+    await logUpdate(logId, { content_key: photo ? `${key}:${photo.hash}` : key });
     if (twin) return await logUpdate(logId, { status: "duplicate_content", error: `same file as message ${twin}` });
   }
   if (kind === "image" && bytes) {
