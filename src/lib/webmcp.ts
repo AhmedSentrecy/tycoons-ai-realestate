@@ -5,7 +5,9 @@ import {
   loadMcpInventory,
   type InventoryUnit,
 } from "@/lib/inventory";
-import { searchInventory } from "@/lib/propertySearch";
+import { parseSearchQuery, searchInventory } from "@/lib/propertySearch";
+import { verifiedPayment, verifyMonthlySearch } from "@/lib/monthlySearch";
+import { mentionsPayment } from "@/lib/unitPaymentQuote";
 import { agentResultCount, recordAgentToolCall } from "@/lib/agentUsage";
 
 type ToolDefinition = {
@@ -34,7 +36,7 @@ function text(value: unknown, maxLength = 300): string {
   return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
 }
 
-function publicUnit(unit: InventoryUnit) {
+function publicUnit(unit: InventoryUnit, includeTerms = true) {
   const sourceOwner = unit.developer || "Tycoons Investments";
   return {
     unit_id: inventoryUnitId(unit),
@@ -45,8 +47,7 @@ function publicUnit(unit: InventoryUnit) {
     bedrooms: unit.bedrooms_text,
     area_sqm: unit.area_sqm,
     starting_price_egp: unit.starting_price,
-    down_payment: unit.down_payment_text,
-    installments: unit.installments_text,
+    ...(includeTerms ? { down_payment: unit.down_payment_text, installments: unit.installments_text } : {}),
     delivery: unit.delivery_text,
     finishing: unit.finishing,
     last_updated_at: unit.last_updated_at,
@@ -236,26 +237,26 @@ const tools: ToolDefinition[] = [
 
       const { units } = await loadMcpInventory();
       const result = searchInventory(units, query);
-      const matches = [
-        ...result.exact.map((item) => ({
-          match: "exact",
-          ...publicUnit(item.unit),
-          reasons: item.matchReasons,
-          differences: item.differences,
-        })),
-        ...result.alternatives.map((item) => ({
-          match: "alternative",
-          ...publicUnit(item.unit),
-          reasons: item.matchReasons,
-          differences: item.differences,
-        })),
-      ].slice(0, limit);
+      const verified = await verifyMonthlySearch(result);
+      const monthly = verified.criteria.monthlyInstallmentMax !== null;
+      const matches = [...verified.exact, ...verified.alternatives].slice(0, limit).map(item => {
+        const fields = publicUnit(item.unit, !monthly);
+        const visible = (text: string) => !monthly || !mentionsPayment(text);
+        return {
+          match: item.exact ? "exact" : "alternative",
+          ...fields,
+          ...(monthly ? { payment: verifiedPayment(item) } : {}),
+          reasons: item.matchReasons.filter(visible),
+          differences: item.differences.filter(visible),
+        };
+      });
 
       return {
         query,
-        interpreted: result.interpreted,
-        exact_count: result.totalExact,
-        alternative_count: result.totalAlternatives,
+        interpreted: verified.interpreted,
+        ...(verified.criteria.clarification ? { clarification: verified.criteria.clarification.question } : {}),
+        exact_count: verified.totalExact,
+        alternative_count: verified.totalAlternatives,
         results: matches,
         notice:
           "Availability, prices, payment plans, delivery, and finishing are time-sensitive and must be reconfirmed with Tycoons Investments.",
@@ -337,7 +338,8 @@ export function withUsageLogging(tool: ToolDefinition): ToolDefinition {
       const usage = {
         channel: "webmcp" as const,
         tool: tool.name,
-        query: args.query ?? args.request,
+        query: tool.name === "search_properties" && parseSearchQuery(text(args.query)).monthlyInstallmentMax !== null
+          ? undefined : args.query ?? args.request,
         client: typeof navigator !== "undefined" ? navigator.userAgent : null,
         pagePath: typeof window !== "undefined" ? window.location.pathname : null,
       };

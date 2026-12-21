@@ -73,15 +73,33 @@ assert.match(projectHtml, /اختار وحدتك واعرف خطة السداد/
 assert.doesNotMatch(projectHtml, /قارن المشاريع والوحدات العقارية/);
 assert.match(projectHtml, /<script type="module" src="\/assets\/app\.js"><\/script>/);
 
-// A 7.5-year term is 90 months, not the last integer before the word "years".
+// Project cards have the summary terms, not the unit's verified monthly and annual schedule.
 const clinicPlan = { ...unit, starting_price: 7100000, down_payment_text: "10%", installments_text: "7.5 years" };
 const clinicHtml = renderProjectStatic(shell, project, [clinicPlan]);
-assert.match(clinicHtml, /القسط الشهري التقريبي 71,000 جنيه/);
-assert.doesNotMatch(clinicHtml, /106,500 جنيه/);
+assert.match(clinicHtml, /مقدم 10% · 7\.5 سنوات/);
+assert.doesNotMatch(clinicHtml, /71,000 جنيه|106,500 جنيه|القسط الشهري/);
 for (const term of ["5–7 years", "up to 7.5 years", "cash", "7.5 years with annual bulk payments"]) {
   const unresolved = renderProjectStatic(shell, project, [{ ...clinicPlan, installments_text: term }]);
-  assert.doesNotMatch(unresolved, /القسط الشهري التقريبي/, term);
+  assert.doesNotMatch(unresolved, /القسط الشهري/, term);
 }
+const plain = { ...unit, id: "22222222-2222-4222-8222-222222222222", starting_price: 10542560, down_payment_text: "5%" };
+const facts = (html) => html.match(/<dl\b[^>]*>[\s\S]*?<\/dl>/)?.[0];
+const summary = facts(renderProjectStatic(shell, project, [plain]));
+assert.match(summary, /10,542,560 جنيه/);
+assert.match(summary, /datetime="2026-08-03"/);
+for (const [down, expected] of [["5%", "مقدم 5% · 8 سنوات"], ["5% + 5% after 3 months", "5% + 5% بعد 3 شهور · 8 سنوات"], ["", ""]]) {
+  const html = renderProjectStatic(shell, project, [{ ...plain, down_payment_text: down, installments_text: down ? "8 years" : "" }]);
+  assert.equal(facts(html), summary);
+  const card = html.split('id="units"')[1].split("</details>")[0];
+  assert.match(card, /120 م² · 10,542,560 جنيه/);
+  assert.match(card, /href="\/units\/22222222-apartment-2-bedrooms-project-alpha"/);
+  assert.match(card, /data-wa-source="project-unit"/);
+  if (expected) assert.ok(card.includes(expected));
+  else assert.doesNotMatch(card, /% ·|8 سنوات/);
+  assert.doesNotMatch(card, /104,327|القسط الشهري|أقساط متساوية/);
+}
+const projectReact = require("node:fs").readFileSync(require.resolve("../src/pages/ProjectPage.tsx"), "utf8");
+assert.doesNotMatch(projectReact, /monthlyUnitEstimate|monthlyInstallment|احسب القسط|اعرض المقدم والقسط/);
 const { showcaseHtml } = require("../netlify/functions/_project-showcase.cjs");
 const englishPlan = showcaseHtml({ slug: "the-ark-west--the-ark-development", units: [{ ...clinicPlan, installments_text: "٧٫٥ سنوات" }], lang: "en" });
 assert.match(englishPlan, /data-term="7.5 years"/);

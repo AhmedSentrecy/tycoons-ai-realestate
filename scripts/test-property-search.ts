@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { inventoryCacheIsFresh, inventoryPageIsComplete, inventoryRequestIsCurrent, inventoryStats, loadInventory, type InventoryUnit } from "../src/lib/inventory.ts";
 import {
+  applyMonthlyChecks,
   parseSearchQuery,
   searchInventory,
   type RankedInventoryUnit,
@@ -52,6 +53,50 @@ async function run() {
   assert.equal(parsed.installmentsYearsMin, 8);
   assert.ok(parsed.regionTerms.length > 0);
 
+  // A project name plus a layout must not be turned into a budget.
+  const glee = fixture({ project_name: "Glee", unit_type: "Hotel Apartment", bedrooms_text: "Studio", area_sqm: 38, starting_price: 3_311_700 });
+  const smaller = { ...glee, area_sqm: 29, starting_price: 2_885_198 };
+  const other = { ...glee, project_name: "Another Resort", description: "Opposite Glee", starting_price: 3_500_000 };
+  const larger = { ...glee, area_sqm: 100, starting_price: 38_000_000 };
+  const listings = [smaller, other, glee, larger, fixture({ project_name: "Elsewhere", starting_price: 38_000_000 })];
+  for (const size of ["38m²", "38 m²", "38 m2", "38sqm", "38 sq m", "٣٨م٢", "٣٨ م²", "38 متر", "٣٨متر", "38 متر مربع"]) {
+    const area = parseSearchQuery("Glee " + size);
+    assert.deepEqual([area.areaMin, area.areaMax, area.areaTarget, area.budgetMax], [28, 48, 38, null], size);
+    const matches = searchInventory(listings, "Glee hotel apartment " + size + " under 3.5m");
+    assert.equal(matches.criteria.budgetMax, 3_500_000);
+    assert.deepEqual(matches.exact.map(item => item.unit), [glee]);
+    assert.equal(matches.projectScoped, true);
+    assert.ok(matches.alternatives.every(item => item.unit.project_name === "Glee"));
+  }
+  assert.equal(searchInventory(listings, "Glee").exact[0].unit, smaller);
+  assert.equal(searchInventory(listings, "Glee 38m²").exact[0].unit, glee);
+  for (const text of ["Glee 38m", "Glee 38 m", "Glee ٣٨M"]) {
+    const pending = searchInventory(listings, text);
+    assert.equal(pending.totalExact + pending.totalAlternatives, 0);
+    assert.equal(pending.criteria.budgetMax, null);
+    const choice = pending.criteria.clarification!;
+    assert.equal(choice.question, "تقصد مساحة 38 متر ولا ميزانية 38 مليون؟");
+    assert.equal(parseSearchQuery(choice.areaQuery).areaTarget, 38);
+    assert.equal(parseSearchQuery(choice.budgetQuery).budgetMax, 38_000_000);
+    const byBudget = searchInventory(listings, choice.budgetQuery);
+    assert.equal(byBudget.projectScoped, true);
+    assert.equal(byBudget.exact[0].unit, larger);
+    assert.ok(byBudget.alternatives.every(row => row.unit.project_name === "Glee"));
+    assert.ok(byBudget.exact.every(row => row.unit.project_name === "Glee"));
+  }
+  for (const text of ["budget 38m", "38m EGP", "under 38M", "38 مليون", "38 million"]) {
+    const money = parseSearchQuery(text);
+    assert.deepEqual([money.budgetMax, money.areaMin, money.clarification], [38_000_000, null, undefined]);
+  }
+  assert.equal(parseSearchQuery("Glee 38m² budget 3,500,000 EGP").budgetMax, 3_500_000);
+  assert.equal(parseSearchQuery("Glee 38m² تحت ٣٫٥ مليون").budgetMax, 3_500_000);
+  assert.equal(parseSearchQuery("Glee 38m² مقدم 1m").budgetMax, null);
+  assert.equal(parseSearchQuery("Glee 38m² مقدم 1m").downPaymentCashMax, 1_000_000);
+  assert.equal(parseSearchQuery("Glee under 38m²").areaMax, 38);
+  assert.equal(parseSearchQuery("Glee 38-42m²").areaMin, 38);
+  assert.equal(parseSearchQuery("Glee 38-42m²").areaMax, 42);
+  assert.equal(parseSearchQuery("Glee 38m under 3.5m").areaTarget, 38);
+
   const controlled = searchInventory(
     [
       fixture({ starting_price: 9_000_000, delivery_text: "Immediate delivery" }),
@@ -98,6 +143,29 @@ async function run() {
   assert.match(projectMessage, /Source: project_card/);
   assert.match(projectMessage, /Project: Mountain View Aliva/);
   assert.match(projectMessage, /Tracking ID: wa_/);
+
+  // Verify both sides of the budget boundary on two different unit snapshots.
+  // The offered cash limit must not silently replace either listed deposit.
+  const staged = fixture({ project_name: "Harbour", starting_price: 10_550_000, down_payment_text: "5% + 5% after 3 months" });
+  const single = fixture({ project_name: "Island", starting_price: 10_542_560, down_payment_text: "5%" });
+  const annual = fixture({ project_name: "Other", installments_text: "8 years + annual payment" });
+  const shortlist = searchInventory([single, annual, staged], "شاليه قسط شهري 100 ألف ومقدم 700 ألف");
+  assert.equal(shortlist.exact.length, 0);
+  assert.equal(shortlist.alternatives.length, 3);
+  const checked = applyMonthlyChecks(shortlist, new Map([[single, 104000], [staged, 99000]]));
+  assert.deepEqual(checked.exact.map(row => row.unit), [staged]);
+  assert.equal(checked.exact[0].paymentEstimate?.monthlyInstallment, 99000);
+  assert.equal(checked.alternatives.find(item => item.unit === annual)?.paymentEstimate, null);
+  assert.equal(shortlist.totalExact, 0, "do not mutate the cached shortlist");
+  for (const invalid of [0, -10000, NaN, Infinity, 1000.2, 100001]) {
+    assert.equal(applyMonthlyChecks(shortlist, new Map([[staged, invalid]])).totalExact, 0);
+  }
+  assert.equal(applyMonthlyChecks(shortlist, new Map([[{ ...staged }, 99000]])).totalExact, 0);
+  assert.equal(applyMonthlyChecks(shortlist, new Map([[staged, 100000]])).totalExact, 1);
+  assert.equal(applyMonthlyChecks(shortlist, new Map([[staged, 99000]]), new Set([staged])).totalExact, 0);
+  const lowCash = searchInventory([staged], "شاليه قسط شهري 100 ألف ومقدم 500 ألف");
+  assert.equal(applyMonthlyChecks(lowCash, new Map([[staged, 99000]])).totalExact, 0);
+  assert.equal(searchInventory([staged], "قسط شهري 100 ألف").alternatives.length, 1);
 
   const units = await loadInventory(true);
   const stats = inventoryStats(units);
@@ -221,8 +289,11 @@ async function run() {
   assert.equal(monthly.criteria.monthlyInstallmentMax, 100_000);
   assert.equal(monthly.criteria.downPaymentCashMax, 500_000);
   assert.equal(monthly.criteria.budgetMax, null, "Cash down must not be parsed as the total property budget");
-  assert.ok(monthly.exact.length > 0, "Monthly-installment search should return affordable exact results");
-  assert.ok(monthly.exact.every((result) => (result.paymentEstimate?.monthlyInstallment ?? Infinity) <= 100_000));
+  assert.equal(monthly.totalExact, 0, "Unverified results cannot be exact");
+  assert.ok(monthly.alternatives.length > 0, "The live inventory should supply candidates for verification");
+  const verified = applyMonthlyChecks(monthly, new Map(monthly.alternatives.map(({ unit }) => [unit, 100_000])));
+  assert.ok(verified.exact.length > 0, "A verified amount at the limit must pass when all other criteria match");
+  assert.ok(verified.exact.every((result) => (result.paymentEstimate?.monthlyInstallment ?? Infinity) <= 100_000));
 
   console.log(
     `Property search tests passed: ${stats.units} units, ${stats.projects} projects, ${stats.developers} developers`,
