@@ -380,6 +380,13 @@ function includesAny(text: string, aliases: string[]): boolean {
   return aliases.some((alias) => text.includes(normalizeText(alias)));
 }
 
+// "Sarai Villa" and "سراي فيلا" contain "i villa" / "اي فيلا" across two words. The iVilla name must
+// start its own word (with an Arabic prefix at most: الاي فيلا، بآي فيلا). Other types stay as they were.
+function includesType(text: string, type: string, aliases: string[]): boolean {
+  if (type !== "iVilla") return includesAny(text, aliases);
+  return new RegExp(`(?:^|[^a-z\\u0600-\\u06ff])و?(?:ال|بال|لل|ب|ل)?(?:${aliases.map(normalizeText).join("|")})`).test(text);
+}
+
 function parseNumber(value: string): number {
   return Number(value.replace(/,/g, "."));
 }
@@ -494,7 +501,7 @@ function meaningfulTokens(normalized: string): string[] {
 export function parseSearchQuery(query: string): SearchCriteria {
   const normalized = normalizeSearchQuery(query);
   const region = REGION_GROUPS.find((group) => includesAny(normalized, group.aliases));
-  const unitType = TYPE_GROUPS.find((group) => includesAny(normalized, group.aliases));
+  const unitType = TYPE_GROUPS.find((group) => includesType(normalized, group.label, group.aliases));
   const area = parseArea(normalized);
   const finishing = includesAny(normalized, ["fully finished", "finished", "متشطب", "تشطيب كامل", "كامل التشطيب"])
     ? "finished"
@@ -670,7 +677,7 @@ function rankUnit(unit: InventoryUnit, criteria: SearchCriteria, normalizedQuery
   }
 
   if (criteria.typeAliases.length) {
-    if (criteria.typeAliases.some((alias) => normalizedType.includes(alias) || haystack.includes(alias))) {
+    if ([normalizedType, haystack].some((text) => includesType(text, criteria.unitType, criteria.typeAliases))) {
       score += 45;
       matchReasons.push(`نوع الوحدة ${criteria.unitType}`);
     } else {
@@ -935,7 +942,7 @@ function searchInventoryUncached(units: InventoryUnit[], query: string): SearchO
   };
 }
 
-const SEARCH_ALGORITHM_VERSION = "2026-10-08.1";
+const SEARCH_ALGORITHM_VERSION = "2026-12-22.1";
 const SEARCH_CACHE_MAX = 100;
 const resultCache = new WeakMap<InventoryUnit[], Map<string, { expiresAt: number; output: SearchOutput }>>();
 
