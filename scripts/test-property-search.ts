@@ -52,6 +52,24 @@ async function run() {
   assert.equal(parsed.installmentsYearsMin, 8);
   assert.ok(parsed.regionTerms.length > 0);
 
+  // "Sarai Villa" holds "i villa" across two words: it is a villa, not an iVilla (22 Dec 2026).
+  for (const query of ["Sarai Villa", "villa in Sarai", "سراي فيلا", "فيلا في سراي", "Aldau Marassi Villa"]) {
+    assert.equal(parseSearchQuery(query).unitType, "Villa", query);
+  }
+  for (const query of ["Sarai I-Villa", "Sarai i villa", "Sarai ivilla", "سراي آي فيلا", "عايز الآي فيلا في سراي", "بآي فيلا", "ivillas"]) {
+    assert.equal(parseSearchQuery(query).unitType, "iVilla", query);
+  }
+  const saraiUnits = [
+    fixture({ project_name: "Jadie Residence", unit_type: "I-Villa Garden", starting_price: 9_000_000 }),
+    fixture({ project_name: "Sarai", unit_type: "Standalone Villa", starting_price: 25_000_000 }),
+    fixture({ project_name: "Sarai", unit_type: "I-Villa", starting_price: 12_000_000 }),
+  ];
+  const saraiVilla = searchInventory(saraiUnits, "Sarai Villa");
+  assert.equal(saraiVilla.exact[0].unit.unit_type, "Standalone Villa", "a villa in Sarai comes first");
+  assert.ok(saraiVilla.exact.every((result) => result.unit.project_name === "Sarai"));
+  const saraiIVilla = searchInventory(saraiUnits, "Sarai I-Villa");
+  assert.deepEqual(saraiIVilla.exact.map((result) => result.unit.unit_type), ["I-Villa"], "a Sarai villa is not an iVilla");
+
   const controlled = searchInventory(
     [
       fixture({ starting_price: 9_000_000, delivery_text: "Immediate delivery" }),
