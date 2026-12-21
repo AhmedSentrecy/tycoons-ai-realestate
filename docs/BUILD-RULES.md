@@ -17,6 +17,8 @@ Rules:
 - Count projects, never units (the inventory keeps one unit per type per project).
 - Offices, shops, clinics, pharmacies, F&B are excluded from home prices (`isCommercialUnit`).
 - Price per m² is the median, not the mean.
+  Arabic pages call it «متوسط» (owner decision, 16 Dec 2026), and the same page must say it is
+  «السعر اللي في النص بعد ترتيب الأسعار، مش المتوسط الحسابي». Never call it an average without that line.
 - Area page with fewer than 3 projects with apartments: no index (better nothing than a
   misleading number). A developer page shows it from 1 project (its own figures).
 - The index questions lead the FAQPage; a written question with the same intent is dropped.
