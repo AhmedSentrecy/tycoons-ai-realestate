@@ -77,9 +77,9 @@ for (const [query, confirmedYears, delta] of [
       starting_price: 1000000 + i, down_payment_text: "5%", installments_text: "8 years",
     }));
     t.mock.method(globalThis, "fetch", async url => Response.json(String(url).includes("/units?") ? rows : []));
-    t.mock.method(windowFetch, "fetchPaymentWindow", async () => ({
-      base: [{ method: "installments", down_payment_pct: 5, years: confirmedYears, text: "Confirmed" }],
-      offers: [],
+    t.mock.method(windowFetch, "fetchMonthlySnapshot", async (id: string) => ({
+      inputs: { price: rows[Number(id)].starting_price },
+      payment_window: { base: [{ method: "installments", down_payment_pct: 5, years: confirmedYears, spoken: "Confirmed" }] },
     }));
     const baseline = searchInventory(await loadInventory(true), query);
     const response = await mcp(new Request("https://tycoons-inv.com/mcp", {
@@ -98,3 +98,41 @@ for (const [query, confirmedYears, delta] of [
     assert.equal(Boolean(data.payment_note), delta !== 0);
   });
 }
+
+test("a confirmed plan follows the current price, even within the inventory cache", async t => {
+  const row = { id: "1", project_name: "D2N", unit_type: "Office", starting_price: 1000000 };
+  t.mock.method(globalThis, "fetch", async url => Response.json(String(url).includes("/units?") ? [row] : []));
+  let price = row.starting_price;
+  t.mock.method(windowFetch, "fetchMonthlySnapshot", async () => ({
+    inputs: { price }, reason: "confirmed_payment",
+    payment_window: { base: [{ method: "installments", spoken: "confirmed terms" }] },
+  }));
+  await loadInventory(true);
+  async function call(name: string, args: object) {
+    const response = await mcp(new Request("https://offline.invalid/mcp", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+    }));
+    const { result } = await response.json();
+    assert.equal(result.isError, false);
+    return result.structuredContent;
+  }
+  const search = () => call("search_properties", { query: "D2N office" });
+  const [first] = (await search()).results;
+  const { unit_id } = first;
+  const details = () => call("get_property_details", { unit_id });
+  assert.ok(first.payment_details.confirmed_payment);
+  const before = await details();
+  assert.ok(before.property.payment_details.confirmed_payment);
+  price += 100000;
+  const blocked = await details();
+  assert.deepEqual(blocked.property, { unit_id, payment_details: { rough_monthly: {
+    status: "no_estimate", reason: "inventory_changed", monthly_egp: null, spoken: null,
+  } } });
+  assert.match(blocked.notice, /search_properties/);
+  const filtered = await search();
+  assert.deepEqual(filtered.results, []);
+  assert.equal(filtered.exact_count + filtered.alternative_count, 0);
+  price = row.starting_price;
+  assert.deepEqual(await details(), before);
+});

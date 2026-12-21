@@ -116,8 +116,8 @@ export async function paymentDetailsFor(unit, now = Date.now()) {
  * null when nothing is confirmed: the caller then keeps the older fields.
  */
 async function confirmedPaymentFor(unit, snapshot) {
-  const win = windowText.windowLines(snapshot?.payment_window
-    ? windowText.publicWindow(snapshot.payment_window)
+  const win = windowText.windowLines(snapshot !== undefined
+    ? windowText.publicWindow(snapshot?.payment_window)
     : await windowFetch.fetchPaymentWindow(unit?.id));
   if (!win.base.length) return null;
   return {
@@ -175,8 +175,9 @@ function attachPayment(entry, payment) {
 
 // Keep the estimate and confirmed terms on the same live snapshot.
 // Never expose the raw payment window, plan IDs or internal inputs.
+const blocked = (reason) => ({ status: "no_estimate", reason, monthly_egp: null, spoken: null });
+
 function roughMonthly(unit, raw, confirmed) {
-  const blocked = (reason) => ({ status: "no_estimate", reason, monthly_egp: null, spoken: null });
   if (confirmed || raw?.reason === "confirmed_payment" || raw?.payment_window?.base?.length) {
     return blocked("confirmed_payment");
   }
@@ -188,13 +189,24 @@ function roughMonthly(unit, raw, confirmed) {
   if (status !== "ok" || reason !== null || !Number.isSafeInteger(monthly_egp) || monthly_egp <= 0 ||
       typeof spoken !== "string" || !spoken.trim() || win?.price_settled !== true ||
       win.phase_unknown !== false || !Array.isArray(win.base)) return blocked("invalid_result");
-  if (inputs?.price !== unit.starting_price || inputs.installments !== unit.installments_text ||
+  if (inputs.installments !== unit.installments_text ||
       (inputs.down_payment ?? "") !== unit.down_payment_text) return blocked("inventory_changed");
   return { status, reason, monthly_egp, spoken };
 }
 
+// A confirmed plan can contain amounts computed from the live price.
+// Check the same snapshot before attaching any cached listing or plan.
+function staleReason(unit, snapshot) {
+  if (snapshot?.reason === "unit_unavailable") return "unit_unavailable";
+  if (snapshot && (snapshot.reason === "inventory_changed" ||
+      snapshot.inputs?.price !== unit.starting_price)) return "inventory_changed";
+  return null;
+}
+
 export async function withMonthlyDetails(entry, unit) {
   const snapshot = await windowFetch.fetchMonthlySnapshot(unit.id);
+  const reason = staleReason(unit, snapshot);
+  if (reason) return { unit_id: entry.unit_id, payment_details: { rough_monthly: blocked(reason) } };
   const result = await withConfirmedPayment(entry, unit, snapshot);
   const rough_monthly = roughMonthly(unit, snapshot, result.payment_details?.confirmed_payment);
   return { ...result, payment_details: { ...result.payment_details, rough_monthly } };
@@ -216,7 +228,7 @@ export async function withPaymentDetails(entries, unitsById, criteria) {
   }
   const resolved = new Map();
   await Promise.all([...byProject.entries()].map(async ([key, promise]) => resolved.set(key, await promise)));
-  return Promise.all(entries.map(async (entry) => {
+  const results = await Promise.all(entries.map(async (entry) => {
     const unit = unitsById.get(entry.unit_id);
     const details = unit ? resolved.get(unit.project_id || unit.project_slug || unit.project_name) : null;
     const expert = unit ? projectExpertSummary(unit.project_slug) : null;
@@ -225,11 +237,15 @@ export async function withPaymentDetails(entries, unitsById, criteria) {
       ...(details ? { payment_details: details } : {}),
       ...(expert ? { project_expert: expert } : {}),
     };
-    const payment = unit ? await confirmedPaymentFor(unit) : null;
+    if (!unit) return enriched;
+    const snapshot = await windowFetch.fetchMonthlySnapshot(unit.id);
+    if (staleReason(unit, snapshot)) return null;
+    const payment = await confirmedPaymentFor(unit, snapshot);
     if (!payment) return enriched;
     const { base, offers } = payment.win;
     return applyVerifiedPlanMatch(attachPayment(enriched, payment), [...base, ...offers], criteria);
   }));
+  return results.filter(Boolean);
 }
 
 // Check each confirmed plan independently. Never pair a base deposit with an offer term.
