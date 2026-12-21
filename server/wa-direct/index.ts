@@ -25,7 +25,7 @@
 // Secrets: ANTHROPIC_API_KEY (Edge Function secret). Settings: wa_inbox_key, wa_waha_base_url, wa_waha_key.
 // Deploy with verify_jwt = false (WAHA cannot send a Supabase JWT; the ?key= check protects it).
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { textKey, captionKey, similar } from "./near.ts";
+import { textKey, crossGroupText, sameCaption, similar } from "./near.ts";
 import { fingerprint, sameDetails, type Photo } from "./photo.ts";
 import * as XLSX from "npm:xlsx@0.18.5";
 import { SYSTEM_PROMPT, UNITS_SCHEMA, knownProjectsText } from "./prompt.ts";
@@ -107,12 +107,7 @@ function imageType(bytes: Uint8Array) {
 const plain = (value: unknown) => text(value).toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, "");
 let projectsCache: { at: number; projects: Json[]; developers: Json[] } | null = null;
 
-/**
- * The site's projects the reader may match, as text for the message (prompt.ts knownProjectsText). Only the projects
- * of the group's developer: the one the admin set for the group, else a developer named in the group's title. The
- * whole site (about 350 projects with their locations) used to ride along with every single message.
- */
-async function knownProjects(groupId: string, groupName: string) {
+async function catalog() {
   if (!projectsCache || Date.now() - projectsCache.at > 10 * 60_000) {
     const [{ data: projects }, { data: developers }] = await Promise.all([
       db.from("projects").select("name,developer,location").is("merged_into", null).limit(5000),
@@ -120,15 +115,25 @@ async function knownProjects(groupId: string, groupName: string) {
     ]);
     projectsCache = { at: Date.now(), projects: (projects ?? []) as Json[], developers: (developers ?? []) as Json[] };
   }
+  return projectsCache;
+}
+
+/**
+ * The site's projects the reader may match, as text for the message (prompt.ts knownProjectsText). Only the projects
+ * of the group's developer: the one the admin set for the group, else a developer named in the group's title. The
+ * whole site (about 350 projects with their locations) used to ride along with every single message.
+ */
+async function knownProjects(groupId: string, groupName: string) {
+  const { projects, developers } = await catalog();
   const { data: group } = await db.from("wa_groups").select("developer").eq("group_id", groupId).maybeSingle();
   let developer = text(group?.developer);
   if (!developer) {
     const title = plain(groupName.replace(/tai\s*tycoons|tycoons/gi, " "));
-    const named = projectsCache.developers.find((row) => [row.name, ...(Array.isArray(row.aliases) ? row.aliases : [])]
+    const named = developers.find((row) => [row.name, ...(Array.isArray(row.aliases) ? row.aliases : [])]
       .map(plain).some((name) => name.length >= 4 && title.includes(name)));
     developer = text(named?.name);
   }
-  return knownProjectsText(projectsCache.projects, developer);
+  return knownProjectsText(projects, developer);
 }
 
 // ---------- 1. light filter (same as the last Make filter) ----------
@@ -550,13 +555,16 @@ async function confirmPhoto(photo: Photo, id: number, url: string) {
 // optional dHash suffix. Only fetch captions for visually matching candidates.
 async function nearRepeat(m: Incoming, key: string, enabled: boolean, photo: Photo = null) {
   const image = m.kind === "image";
-  const normalized = image ? captionKey(m.body) : textKey(m.body);
-  if (!normalized || m.body.length >= 4000) return null;
+  const normalized = image ? "" : textKey(m.body);
+  if ((!image && !normalized) || m.body.length >= 4000) return null;
+  const localOnly = !image && (normalized.length < 40 || !crossGroupText(normalized, (await catalog()).projects));
+  if (localOnly && !m.groupId) return null;
   const since = new Date(Date.now() - (enabled ? 14 : REPEAT_DAYS) * 86_400_000).toISOString();
   let after = 0;
   for (;;) {
     let query = db.from("wa_message_log").select(image ? "id,content_key" : "id,body")
       .eq("kind", m.kind).in("status", COMPLETED).gte("created_at", since).gt("id", after);
+    if (localOnly) query = query.eq("group_id", m.groupId);
     if (!enabled || (image && !photo)) query = image ? query.like("content_key", key + "%") : query.eq("content_key", key);
     const { data, error } = await query.order("id").limit(500);
     if (error || !data?.length) return null;
@@ -571,7 +579,7 @@ async function nearRepeat(m: Incoming, key: string, enabled: boolean, photo: Pho
       const [sha, prior] = text(row.content_key).split(":");
       if (sha !== key && !(enabled && photo && prior && similar(photo.hash, prior))) continue;
       const { data: candidate } = await db.from("wa_message_log").select("body,media_temp_url").eq("id", after).maybeSingle();
-      if (!candidate || text(candidate.body).length >= 4000 || captionKey(text(candidate.body)) !== normalized) continue;
+      if (!candidate || text(candidate.body).length >= 4000 || !sameCaption(m.body, text(candidate.body), sha === key)) continue;
       if (sha === key || await confirmPhoto(photo, after, text(candidate.media_temp_url))) return after;
     }
     if (data.length < 500) return null;
