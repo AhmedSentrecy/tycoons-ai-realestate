@@ -4,6 +4,7 @@ import {
   inventoryUnitId,
   inventoryStats,
   loadInventory,
+  loadMcpInventory,
 } from "../../src/lib/inventory.ts";
 import { searchInventory } from "../../src/lib/propertySearch.ts";
 import { agentResultCount, recordAgentToolCall } from "../../src/lib/agentUsage.ts";
@@ -76,7 +77,7 @@ const TOOL_DEFINITIONS = [
     name: "get_property_details",
     title: "Get property details",
     description:
-      "Get the current public details for one Tycoons inventory unit using the stable unit_id returned by search_properties, including payment_details.rough_monthly (quote spoken only when status is ok) and payment_details (confirmed_payment = the confirmed base plan and running offer of this very unit, which beats every other payment text, and then older offers and plans of the project are left out; otherwise live developer offer, project payment plan, reviewed updates) and the full project_expert card (payment plans, available units, rent ranges, yield on amount paid until handover, resale, developer facts) when available.",
+      "Get the current public details for one Tycoons inventory unit using a current unit_id from search_properties. If the ID is ambiguous, follow the clarification notice and never quote terms. Includes payment_details.rough_monthly (quote spoken only when status is ok) and payment_details (confirmed_payment = the confirmed base plan and running offer of this very unit, which beats every other payment text, and then older offers and plans of the project are left out; otherwise live developer offer, project payment plan, reviewed updates) and the full project_expert card (payment plans, available units, rent ranges, yield on amount paid until handover, resale, developer facts) when available.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -292,14 +293,6 @@ function publicUnit(unit, includeMedia = false) {
   return output;
 }
 
-async function inventoryWithIds() {
-  const units = await loadInventory();
-  return {
-    units,
-    byId: new Map(units.map((unit) => [unitId(unit), unit])),
-  };
-}
-
 function requireObject(value, label = "arguments") {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new ToolInputError(`${label} must be an object`);
@@ -322,7 +315,11 @@ function requireUnitIds(value, minimum, maximum) {
   return ids;
 }
 
-function resolveUnits(ids, byId) {
+async function resolveUnits(ids) {
+  const { byId, ambiguous } = await loadMcpInventory();
+  for (const id of ids) {
+    if (ambiguous.has(id)) throw new ToolInputError(ambiguous.get(id));
+  }
   const missing = ids.filter((id) => !byId.has(id));
   if (missing.length) {
     throw new ToolInputError(
@@ -338,7 +335,7 @@ async function searchProperties(args) {
   if (query.length < 2) throw new ToolInputError("query must contain at least 2 characters");
 
   const limit = boundedInteger(input.limit, 5, 1, MAX_TOOL_RESULTS);
-  const { units, byId } = await inventoryWithIds();
+  const { units, byId } = await loadMcpInventory();
   const result = searchInventory(units, query);
   const matches = [
     ...result.exact.map((item) => ({
@@ -385,7 +382,20 @@ async function getPropertyDetails(args) {
     throw new ToolInputError("unit_id is invalid");
   }
 
-  const { byId } = await inventoryWithIds();
+  const { byId, ambiguous } = await loadMcpInventory();
+  if (ambiguous.has(id)) {
+    // The CRM maps a generic tool error to a network failure. Keep the reason
+    // and the clarification, without exposing either candidate or any offer.
+    return {
+      property: {
+        unit_id: id,
+        payment_details: {
+          rough_monthly: { status: "no_estimate", reason: "ambiguous_unit_id", monthly_egp: null, spoken: null },
+        },
+      },
+      notice: ambiguous.get(id),
+    };
+  }
   const unit = byId.get(id);
   if (!unit) {
     throw new ToolInputError("Unknown or outdated unit_id. Run search_properties again.");
@@ -421,8 +431,7 @@ async function getInventorySummary() {
 async function compareProperties(args) {
   const input = requireObject(args);
   const ids = requireUnitIds(input.unit_ids, 2, 5);
-  const { byId } = await inventoryWithIds();
-  const units = resolveUnits(ids, byId);
+  const units = await resolveUnits(ids);
   const rows = units.map((unit) => ({
     ...publicUnit(unit),
     price_per_sqm_egp:
@@ -468,11 +477,7 @@ async function calculatePaymentPlan(args) {
     if (!/^unit_[a-f0-9]{16}$/.test(suppliedId)) {
       throw new ToolInputError("unit_id is invalid");
     }
-    const { byId } = await inventoryWithIds();
-    unit = byId.get(suppliedId);
-    if (!unit) {
-      throw new ToolInputError("Unknown or outdated unit_id. Run search_properties again.");
-    }
+    [unit] = await resolveUnits([suppliedId]);
     price = unit.starting_price;
   }
 
@@ -592,11 +597,7 @@ async function createWhatsAppInquiry(args) {
     throw new ToolInputError("Provide at least one unit_id or a request");
   }
 
-  let selected = [];
-  if (ids.length) {
-    const { byId } = await inventoryWithIds();
-    selected = resolveUnits(ids, byId);
-  }
+  const selected = ids.length ? await resolveUnits(ids) : [];
 
   const trackingId = `wa_mcp_${randomBytes(5).toString("hex")}`;
   const lines =
