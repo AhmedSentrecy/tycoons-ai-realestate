@@ -382,7 +382,9 @@ function includesAny(text: string, aliases: string[]): boolean {
 
 // "Sarai Villa" and "سراي فيلا" contain "i villa" / "اي فيلا" across two words. The iVilla name must
 // start its own word (with an Arabic prefix at most: الاي فيلا، بآي فيلا). Other types stay as they were.
+// "Kitchen cabinets" is a finishing, not a cabin: an apartment that has them is not a chalet.
 function includesType(text: string, type: string, aliases: string[]): boolean {
+  if (type === "Chalet") return includesAny(text.replace(/cabinet/g, ""), aliases);
   if (type !== "iVilla") return includesAny(text, aliases);
   return new RegExp(`(?:^|[^a-z\\u0600-\\u06ff])و?(?:ال|بال|لل|ب|ل)?(?:${aliases.map(normalizeText).join("|")})`).test(text);
 }

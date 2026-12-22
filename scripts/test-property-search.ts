@@ -70,6 +70,17 @@ async function run() {
   const saraiIVilla = searchInventory(saraiUnits, "Sarai I-Villa");
   assert.deepEqual(saraiIVilla.exact.map((result) => result.unit.unit_type), ["I-Villa"], "a Sarai villa is not an iVilla");
 
+  // "Kitchen cabinets" in the finishing holds "cabin": the apartment is not a chalet (23 Dec 2026).
+  const cabinets = searchInventory(
+    [
+      fixture({ project_name: "Atika", unit_type: "Apartment", starting_price: 8_000_000, description: "Finishing: Fully finished + branded kitchen cabinets." }),
+      fixture({ project_name: "Salt", unit_type: "Chalet", starting_price: 8_100_000 }),
+      fixture({ project_name: "Hacienda", unit_type: "Cabin", starting_price: 8_200_000 }),
+    ],
+    "chalet 8 million",
+  );
+  assert.deepEqual(cabinets.exact.map((result) => result.unit.unit_type).sort(), ["Cabin", "Chalet"]);
+
   const controlled = searchInventory(
     [
       fixture({ starting_price: 9_000_000, delivery_text: "Immediate delivery" }),
