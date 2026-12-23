@@ -110,6 +110,7 @@ ok(hasIndexableContent({ ...projects[0], slug: "brand-new" }, "ar"), "a full pub
   ok(html.includes("<title>ماونتن فيو التجمع 2026 | Mountain View iCity"), "title from the published guide");
   ok(html.includes("7,654,321") && !html.includes("{{"), "starting price filled from the units");
   ok(html.includes("ماونتن فيو التجمع فين؟"), "FAQ visible");
+  ok(html.includes('في <a href="/ar/areas/new-cairo">التجمع الخامس</a> على'), "a link keeps the spaces before and after it");
   ok((html.match(/## المطور|المطور: ماونتن فيو/g) || []).length <= 2, "the guide is not repeated as a second embedded article");
 
   console.log(`Project guide tests passed (${checks} checks).`);
