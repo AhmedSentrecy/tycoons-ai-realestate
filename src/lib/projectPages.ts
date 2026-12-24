@@ -196,7 +196,8 @@ export async function loadProjectPage(slug: string): Promise<ProjectPageContent 
   const params = new URLSearchParams({
     select: columns,
     slug: `eq.${slug}`,
-    status: "eq.available",
+    // Same rule as the page builder: every project with a page opens, except one merged into another.
+    merged_into: "is.null",
     limit: "1",
   });
   // The repo guide for this project (written at build time), when one exists; it wins over the DB copy.
