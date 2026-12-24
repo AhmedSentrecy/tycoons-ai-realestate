@@ -79,7 +79,7 @@ declare module "*netlify/functions/_page-consistency.cjs" {
 }
 
 declare module "*netlify/functions/_payment-plans.cjs" {
-  export interface ShownPlan { cash: boolean; down: number | null; years: number; discount: number; price: number; later: string }
+  export interface ShownPlan { down: number | null; years: number; discount: number; price: number; later: string }
   export interface PlanRow { name: string; discount: string; price: string; later: string; hasDiscount: boolean }
   type PricedUnit = { starting_price?: number | string | null; payment_plans?: unknown };
   /** Every payment plan the developer announced for the unit (units.payment_plans), cleaned for display. */
@@ -93,12 +93,20 @@ declare module "*netlify/functions/_payment-plans.cjs" {
   export function projectPlanText(project: { down_payment_text?: string | null; installments_text?: string | null }, lang?: "ar" | "en", display?: ((value: string) => string) | null): string;
 }
 
+declare module "*netlify/functions/_cash-discount.cjs" {
+  /** A text as the website may show it: without its cash discount. */
+  export function publicText(value: unknown): string;
+  export function mentionsCash(value: unknown): boolean;
+}
+
 declare module "*netlify/functions/_payment-window.cjs" {
   export interface PaymentLine { method: "installments" | "cash"; years: number; discount_pct: number; down_payment_pct: number; text: string; first_payment?: string; valid_until?: string }
   export interface PaymentWindow { place?: string; base: PaymentLine[]; offers: PaymentLine[] }
   export function publicWindow(raw: unknown): PaymentWindow | null;
   /** Base plans, and the offers still running today (Cairo). */
   export function windowLines(win: PaymentWindow | null | undefined, now?: Date): PaymentWindow;
+  /** The same lines for a page: a cash plan is for a conversation, not for the site. */
+  export function pageLines(win: PaymentWindow | null | undefined, now?: Date): PaymentWindow;
   export function withoutConfirmed(plans: unknown, win: PaymentWindow | null | undefined): unknown;
   export function windowSentence(win: PaymentWindow | null | undefined, now?: Date): string;
   export function windowSpoken(win: PaymentWindow | null | undefined, now?: Date): string;

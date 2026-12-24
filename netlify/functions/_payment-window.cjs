@@ -49,6 +49,13 @@ function windowLines(win, now = new Date()) {
   return { ...(win.place ? { place: win.place } : {}), base: win.base, offers: (win.offers || []).filter((offer) => active(offer) && validDay(offer.valid_until) && offer.valid_until >= today) };
 }
 
+/** The same lines for a page: a cash plan is for a conversation, not for the site (Ahmed, 22 Dec 2026). */
+function pageLines(win, now = new Date()) {
+  const lines = windowLines(win, now);
+  const listed = (plans) => plans.filter((plan) => plan.method !== "cash");
+  return { ...lines, base: listed(lines.base), offers: listed(lines.offers) };
+}
+
 /** The unit's own list without the plans the window already says (same years and discount), so nothing is shown twice. */
 function withoutConfirmed(plans, win) {
   if (!Array.isArray(plans) || !win || !win.base) return plans;
@@ -59,7 +66,7 @@ function withoutConfirmed(plans, win) {
 
 /** The FAQ answer: base first, then the offer, each named for what it is. */
 function windowSentence(win, now = new Date()) {
-  const { base, offers } = windowLines(win, now);
+  const { base, offers } = pageLines(win, now);
   if (!base.length) return "";
   return [...base.map((plan) => `${plan.text}.`), ...offers.map((offer) => `وفيه ${offer.text}.`)].join(" ");
 }
@@ -106,11 +113,11 @@ function windowSpoken(win, now = new Date()) {
 }
 
 function windowHtml(win, now = new Date()) {
-  const { base, offers } = windowLines(win, now);
+  const { base, offers } = pageLines(win, now);
   if (!base.length) return "";
   return `<section id="payment-now"><h2>نظام السداد</h2>
   ${base.map((plan) => `<p><strong>${escape(plan.text)}.</strong></p>`).join("")}
   ${offers.map((offer) => { const { title, detail } = offerParts(offer); return `<div class="payment-offer" style="border:1px solid #e0b64a;background:#fff8e6;border-radius:12px;padding:14px 16px"><strong style="color:#8a5a12">${escape(title)}</strong>${detail ? `<br>${escape(detail)}.` : ""}</div>`; }).join("")}</section>`;
 }
 
-module.exports = { publicWindow, windowLines, withoutConfirmed, windowSentence, windowSpoken, offersSpoken, windowHtml, offerParts, cairoDay };
+module.exports = { publicWindow, windowLines, pageLines, withoutConfirmed, windowSentence, windowSpoken, offersSpoken, windowHtml, offerParts, cairoDay };

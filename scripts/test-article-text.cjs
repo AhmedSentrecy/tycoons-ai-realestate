@@ -9,7 +9,7 @@ const latin = (text) => /[A-Za-z]{2,}/.test(text.replace(/Tycoons|New Cairo|LMD|
 // Granville: the paragraph the review found on 14 Dec 2026.
 const granville = articleParagraphAr(PAY("Cash payment — 30% discount (lowest price)", "Installments available up to 12 سنوات; plans start from 5% down payment"));
 assert.ok(!latin(granville), granville);
-assert.match(granville, /المقدم المسجل: كاش بخصم 30%، ونظام السداد: تقسيط حتى 12 سنوات؛ مقدم من 5%\./);
+assert.match(granville, /جنيه\. نظام السداد: تقسيط حتى 12 سنوات؛ مقدم من 5%\./);
 for (const [down, plan] of [
   ["5% + 5% after 3 شهور", "10 سنوات"], ["10% + 5% on delivery", "Quarterly over 9 سنوات"],
   ["10%", "10% down + 5% on delivery over 5 سنوات, or 10% down over 8 سنوات; 10% discount after down payment"],

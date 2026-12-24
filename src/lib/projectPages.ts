@@ -1,3 +1,4 @@
+import { publicText } from "../../netlify/functions/_cash-discount.cjs";
 import { articleParagraphAr } from "../../netlify/functions/_article-text.cjs";
 const viteEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {};
 
@@ -215,7 +216,7 @@ export async function loadProjectPage(slug: string): Promise<ProjectPageContent 
     slug: text(row.slug),
     developer: text(row.developer),
     location: text(row.location),
-    description: text(row.description),
+    description: publicText(row.description),
     hero_text: text(row.hero_text),
     seo_title: text(row.seo_title),
     seo_description: text(row.seo_description),

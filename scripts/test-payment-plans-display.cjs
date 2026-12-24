@@ -5,6 +5,7 @@ const { unitPlans, planRows, plansSentence, plansHtml, hasDiscountedPlan } = req
 const { renderUnit, groupProjects } = require("../netlify/functions/_seo-utils.cjs");
 
 // Jiwar Residence, 138 m2: 6,831,000 original; 10% over 10 years at 10% off; 15% over 8 years at 30% off; cash at 40% off.
+// The cash plan is stored and never shown (Ahmed, 22 Dec 2026: «للكلام بس», _cash-discount.cjs).
 const jiwar = {
   starting_price: 6831000,
   payment_plans: [
@@ -16,13 +17,12 @@ const jiwar = {
 assert.deepEqual(planRows(jiwar, "ar").map((row) => [row.name, row.discount, row.price]), [
   ["مقدم 10% وتقسيط على 10 سنين", "خصم 10%", "6,147,900 جنيه"],
   ["مقدم 15% وتقسيط على 8 سنين", "خصم 30%", "4,781,700 جنيه"],
-  ["كاش", "خصم 40%", "4,098,600 جنيه"],
 ]);
 assert.equal(planRows(jiwar, "ar", (text) => `«${text}»`)[1].later, "«5% after 3 months»", "the later payments go through the site's own wording");
 assert.equal(hasDiscountedPlan(jiwar), true);
 assert.equal(plansSentence(jiwar, "ar"),
-  "خطط السداد المتاحة للوحدة دي: مقدم 10% وتقسيط على 10 سنين بخصم 10% (6,147,900 جنيه)، أو مقدم 15% وتقسيط على 8 سنين بخصم 30% (4,781,700 جنيه)، أو كاش بخصم 40% (4,098,600 جنيه). الخطط والخصومات بتتغير ولازم تتأكد وقت الطلب.");
-assert.deepEqual(planRows(jiwar, "en").map((row) => row.name), ["10% down payment over 10 years", "15% down payment over 8 years", "Cash"]);
+  "خطط السداد المتاحة للوحدة دي: مقدم 10% وتقسيط على 10 سنين بخصم 10% (6,147,900 جنيه)، أو مقدم 15% وتقسيط على 8 سنين بخصم 30% (4,781,700 جنيه). الخطط والخصومات بتتغير ولازم تتأكد وقت الطلب.");
+assert.deepEqual(planRows(jiwar, "en").map((row) => row.name), ["10% down payment over 10 years", "15% down payment over 8 years"]);
 
 // One plan, no discount (Marakez District 5): the price shown for the plan is the unit's own price.
 const marakez = { starting_price: 14216000, payment_plans: [{ kind: "installment", down_payment_pct: 5, years: 8, discount_pct: 0, price: 14216000, later: "" }] };
@@ -57,11 +57,11 @@ assert.deepEqual(unitPlans({ starting_price: 1000000, payment_plans: [
   "junk", null,
 ] }), []);
 // A plan saved without its price gets it from its discount.
-assert.equal(unitPlans({ starting_price: 1000000, payment_plans: [{ kind: "cash", discount_pct: 25, price: 0 }] })[0].price, 750000);
+assert.equal(unitPlans({ starting_price: 1000000, payment_plans: [{ kind: "installment", years: 5, discount_pct: 25, price: 0 }] })[0].price, 750000);
 
 // HTML: escaped, one row per plan, and the note states the original price.
 const html = plansHtml({ ...jiwar, payment_plans: [{ ...jiwar.payment_plans[1], later: "<b>5%</b> after 3 months" }, jiwar.payment_plans[2]] }, "ar");
-assert.equal((html.match(/<tr><td>/g) || []).length, 2);
+assert.equal((html.match(/<tr><td>/g) || []).length, 1, "the cash plan has no row");
 assert.ok(html.includes("&lt;b&gt;5%&lt;/b&gt; after 3 months") && !html.includes("<b>5%"));
 assert.ok(html.includes("السعر الأصلي للوحدة 6,831,000 جنيه قبل أي خصم"));
 assert.ok(plansHtml(marakez, "ar").includes("دي خطط السداد اللي المطور أعلنها للوحدة دي على السعر المكتوب."));
@@ -82,7 +82,8 @@ assert.ok(!plain.includes('id="payment-plans"') && plain.includes("السعر ي
 assert.equal(renderUnit(projects, "11111111-1111-4111-8111-111111111111", "ar", []), plain, "an empty list changes nothing");
 assert.ok(withPlans.includes('id="payment-plans"') && withPlans.includes("خطط السداد المتاحة"));
 assert.ok(withPlans.includes("<small>السعر قبل الخصم</small><strong>6,831,000 جنيه</strong>"), "the headline is the original price, labelled as such");
-assert.ok(withPlans.includes("مقدم 15% وتقسيط على 8 سنين") && withPlans.includes("4,781,700 جنيه") && withPlans.includes("كاش"));
+assert.ok(withPlans.includes("مقدم 15% وتقسيط على 8 سنين") && withPlans.includes("4,781,700 جنيه"));
+assert.ok(!withPlans.includes("4,098,600") && !withPlans.includes("خصم 40%"), "the cash discount is not on the page");
 assert.ok(withPlans.includes("خطط السداد المتاحة للوحدة دي: مقدم 10% وتقسيط على 10 سنين بخصم 10% (6,147,900 جنيه)"), "the FAQ answer lists every plan");
 
 console.log("payment plans display: all checks passed");
@@ -118,7 +119,7 @@ console.log("payment plans display: all checks passed");
   assert.deepEqual(priceBoxPlan(ilMondo, { down_payment_text: "10%", installments_text: "15 years" }), { lines: ["مقدم 25%", "5 years"], label: "unit" });
   assert.deepEqual(priceBoxPlan([{ starting_price: 6120000 }], { down_payment_text: "10%", installments_text: "15 years" }), { lines: ["مقدم 10%", "15 years"], label: "project" }, "no plan on the unit: the project's, labelled");
   assert.deepEqual(priceBoxPlan([{ starting_price: 6831000, payment_plans: [{ kind: "installment", down_payment_pct: 10, years: 10, discount_pct: 10, price: 6147900 }, { kind: "cash", discount_pct: 40, price: 4098600 }] }], {}),
-    { lines: ["مقدم 10% وتقسيط على 10 سنين (و1 خطة تانية)"], label: "unit" });
+    { lines: ["مقدم 10% وتقسيط على 10 سنين"], label: "unit" });
   assert.deepEqual(priceBoxPlan([], {}), { lines: [], label: "" });
   // Gridline Mall: "Within 4 years of November 2026 launch" is delivered by 2030, not in 2026.
   assert.equal(deliveryYear("Within 4 years of November 2026 launch"), "2030");
