@@ -336,5 +336,60 @@ const m15b = await send("g-mar@g.us", longList.replace("Call me", "Call us"));
 assertEquals([logOf(m15b).status, intake.length], ["error", intakes15]);
 answerTo = null;
 
+// ---------- 15) A client answers Sara on her phone: through the CRM and back from the same number (private.ts) ----------
+const setting = (key: string, value: string) => {
+  const rows = db.tables.media_admin_settings as Row[];
+  const row = rows.find((r) => r.key === key);
+  if (row) row.value = value; else rows.push({ key, value });
+};
+const { answerPrivate, isPrivate, senderPhone, wordsOf } = await import("../../server/wa-direct/private.ts");
+const dm = (over: Row = {}, name = "message") => ({ event: name, payload: { id: "false_1@c.us_A", from: "201002006693@c.us", fromMe: false, body: "المقدم كام؟", timestamp: Math.floor(Date.now() / 1000), ...over } });
+assertEquals([dm(), dm({ from: "99@lid" }), dm({ from: "g@g.us" }), dm({ from: "status@broadcast" }), dm({ from: "1@newsletter" }), dm({ fromMe: true }), dm({}, "message.ack")].map((e) => isPrivate(e as Row)), [true, true, false, false, false, false, false]);
+
+const sent: { url: string; body: Row; headers: Record<string, string> }[] = [];
+let crm: Row = { reply: "المقدم 1.5%", id: "sara-phone:out:A" }, crmStatus = 200, waha = 201;
+const net = ((url: string, init?: RequestInit) => {
+  sent.push({ url, body: init?.body ? JSON.parse(String(init.body)) : {}, headers: init?.headers as Record<string, string> });
+  if (url.includes("/lids/")) return Promise.resolve(new Response(JSON.stringify({ lid: "99@lid", pn: "201002006693@c.us" })));
+  if (url.includes("/api/sendText")) return Promise.resolve(new Response("{}", { status: waha }));
+  return Promise.resolve(new Response(JSON.stringify(crm), { status: crmStatus }));
+}) as typeof fetch;
+const deps = { mode: "test", owner: "201002006693", wahaUrl: "http://waha.invalid:3000/", wahaKey: "wk", crmKey: "ck", fetch: net };
+const run = async (event: Row, more: Row = {}) => { sent.length = 0; return await answerPrivate(event, { ...deps, ...more } as typeof deps); };
+
+assertEquals(await run(dm()), "answered");
+assertEquals(sent.map((s) => [s.url, s.body]), [
+  ["https://crm.tycoons-inv.com/api/tycoons/sara-chat", { phone: "201002006693", text: "المقدم كام؟", id: "false_1@c.us_A" }],
+  ["http://waha.invalid:3000/api/sendText", { session: "default", chatId: "201002006693@c.us", text: "المقدم 1.5%" }],
+]);
+// Each side gets its own key only.
+assertEquals([sent[0].headers["x-intake-key"], sent[0].headers["X-Api-Key"], sent[1].headers["X-Api-Key"], sent[1].headers["x-intake-key"]], ["ck", undefined, "wk", undefined]);
+// Off, or in test for anyone but Ahmed: nothing leaves, not even to the CRM.
+assertEquals([await run(dm(), { mode: "" }), sent.length], ["off", 0]);
+assertEquals([await run(dm({ from: "201111111111@c.us" })), sent.length], ["not_test_number", 0]);
+assertEquals(await run(dm({ from: "201111111111@c.us" }), { mode: "on" }), "answered");
+// A developer's salesperson or an unknown number: the CRM says no, and nothing is sent.
+crm = { skipped: "not_a_client" };
+assertEquals([await run(dm()), sent.length], ["skipped_not_a_client", 1]);
+crmStatus = 502;
+assertEquals([await run(dm()), sent.length], ["crm_502", 1]);
+crmStatus = 200; crm = { reply: "المقدم 1.5%", id: "sara-phone:out:A" }; waha = 500;
+assertEquals([await run(dm()), sent.at(-1)!.body], ["not_sent_waha_500", { failed: "sara-phone:out:A" }]);
+waha = 201;
+// A hidden id: the number beside it, or asked from WAHA; the reply goes to the chat it came from.
+assertEquals(await senderPhone({ from: "99@lid", _data: { key: { remoteJidAlt: "201002006693@s.whatsapp.net" } } }, deps), "201002006693");
+assertEquals(await senderPhone({ from: "99@lid", _data: { Info: { Chat: "99@lid", SenderAlt: "201002006693:12@s.whatsapp.net" } } }, deps), "201002006693");
+assertEquals([await run(dm({ from: "99@lid" })), sent.length, sent.at(-1)!.body.chatId], ["answered", 3, "99@lid"]);
+assertEquals([await run(dm({ timestamp: Date.now() / 1000 - 7 * 3600 })), await run(dm({ body: "" }))], ["old", "empty"]);
+assertEquals(wordsOf({ hasMedia: true, media: { mimetype: "audio/ogg; codecs=opus" } }).includes("صوتية"), true);
+
+// Through the function itself: a private message never enters the group reader or its log.
+const untouched = [logs().length, claude.length];
+setting("wa_sara_chat", "test");
+assertEquals(await (await handler(new Request(`http://x/?key=${KEY}`, { method: "POST", body: JSON.stringify(dm({ body: "Marakez apartment price 5 million 120m" })) }))).json(), { accepted: true, kind: "private_message" });
+await new Promise((resolve) => setTimeout(resolve, 50));
+assertEquals([logs().length, claude.length], untouched);
+assertEquals((await handler(new Request("http://x/?key=wrong", { method: "POST", body: JSON.stringify(dm()) }))).status, 401);
+
 console.log(`WhatsApp reader, cost rules of 13 Dec 2026 (test data only): all checks passed — ${claude.length} Claude calls for ${n} messages`);
 Deno.exit(0);
