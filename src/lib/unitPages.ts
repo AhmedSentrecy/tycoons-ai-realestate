@@ -1,3 +1,4 @@
+import { publicText } from "../../netlify/functions/_cash-discount.cjs";
 import { parseUnitParam } from "@/lib/unitUrl";
 
 import { publicUnit, canonicalProjectSlug } from "../../netlify/functions/_inventory-facts.cjs";
@@ -176,7 +177,7 @@ export async function loadUnitPage(id: string): Promise<UnitPageData | null> {
     installments_text: text(unit.installments_text),
     delivery_text: text(unit.delivery_text),
     finishing: text(unit.finishing),
-    description: text(unit.description),
+    description: publicText(unit.description),
     image_url: text(unit.image_url),
     gallery_urls: text(unit.gallery_urls),
     brochure_url: text(unit.brochure_url),

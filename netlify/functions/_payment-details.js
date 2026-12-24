@@ -10,6 +10,7 @@ import { voiceOfferFor } from "../../src/lib/voiceOffers.ts";
 import { projectExpertFull, projectExpertSummary } from "../../src/lib/projectExperts.ts";
 import windowFetch from "./_payment-window-fetch.cjs";
 import windowText from "./_payment-window.cjs";
+import cash from "./_cash-discount.cjs";
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "https://coqnjymekrkoausiiytm.supabase.co";
 const PUBLISHABLE_KEY =
@@ -209,7 +210,49 @@ export async function withMonthlyDetails(entry, unit) {
   if (reason) return { unit_id: entry.unit_id, payment_details: { rough_monthly: blocked(reason) } };
   const result = await withConfirmedPayment(entry, unit, snapshot);
   const rough_monthly = roughMonthly(unit, snapshot, result.payment_details?.confirmed_payment);
-  return { ...result, payment_details: { ...result.payment_details, rough_monthly } };
+  const [said] = await withCashDiscount([{ ...result, payment_details: { ...result.payment_details, rough_monthly } }], () => unit, () => snapshot);
+  return said;
+}
+
+// ---------- cash discount, for Sara and WhatsApp only ----------
+// Off until it passes the simulator: BRAIN_CASH_DISCOUNT=on in Netlify turns it on, anything else keeps the answer as it was.
+
+export const cashDiscountOn = () => process.env.BRAIN_CASH_DISCOUNT === "on";
+
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const inList = (values) => `in.(${[...new Set(values.filter((value) => ID.test(String(value || ""))))].join(",")})`;
+
+/** Adds payment_details.cash_discount to each entry whose unit or project has one. A failed read adds nothing. */
+export async function withCashDiscount(entries, unitFor, snapshotFor = () => null) {
+  if (!cashDiscountOn() || !entries.length) return entries;
+  const units = entries.map((entry) => unitFor(entry)).filter(Boolean);
+  const unitIds = inList(units.map((unit) => unit.id)), projectIds = inList(units.map((unit) => unit.project_id));
+  const [plans, facts] = await Promise.all([
+    unitIds === "in.()" ? [] : rest(`units?id=${unitIds}&select=id,payment_plans`, PUBLISHABLE_KEY).catch(() => []),
+    projectIds === "in.()" ? [] : rest(`sales_facts_public?project_id=${projectIds}&select=project_id,statement_ar,source_date`, PUBLISHABLE_KEY).catch(() => []),
+  ]);
+  const plansOf = new Map(plans.map((row) => [row.id, row.payment_plans]));
+  return entries.map((entry) => {
+    const unit = unitFor(entry);
+    if (!unit) return entry;
+    const window = windowText.windowLines(windowText.publicWindow(snapshotFor(unit)?.payment_window));
+    const found = cash.cashDiscount({
+      price: unit.starting_price,
+      phase: unit.phase,
+      confirmed: [...window.base, ...window.offers],
+      plans: plansOf.get(unit.id),
+      cardPhases: projectExpertFull(unit.project_slug)?.payment_plans?.phases,
+      facts: facts.filter((fact) => fact.project_id === unit.project_id),
+    });
+    if (!found) return entry;
+    return {
+      ...entry,
+      payment_details: {
+        ...entry.payment_details,
+        cash_discount: { ...found, notice: "For a client who asks about paying cash. Say spoken as written; it does not change the instalment plan, and it is confirmed at booking. Never add it to another discount." },
+      },
+    };
+  });
 }
 
 /** Full expert card for one unit's project, or null when the project has no reviewed card. */
@@ -248,7 +291,7 @@ export async function withPaymentDetails(entries, unitsById, criteria) {
     const { base, offers } = payment.win;
     return applyVerifiedPlanMatch(attachPayment(enriched, payment), [...base, ...offers], criteria);
   }));
-  return results.filter(Boolean);
+  return withCashDiscount(results.filter(Boolean), (entry) => unitsById.get(entry.unit_id), (unit) => snapshots.get(String(unit.id).trim()) ?? null);
 }
 
 // Check each confirmed plan independently. Never pair a base deposit with an offer term.

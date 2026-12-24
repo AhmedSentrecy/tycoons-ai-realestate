@@ -2,6 +2,8 @@
 // admin tab «تحديثات المشاريع»). Shared by the pre-rendered Arabic project page and the app, so the
 // same words (and keywords: "عروض <project>", "طرح جديد", "خصم") appear wherever the project is shown.
 
+const { publicOffer } = require("./_cash-discount.cjs");
+
 const OFFER_LABELS_AR = {
   offer: "عرض",
   launch: "طرح جديد",
@@ -12,9 +14,10 @@ const OFFER_ORDER = ["offer", "launch", "price_change", "other"];
 
 const clean = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
 
-/** Offers still live today (no end date, or the end date has not passed), offers first. */
+/** Offers still live today (no end date, or the end date has not passed), offers first, without their cash discounts. */
 function liveOffers(rows, today = new Date().toISOString().slice(0, 10)) {
   return (Array.isArray(rows) ? rows : [])
+    .map(publicOffer)
     .filter((row) => row && clean(row.title_ar) && row.active !== false && (!row.valid_until || String(row.valid_until).slice(0, 10) >= today))
     .sort((a, b) => OFFER_ORDER.indexOf(a.kind) - OFFER_ORDER.indexOf(b.kind) || String(b.created_at || "").localeCompare(String(a.created_at || "")));
 }

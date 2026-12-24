@@ -10,6 +10,7 @@
 // - The documentation (basis, number of listings, sample size) comes from card.evidence, which only the website
 //   shows; Sara, WhatsApp, the MCP and the voice assistant get the card without it.
 
+const { publicText } = require("./_cash-discount.cjs");
 const AR = "\\u0600-\\u06FF";
 const LISTING_SITES = new RegExp(
   "\\b(nawy|property\\s*finder|propertyfinder|aqarmap|bayut|dubizzle|olx|shary|wiserchat|on-wan|gpmegypt)\\b" +
@@ -90,7 +91,7 @@ function plansAnswer(card) {
   const lines = phases
     .filter((phase) => clean(phase.down_payment) && Number(phase.years))
     .map((phase) => {
-      const extras = [phase.cash_discount ? `وخصم الكاش ${clean(phase.cash_discount)}` : "", clean(phase.note)].filter(Boolean).join("، ");
+      const extras = [publicText(phase.note)].filter(Boolean).join("، ");
       return `${clean(phase.phase)}: مقدم ${clean(phase.down_payment)} والباقي على ${phase.years} سنين${extras ? `، ${extras}` : ""}`;
     });
   if (!lines.length) return "";
@@ -144,7 +145,9 @@ function numbersFaq({ projectName, developer, card, facts = [] }) {
   const add = (question, answer) => {
     if (clean(answer) && safe(answer) && safe(question)) items.push({ question: clean(question), answer: clean(answer) });
   };
-  const own = (Array.isArray(facts) ? facts : []).filter((fact) => fact && clean(fact.statement_ar));
+  // A cash discount is for a conversation, not for the page: the rest of the sentence stays.
+  const own = (Array.isArray(facts) ? facts : []).filter(Boolean)
+    .map((fact) => ({ ...fact, statement_ar: publicText(fact.statement_ar) })).filter((fact) => fact.statement_ar);
   const deals = own.filter((fact) => fact.category === "offer" || fact.category === "urgency" || fact.category === "eoi");
 
   if (card) {

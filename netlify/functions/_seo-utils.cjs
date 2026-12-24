@@ -3,7 +3,7 @@ const { fillPriceTokens } = require("./_price-tokens.cjs");
 const { unitPlan } = require("./_project-showcase.cjs");
 const { publicUnit, hasInstallmentPrice, mean, uniqueUnits, unitInquiry, canonicalProjectSlug } = require("./_inventory-facts.cjs");
 const { plansHtml, plansSentence, hasDiscountedPlan, projectPlanText } = require("./_payment-plans.cjs");
-const { windowHtml, windowSentence, windowLines, withoutConfirmed } = require("./_payment-window.cjs");
+const { windowHtml, windowSentence, pageLines, withoutConfirmed } = require("./_payment-window.cjs");
 const { deliveryYear } = require("./_page-consistency.cjs");
 const averageReport = require("../../content/new-cairo-prices-2026-11-23.json");
 const { PRICE_REPORTS } = require("./_price-reports.cjs");
@@ -1736,7 +1736,7 @@ function renderUnit(projects, unitId, lang = "ar", plans = null, payment = null)
   const priceFmt = formatPrice(unit.starting_price, lang);
   // The unit's price is the original price; every plan the developer announced is listed with its own discount.
   const priced = { starting_price: unit.starting_price, payment_plans: withoutConfirmed(Array.isArray(plans) ? plans : unit.payment_plans, payment) };
-  const confirmed = windowLines(payment).base.length > 0;
+  const confirmed = pageLines(payment).base.length > 0;
   const windowBlock = windowHtml(payment);
   const plansBlock = plansHtml(priced, lang, (value) => payText(value, lang, ""));
   const discounted = hasDiscountedPlan(priced);
@@ -3325,6 +3325,7 @@ function renderEditorialArticle(article, translation = null, extras = {}) {
 // payment, booking deposit, area, with a link to the full block on the project page), then «عروض المطورين».
 // The interest button is a WhatsApp link that wa-track.js turns into the name + mobile form (lead → 8X CRM with
 // the card's project, data-project-name / data-project-slug).
+const { publicOffer } = require("./_cash-discount.cjs");
 const { launchDetails, launchStart, launchPlans, moneyAr, dateAr: offerDateAr, yearsAr: offerYearsAr } = require("./_project-offers.cjs");
 const LAUNCH_LABELS = { launch: "طرح جديد", offer: "عرض", price_change: "تحديث أسعار", other: "تحديث" };
 
@@ -3367,6 +3368,7 @@ const LAUNCHES_FAQ = [
 function renderLaunches(projects, offerRows = [], today = new Date().toISOString().slice(0, 10)) {
   const byId = new Map(projects.map((project) => [String(project.id || ""), project]));
   const live = (Array.isArray(offerRows) ? offerRows : [])
+    .map(publicOffer)
     .filter((row) => row && clean(row.title_ar, "") && row.active !== false && (!row.valid_until || String(row.valid_until).slice(0, 10) >= today))
     .map((row) => ({ row, project: byId.get(String(row.project_id || "")) || null }))
     .filter((item) => item.project)

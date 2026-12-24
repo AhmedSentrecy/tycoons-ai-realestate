@@ -8,6 +8,7 @@ import {
 } from "../../src/lib/inventory.ts";
 import { searchInventory } from "../../src/lib/propertySearch.ts";
 import { agentResultCount, recordAgentToolCall } from "../../src/lib/agentUsage.ts";
+import { askedArea, askedType, brokenLimits, priceAnswer, priceList } from "../../src/lib/priceList.ts";
 import { paymentDetailsFor, projectExpertFor, withMonthlyDetails, withPaymentDetails } from "./_payment-details.js";
 
 const SITE_URL = "https://tycoons-inv.com";
@@ -238,6 +239,45 @@ const TOOL_DEFINITIONS = [
   },
 ];
 
+// «قايمة الأسعار»: off until it passes the simulator. BRAIN_PRICE_LIST=on in Netlify lists the tool and answers it.
+const priceListOn = () => process.env.BRAIN_PRICE_LIST === "on";
+const PRICE_TOOL = {
+  name: "get_area_prices",
+  title: "Get area prices",
+  description:
+    "Lowest and highest current price of one unit type in one area, counted over every available unit (search_properties returns only a few). Use it for \"how much is a villa in the Tagamo\", \"what is the cheapest\", and to check whether a budget fits an area. Say spoken as written. Name low_project only when the client asks where the lowest price is.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      area: { type: "string", minLength: 2, maxLength: 80, description: "The area in the client's words, e.g. التجمع, مستقبل سيتي, Sheikh Zayed." },
+      unit_type: { type: "string", minLength: 2, maxLength: 80, description: "The unit type in the client's words, e.g. شقة, تاون هاوس, فيلا, مكتب." },
+      budget_egp: { type: "number", minimum: 100000, maximum: 10000000000, description: "The client's total budget, when he gave one." },
+    },
+    required: ["area", "unit_type"],
+  },
+  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+};
+const toolDefinitions = () => (priceListOn() ? [...TOOL_DEFINITIONS, PRICE_TOOL] : TOOL_DEFINITIONS);
+
+let priceRows = null;
+
+async function getAreaPrices(args) {
+  const input = requireObject(args);
+  const area = askedArea(cleanText(input.area, 80));
+  const type = askedType(cleanText(input.unit_type, 80));
+  if (!area) throw new ToolInputError("area is not one of the areas we sell in");
+  if (!type) throw new ToolInputError("unit_type is not a known unit type");
+  const units = await loadInventory();
+  if (priceRows?.units !== units) priceRows = { units, rows: priceList(units) };
+  const budget = finiteNumber(input.budget_egp) || 0;
+  return {
+    ...priceAnswer(priceRows.rows, area, type, budget),
+    row: priceRows.rows.find((row) => row.area === area.slug && row.type === type) || null,
+    notice: "Counted from the available units on the website now. Prices are reconfirmed at booking.",
+  };
+}
+
 function cleanText(value, maxLength = 300) {
   return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
 }
@@ -351,6 +391,14 @@ async function searchProperties(args) {
       differences: item.differences,
     })),
   ].slice(0, limit);
+  if (priceListOn()) {
+    // Each option says whether it is within the distance Ahmed allows from what the client asked for.
+    const monthly = new Map([...result.exact, ...result.alternatives].map((item) => [unitId(item.unit), item.paymentEstimate?.monthlyInstallment ?? null]));
+    for (const row of matches) {
+      const broken = brokenLimits(byId.get(row.unit_id), result.criteria, monthly.get(row.unit_id));
+      row.offer_limits = { may_offer: !broken.length, broken };
+    }
+  }
   const { installmentsYearsMin, downPaymentMax, downPaymentCashMax } = result.criteria;
   const checked = [installmentsYearsMin, downPaymentMax, downPaymentCashMax].some(v => v != null);
   const withPayments = await withPaymentDetails(matches, byId, result.criteria);
@@ -836,14 +884,14 @@ async function handleRpc(request, body) {
   if (body.method === "tools/list") {
     return {
       status: 200,
-      body: jsonRpcResult(body.id, { tools: TOOL_DEFINITIONS }),
+      body: jsonRpcResult(body.id, { tools: toolDefinitions() }),
       protocolVersion,
     };
   }
 
   if (body.method === "tools/call") {
     const name = cleanText(body.params?.name, 100);
-    const handler = TOOL_HANDLERS[name];
+    const handler = name === PRICE_TOOL.name ? (priceListOn() ? getAreaPrices : undefined) : TOOL_HANDLERS[name];
     if (!handler) {
       return {
         status: 200,

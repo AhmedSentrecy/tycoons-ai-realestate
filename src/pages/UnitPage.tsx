@@ -6,7 +6,7 @@ import { Link, useParams } from "react-router";
 import { useScrollTopOnNavigation } from "@/hooks/useScrollTopOnNavigation";
 import { unitInquiry } from "../../netlify/functions/_inventory-facts.cjs";
 import { hasDiscountedPlan, planRows, plansSentence, projectPlanText } from "../../netlify/functions/_payment-plans.cjs";
-import { offerParts, windowLines, windowSentence, withoutConfirmed } from "../../netlify/functions/_payment-window.cjs";
+import { offerParts, pageLines, windowSentence, withoutConfirmed } from "../../netlify/functions/_payment-window.cjs";
 import { unitPath } from "@/lib/unitUrl";
 import {
   ArrowLeft,
@@ -154,7 +154,7 @@ export default function UnitPage() {
   const stats = computeUnitStats(unit.starting_price, unit.area_sqm, siblings);
   // The unit's price is the original price; every plan the developer announced is listed with its own discount.
   // The confirmed plan and its running offer come first, from the one window; the unit's own list adds only what they do not say.
-  const payment = windowLines(unit.payment);
+  const payment = pageLines(unit.payment);
   const listed = { starting_price: unit.starting_price, payment_plans: withoutConfirmed(unit.payment_plans, unit.payment) };
   const plans = planRows(listed, "ar", (value) => arabicField(value));
   const plansText = [windowSentence(unit.payment), plansSentence(listed, "ar")].filter(Boolean).join(" ");
