@@ -32,7 +32,7 @@ import { SYSTEM_PROMPT, UNITS_SCHEMA, knownProjectsText } from "./prompt.ts";
 import { contentKey, firstModel, isHotMessage, mayReadNow, needsSecondRead, LIGHT_MODEL, STRONG_MODEL, type ReaderMode } from "./rules.ts";
 import { listParts, partText } from "./parts.ts";
 import { UPDATES_PROMPT, UPDATES_SCHEMA, projectUpdates } from "./updates.ts";
-import { isCommand, isMorningAnswer, isOwner, runCommand, senderNumbers } from "./commands.ts";
+import { isOwner, openQuestions, senderNumbers, talk, understand } from "./commands.ts";
 import { fromDeveloper, nudge, type DeskDeps } from "./desk.ts";
 import { answerPrivate, isPrivate } from "./private.ts";
 
@@ -362,17 +362,15 @@ async function processSiteMessage(event: Json) {
   }
   const logId = logRow?.id as number | undefined;
   if (!logId) return;
-  // Ahmed's commands ("claude …" from his number) are carried out and answered, never read as site content.
-  // So are his answers to the morning message ("نفذ 1", "لا 2", "4 جديد"), which need no "claude".
-  const command = isOwner(senderNumbers(payload), (await settings()).wa_command_owner || "")
-    && (isCommand(text(payload.body)) || await isMorningAnswer(db, text(payload.body)).catch(() => false));
-  if (command) await logUpdate(logId, { status: "claude_site_command", error: `command from ${senderNumbers(payload).join(",")}`.slice(0, 300) });
+  // What Ahmed writes here is said to the Admin (commands.ts): she understands it, and only material for the site is read as such.
+  const his = isOwner(senderNumbers(payload), (await settings()).wa_command_owner || "");
   const handle = async (publicUrl: string, image: { mime: string; bytes: Uint8Array } | null) => {
-    if (!command) return await readSiteMessage(logId, text(payload.body), image, fileName);
-    await runCommand(
+    const heard = his ? await talk(
       { db, settings, anthropicKey: siteAnthropicKey, sendToGroup: async (group, message) => { await sendGroupText(group, message); }, desk: deskDeps, logUsage: logClaudeUsage },
-      { logId, groupId, sender: text(info.PushName) || senderNumbers(payload)[0] || "", body: text(payload.body), mediaUrl: publicUrl, fileName },
-    );
+      { logId, groupId, sender: text(info.PushName) || senderNumbers(payload)[0] || "", body: text(payload.body), mediaUrl: publicUrl, fileName, quoted: text(((payload.replyTo ?? {}) as Json).body) },
+    ) : "content";
+    if (heard === "content") return await readSiteMessage(logId, text(payload.body), image, fileName);
+    await logUpdate(logId, { status: "claude_site_command", error: `said by ${senderNumbers(payload).join(",")}`.slice(0, 300) });
   };
   if (!mediaUrl) return await handle("", null);
   try {
@@ -794,6 +792,12 @@ Deno.serve(async (req: Request) => {
     const key = new URL(req.url).searchParams.get("key") || req.headers.get("x-intake-key") || "";
     if (!timingSafeEqual(key, s.wa_inbox_key || "")) return reply({ error: "key_invalid" }, 401);
     const event = ((await req.json().catch(() => ({}))) ?? {}) as Json;
+    if (text(event.action) === "talk_dry") {
+      // How she reads a sentence, against the questions open now or those given: nothing is said, saved or carried out.
+      const items = Array.isArray(event.items) ? (event.items as Json[]) : await openQuestions(db);
+      const deps = { db, settings, anthropicKey: siteAnthropicKey, sendToGroup: () => Promise.resolve(), logUsage: logClaudeUsage };
+      return reply(await understand(deps, { body: text(event.message).slice(0, 700), fileName: "", quoted: text(event.quoted) }, items, "dry"));
+    }
     if (text(event.action) === "drain") {
       // deno-lint-ignore no-explicit-any
       const background = (globalThis as any).EdgeRuntime;

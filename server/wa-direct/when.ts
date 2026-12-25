@@ -90,6 +90,8 @@ function timeOf(all: string): string {
 /** The date (and hour) in the words, or null when there is no date. */
 export function parseWhen(value: string, now: Date): When | null {
   const all = latin(text(value)).replace(/[\u064B-\u0652]/g, "").replace(/\s+/g, " ").trim();
+  const exact = /^(20\d\d)-(\d\d)-(\d\d)(?: ([01]\d|2[0-3]):([0-5]\d))?$/.exec(all);
+  if (exact) return real(Number(exact[1]), Number(exact[2]), Number(exact[3])) ? { date: all.slice(0, 10), time: exact[4] ? all.slice(11) : "" } : null;
   const date = dateOf(all, cairoNow(now));
   return date ? { date: iso(date), time: timeOf(all) } : null;
 }

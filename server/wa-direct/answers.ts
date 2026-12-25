@@ -9,12 +9,12 @@ type Json = Record<string, unknown>;
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim());
 const latin = (value: string) => value.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
 
-export type Answer = { n: number; do: "run" | "skip" } | { n: number; do: "say"; value: string }
+export type Answer = { n: number; do: "run" | "skip" } | { n: number; do: "say" | "draft"; value: string }
   /** sure = he wrote تبع / مشروع, so a name we cannot find is worth telling him. */
   | { n: number; do: "assign"; value: string; sure: boolean };
 
 const NUMBERS = String.raw`(\d{1,2}(?:\s*(?:[,،\-و+&]|\s)\s*\d{1,2})*)`;
-const YES = String.raw`(?:نفذ|نفّذ|نفد|نفّد|نزل|نزّل|موافق(?:\s+على)?|وافق(?:\s+على)?|تمام|ok|اوك|أوك|اه|آه|ايوه|أيوه|ايوة|أيوة)`;
+const YES = String.raw`(?:نفذ|نفّذ|نفد|نفّد|نزل|نزّل|موافق(?:\s+على)?|وافق(?:\s+على)?|اه|آه|ايوه|أيوه|ايوة|أيوة)`;
 const NO = String.raw`(?:لا|لأ|بلاش|سيب|ارفض)`;
 const ALL = String.raw`(?:الكل|كله|كلهم|all)`;
 const RUN = new RegExp(String.raw`^${YES}\s+(?:رقم\s+)?(?:(${ALL})|${NUMBERS})$`, "i");
@@ -48,7 +48,7 @@ const inOrder = (line: string) => line.replace(ASK_FIRST, "$2 $1").replace(NEW_F
 /** Could this message be an answer at all? Cheap, before the open questions are read. */
 export function looksLikeAnswer(body: string): boolean {
   const value = latin(text(body)).replace(/^claude[\s:،,]+/i, "");
-  if (value.length <= 60 && /\d/.test(value) && /^\D{0,30}\d{1,2}(?!\d)/.test(value)) return true;
+  if (inOrder(value.trim()) !== value.trim()) return true;
   if (/^ابعت/.test(value)) return SAY.test(body) || SEND.test(value.split("\n")[0].trim());
   return value.length <= 300 && (new RegExp(`^(?:${YES}|${NO})\\s+(?:رقم\\s+)?(?:${ALL}|\\d)`, "i").test(value) || /^\d{1,2}\D/.test(value));
 }
@@ -91,28 +91,6 @@ export function parseAnswers(body: string, open: { n: number; kind: string }[]):
     out.set(Number(assign[1]), { n: Number(assign[1]), do: "assign", value: assign[2].trim(), sure: /^\d+\s*[:.)\-=]?\s+(?:(?:ده|دي|هو|هي)\s+)?(?:تبع|مشروع)\s/.test(line) });
   }
   return [...out.values()].sort((a, b) => a.n - b.n);
-}
-
-/**
- * A few words with the number of an open question that say none of the answers ("16 ايه ده"): the question he means, so he
- * is told how to answer it instead of getting silence. "5 دقايق وهبعتلك" and "3 شقق في سراي" are not about a question.
- */
-export function unclearAbout(body: string, open: { n: number; kind: string }[]): number | null {
-  const line = latin(text(body)).replace(/^claude[\s:،,]+/i, "").replace(/\s+/g, " ").trim();
-  const numbers = line.match(/\d+/g) ?? [];
-  if (/\n/.test(text(body)) || line.split(" ").length > 4 || numbers.length !== 1 || NOT_A_NAME.test(line) || /دقايق|دقيق[ةه]|ساع[ةه]|يوم|أيام|ايام|كمان|\d\s*[:/.]\s*\d/.test(line)) return null;
-  return open.some((item) => item.n === Number(numbers[0])) ? Number(numbers[0]) : null;
-}
-
-/** What he can answer to a question of this kind. */
-export function howTo(n: number, kind: string): string {
-  const no = `لو لأ: لا ${n}`;
-  if (kind === "name") return `لو جديد: ${n} جديد\nلو تبع مشروع عندنا: ${n} تبع واسم المشروع\nلو نسأل المطور: اسأل ${n}\n${no}`;
-  if (kind === "project") return `ابعت: ${n} تبع واسم المشروع\nلو نسأل المطور: اسأل ${n}\n${no}`;
-  if (kind === "missing") return `لو نسأل المطور: اسأل ${n}\n${no}`;
-  if (kind === "ask") return `لو أبعت السؤال: ابعت ${n}\nلو كلام تاني: ابعت ${n}: والكلام اللي عايزه\n${no}`;
-  if (kind === "meet") return `لو هتحضر: نفذ ${n}\nلو ميعاد تاني: ${n} واليوم والساعة\n${no}`;
-  return `لو موافق: نفذ ${n}\n${no}`;
 }
 
 /** A plain "نفذ 2" / "لا 2" / "ابعت 2" (the numbers in it), for telling him that the number is an old one. */

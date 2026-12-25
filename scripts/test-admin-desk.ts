@@ -1,7 +1,8 @@
 // The Admin's desk: dates, invitations, questions to developers (server/wa-direct/when.ts, desk.ts).
 // Run: node --import tsx scripts/test-admin-desk.ts
 import assert from "node:assert/strict";
-import { looksLikeAnswer, parseAnswers, unclearAbout } from "../server/wa-direct/answers.ts";
+import { looksLikeAnswer, parseAnswers } from "../server/wa-direct/answers.ts";
+import { checkUnderstood, talkPrompt } from "../server/wa-direct/understand.ts";
 import { fill, inviteIn, inviteTitle, learn, nextNumber, quotedId, wantsAsk, willTell } from "../server/wa-direct/desk.ts";
 import { afterWorkMinutes, isPast, parseWhen, sayWhen } from "../server/wa-direct/when.ts";
 
@@ -83,7 +84,23 @@ for (const [body, n, value] of [["اسأل ٥", 5, "اسأل"], ["اسال ال�
 }
 assert.deepEqual([read("3 ابعت"), read("وافق 1")], [[{ n: 3, do: "run" }], [{ n: 1, do: "run" }]]);
 assert.equal(read("اسأل 9"), null);
-// Not understood, about an open number: he is told how. Ordinary messages stay ordinary.
-assert.deepEqual(["5 ايه ده", "اسأل 1", "ايه موضوع ٤", "اسأل 3"].map((body) => (read(body) ? "answer" : unclearAbout(body, open))), [5, 1, 4, 3]);
-for (const body of ["5 دقايق وهبعتلك", "2 كمان", "3 شقق في سراي", "الساعة 5", "5%", "مقدم 5", "سراي 120 متر", "9 ايه ده", "صباح الخير"]) assert.equal(unclearAbout(body, open), null, body);
+
+// ---------- what Claude read, held to the list ----------
+const questions = [{ n: 11, kind: "offer", label: "طرح جديد في Wadi Yemm" }, { n: 14, kind: "project", label: "«مدينة مصر: خصم»" }, { n: 15, kind: "name", label: "Kay 90" }, { n: 16, kind: "missing", label: "Scene 7" }, { n: 17, kind: "ask", label: "رسالة", draft: "ممكن الميعاد؟" }, { n: 18, kind: "meet", label: "ميعاد" }];
+const act = (actions: unknown[], more = {}) => checkUnderstood({ kind: "actions", sure: true, confirms_plan: false, reply: "", actions, ...more }, questions);
+assert.deepEqual(act([{ n: 11, do: "publish", value: "" }, { n: 15, do: "drop", value: "" }]).answers, [{ n: 11, do: "run" }, { n: 15, do: "skip" }]);
+assert.deepEqual(act([{ n: 16, do: "ask_developer", value: "Masa2 el kheir, el estelam emta?" }]).answers, [{ n: 16, do: "draft", value: "Masa2 el kheir, el estelam emta?" }]);
+assert.deepEqual(act([{ n: 16, do: "ask_developer", value: "" }]).answers, [{ n: 16, do: "assign", value: "اسأل", sure: true }]);
+assert.deepEqual(act([{ n: 17, do: "rewrite_draft", value: "كلام تاني" }]).answers, [{ n: 17, do: "draft", value: "كلام تاني" }]);
+assert.deepEqual(act([{ n: 18, do: "attend", value: "2026-12-31 16:00" }]).answers, [{ n: 18, do: "assign", value: "2026-12-31 16:00", sure: true }]);
+assert.equal(at("2026-12-31 16:00"), "2026-12-31 16:00");
+// Nothing is done when the reading is unsure, names a question that is not open, does not fit it, or says two things about one draft.
+for (const bad of [
+  act([{ n: 11, do: "publish", value: "" }], { sure: false }), act([{ n: 99, do: "publish", value: "" }]), act([{ n: 16, do: "publish", value: "" }]), act([{ n: 16, do: "send_draft", value: "" }]),
+  act([{ n: 17, do: "rewrite_draft", value: "كلام" }, { n: 17, do: "send_draft", value: "" }]), act([{ n: 11, do: "publish", value: "" }, { n: 12, do: "publish", value: "" }]), act([{ n: 18, do: "attend", value: "الخميس" }]),
+  act([{ n: 17, do: "rewrite_draft", value: "" }]), act([]), act([{ n: 11, do: "delete_everything", value: "" }]),
+]) { assert.deepEqual(bad.answers, []); assert.ok(bad.reply.length > 5); }
+assert.throws(() => checkUnderstood({ kind: "x" }, questions));
+assert.equal(checkUnderstood({ kind: "chat", confirms_plan: true, reply: "أهلا" }, questions).confirmsPlan, false);
+assert.match(talkPrompt({ now: "x", open: questions, past: [], pendingPlan: false, quoted: "", body: "ابعت", attachment: "" }), /#17 \[ask\] رسالة\n   DRAFT he was shown: «ممكن الميعاد؟»/);
 console.log("admin desk: ok");
