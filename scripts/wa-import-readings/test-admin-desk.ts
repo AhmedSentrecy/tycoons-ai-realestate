@@ -1,0 +1,195 @@
+// The Admin's desk end to end: questions to developers and appointments, through the real wa-direct and wa-inbox.
+// TEST DATA ONLY: in-memory database, every outgoing request answered here, nothing leaves the machine.
+// Run: deno run --no-lock --no-config --allow-env --import-map=scripts/wa-import-readings/import_map_reader.json scripts/wa-import-readings/test-admin-desk.ts
+import { deepStrictEqual as assertEquals, match, ok as assert } from "node:assert/strict";
+
+Deno.env.set("SUPABASE_URL", "http://fake.invalid");
+Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "fake");
+Deno.env.set("ANTHROPIC_API_KEY", "test-key-not-real");
+const KEY = "test-intake-key-only-in-this-fixture", OWNER = "201002006693", HOME = "g-site@g.us", MNHD = "g-mnhd@g.us", AKAM = "g-akam@g.us";
+type Row = Record<string, unknown>;
+// Tuesday 29 December 2026, 12:00 in Cairo. The clock is moved by hand.
+let clock = Date.parse("2026-12-29T10:00:00Z");
+Date.now = () => clock;
+const RealDate = Date;
+globalThis.Date = class extends RealDate {
+  // deno-lint-ignore no-explicit-any
+  constructor(...args: any[]) { if (args.length) super(...(args as [number])); else super(clock); }
+} as DateConstructor;
+const ago = (hours: number) => new Date(clock - hours * 3600_000).toISOString();
+
+const setting: Record<string, Row> = {};
+const tables: Record<string, Row[]> = {
+  media_admin_settings: [
+    { key: "wa_inbox_key", value: KEY }, { key: "wa_waha_base_url", value: "http://waha.invalid" }, { key: "wa_waha_key", value: "waha-test" },
+    { key: "wa_command_owner", value: OWNER }, { key: "wa_command_mcp_key", value: "mcp-test" }, setting.ask = { key: "wa_admin_ask", value: "off" }, { key: "wa_reader_daily_cap", value: "3.5" },
+  ],
+  admin_users: [{ id: "user-owner", role: "owner", display_name: "owner", active: true, created_at: ago(9000) }],
+  wa_groups: [{ group_id: HOME, name: "Website offers and updates", track: true }, { group_id: MNHD, name: "MNHD / Tai Tycoons", track: true }, { group_id: AKAM, name: "Akam / Tai Tycoons", track: true }],
+  developers: [], wa_ignored_names: [], wa_project_drafts: [], wa_commands: [], ai_usage: [], wa_sheet_seen: [], admin_change_requests: [], website_leads: [], wa_project_aliases: [], units: [],
+  projects: [{ id: "p-sarai", name: "Sarai", slug: "sarai", developer: "Madinet Masr", merged_into: null, delivery_text: "3 years" }, { id: "p-scene", name: "Scene 7", slug: "scene-7", developer: "Akam", merged_into: null, delivery_text: null }],
+  wa_message_log: [{ id: 11, message_id: "old.1", group_id: MNHD, group_name: "MNHD / Tai Tycoons", created_at: ago(5), status: "stored" }],
+  wa_project_updates: [{ id: 1, created_at: ago(5), message_date: ago(5), message_log_id: 11, status: "pending", source_group: "MNHD / Tai Tycoons", project_id: null, project_name: "Elan Plaza", developer: "Madinet Masr", update_type: "launch", headline_ar: "إطلاق Elan Plaza محلات من 40 متر", summary_ar: "", details: "", valid_until: null }],
+  wa_unit_inbox: [1, 2, 3].map((id) => ({ id, created_at: ago(20), status: "pending", project_id: "p-scene", project_name: "Scene 7", delivery_text: null, source_group_id: AKAM, source_group: "Akam / Tai Tycoons" })),
+  wa_review_items: [], wa_admin_threads: [], wa_admin_calendar: [],
+};
+(globalThis as unknown as { __fakeDb: unknown }).__fakeDb = {
+  nextId: 1000, unique: { wa_message_log: "message_id", media_admin_settings: "key" }, tables,
+  defaults: { wa_review_items: { status: "open", get created_at() { return new Date().toISOString(); } }, wa_commands: { status: "running" }, wa_admin_threads: { get created_at() { return new Date().toISOString(); } } },
+};
+
+const sent: { to: string; text: string; reply: string }[] = [];
+let wahaDown = false, serial = 0;
+globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
+  const url = String(input instanceof Request ? input.url : input);
+  const json = (value: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(value), { status }));
+  if (url === "http://waha.invalid/api/sendText") {
+    if (wahaDown) return json({}, 500);
+    const body = JSON.parse(String(init!.body));
+    sent.push({ to: body.chatId, text: body.text, reply: body.reply_to ?? "" });
+    return json({ id: `true_${body.chatId}_OUT${++serial}_2010@c.us` });
+  }
+  if (url === "https://tycoons-inv.com/mcp/admin/mcp-test") return json({ result: { content: [{ text: "{}" }] } });
+  if (url.endsWith("/functions/v1/wa-inbox")) return json({ track: true, stored: 0 });
+  if (url.startsWith("https://api.anthropic.com/")) return json({ content: [{ type: "text", text: JSON.stringify({ updates: [], units: [], is_inventory: false, message_note: "" }) }], stop_reason: "end_turn", usage: {} });
+  return json({}, 404);
+}) as typeof fetch;
+
+type Handler = (req: Request) => Response | Promise<Response>;
+let last: Handler = () => new Response("no handler");
+(Deno as unknown as { serve: unknown }).serve = (h: Handler) => { last = h; return {}; };
+await import("../../server/wa-inbox/index.ts");
+const inbox = last;
+await import("../../server/wa-direct/index.ts");
+const direct = last;
+
+const wait = () => new Promise((resolve) => setTimeout(resolve, 25));
+const morning = async () => (await (await inbox(new Request("http://fake.invalid/", { method: "POST", headers: { "content-type": "application/json", "x-intake-key": KEY }, body: JSON.stringify({ action: "morning_review", wait: true }) }))).json()) as Row;
+let n = 0;
+/** A message arrives; returns what was sent because of it. */
+const arrives = async (group: string, body: string, more: Row = {}, name = "Agent", from = "201111111111") => {
+  const before = sent.length;
+  await direct(new Request(`http://fake.invalid/?key=${KEY}`, { method: "POST", body: JSON.stringify({ event: "message", payload: { from: group, participant: `${from}@c.us`, id: `false_${group}_IN${++n}_x@c.us`, body, fromMe: false, _data: { Info: { PushName: name } }, ...more } }) }));
+  await wait();
+  return sent.slice(before);
+};
+const ahmed = (body: string) => arrives(HOME, body, {}, "Ahmed", OWNER);
+const tick = async () => { const before = sent.length; await direct(new Request(`http://fake.invalid/?key=${KEY}`, { method: "POST", body: JSON.stringify({ action: "drain" }) })); await wait(); return sent.slice(before); };
+const threads = tables.wa_admin_threads, INVITE = "يشرفنا دعوتكم لحضور أورينتيشن Elan Plaza\nالخميس 31 ديسمبر الساعة 5 مساءً\nفي مقر الشركة";
+
+// ---------- 1) Off (the start): nothing is said to a developer, nothing new is offered ----------
+await morning();
+assert(!/اسأل|أسأل/.test(sent.at(-1)!.text));
+assertEquals(await arrives(MNHD, INVITE), []);
+assertEquals([threads.length, (await ahmed("1 اسأل")).map((m) => m.to)], [0, [HOME]]);
+
+// ---------- 2) Test mode: what a developer would get lands in Ahmed's group ----------
+setting.ask.value = "test";
+const trial = await arrives(MNHD, INVITE, {}, "Mary Saad");
+assertEquals(trial.map((m) => m.to), [HOME, HOME]);
+match(trial[0].text, /تجربة، مش متبعتة للمطور[\s\S]*هبلغ أحمد وأرد عليكي/);
+for (const table of ["wa_admin_threads", "wa_review_items"]) tables[table].length = 0;
+delete (tables.media_admin_settings.find((row) => row.key === "wa_morning_last_at") ?? {}).value;
+
+// A group we do not follow, and our own team's group, never get a word.
+tables.wa_groups.push({ group_id: "g-team@g.us", name: "Tycoons Sales Team", track: true }, { group_id: "g-off@g.us", name: "Old / Tai Tycoons", track: false });
+setting.ask.value = "on";
+for (const group of ["g-team@g.us", "g-off@g.us"]) assertEquals(await arrives(group, "ندعوكم لحضور اجتماع الفريق بكرة الساعة 5 في مقر الشركة"), []);
+assertEquals(await arrives(MNHD, INVITE, {}, "Ahmed", OWNER), [], "his own words in a developer's group");
+
+// ---------- 3) On: the morning message offers to ask ----------
+setting.ask.value = "on";
+await morning();
+console.log(sent.at(-1)!.text, "\n");
+match(sent.at(-1)!.text, /1\. مشروع Elan Plaza \(Madinet Masr\) مش على الموقع/);
+match(sent.at(-1)!.text, /2\. مشروع Scene 7: 3 وحدات مستنية ميعاد الاستلام\. أسأل المطور؟/);
+
+// ---------- 4) The draft goes to him, never to the developer. Then his own words go out word for word ----------
+const draft = await ahmed("2 اسأل");
+assertEquals(draft.map((m) => m.to), [HOME]);
+match(draft[0].text, /هبعت لجروب Akam \/ Tai Tycoons:\n«مساء الخير، ممكن ميعاد استلام Scene 7؟»/);
+const out = await ahmed("ابعت 2: Masa2 el fol\nScene 7 delivery emta?");
+assertEquals([out[0].to, out[0].text, out[1].to], [AKAM, "Masa2 el fol\nScene 7 delivery emta?", HOME]);
+assertEquals([threads[0].state, threads[0].message_id], ["sent", `true_${AKAM}_OUT${serial - 1}_2010@c.us`]);
+assertEquals(JSON.parse(String(tables.media_admin_settings.find((row) => row.key === "wa_admin_phrases")!.value)), { delivery: "Masa2 el fol\n{project} delivery emta?" });
+
+// ---------- 5) Listings are not the answer. After two working hours: one reply on the same question, once ----------
+assertEquals(await arrives(AKAM, "Scene 7 available units: 120 sqm price 14,500,000"), []);
+clock += 119 * 60_000;
+assertEquals(await tick(), []);
+clock += 2 * 60_000;
+const reminder = await tick();
+assertEquals(reminder, [{ to: AKAM, text: "❌️❌️❌️❌️", reply: String(threads[0].message_id) }]);
+assertEquals(await tick(), []);
+
+// ---------- 6) The answer comes to him, and only once ----------
+assertEquals(await arrives(AKAM, "صباح الخير يا جماعة"), [], "ordinary talk is no answer");
+assertEquals(threads[0].state, "nudged");
+const answer = await arrives(AKAM, "3 سنين من التعاقد", { replyTo: { id: `OUT${serial - 2}` } });
+assertEquals([answer.length, answer[0].to, threads[0].state], [1, HOME, "answered"]);
+match(answer[0].text, /رد من جروب Akam[\s\S]*الرد: 3 سنين من التعاقد/);
+assertEquals(await arrives(AKAM, "تمام"), []);
+
+// ---------- 7) A question about a name: the answer brings the same question back with a new number ----------
+await ahmed("1 اسأل المطور");
+const asked = await ahmed("ابعت 1");
+assertEquals([asked[0].to, asked[0].text], [MNHD, "مساء الخير، مشروع Elan Plaza ده مشروع جديد ولا مرحلة من مشروع موجود؟"]);
+// Somebody answers without replying on the question: no ❌ over his head, Ahmed looks first and may still send it.
+const askedId = `OUT${serial - 1}`;
+assertEquals(await arrives(MNHD, "دي مرحلة عندنا"), []);
+clock += 121 * 60_000;
+const look = await tick();
+assertEquals(look.map((m) => m.to), [HOME]);
+match(look[0].text, /اتكتب في الجروب بعده:\nدي مرحلة عندنا[\s\S]*نفذ 3/);
+const nudged = await ahmed("نفذ 3");
+assertEquals([nudged[0].to, nudged[0].text], [MNHD, "❌️❌️❌️❌️"]);
+const reply = await arrives(MNHD, "مرحلة في سراي", { replyTo: { id: askedId } });
+match(reply[0].text, /لو جديد ابعت: 4 جديد\nلو تبع مشروع عندنا: 4 تبع واسم المشروع/);
+match((await ahmed("4 Sarai")).at(-1)!.text, /اتسجل على Sarai/);
+
+// ---------- 8) An invitation: she says she will tell him; he picks; the developer is told; it is in the calendar ----------
+const invite = await arrives(MNHD, INVITE, {}, "Mary Saad");
+assertEquals([invite[0].to, invite[0].text, invite[0].reply], [MNHD, "هبلغ أحمد وأرد عليكي", `false_${MNHD}_IN${n}_x@c.us`]);
+assertEquals(invite[1].to, HOME);
+match(invite[1].text, /الميعاد: الخميس 31 ديسمبر الساعة 5 العصر[\s\S]*نفذ 5/);
+assertEquals(await arrives(MNHD, `${INVITE}\nمستنيينكم`), [], "the same invitation again: nothing");
+await ahmed("نفذ الكل");
+assertEquals(tables.wa_admin_calendar.length, 0, "all never accepts an appointment");
+const past = await ahmed("5 يوم 20/12 الساعة 5");
+assertEquals(past.map((m) => m.to), [HOME]);
+match(past[0].text, /الميعاد ده عدّى/);
+await ahmed("5 مش هقدر الخميس");
+assertEquals(tables.wa_admin_calendar.length, 0, "a refusal with a day in it is not a choice");
+const other = await ahmed("5 الأربع 3 العصر");
+assertEquals([other[0].to, other[0].text], [MNHD, "أحمد يناسبه الأربع 30 ديسمبر الساعة 3 العصر. مناسب ليكم؟"]);
+assertEquals(tables.wa_admin_calendar.map((row) => [row.day, row.at_time, row.state]), [["2026-12-30", "15:00", "proposed"]]);
+
+// The same answer handed over twice at once: the developer hears it once.
+const twice = await arrives(AKAM, "ندعوكم لحضور افتتاح Scene 7 يوم 31/12 الساعة 6 مساءً");
+assertEquals(twice.length, 2);
+const count = sent.length;
+await Promise.all([ahmed("نفذ 6"), ahmed("نفذ 6")]);
+assertEquals(sent.slice(count).filter((message) => message.to === AKAM).length, 1);
+assertEquals(tables.wa_review_items.find((row) => row.n === 6)!.status, "done");
+
+// ---------- 9) WhatsApp is down: the draft stays, the same number works later ----------
+tables.wa_review_items.push({ id: 900, created_at: new Date().toISOString(), batch: "x", n: 9, kind: "ask", label: "سؤال", tool: "desk", args: { _group: AKAM, _group_name: "Akam", _text: "سؤال؟", _topic: "x", _back: {} }, status: "open" });
+wahaDown = true;
+await ahmed("ابعت 9");
+assertEquals(tables.wa_review_items.at(-1)!.status, "open");
+wahaDown = false;
+
+// ---------- 10) The next morning: the appointment, the unanswered question, and the draft with today's number ----------
+threads.push({ id: 901, kind: "question", state: "nudged", group_id: AKAM, group_name: "Akam", body: "سؤال قديم؟", created_at: new Date().toISOString() });
+clock = Date.parse("2026-12-30T08:13:00Z");
+await morning();
+const next = sent.at(-1)!.text;
+console.log(next);
+match(next, /\*المواعيد\*\n- النهارده الساعة 3 العصر: .*Elan Plaza \(جروب MNHD \/ Tai Tycoons\)، ولسه المطور ما أكدش/);
+match(next, /\*سألت ولسه محدش رد\*\n- جروب Akam: سؤال قديم؟/);
+match(next, /9\. سؤال\. أبعته؟/, "it keeps its number");
+assert(!next.includes("مستنية ميعاد الاستلام"), "asked once");
+
+// ---------- 11) No message of the desk ever went to a person ----------
+assert(sent.every((message) => message.to.endsWith("@g.us")));
+console.log("\nadmin desk end to end: ok");

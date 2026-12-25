@@ -22,14 +22,19 @@
 // status "site_new". It is never filtered and never sent to the WhatsApp reader; Claude's site task publishes it.
 // Command mode (3 Dec 2026): a message in that group from Ahmed's number starting with "claude" is a command for
 // Claude Opus 5.5 with the admin tools, answered in the same group (commands.ts).
+// Private messages (24 Dec 2026): a client who answers Sara on this number is answered through the CRM (private.ts,
+// setting wa_sara_chat: test | on). They never reach the group reader and are not written to wa_message_log.
 // Secrets: ANTHROPIC_API_KEY (Edge Function secret). Settings: wa_inbox_key, wa_waha_base_url, wa_waha_key.
 // Deploy with verify_jwt = false (WAHA cannot send a Supabase JWT; the ?key= check protects it).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
 import { SYSTEM_PROMPT, UNITS_SCHEMA, knownProjectsText } from "./prompt.ts";
 import { contentKey, firstModel, isHotMessage, mayReadNow, needsSecondRead, LIGHT_MODEL, STRONG_MODEL, type ReaderMode } from "./rules.ts";
+import { listParts, partText } from "./parts.ts";
 import { UPDATES_PROMPT, UPDATES_SCHEMA, projectUpdates } from "./updates.ts";
-import { isCommand, isOwner, runCommand, senderNumbers } from "./commands.ts";
+import { isCommand, isMorningAnswer, isOwner, runCommand, senderNumbers } from "./commands.ts";
+import { fromDeveloper, nudge, type DeskDeps } from "./desk.ts";
+import { answerPrivate, isPrivate } from "./private.ts";
 
 type Json = Record<string, unknown>;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -301,7 +306,8 @@ async function logSkipped(event: Json, reason: string) {
 
 // ---------- Ahmed's «website offers and updates» group ----------
 
-const SITE_GROUP = /website\s*offers\s*(and|&)\s*updates/i;
+// He will rename it «Tycoons Admin»; both names are known, so the day he does it nothing stops.
+const SITE_GROUP = /website\s*offers\s*(and|&)\s*updates|tycoons\s*admin/i;
 const SITE_FOLDER = "wa-site";
 const SITE_MAX_BYTES = 50 * 1024 * 1024;
 const siteGroupCache = new Map<string, boolean>();
@@ -357,12 +363,14 @@ async function processSiteMessage(event: Json) {
   const logId = logRow?.id as number | undefined;
   if (!logId) return;
   // Ahmed's commands ("claude …" from his number) are carried out and answered, never read as site content.
-  const command = isCommand(text(payload.body)) && isOwner(senderNumbers(payload), (await settings()).wa_command_owner || "");
+  // So are his answers to the morning message ("نفذ 1", "لا 2", "4 جديد"), which need no "claude".
+  const command = isOwner(senderNumbers(payload), (await settings()).wa_command_owner || "")
+    && (isCommand(text(payload.body)) || await isMorningAnswer(db, text(payload.body)).catch(() => false));
   if (command) await logUpdate(logId, { status: "claude_site_command", error: `command from ${senderNumbers(payload).join(",")}`.slice(0, 300) });
   const handle = async (publicUrl: string, image: { mime: string; bytes: Uint8Array } | null) => {
     if (!command) return await readSiteMessage(logId, text(payload.body), image, fileName);
     await runCommand(
-      { db, settings, anthropicKey: siteAnthropicKey, sendToGroup: sendGroupText, logUsage: logClaudeUsage },
+      { db, settings, anthropicKey: siteAnthropicKey, sendToGroup: async (group, message) => { await sendGroupText(group, message); }, desk: deskDeps, logUsage: logClaudeUsage },
       { logId, groupId, sender: text(info.PushName) || senderNumbers(payload)[0] || "", body: text(payload.body), mediaUrl: publicUrl, fileName },
     );
   };
@@ -395,18 +403,33 @@ async function siteAnthropicKey() {
   return key;
 }
 
-/** Sends a text to a WhatsApp group from the automation number (WAHA session "default"). */
-async function sendGroupText(groupId: string, message: string) {
+/** Sends a text to a WhatsApp group from the automation number (WAHA session "default"). Returns the message's id. */
+async function sendGroupText(groupId: string, message: string, replyTo = ""): Promise<string> {
   const s = await settings();
   const base = text(s.wa_waha_base_url).replace(/\/+$/, "");
   if (!/^https?:\/\//i.test(base) || !s.wa_waha_key) throw new Error("waha_not_configured");
   const response = await fetch(`${base}/api/sendText`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Api-Key": s.wa_waha_key },
-    body: JSON.stringify({ session: "default", chatId: groupId, text: message }),
+    body: JSON.stringify({ session: "default", chatId: groupId, text: message, ...(replyTo ? { reply_to: replyTo } : {}) }),
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) throw new Error(`waha_send_failed:${response.status}`);
+  const sent = (await response.json().catch(() => ({}))) as Json;
+  const id = sent.id as Json | string | undefined;
+  return typeof id === "string" ? id : text((id as Json | undefined)?._serialized) || text(((sent._data as Json | undefined)?.id as Json | undefined)?._serialized) || text((sent.key as Json | undefined)?.id);
+}
+
+/** What the Admin's desk needs (desk.ts). Off while «وقّف كل الأتمتة» is on, or without Ahmed's group. */
+async function deskDeps(): Promise<DeskDeps> {
+  const mode = await freshSetting("wa_admin_ask");
+  const off: DeskDeps = { db, mode: "", home: "", send: () => Promise.reject(new Error("desk_off")) };
+  if (mode !== "on" && mode !== "test") return off;
+  const [paused, { data }] = await Promise.all([automationPaused(), db.from("wa_groups").select("group_id,name").limit(1000)]);
+  const home = text(((data ?? []) as Json[]).find((row) => SITE_GROUP.test(text(row.name)))?.group_id);
+  if (paused || !home) return off;
+  const owner = (await settings()).wa_command_owner || "";
+  return { db, mode, home, isOwner: (payload) => isOwner(senderNumbers(payload), owner), send: (groupId, message, replyTo) => sendGroupText(groupId, message, replyTo) };
 }
 
 // ---------- reading the site group at once (Dec 2026): Claude Opus 5.5, effort medium ----------
@@ -496,7 +519,7 @@ async function processMessage(event: Json, kind: Kind) {
 
   // WAHA may retry a webhook: the unique message_id makes the second copy stop here.
   const { data: logRow, error: logError } = await db.from("wa_message_log")
-    .insert({ message_id: messageId || null, group_id: groupId, sender, kind, body: body.slice(0, 4000), media_url: mediaUrl || null, file_name: fileName || null })
+    .insert({ message_id: messageId || null, group_id: groupId, sender, kind, body: body.slice(0, 12_000), media_url: mediaUrl || null, file_name: fileName || null })
     .select("id").maybeSingle();
   if (logError) {
     if (logError.code === "23505") return; // already processed
@@ -554,8 +577,9 @@ async function readMessage(m: Incoming) {
   const cap = await freshSetting("wa_reader_daily_cap");
   if (!mayReadNow(await waSpentToday(), cap, hot)) return await logUpdate(logId, { status: "waiting_budget" });
 
-  const header = `WhatsApp group: ${m.groupName}\nSender: ${m.sender || "unknown"}\nAttached file: ${m.fileName || "none"} (${m.mime || "none"})\n${await knownProjects(m.groupId, m.groupName)}\nMessage text:\n${body || "(no text)"}`;
-  const content: unknown[] = [{ type: "text", text: header }];
+  const known = await knownProjects(m.groupId, m.groupName);
+  const header = (message: string) => `WhatsApp group: ${m.groupName}\nSender: ${m.sender || "unknown"}\nAttached file: ${m.fileName || "none"} (${m.mime || "none"})\n${known}\nMessage text:\n${message || "(no text)"}`;
+  const content: unknown[] = [{ type: "text", text: header(body) }];
   let seenKey = "";
   let bytes: Uint8Array | null = null;
 
@@ -595,19 +619,38 @@ async function readMessage(m: Incoming) {
   const big = kind === "sheet" || body.length > LONG_TEXT;
   const first = firstModel(kind, mode);
   // Every cost is labelled by what was read (wa_reader_image, wa_reader_sheet_check, ...): table ai_usage, view wa_usage_daily.
-  let result = await askClaude(content, big, first, `wa_reader_${kind}`);
-  let checked = "";
-  if (mode === "two_step" && first !== STRONG_MODEL && result.is_inventory === true) {
-    const why = needsSecondRead(result.units, kind);
-    if (why) {
-      // No room left today for the second reading: the message waits whole, rather than going in half-checked.
-      if (!mayReadNow(await waSpentToday(), cap, hot)) return await logUpdate(logId, { status: "waiting_budget", error: `second reading needed: ${why}` });
-      const news = result.updates;
-      result = await askClaude(content, big, STRONG_MODEL, `wa_reader_${kind}_check`);
-      if (!Array.isArray(result.updates)) result.updates = news;
-      checked = why;
+  // A very long text list is read in parts at the same time, each checked like a message of its own (parts.ts).
+  const ranges = kind === "text" ? listParts(body) : [];
+  const contents = ranges.length ? ranges.map((range, i) => [{ type: "text", text: header(partText(body, range, i, ranges.length)) }]) : [content];
+  let checked = "", noRoom = "";
+  const results = await Promise.all(contents.map(async (one) => {
+    // A part the API refused for a moment (busy, rate limit) is asked once more: the others are already paid for.
+    let answer = await askClaude(one, big, first, `wa_reader_${kind}`).catch(async (error) => {
+      if (!ranges.length || !/^claude_(408|429|5\d\d|unreachable)\b/.test(text((error as Error)?.message))) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+      return await askClaude(one, big, first, `wa_reader_${kind}`);
+    });
+    if (mode === "two_step" && first !== STRONG_MODEL && answer.is_inventory === true) {
+      const why = needsSecondRead(answer.units, kind);
+      if (why) {
+        // No room left today for the second reading: the message waits whole, rather than going in half-checked.
+        if (!mayReadNow(await waSpentToday(), cap, hot)) { noRoom = why; return answer; }
+        const news = answer.updates;
+        answer = await askClaude(one, big, STRONG_MODEL, `wa_reader_${kind}_check`);
+        if (!Array.isArray(answer.updates)) answer.updates = news;
+        checked = why;
+      }
     }
-  }
+    return answer;
+  }));
+  if (noRoom) return await logUpdate(logId, { status: "waiting_budget", error: `second reading needed: ${noRoom}` });
+  const listOf = (value: unknown) => (Array.isArray(value) ? value as Json[] : []);
+  const result: Json = results.length === 1 ? results[0] : {
+    is_inventory: results.some((one) => one.is_inventory === true),
+    message_note: results.map((one) => text(one.message_note)).filter(Boolean).join(" ").slice(0, 500),
+    units: results.flatMap((one) => (one.is_inventory === true ? listOf(one.units) : [])),
+    updates: results.flatMap((one) => listOf(one.updates)),
+  };
   const units = Array.isArray(result.units) ? (result.units as Json[]) : [];
   // The project news of the message waits in «تحديثات المشاريع» (wa-inbox copies it from here, once).
   const updates = projectUpdates(result.updates, result.is_inventory === true ? units : []);
@@ -618,16 +661,21 @@ async function readMessage(m: Incoming) {
   if (result.is_inventory !== true || !units.length) {
     return await logUpdate(logId, { status: updates.length ? "project_update" : "not_inventory", units_found: 0, error: text(result.message_note).slice(0, 500) || null });
   }
-  const stored = await waInbox({
-    action: "intake_batch",
-    units_b64: base64(new TextEncoder().encode(JSON.stringify({ units }))),
-    source_group: m.groupName,
-    source_group_id: m.groupId,
-    sender: m.sender,
-    message_id: m.messageId,
-    image_url: m.mediaUrl,
-  });
-  await logUpdate(logId, { status: "stored", units_found: units.length, units_stored: Number(stored.stored ?? 0), error: checked ? `read twice: ${checked}` : null });
+  // wa-inbox takes at most 100 units a call, one after the other: a long list goes 50 at a time.
+  let storedCount = 0;
+  for (let i = 0; i < units.length; i += 50) {
+    const stored = await waInbox({
+      action: "intake_batch",
+      units_b64: base64(new TextEncoder().encode(JSON.stringify({ units: units.slice(i, i + 50) }))),
+      source_group: m.groupName,
+      source_group_id: m.groupId,
+      sender: m.sender,
+      message_id: m.messageId,
+      image_url: m.mediaUrl,
+    });
+    storedCount += Number(stored.stored ?? 0);
+  }
+  await logUpdate(logId, { status: "stored", units_found: units.length, units_stored: storedCount, error: [ranges.length ? `read in ${ranges.length} parts` : "", checked ? `read twice: ${checked}` : ""].filter(Boolean).join("; ") || null });
 }
 
 /**
@@ -749,7 +797,8 @@ Deno.serve(async (req: Request) => {
     if (text(event.action) === "drain") {
       // deno-lint-ignore no-explicit-any
       const background = (globalThis as any).EdgeRuntime;
-      const job = drainWaiting().catch((error) => { console.error("wa-direct drain", error); return { error: true }; });
+      const reminders = deskDeps().then(nudge).catch((error) => { console.error("admin nudge", text((error as Error)?.message)); return 0; });
+      const job = Promise.all([drainWaiting(), reminders]).then(([drained]) => drained).catch((error) => { console.error("wa-direct drain", error); return { error: true }; });
       if (background?.waitUntil) {
         background.waitUntil(job);
         return reply({ accepted: true, action: "drain" });
@@ -765,6 +814,22 @@ Deno.serve(async (req: Request) => {
       if (edge?.waitUntil) edge.waitUntil(processSiteMessage(event));
       else await processSiteMessage(event);
       return reply({ accepted: true, site_group: true });
+    }
+    if (isPrivate(event)) {
+      const job = (async () => {
+        const mode = (await automationPaused()) ? "" : await freshSetting("wa_sara_chat");
+        const result = await answerPrivate(event, { mode, owner: s.wa_command_owner || "201002006693", wahaUrl: s.wa_waha_base_url || "", wahaKey: s.wa_waha_key || "", crmKey: s.wa_inbox_key });
+        console.log("wa-direct private:", result);
+      })().catch((error) => console.error("wa-direct private", text((error as Error)?.name)));
+      if (edge?.waitUntil) edge.waitUntil(job);
+      else await job;
+      return reply({ accepted: true, kind: "private_message" });
+    }
+    // The Admin looks first: an answer to her question, or an invitation for Ahmed. The message then goes on as usual.
+    if (text(event.event) === "message" && groupId.endsWith("@g.us") && ((event.payload ?? {}) as Json).fromMe !== true) {
+      const look = deskDeps().then((deps) => fromDeveloper(deps, event)).catch((error) => { console.error("admin desk", text((error as Error)?.message)); return ""; });
+      if (edge?.waitUntil) edge.waitUntil(look);
+      else await look;
     }
     const check = passesFilter(event);
     if (!check.ok) {
