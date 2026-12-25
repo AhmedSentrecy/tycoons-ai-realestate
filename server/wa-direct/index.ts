@@ -22,6 +22,8 @@
 // status "site_new". It is never filtered and never sent to the WhatsApp reader; Claude's site task publishes it.
 // Command mode (3 Dec 2026): a message in that group from Ahmed's number starting with "claude" is a command for
 // Claude Opus 5.5 with the admin tools, answered in the same group (commands.ts).
+// Private messages (24 Dec 2026): a client who answers Sara on this number is answered through the CRM (private.ts,
+// setting wa_sara_chat: test | on). They never reach the group reader and are not written to wa_message_log.
 // Secrets: ANTHROPIC_API_KEY (Edge Function secret). Settings: wa_inbox_key, wa_waha_base_url, wa_waha_key.
 // Deploy with verify_jwt = false (WAHA cannot send a Supabase JWT; the ?key= check protects it).
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -31,6 +33,7 @@ import { contentKey, firstModel, isHotMessage, mayReadNow, needsSecondRead, LIGH
 import { listParts, partText } from "./parts.ts";
 import { UPDATES_PROMPT, UPDATES_SCHEMA, projectUpdates } from "./updates.ts";
 import { isCommand, isOwner, runCommand, senderNumbers } from "./commands.ts";
+import { answerPrivate, isPrivate } from "./private.ts";
 
 type Json = Record<string, unknown>;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -791,6 +794,16 @@ Deno.serve(async (req: Request) => {
       if (edge?.waitUntil) edge.waitUntil(processSiteMessage(event));
       else await processSiteMessage(event);
       return reply({ accepted: true, site_group: true });
+    }
+    if (isPrivate(event)) {
+      const job = (async () => {
+        const mode = (await automationPaused()) ? "" : await freshSetting("wa_sara_chat");
+        const result = await answerPrivate(event, { mode, owner: s.wa_command_owner || "201002006693", wahaUrl: s.wa_waha_base_url || "", wahaKey: s.wa_waha_key || "", crmKey: s.wa_inbox_key });
+        console.log("wa-direct private:", result);
+      })().catch((error) => console.error("wa-direct private", text((error as Error)?.name)));
+      if (edge?.waitUntil) edge.waitUntil(job);
+      else await job;
+      return reply({ accepted: true, kind: "private_message" });
     }
     const check = passesFilter(event);
     if (!check.ok) {
