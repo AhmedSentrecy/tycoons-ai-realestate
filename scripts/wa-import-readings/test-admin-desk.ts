@@ -42,7 +42,7 @@ const sent: { to: string; text: string; reply: string }[] = [];
 let wahaDown = false, noReactions = false, serial = 0;
 /** Every reaction put on a message, and what "Claude" reads in the next answer about a delivery date. */
 const reactions: [string, string][] = [], deliveryAsked: string[] = [];
-let delivery: Row | null = null;
+let delivery: Row | null = null, places: Row | null = null;
 /** What "Claude" reads in his next message (understand.ts), and what it was shown. */
 let means: Row | null = { kind: "site_content" };
 const asked: string[] = [];
@@ -64,8 +64,9 @@ globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
   }
   if (url.startsWith("https://api.anthropic.com/") && String(init?.body).includes("UNITS WAITING")) {
     deliveryAsked.push(JSON.parse(String(init!.body)).messages[0].content);
-    return delivery ? json({ content: [{ type: "text", text: JSON.stringify({ parts: [], question: "", says: "", ...delivery }) }], usage: {} }) : json({}, 529);
+    return delivery ? json({ content: [{ type: "text", text: JSON.stringify({ parts: [], dates: [], question: "", says: "", ...delivery }) }], usage: {} }) : json({}, 529);
   }
+  if (url.startsWith("https://api.anthropic.com/") && String(init?.body).includes("DEVELOPER ANSWERED")) return places ? json({ content: [{ type: "text", text: JSON.stringify({ project: "", ...places }) }], usage: {} }) : json({}, 529);
   if (url === "https://tycoons-inv.com/mcp/admin/mcp-test") return json({ result: { content: [{ text: "{}" }] } });
   if (url.endsWith("/functions/v1/wa-inbox")) return json({ track: true, stored: 0 });
   if (url.startsWith("https://api.anthropic.com/") && String(init?.body).includes("confirms_plan")) {
@@ -167,39 +168,53 @@ const firstQuestion = `OUT${serial - 2}`, inbox3 = tables.wa_unit_inbox, dated =
 delivery = { outcome: "later", says: "بيقولوا هيراجعوا ويردوا." };
 match((await arrives(AKAM, "هراجع وارد عليك", { replyTo: { id: firstQuestion } }))[0].text, /بيقولوا هيراجعوا ويردوا\. هبلغك أول ما يردوا/);
 assertEquals([threads[0].state, await tick()], ["nudged", []]);
-// Two dates and nothing more (Scene 7, 26 Dec 2026): she proposes the next question, and sends nothing by herself.
-delivery = { outcome: "unclear", question: "أنهي وحدات استلامها سنة وأنهي سنتين؟", says: "فيه استلام سنة واستلام سنتين، ومش واضح أنهي وحدات." };
-const answer = await arrives(AKAM, "1 year \n2 year", { replyTo: { id: firstQuestion } });
-assertEquals([answer.length, answer[0].to, threads[0].state], [1, HOME, "answered"]);
-match(answer[0].text, /رد من جروب Akam[\s\S]*الرد: 1 year، 2 year\n\nفيه استلام سنة[^\n]*\nأبعتلهم السؤال ده؟ \(3\)\n«أنهي وحدات استلامها سنة وأنهي سنتين؟»/);
-assertEquals(reactions.filter(([id]) => id.includes(AKAM)).map(([, emoji]) => emoji), ["👍", "👍"]);
-match(deliveryAsked.at(-1)!, /Project: Scene 7[\s\S]*Answer: 1 year \n2 year[\s\S]*3\. Duplex, 103 sqm/);
+// No date in it: she proposes the next question, and sends nothing by herself.
+delivery = { outcome: "unclear", question: "الاستلام بعد كام سنة؟", says: "ما قالوش ميعاد." };
+const vague = await arrives(AKAM, "قريب ان شاء الله", { replyTo: { id: firstQuestion } });
+assertEquals([vague.length, vague[0].to, threads[0].state], [1, HOME, "answered"]);
+match(vague[0].text, /ما قالوش ميعاد\.\nأبعتلهم السؤال ده؟ \(3\)\n«الاستلام بعد كام سنة؟»/);
 const more = await says("اه ابعت", act(3, "send_draft"));
 match(asked.at(-1)!, /#3 \[ask\][^\n]*JUST ASKED/);
-assertEquals([more[0].to, more[0].text], [AKAM, "أنهي وحدات استلامها سنة وأنهي سنتين؟"]);
+assertEquals([more[0].to, more[0].text], [AKAM, "الاستلام بعد كام سنة؟"]);
 assertEquals(reactions.slice(-2).map(([, emoji]) => emoji), ["👀", "✅"]);
 assertEquals(JSON.parse(String(tables.media_admin_settings.find((row) => row.key === "wa_admin_phrases")!.value)), { delivery: "Masa2 el fol\n{project} delivery emta?" }, "a follow-up teaches no standing question");
-// The follow-up is answered: written only after his yes, only on the units it covers.
-delivery = { outcome: "dates", parts: [{ delivery: "1 year", units: [1, 2] }, { delivery: "2 years", units: [3] }], says: "" };
-const clear = await arrives(AKAM, "الشقق سنة والدوبلكس سنتين", { replyTo: { id: `OUT${serial - 1}` } });
-match(deliveryAsked.at(-1)!, /Said before:\nQuestion: Masa2[\s\S]*Answer: 1 year 2 year/);
-match(clear[0].text, /أكتب الاستلام في Scene 7 كده؟\n- استلام سنة: وحدتين \(شقة 101 متر، شقة 102 متر\)\n- استلام سنتين: وحدة واحدة \(دوبلكس 103 متر\) \(4\)/);
-assertEquals(dated(), [null, null, null]);
+// Two dates and nothing more (Scene 7, 26 Dec 2026): written at once, the earliest first. No question to him.
+const second = `OUT${serial - 1}`;
+delivery = { outcome: "mixed", dates: ["2 years", "1 year"] };
 inbox3[1].delivery_text = "2028"; // It got its own date meanwhile: never written over.
-match((await says("اه اكتبه", act(4, "write_delivery")))[0].text, /✅ كتبت الاستلام على وحدتين في Scene 7/);
-assertEquals(dated(), ["1 year", "2028", "2 years"]);
-assertEquals([reactions.at(-1)![1], tables.wa_review_items.find((row) => row.n === 4)!.result], ["✅", "delivery:1,3"]);
-// He gives the date himself, in one word or by type; Claude down = he is asked, nothing is written.
-for (const unit of inbox3) unit.delivery_text = null;
-const fillRow = { ...tables.wa_review_items.find((row) => row.n === 4)!, id: 950, n: 5, status: "open" } as Row;
-tables.wa_review_items.push(fillRow);
+const answer = await arrives(AKAM, "1 year \n2 year", { replyTo: { id: second } });
+assertEquals([answer.map((m) => m.to), dated()], [[HOME], ["1 year or 2 years", "2028", "1 year or 2 years"]]);
+match(deliveryAsked.at(-1)!, /Said before:\nQuestion: Masa2[\s\S]*Project|Project: Scene 7[\s\S]*Answer: 1 year \n2 year[\s\S]*2\. Duplex, 103 sqm/);
+match(answer[0].text, /الرد: 1 year، 2 year\n\nما حددوش أنهي وحدات، فأخدت الأقل الأول\.\n✅ كتبت الاستلام «سنة أو سنتين» على وحدتين في Scene 7\.\nلو مش مظبوط قولي الصح/);
+assertEquals(reactions.filter(([id]) => id.includes(AKAM)).map(([, emoji]) => emoji), ["👍", "👍", "👍"]);
+assertEquals(inbox3.map((unit) => unit.status), ["pending", "pending", "pending"], "nothing goes on the site");
+// He corrects it, one date or by type; then takes it back. The unit with its own date is never touched.
+const filled = () => Number(tables.wa_review_items.findLast((row) => row.kind === "filled" && row.status === "open")!.n);
+assertEquals((await says("تسلمي", { kind: "chat", reply: "العفو." })).map((m) => m.text), ["العفو."]);
+match((await says("لا خليها ديسمبر 2027", act(filled(), "write_delivery", "December 2027")))[0].text, /«ديسمبر 2027» على وحدتين/);
+assertEquals([dated(), reactions.at(-1)![1]], [["December 2027", "2028", "December 2027"], "✅"]);
 delivery = null;
-match((await says("الدوبلكس سنتين والباقي سنة", act(5, "write_delivery", "الدوبلكس سنتين والباقي سنة")))[0].text, /مش واضحلي أنهي وحدات/);
-delivery = { outcome: "dates", parts: [{ delivery: "2 years", units: [3] }, { delivery: "1 year", units: [1, 2] }] };
-match((await says("الدوبلكس سنتين والباقي سنة", act(5, "write_delivery", "الدوبلكس سنتين والباقي سنة")))[0].text, /كده؟/);
-assertEquals([dated(), reactions.at(-1)![1]], [[null, null, null], "👀"], "a proposal is not finished work");
-match((await says("لا كلهم ديسمبر 2027", act(5, "write_delivery", "December 2027")))[0].text, /«December 2027» على 3 وحدات/);
-assertEquals(dated(), ["December 2027", "December 2027", "December 2027"]);
+match((await says("الدوبلكس سنتين والباقي سنة", act(filled(), "write_delivery", "الدوبلكس سنتين والباقي سنة")))[0].text, /مش واضحلي أنهي وحدات/);
+assertEquals([dated(), reactions.at(-1)![1]], [["December 2027", "2028", "December 2027"], "👀"], "Claude down: nothing changes");
+delivery = { outcome: "dates", parts: [{ delivery: "2 years", units: [2] }, { delivery: "1 year", units: [1] }] };
+match((await says("الدوبلكس سنتين والباقي سنة", act(filled(), "write_delivery", "الدوبلكس سنتين والباقي سنة")))[0].text, /- استلام سنتين: وحدة واحدة \(دوبلكس 103 متر\)/);
+assertEquals(dated(), ["1 year", "2028", "2 years"]);
+assertEquals(tables.wa_review_items.filter((row) => row.kind === "filled" && row.status === "open").length, 1);
+inbox3[2].status = "approved";
+match((await says("لا رجعها", act(filled(), "drop")))[0].text, /رجعت وحدة واحدة في Scene 7/);
+assertEquals(dated(), [null, "2028", "2 years"], "an approved unit stays as it is");
+inbox3[2].status = "pending";
+for (const unit of inbox3) unit.delivery_text = null;
+// Somebody answers without a reply on the question: read, and only a clear answer counts.
+threads.push({ ...threads[0], id: 940, state: "sent", answer: null, message_id: `true_${AKAM}_LOOSE_2010@c.us`, nudge_at: "2027-01-01T00:00:00Z", created_at: new Date().toISOString() });
+const loose = threads.at(-1)!;
+delivery = { outcome: "other" };
+assertEquals([await arrives(AKAM, "حد معاه رقم مدير المبيعات؟"), loose.state, dated()], [[], "sent", [null, null, null]]);
+match(deliveryAsked.at(-1)!, /NOT A REPLY/);
+delivery = { outcome: "dates", parts: [{ delivery: "3 years", units: [1, 2, 3] }] };
+match((await arrives(AKAM, "سين 7 استلام 3 سنين يا جماعة"))[0].text, /«3 سنين» على 3 وحدات/);
+assertEquals([loose.state, dated()], ["answered", ["3 years", "3 years", "3 years"]]);
+threads.splice(threads.indexOf(loose), 1);
 delivery = null;
 for (const unit of inbox3) unit.delivery_text = null;
 for (let i = tables.wa_review_items.length; i--;) if (Number(tables.wa_review_items[i].n) > 2) tables.wa_review_items.splice(i, 1);
@@ -221,6 +236,14 @@ assertEquals([nudged[0].to, nudged[0].text], [MNHD, "❌️❌️❌️❌️"])
 const reply = await arrives(MNHD, "مرحلة في سراي", { replyTo: { id: askedId } });
 match(reply[0].text, /كده ده مشروع جديد، ولا تبع مشروع عندنا؟/);
 match((await says("تبع سراي", act(4, "belongs_to_project", "Sarai"))).at(-1)!.text, /اتسجل على Sarai/);
+// The same answer when Claude reads it: filed by itself. A name we do not have, or no name, still comes to him.
+const nameThread = threads.find((row) => (row.back as Row)?.kind === "name")!, before7 = tables.wa_review_items.length;
+for (const [decision, project, wanted] of [["project", "Sarai", /✅ اتسجل على Sarai/], ["project", "Nowhere", /ولا تبع مشروع عندنا؟ \(\d+\)$/], ["unclear", "", /ولا تبع مشروع عندنا؟ \(\d+\)$/]] as const) {
+  nameThread.state = "sent"; places = { decision, project };
+  tables.wa_project_updates[0].status = "pending";
+  match((await arrives(MNHD, "مرحلة في سراي", { replyTo: { id: askedId } }))[0].text, wanted);
+}
+places = null; tables.wa_review_items.length = before7; nameThread.state = "answered";
 
 // ---------- 8) An invitation: she says she will tell him; he picks; the developer is told; it is in the calendar ----------
 const invite = await arrives(MNHD, INVITE, {}, "Mary Saad");

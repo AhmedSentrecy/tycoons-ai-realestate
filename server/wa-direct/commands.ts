@@ -6,8 +6,8 @@
 // (within 30 minutes) runs with the change tools on. Every message and answer is kept in public.wa_commands.
 
 import { isGeneral, isNew, looksLikeAnswer, numbersAsked, parseAnswers, projectsNamed, type Answer, type Project } from "./answers.ts";
-import { draftMeeting, fillDelivery, propose, redraft, remind, sendQuestion, wantsAsk, type DeskDeps } from "./desk.ts";
-import { checkUnderstood, TALK_MAX, TALK_MODEL, TALK_SCHEMA, TALK_SYSTEM, talkPrompt, type Open, type Understood } from "./understand.ts";
+import { draftMeeting, fillDelivery, propose, redraft, remind, sendQuestion, undoDelivery, wantsAsk, type DeskDeps } from "./desk.ts";
+import { checkUnderstood, PLACE_SCHEMA, PLACE_SYSTEM, placeValue, TALK_MAX, TALK_MODEL, TALK_SCHEMA, TALK_SYSTEM, talkPrompt, type Open, type Understood } from "./understand.ts";
 import { offerItem, type News } from "../wa-inbox/morning.ts";
 
 type Json = Record<string, unknown>;
@@ -212,7 +212,7 @@ async function oldNumbers(db: CommandDeps["db"], body: string): Promise<boolean>
 
 const openFor = (items: Json[], lastSaid = 0): Open[] => items.map((row) => ({
   // Asked during the day, after the last thing they said to each other: "اه" is most likely about it.
-  ...(["ask", "meet", "remind", "fill"].includes(text(row.kind)) && Date.parse(text(row.created_at)) > Math.max(lastSaid, Date.now() - 12 * 3600_000) ? { asked: Math.round((Date.now() - Date.parse(text(row.created_at))) / 60_000) } : {}),
+  ...(["ask", "meet", "remind", "fill", "filled"].includes(text(row.kind)) && Date.parse(text(row.created_at)) > Math.max(lastSaid, Date.now() - 12 * 3600_000) ? { asked: Math.round((Date.now() - Date.parse(text(row.created_at))) / 60_000) } : {}),
   n: Number(row.n), kind: text(row.kind), label: text(row.label), ...(text(row.kind) === "ask" ? { draft: text((row.args as Json | null)?._text) } : {}),
 })).sort((a, b) => a.n - b.n);
 
@@ -289,7 +289,7 @@ async function carryOut(deps: CommandDeps, input: Said, items: Json[], answers: 
   const mcpKey = text((await deps.settings()).wa_command_mcp_key);
   // "نفذ" runs what is ready to run. A question about a project (kind name / project, no decision yet) waits for a name.
   const needsName = (row: Json) => ["name", "project"].includes(text(row.kind)) && !text((row.args as Json | null)?.decision);
-  const toRun = answers.filter((answer) => answer.do === "run" && !["ask", "meet", "missing", "remind", "fill"].includes(text(items.find((row) => Number(row.n) === answer.n)!.kind)) && !needsName(items.find((row) => Number(row.n) === answer.n)!));
+  const toRun = answers.filter((answer) => answer.do === "run" && !["ask", "meet", "missing", "remind", "fill", "filled"].includes(text(items.find((row) => Number(row.n) === answer.n)!.kind)) && !needsName(items.find((row) => Number(row.n) === answer.n)!));
   if (toRun.length && !input.seen) await deps.sendToGroup(input.groupId, "بنفّذ دلوقتي…").catch(() => undefined);
   // Taken before a developer is spoken to, so the same answer handed over twice can never send twice.
   const take = async (row: Json) => {
@@ -304,13 +304,20 @@ async function carryOut(deps: CommandDeps, input: Said, items: Json[], answers: 
     const row = items.find((item) => Number(item.n) === answer.n)!;
     const label = text(row.label);
     try {
+      if (answer.do === "skip" && text(row.kind) === "filled") {
+        const desk = await deps.desk?.();
+        if (!desk || !desk.mode) throw new Error("desk_off");
+        lines.push(await undoDelivery(desk, row));
+        await close(row, "done", "undone");
+        continue;
+      }
       if (answer.do === "skip") {
         await close(row, "done", "skipped");
         lines.push(`سيبتها${["meet", "ask"].includes(text(row.kind)) ? "، ومبعتش للمطور حاجة" : ""}: ${label}`);
         continue;
       }
       const kind = text(row.kind);
-      if (answer.do === "deliver" || (kind === "fill" && answer.do === "run")) {
+      if (answer.do === "deliver" || (["fill", "filled"].includes(kind) && answer.do === "run")) {
         const desk = await deps.desk?.();
         if (!desk || !desk.mode) throw new Error("desk_off");
         tools.push("desk:delivery");
@@ -379,6 +386,32 @@ async function carryOut(deps: CommandDeps, input: Said, items: Json[], answers: 
   await deps.sendToGroup(input.groupId, reply).catch(() => undefined);
   if (logRow?.id) await db.from("wa_commands").update({ status: "done", reply, tools_used: ["review", ...tools] }).eq("id", logRow.id);
   return !waits;
+}
+
+/**
+ * A developer answered "is this a new project or part of one?": his answer files the question by itself, the way Ahmed's
+ * would. Only a project we have (one, not several) or a clear "new" does it. "" = it does not say, and Ahmed is asked.
+ */
+export async function placeFromAnswer(deps: CommandDeps, n: number, question: string, answer: string): Promise<string> {
+  const { db } = deps, row = (await openQuestions(db)).find((item) => Number(item.n) === n), mcpKey = text((await deps.settings()).wa_command_mcp_key);
+  if (!row || !mcpKey) return "";
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": await deps.anthropicKey(), "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({
+      model: TALK_MODEL, max_tokens: 1000, system: PLACE_SYSTEM, output_config: { effort: "low", format: { type: "json_schema", schema: PLACE_SCHEMA } },
+      messages: [{ role: "user", content: `About: ${text(row.label)}\nQuestion: ${question}\nDEVELOPER ANSWERED: ${answer}` }],
+    }),
+    signal: AbortSignal.timeout(45_000),
+  });
+  const data = (await response.json().catch(() => ({}))) as Json;
+  if (!response.ok) throw new Error(`claude_${response.status}`);
+  await deps.logUsage?.("wa_admin_place", TALK_MODEL, data.usage);
+  const value = placeValue(JSON.parse(((data.content as Json[]) ?? []).filter((block) => block.type === "text").map((block) => text(block.text)).join("")) as Json, text(row.kind));
+  if (!value) return "";
+  const close = (item: Json, status: string, result: string) => db.from("wa_review_items").update({ status, result, decided_at: new Date().toISOString() }).eq("id", item.id);
+  const said = await assignProject(deps, mcpKey, row, value, close);
+  return said.startsWith("✅") ? said : "";
 }
 
 /** "4 جديد" / "4 Sarai": puts the news in its place. An offer of a known project then becomes an ordinary "أنزّله؟" with the same number. */
