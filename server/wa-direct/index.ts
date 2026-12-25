@@ -32,7 +32,7 @@ import { SYSTEM_PROMPT, UNITS_SCHEMA, knownProjectsText } from "./prompt.ts";
 import { contentKey, firstModel, isHotMessage, mayReadNow, needsSecondRead, LIGHT_MODEL, STRONG_MODEL, type ReaderMode } from "./rules.ts";
 import { listParts, partText } from "./parts.ts";
 import { UPDATES_PROMPT, UPDATES_SCHEMA, projectUpdates } from "./updates.ts";
-import { isCommand, isOwner, runCommand, senderNumbers } from "./commands.ts";
+import { isCommand, isMorningAnswer, isOwner, runCommand, senderNumbers } from "./commands.ts";
 import { answerPrivate, isPrivate } from "./private.ts";
 
 type Json = Record<string, unknown>;
@@ -361,7 +361,9 @@ async function processSiteMessage(event: Json) {
   const logId = logRow?.id as number | undefined;
   if (!logId) return;
   // Ahmed's commands ("claude …" from his number) are carried out and answered, never read as site content.
-  const command = isCommand(text(payload.body)) && isOwner(senderNumbers(payload), (await settings()).wa_command_owner || "");
+  // So are his answers to the morning message ("نفذ 1", "لا 2", "4 جديد"), which need no "claude".
+  const command = isOwner(senderNumbers(payload), (await settings()).wa_command_owner || "")
+    && (isCommand(text(payload.body)) || await isMorningAnswer(db, text(payload.body)).catch(() => false));
   if (command) await logUpdate(logId, { status: "claude_site_command", error: `command from ${senderNumbers(payload).join(",")}`.slice(0, 300) });
   const handle = async (publicUrl: string, image: { mime: string; bytes: Uint8Array } | null) => {
     if (!command) return await readSiteMessage(logId, text(payload.body), image, fileName);
