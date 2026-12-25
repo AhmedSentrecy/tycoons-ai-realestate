@@ -6,7 +6,7 @@
 // (within 30 minutes) runs with the change tools on. Every message and answer is kept in public.wa_commands.
 
 import { isGeneral, isNew, looksLikeAnswer, numbersAsked, parseAnswers, projectsNamed, type Answer, type Project } from "./answers.ts";
-import { draftMeeting, propose, redraft, remind, sendQuestion, wantsAsk, type DeskDeps } from "./desk.ts";
+import { draftMeeting, fillDelivery, propose, redraft, remind, sendQuestion, wantsAsk, type DeskDeps } from "./desk.ts";
 import { checkUnderstood, TALK_MAX, TALK_MODEL, TALK_SCHEMA, TALK_SYSTEM, talkPrompt, type Open, type Understood } from "./understand.ts";
 import { offerItem, type News } from "../wa-inbox/morning.ts";
 
@@ -175,7 +175,7 @@ export async function openQuestions(db: CommandDeps["db"]): Promise<Json[]> {
   const seen = new Set<number>();
   return ((data ?? []) as Json[]).filter((row) => {
     const age = Date.now() - Date.parse(text(row.created_at));
-    if (age > (["ask", "meet", "remind"].includes(text(row.kind)) ? 7 : 3) * DAY || seen.has(Number(row.n))) return false;
+    if (age > (["ask", "meet", "remind", "fill"].includes(text(row.kind)) ? 7 : 3) * DAY || seen.has(Number(row.n))) return false;
     seen.add(Number(row.n));
     return true;
   });
@@ -210,11 +210,13 @@ async function oldNumbers(db: CommandDeps["db"], body: string): Promise<boolean>
   return numbers.every((n) => known.has(n));
 }
 
-const openFor = (items: Json[]): Open[] => items.map((row) => ({
+const openFor = (items: Json[], lastSaid = 0): Open[] => items.map((row) => ({
+  // Asked during the day, after the last thing they said to each other: "اه" is most likely about it.
+  ...(["ask", "meet", "remind", "fill"].includes(text(row.kind)) && Date.parse(text(row.created_at)) > Math.max(lastSaid, Date.now() - 12 * 3600_000) ? { asked: Math.round((Date.now() - Date.parse(text(row.created_at))) / 60_000) } : {}),
   n: Number(row.n), kind: text(row.kind), label: text(row.label), ...(text(row.kind) === "ask" ? { draft: text((row.args as Json | null)?._text) } : {}),
 })).sort((a, b) => a.n - b.n);
 
-export type Said = { logId: number; groupId: string; sender: string; body: string; mediaUrl: string; fileName: string; quoted?: string };
+export type Said = { logId: number; groupId: string; sender: string; body: string; mediaUrl: string; fileName: string; quoted?: string; /** 👀 is on his message, so "ثواني" is not written. */ seen?: boolean };
 
 /** The last few messages between them (a day at most), oldest first, and whether her last one was a plan that waits for his yes. */
 async function lastTurns(db: CommandDeps["db"]) {
@@ -222,13 +224,14 @@ async function lastTurns(db: CommandDeps["db"]) {
   const rows = (data ?? []) as Json[];
   return {
     past: rows.map((row) => ({ said: text(row.command).slice(0, 500), answer: text(row.reply).slice(0, 700) })).reverse(),
+    lastSaid: Date.parse(text(rows[0]?.created_at)) || 0,
     pendingPlan: text(rows[0]?.status) === "awaiting" && Date.now() - Date.parse(text(rows[0]?.created_at)) < CONFIRM_MINUTES * 60_000,
   };
 }
 
 /** What he means, read by Claude (understand.ts). Nothing is carried out here. */
 export async function understand(deps: CommandDeps, said: Pick<Said, "body" | "fileName" | "quoted">, items: Json[], ref = ""): Promise<Understood> {
-  const { past, pendingPlan } = await lastTurns(deps.db), open = openFor(items);
+  const { past, pendingPlan, lastSaid } = await lastTurns(deps.db), open = openFor(items, lastSaid);
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": await deps.anthropicKey(), "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -250,8 +253,8 @@ export async function understand(deps: CommandDeps, said: Pick<Said, "body" | "f
   return checkUnderstood(JSON.parse(answer) as Json, open);
 }
 
-/** One message from Ahmed in his group. "content" = it is material for the site, to be read as before. Never throws. */
-export async function talk(deps: CommandDeps, said: Said): Promise<"handled" | "content"> {
+/** One message from Ahmed in his group. "content" = it is material for the site, to be read as before; "done" = what he asked is finished; "handled" = she answered or waits for him. Never throws. */
+export async function talk(deps: CommandDeps, said: Said): Promise<"done" | "handled" | "content"> {
   const { db } = deps;
   const say = async (reply: string) => {
     await deps.sendToGroup(said.groupId, reply).catch(() => undefined);
@@ -262,15 +265,15 @@ export async function talk(deps: CommandDeps, said: Said): Promise<"handled" | "
     const items = await openQuestions(db);
     // The plain ones ("نفذ 11", "لا 12") need no reading.
     const plain = looksLikeAnswer(said.body) ? await answersIn(db, said.body, items) : null;
-    if (plain) { await carryOut(deps, said, items, plain); return "handled"; }
+    if (plain) return (await carryOut(deps, said, items, plain)) ? "done" : "handled";
     if (await oldNumbers(db, said.body)) { await say("الرقم ده خلص أو من رسالة قديمة، فمعملتش حاجة. تقصد أنهي واحدة؟"); return "handled"; }
-    if (isCommand(said.body)) { await runCommand(deps, said, true); return "handled"; }
+    if (isCommand(said.body)) return (await runCommand(deps, said, true)) ? "done" : "handled";
     if (said.body.length > TALK_MAX) return "content";
     const meant = await understand(deps, said, items, `log:${said.logId}`);
     if (meant.kind === "site_content") return "content";
-    if (meant.kind === "request") await runCommand(deps, said, meant.confirmsPlan);
-    else if (meant.answers.length) await carryOut(deps, said, items, meant.answers);
-    else await say(meant.reply || "معاك. قولي محتاج إيه؟");
+    if (meant.kind === "request") return (await runCommand(deps, said, meant.confirmsPlan)) ? "done" : "handled";
+    if (meant.answers.length) return (await carryOut(deps, said, items, meant.answers)) ? "done" : "handled";
+    await say(meant.reply || "معاك. قولي محتاج إيه؟");
     return "handled";
   } catch (error) {
     console.error("talk", said.logId, text((error as Error)?.message || error).slice(0, 200));
@@ -280,14 +283,14 @@ export async function talk(deps: CommandDeps, said: Said): Promise<"handled" | "
 }
 
 /** Carries out what he decided. Every answer was checked against its open question before it gets here. */
-async function carryOut(deps: CommandDeps, input: Said, items: Json[], answers: Answer[]): Promise<void> {
+async function carryOut(deps: CommandDeps, input: Said, items: Json[], answers: Answer[]): Promise<boolean> {
   const { db } = deps;
   const { data: logRow } = await db.from("wa_commands").insert({ log_id: input.logId, sender: input.sender, command: input.body.slice(0, 4000) }).select("id").maybeSingle();
   const mcpKey = text((await deps.settings()).wa_command_mcp_key);
   // "نفذ" runs what is ready to run. A question about a project (kind name / project, no decision yet) waits for a name.
   const needsName = (row: Json) => ["name", "project"].includes(text(row.kind)) && !text((row.args as Json | null)?.decision);
-  const toRun = answers.filter((answer) => answer.do === "run" && !["ask", "meet", "missing", "remind"].includes(text(items.find((row) => Number(row.n) === answer.n)!.kind)) && !needsName(items.find((row) => Number(row.n) === answer.n)!));
-  if (toRun.length) await deps.sendToGroup(input.groupId, "بنفّذ دلوقتي…").catch(() => undefined);
+  const toRun = answers.filter((answer) => answer.do === "run" && !["ask", "meet", "missing", "remind", "fill"].includes(text(items.find((row) => Number(row.n) === answer.n)!.kind)) && !needsName(items.find((row) => Number(row.n) === answer.n)!));
+  if (toRun.length && !input.seen) await deps.sendToGroup(input.groupId, "بنفّذ دلوقتي…").catch(() => undefined);
   // Taken before a developer is spoken to, so the same answer handed over twice can never send twice.
   const take = async (row: Json) => {
     const { data } = await db.from("wa_review_items").update({ status: "done", result: "taken", decided_at: new Date().toISOString() }).eq("id", row.id).eq("status", "open").select("id");
@@ -296,7 +299,7 @@ async function carryOut(deps: CommandDeps, input: Said, items: Json[], answers: 
   const reopen = (row: Json) => db.from("wa_review_items").update({ status: "open", result: null, decided_at: null }).eq("id", row.id);
   const close = (row: Json, status: string, result: string) => db.from("wa_review_items").update({ status, result, decided_at: new Date().toISOString() }).eq("id", row.id);
   const lines: string[] = [], tools: string[] = [];
-  let rebuild = false, offerLive = false;
+  let rebuild = false, offerLive = false, waits = false;
   for (const answer of answers) {
     const row = items.find((item) => Number(item.n) === answer.n)!;
     const label = text(row.label);
@@ -307,11 +310,22 @@ async function carryOut(deps: CommandDeps, input: Said, items: Json[], answers: 
         continue;
       }
       const kind = text(row.kind);
+      if (answer.do === "deliver" || (kind === "fill" && answer.do === "run")) {
+        const desk = await deps.desk?.();
+        if (!desk || !desk.mode) throw new Error("desk_off");
+        tools.push("desk:delivery");
+        const written = await fillDelivery(desk, row, answer.do === "deliver" ? answer.value : "");
+        if (written.done) await close(row, "done", `delivery:${written.ids.join(",")}`.slice(0, 1000));
+        else waits = true;
+        lines.push(written.said);
+        continue;
+      }
       if (["ask", "meet", "missing", "remind"].includes(kind) || answer.do === "draft" || (answer.do === "assign" && wantsAsk(answer.value))) {
         const desk = await deps.desk?.();
         if (!desk || !desk.mode) throw new Error("desk_off");
         tools.push(`desk:${kind}`);
         // A draft is written and shown; only "run" on a draft he has seen, or his own typed words, reaches a developer.
+        if (kind !== "ask" && kind !== "remind" || answer.do === "draft") waits = true;
         if (kind === "meet") { lines.push(await draftMeeting(desk, row, answer.do === "assign" ? answer.value : "")); continue; }
         if (kind === "ask" && answer.do === "draft") { lines.push(await redraft(desk, row, answer.value)); continue; }
         if (!["ask", "remind"].includes(kind)) { lines.push(await propose(desk, row, answer.do === "draft" ? answer.value : "")); continue; }
@@ -326,11 +340,14 @@ async function carryOut(deps: CommandDeps, input: Said, items: Json[], answers: 
       }
       if (!mcpKey) throw new Error("mcp_key_missing");
       if (answer.do === "assign") {
-        lines.push(await assignProject(deps, mcpKey, row, answer.value, close));
+        const put = await assignProject(deps, mcpKey, row, answer.value, close);
+        if (!put.startsWith("✅") || put.endsWith("؟")) waits = true;
+        lines.push(put);
         tools.push("assign");
         continue;
       }
       if (needsName(row)) {
+        waits = true;
         lines.push(`دي محتاجة أعرف تبع أنهي مشروع: ${label}`);
         continue;
       }
@@ -345,6 +362,7 @@ async function carryOut(deps: CommandDeps, input: Said, items: Json[], answers: 
       console.error("morning answer", row.id, message);
       // A message WhatsApp did not take can be tried again with the same number.
       if (!/waha_|desk_off|taken_already/.test(message)) await close(row, "failed", message);
+      waits = true;
       lines.push(`⚠️ ${label}: ${reviewFailure(message)}`);
     }
   }
@@ -360,6 +378,7 @@ async function carryOut(deps: CommandDeps, input: Said, items: Json[], answers: 
   const reply = lines.join("\n");
   await deps.sendToGroup(input.groupId, reply).catch(() => undefined);
   if (logRow?.id) await db.from("wa_commands").update({ status: "done", reply, tools_used: ["review", ...tools] }).eq("id", logRow.id);
+  return !waits;
 }
 
 /** "4 جديد" / "4 Sarai": puts the news in its place. An offer of a known project then becomes an ordinary "أنزّله؟" with the same number. */
@@ -398,9 +417,11 @@ async function assignProject(deps: CommandDeps, mcpKey: string, row: Json, value
   return `✅ اتسجل على ${project.name}. أنزّله على الموقع؟`;
 }
 
-/** Anything else he asks for: Claude with the website admin tools, reading first, changing only after his yes. Never throws. */
-/** mayConfirm = his message can be the yes to the plan she just showed. */
-async function runCommand(deps: CommandDeps, input: Said, mayConfirm: boolean) {
+/**
+ * Anything else he asks for: Claude with the website admin tools, reading first, changing only after his yes. Never throws.
+ * mayConfirm = his message can be the yes to the plan she just showed. Returns whether it is finished (no plan waits, no error).
+ */
+async function runCommand(deps: CommandDeps, input: Said, mayConfirm: boolean): Promise<boolean> {
   const { db } = deps;
   const forced = TEST_PREFIX.test(input.body);
   if (forced) input = { ...input, body: `claude ${input.body.replace(TEST_PREFIX, "")}` };
@@ -413,7 +434,8 @@ async function runCommand(deps: CommandDeps, input: Said, mayConfirm: boolean) {
     if (!mcpKey) {
       const msg = "وضع الأوامر لسه مش متفعّل: محتاج لينك Admin MCP بتاع الـ owner يتحفظ في الإعدادات (wa_command_mcp_key).";
       await deps.sendToGroup(input.groupId, msg);
-      return await finish({ status: "error", reply: msg, error: "mcp_key_missing" });
+      await finish({ status: "error", reply: msg, error: "mcp_key_missing" });
+      return false;
     }
     // The last few commands give the conversation (so "claude نفذ" knows the plan).
     const { data: history } = await db.from("wa_commands").select("id,created_at,command,reply,status")
@@ -432,7 +454,7 @@ async function runCommand(deps: CommandDeps, input: Said, mayConfirm: boolean) {
     messages.push({ role: "user", content: `${input.body}${attached}` });
 
     const model = forced ? TEST_MODEL : confirming ? COMMAND_MODEL : READ_MODEL;
-    await deps.sendToGroup(input.groupId, confirming ? "بنفّذ دلوقتي…" : "ثواني بشوفلك…").catch(() => undefined);
+    if (!input.seen) await deps.sendToGroup(input.groupId, confirming ? "بنفّذ دلوقتي…" : "ثواني بشوفلك…").catch(() => undefined);
 
     const toolset: Json = confirming
       ? { type: "mcp_toolset", mcp_server_name: "tycoons-admin" }
@@ -473,10 +495,12 @@ async function runCommand(deps: CommandDeps, input: Said, mayConfirm: boolean) {
     const reply = answer.replaceAll(AWAITING_MARK, "").trim() || "ما عرفتش أوصل لرد. تقولهالي بشكل تاني؟";
     await deps.sendToGroup(input.groupId, reply.slice(0, 60_000));
     await finish({ status: awaiting ? "awaiting" : "done", reply, tools_used: [`model:${model}`, ...toolsUsed] });
+    return !awaiting;
   } catch (error) {
     const message = text((error as Error)?.message || error).slice(0, 300);
     console.error("wa command", input.logId, message);
     await deps.sendToGroup(input.groupId, "حصلت مشكلة وأنا بنفّذ الأمر. راجع الأدمن الأول قبل ما تبعته تاني، عشان لو كان جزء منه اتنفذ.").catch(() => undefined);
     await finish({ status: "error", error: message });
+    return false;
   }
 }

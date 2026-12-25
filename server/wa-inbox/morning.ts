@@ -233,7 +233,7 @@ export function buildMorning(input: MorningInput): { message: string; items: Num
   }
   if (waiting.length) out.push("", "*سألت ولسه محدش رد*", ...waiting.slice(0, 3).map((row) => `- جروب ${row.group}: ${cut(row.body, 90)}`));
   if (listed.length) {
-    out.push("", "*محتاج ردك*", ...listed.map((item) => `${item.n}. ${item.label}${ASK[item.kind] ?? ""}`));
+    out.push("", "*محتاج ردك*", ...listed.map((item) => `${item.n}. ${item.label}${item.kind === "fill" ? (item.args._parts ? ". أكتبه؟" : ". أكتب إيه؟") : ASK[item.kind] ?? ""}`));
     out.push("", "رد عليا عادي بكلامك.");
   } else out.push("", lines.length || meetings.length || waiting.length ? "مفيش حاجة محتاجة ردك النهارده." : "مفيش جديد، ومفيش حاجة محتاجاك النهارده.");
   return { message: out.join("\n"), items, quiet: !listed.length && !lines.length && !meetings.length && !waiting.length && !input.leadsStuck };

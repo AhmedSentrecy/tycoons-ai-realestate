@@ -9,7 +9,7 @@ type Json = Record<string, unknown>;
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim());
 const latin = (value: string) => value.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
 
-export type Answer = { n: number; do: "run" | "skip" } | { n: number; do: "say" | "draft"; value: string }
+export type Answer = { n: number; do: "run" | "skip" } | { n: number; do: "say" | "draft" | "deliver"; value: string }
   /** sure = he wrote تبع / مشروع, so a name we cannot find is worth telling him. */
   | { n: number; do: "assign"; value: string; sure: boolean };
 
