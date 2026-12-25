@@ -3495,7 +3495,7 @@ async function ownerUser(): Promise<AdminUser> {
 }
 
 /** Questions to developers and appointments wait for him over the days; the rest is asked in one message only. */
-const CARRIED = ["ask", "meet", "remind"];
+const CARRIED = ["ask", "meet", "remind", "fill"];
 /** What the Admin's desk adds to the message (wa-direct/desk.ts); undefined while it is off (setting wa_admin_ask). */
 async function deskForMorning(now: Date): Promise<MorningInput["desk"]> {
   if (!["on", "test"].includes(await setting("wa_admin_ask"))) return undefined;

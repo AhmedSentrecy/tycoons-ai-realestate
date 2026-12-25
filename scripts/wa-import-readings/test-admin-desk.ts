@@ -30,7 +30,7 @@ const tables: Record<string, Row[]> = {
   projects: [{ id: "p-sarai", name: "Sarai", slug: "sarai", developer: "Madinet Masr", merged_into: null, delivery_text: "3 years" }, { id: "p-scene", name: "Scene 7", slug: "scene-7", developer: "Akam", merged_into: null, delivery_text: null }],
   wa_message_log: [{ id: 11, message_id: "old.1", group_id: MNHD, group_name: "MNHD / Tai Tycoons", created_at: ago(5), status: "stored" }],
   wa_project_updates: [{ id: 1, created_at: ago(5), message_date: ago(5), message_log_id: 11, status: "pending", source_group: "MNHD / Tai Tycoons", project_id: null, project_name: "Elan Plaza", developer: "Madinet Masr", update_type: "launch", headline_ar: "إطلاق Elan Plaza محلات من 40 متر", summary_ar: "", details: "", valid_until: null }],
-  wa_unit_inbox: [1, 2, 3].map((id) => ({ id, created_at: ago(20), status: "pending", project_id: "p-scene", project_name: "Scene 7", delivery_text: null, source_group_id: AKAM, source_group: "Akam / Tai Tycoons" })),
+  wa_unit_inbox: [1, 2, 3].map((id) => ({ id, unit_type: id === 3 ? "Duplex" : "Apartment", area_sqm: 100 + id, created_at: ago(20), status: "pending", project_id: "p-scene", project_name: "Scene 7", delivery_text: null, source_group_id: AKAM, source_group: "Akam / Tai Tycoons" })),
   wa_review_items: [], wa_admin_threads: [], wa_admin_calendar: [],
 };
 (globalThis as unknown as { __fakeDb: unknown }).__fakeDb = {
@@ -39,7 +39,10 @@ const tables: Record<string, Row[]> = {
 };
 
 const sent: { to: string; text: string; reply: string }[] = [];
-let wahaDown = false, serial = 0;
+let wahaDown = false, noReactions = false, serial = 0;
+/** Every reaction put on a message, and what "Claude" reads in the next answer about a delivery date. */
+const reactions: [string, string][] = [], deliveryAsked: string[] = [];
+let delivery: Row | null = null;
 /** What "Claude" reads in his next message (understand.ts), and what it was shown. */
 let means: Row | null = { kind: "site_content" };
 const asked: string[] = [];
@@ -51,6 +54,17 @@ globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
     const body = JSON.parse(String(init!.body));
     sent.push({ to: body.chatId, text: body.text, reply: body.reply_to ?? "" });
     return json({ id: `true_${body.chatId}_OUT${++serial}_2010@c.us` });
+  }
+  if (url === "http://waha.invalid/api/reaction") {
+    const body = JSON.parse(String(init!.body));
+    assertEquals([init!.method, body.session], ["PUT", "default"]);
+    if (noReactions) return json({}, 500);
+    reactions.push([body.messageId, body.reaction]);
+    return json({});
+  }
+  if (url.startsWith("https://api.anthropic.com/") && String(init?.body).includes("UNITS WAITING")) {
+    deliveryAsked.push(JSON.parse(String(init!.body)).messages[0].content);
+    return delivery ? json({ content: [{ type: "text", text: JSON.stringify({ parts: [], question: "", says: "", ...delivery }) }], usage: {} }) : json({}, 529);
   }
   if (url === "https://tycoons-inv.com/mcp/admin/mcp-test") return json({ result: { content: [{ text: "{}" }] } });
   if (url.endsWith("/functions/v1/wa-inbox")) return json({ track: true, stored: 0 });
@@ -148,9 +162,47 @@ assertEquals(await tick(), []);
 // ---------- 6) The answer comes to him, and only once ----------
 assertEquals(await arrives(AKAM, "صباح الخير يا جماعة"), [], "ordinary talk is no answer");
 assertEquals(threads[0].state, "nudged");
-const answer = await arrives(AKAM, "3 سنين من التعاقد", { replyTo: { id: `OUT${serial - 2}` } });
+const firstQuestion = `OUT${serial - 2}`, inbox3 = tables.wa_unit_inbox, dated = () => inbox3.map((unit) => unit.delivery_text);
+// "We will check": she waits. The same question still takes the real answer.
+delivery = { outcome: "later", says: "بيقولوا هيراجعوا ويردوا." };
+match((await arrives(AKAM, "هراجع وارد عليك", { replyTo: { id: firstQuestion } }))[0].text, /بيقولوا هيراجعوا ويردوا\. هبلغك أول ما يردوا/);
+assertEquals([threads[0].state, await tick()], ["nudged", []]);
+// Two dates and nothing more (Scene 7, 26 Dec 2026): she proposes the next question, and sends nothing by herself.
+delivery = { outcome: "unclear", question: "أنهي وحدات استلامها سنة وأنهي سنتين؟", says: "فيه استلام سنة واستلام سنتين، ومش واضح أنهي وحدات." };
+const answer = await arrives(AKAM, "1 year \n2 year", { replyTo: { id: firstQuestion } });
 assertEquals([answer.length, answer[0].to, threads[0].state], [1, HOME, "answered"]);
-match(answer[0].text, /رد من جروب Akam[\s\S]*الرد: 3 سنين من التعاقد/);
+match(answer[0].text, /رد من جروب Akam[\s\S]*الرد: 1 year، 2 year\n\nفيه استلام سنة[^\n]*\nأبعتلهم السؤال ده؟ \(3\)\n«أنهي وحدات استلامها سنة وأنهي سنتين؟»/);
+assertEquals(reactions.filter(([id]) => id.includes(AKAM)).map(([, emoji]) => emoji), ["👍", "👍"]);
+match(deliveryAsked.at(-1)!, /Project: Scene 7[\s\S]*Answer: 1 year \n2 year[\s\S]*3\. Duplex, 103 sqm/);
+const more = await says("اه ابعت", act(3, "send_draft"));
+match(asked.at(-1)!, /#3 \[ask\][^\n]*JUST ASKED/);
+assertEquals([more[0].to, more[0].text], [AKAM, "أنهي وحدات استلامها سنة وأنهي سنتين؟"]);
+assertEquals(reactions.slice(-2).map(([, emoji]) => emoji), ["👀", "✅"]);
+assertEquals(JSON.parse(String(tables.media_admin_settings.find((row) => row.key === "wa_admin_phrases")!.value)), { delivery: "Masa2 el fol\n{project} delivery emta?" }, "a follow-up teaches no standing question");
+// The follow-up is answered: written only after his yes, only on the units it covers.
+delivery = { outcome: "dates", parts: [{ delivery: "1 year", units: [1, 2] }, { delivery: "2 years", units: [3] }], says: "" };
+const clear = await arrives(AKAM, "الشقق سنة والدوبلكس سنتين", { replyTo: { id: `OUT${serial - 1}` } });
+match(deliveryAsked.at(-1)!, /Said before:\nQuestion: Masa2[\s\S]*Answer: 1 year 2 year/);
+match(clear[0].text, /أكتب الاستلام في Scene 7 كده؟\n- استلام سنة: وحدتين \(شقة 101 متر، شقة 102 متر\)\n- استلام سنتين: وحدة واحدة \(دوبلكس 103 متر\) \(4\)/);
+assertEquals(dated(), [null, null, null]);
+inbox3[1].delivery_text = "2028"; // It got its own date meanwhile: never written over.
+match((await says("اه اكتبه", act(4, "write_delivery")))[0].text, /✅ كتبت الاستلام على وحدتين في Scene 7/);
+assertEquals(dated(), ["1 year", "2028", "2 years"]);
+assertEquals([reactions.at(-1)![1], tables.wa_review_items.find((row) => row.n === 4)!.result], ["✅", "delivery:1,3"]);
+// He gives the date himself, in one word or by type; Claude down = he is asked, nothing is written.
+for (const unit of inbox3) unit.delivery_text = null;
+const fillRow = { ...tables.wa_review_items.find((row) => row.n === 4)!, id: 950, n: 5, status: "open" } as Row;
+tables.wa_review_items.push(fillRow);
+delivery = null;
+match((await says("الدوبلكس سنتين والباقي سنة", act(5, "write_delivery", "الدوبلكس سنتين والباقي سنة")))[0].text, /مش واضحلي أنهي وحدات/);
+delivery = { outcome: "dates", parts: [{ delivery: "2 years", units: [3] }, { delivery: "1 year", units: [1, 2] }] };
+match((await says("الدوبلكس سنتين والباقي سنة", act(5, "write_delivery", "الدوبلكس سنتين والباقي سنة")))[0].text, /كده؟/);
+assertEquals([dated(), reactions.at(-1)![1]], [[null, null, null], "👀"], "a proposal is not finished work");
+match((await says("لا كلهم ديسمبر 2027", act(5, "write_delivery", "December 2027")))[0].text, /«December 2027» على 3 وحدات/);
+assertEquals(dated(), ["December 2027", "December 2027", "December 2027"]);
+delivery = null;
+for (const unit of inbox3) unit.delivery_text = null;
+for (let i = tables.wa_review_items.length; i--;) if (Number(tables.wa_review_items[i].n) > 2) tables.wa_review_items.splice(i, 1);
 assertEquals(await arrives(AKAM, "تمام"), []);
 
 // ---------- 7) A question about a name: the answer brings the same question back with a new number ----------
@@ -233,6 +285,12 @@ plan = "اتشال.";
 await says("اه يلا", { kind: "request", confirms_plan: true });
 assertEquals(runs.map((run) => run.tools), [1, 1, 1, 2]);
 
+const quiet = await says("هات أخبار سراي", { kind: "request" });
+assertEquals([quiet.map((m) => m.text), reactions.slice(-2).map(([, emoji]) => emoji)], [["اتشال."], ["👀", "✅"]], "a reaction in place of the waiting line");
+noReactions = true;
+assertEquals((await says("هات أخبار سراي", { kind: "request" })).map((m) => m.text), ["ثواني بشوفلك…", "اتشال."]);
+noReactions = false;
+
 // ---------- 10c) The dry reading says what she understood and touches nothing; without the key it is refused ----------
 const state = JSON.stringify([tables.wa_review_items, threads, tables.wa_commands.length]), told = sent.length;
 means = act(9, "send_draft");
@@ -240,6 +298,13 @@ const dry = (key: string) => direct(new Request(`http://fake.invalid/?key=${key}
 assertEquals((await (await dry(KEY)).json()).answers, [{ n: 9, do: "run" }]);
 assert((await dry("wrong")).status >= 400);
 assertEquals([JSON.stringify([tables.wa_review_items, threads, tables.wa_commands.length]), sent.length], [state, told]);
+
+// ---------- 10d) A kept answer read again: told to Ahmed only ----------
+delivery = { outcome: "unclear", question: "أنهي سنة وأنهي سنتين؟", says: "مش واضح." };
+const mark = sent.length, kept = threads.find((row) => row.state === "answered" && (row.back as Row)?.kind === "missing")!;
+const again = (thread: unknown) => direct(new Request(`http://fake.invalid/?key=${KEY}`, { method: "POST", body: JSON.stringify({ action: "answer_again", thread }) }));
+assertEquals([(await again(kept.id)).status, (await again(99999)).status], [200, 409]);
+assertEquals(sent.slice(mark).map((m) => m.to), [HOME]);
 
 // ---------- 11) No message of the desk ever went to a person ----------
 assert(sent.every((message) => message.to.endsWith("@g.us")));

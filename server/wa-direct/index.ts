@@ -33,7 +33,9 @@ import { contentKey, firstModel, isHotMessage, mayReadNow, needsSecondRead, LIGH
 import { listParts, partText } from "./parts.ts";
 import { UPDATES_PROMPT, UPDATES_SCHEMA, projectUpdates } from "./updates.ts";
 import { isOwner, openQuestions, senderNumbers, talk, understand } from "./commands.ts";
-import { fromDeveloper, nudge, type DeskDeps } from "./desk.ts";
+import { DELIVERY_SCHEMA, DELIVERY_SYSTEM } from "./delivery.ts";
+import { answerHead, fromDeveloper, nudge, onDelivery, type DeskDeps } from "./desk.ts";
+import { TALK_MODEL } from "./understand.ts";
 import { answerPrivate, isPrivate } from "./private.ts";
 
 type Json = Record<string, unknown>;
@@ -364,11 +366,14 @@ async function processSiteMessage(event: Json) {
   if (!logId) return;
   // What Ahmed writes here is said to the Admin (commands.ts): she understands it, and only material for the site is read as such.
   const his = isOwner(senderNumbers(payload), (await settings()).wa_command_owner || "");
+  // 👀 = she has seen it, ✅ = what he asked is finished. When WhatsApp does not take the reaction she writes "ثواني" as before.
+  const seen = his && messageId ? await react(messageId, "👀") : false;
   const handle = async (publicUrl: string, image: { mime: string; bytes: Uint8Array } | null) => {
     const heard = his ? await talk(
       { db, settings, anthropicKey: siteAnthropicKey, sendToGroup: async (group, message) => { await sendGroupText(group, message); }, desk: deskDeps, logUsage: logClaudeUsage },
-      { logId, groupId, sender: text(info.PushName) || senderNumbers(payload)[0] || "", body: text(payload.body), mediaUrl: publicUrl, fileName, quoted: text(((payload.replyTo ?? {}) as Json).body) },
+      { logId, groupId, sender: text(info.PushName) || senderNumbers(payload)[0] || "", body: text(payload.body), mediaUrl: publicUrl, fileName, quoted: text(((payload.replyTo ?? {}) as Json).body), seen },
     ) : "content";
+    if (heard === "done") await react(messageId, "✅");
     if (heard === "content") return await readSiteMessage(logId, text(payload.body), image, fileName);
     await logUpdate(logId, { status: "claude_site_command", error: `said by ${senderNumbers(payload).join(",")}`.slice(0, 300) });
   };
@@ -418,6 +423,43 @@ async function sendGroupText(groupId: string, message: string, replyTo = ""): Pr
   return typeof id === "string" ? id : text((id as Json | undefined)?._serialized) || text(((sent._data as Json | undefined)?.id as Json | undefined)?._serialized) || text((sent.key as Json | undefined)?.id);
 }
 
+/** A reaction on one message, in place of a line of text. False when WhatsApp did not take it: never a reason to stop. */
+async function react(messageId: string, emoji: string): Promise<boolean> {
+  try {
+    const s = await settings(), base = text(s.wa_waha_base_url).replace(/\/+$/, "");
+    if (!messageId || !/^https?:\/\//i.test(base) || !s.wa_waha_key) return false;
+    const response = await fetch(`${base}/api/reaction`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-Api-Key": s.wa_waha_key },
+      body: JSON.stringify({ session: "default", messageId, reaction: emoji }),
+      signal: AbortSignal.timeout(6_000),
+    });
+    if (!response.ok) console.error("waha reaction", response.status);
+    return response.ok;
+  } catch (error) {
+    console.error("waha reaction", text((error as Error)?.name));
+    return false;
+  }
+}
+
+/** Claude reads a developer's answer about a delivery date (delivery.ts). */
+async function readDeliveryAnswer(prompt: string): Promise<Json> {
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": await siteAnthropicKey(), "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({
+      model: TALK_MODEL, max_tokens: 4000, system: DELIVERY_SYSTEM,
+      output_config: { effort: "medium", format: { type: "json_schema", schema: DELIVERY_SCHEMA } },
+      messages: [{ role: "user", content: prompt }],
+    }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  const data = (await response.json().catch(() => ({}))) as Json;
+  if (!response.ok) throw new Error(`claude_${response.status}`);
+  await logClaudeUsage("wa_admin_delivery", TALK_MODEL, data.usage);
+  return JSON.parse(((data.content as Json[]) ?? []).filter((block) => block.type === "text").map((block) => text(block.text)).join("")) as Json;
+}
+
 /** What the Admin's desk needs (desk.ts). Off while «وقّف كل الأتمتة» is on, or without Ahmed's group. */
 async function deskDeps(): Promise<DeskDeps> {
   const mode = await freshSetting("wa_admin_ask");
@@ -427,7 +469,7 @@ async function deskDeps(): Promise<DeskDeps> {
   const home = text(((data ?? []) as Json[]).find((row) => SITE_GROUP.test(text(row.name)))?.group_id);
   if (paused || !home) return off;
   const owner = (await settings()).wa_command_owner || "";
-  return { db, mode, home, isOwner: (payload) => isOwner(senderNumbers(payload), owner), send: (groupId, message, replyTo) => sendGroupText(groupId, message, replyTo) };
+  return { db, mode, home, isOwner: (payload) => isOwner(senderNumbers(payload), owner), send: (groupId, message, replyTo) => sendGroupText(groupId, message, replyTo), react, read: readDeliveryAnswer };
 }
 
 // ---------- reading the site group at once (Dec 2026): Claude Opus 5.5, effort medium ----------
@@ -797,6 +839,14 @@ Deno.serve(async (req: Request) => {
       const items = Array.isArray(event.items) ? (event.items as Json[]) : await openQuestions(db);
       const deps = { db, settings, anthropicKey: siteAnthropicKey, sendToGroup: () => Promise.resolve(), logUsage: logClaudeUsage };
       return reply(await understand(deps, { body: text(event.message).slice(0, 700), fileName: "", quoted: text(event.quoted) }, items, "dry"));
+    }
+    if (text(event.action) === "answer_again") {
+      // A developer's answer that is already kept, read once more and told to Ahmed. Nothing goes to the developer.
+      const { data: thread } = await db.from("wa_admin_threads").select("id,body,group_name,back,answer,state").eq("id", Number(event.thread)).eq("kind", "question").eq("state", "answered").maybeSingle();
+      const desk = await deskDeps();
+      if (!thread || !desk.mode) return reply({ error: thread ? "desk_off" : "no_answer" }, 409);
+      await onDelivery(desk, thread as Json, text(thread.answer), answerHead(thread as Json, text(thread.answer)));
+      return reply({ told: true });
     }
     if (text(event.action) === "drain") {
       // deno-lint-ignore no-explicit-any

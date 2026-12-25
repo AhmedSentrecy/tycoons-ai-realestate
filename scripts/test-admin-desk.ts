@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { looksLikeAnswer, parseAnswers } from "../server/wa-direct/answers.ts";
 import { checkUnderstood, talkPrompt } from "../server/wa-direct/understand.ts";
+import { checkReading, isOneDelivery, proposal } from "../server/wa-direct/delivery.ts";
 import { fill, inviteIn, inviteTitle, learn, nextNumber, quotedId, wantsAsk, willTell } from "../server/wa-direct/desk.ts";
 import { afterWorkMinutes, isPast, parseWhen, sayWhen } from "../server/wa-direct/when.ts";
 
@@ -100,6 +101,23 @@ for (const bad of [
   act([{ n: 17, do: "rewrite_draft", value: "كلام" }, { n: 17, do: "send_draft", value: "" }]), act([{ n: 11, do: "publish", value: "" }, { n: 12, do: "publish", value: "" }]), act([{ n: 18, do: "attend", value: "الخميس" }]),
   act([{ n: 17, do: "rewrite_draft", value: "" }]), act([]), act([{ n: 11, do: "delete_everything", value: "" }]),
 ]) { assert.deepEqual(bad.answers, []); assert.ok(bad.reply.length > 5); }
+const waiting = [...questions, { n: 19, kind: "fill", label: "ميعاد استلام" }];
+const fills = (n: number, value: string) => checkUnderstood({ kind: "actions", sure: true, actions: [{ n, do: "write_delivery", value }] }, waiting).answers;
+assert.deepEqual([fills(19, ""), fills(19, "2 years"), fills(16, "December 2027")], [[{ n: 19, do: "run" }], [{ n: 19, do: "deliver", value: "2 years" }], [{ n: 16, do: "deliver", value: "December 2027" }]]);
+assert.deepEqual([fills(16, ""), fills(11, "2 years")], [[], []], "no date without one, and never on an offer");
+assert.match(talkPrompt({ now: "x", open: [{ n: 19, kind: "fill", label: "ميعاد", asked: 3 }], past: [], pendingPlan: false, quoted: "", body: "اه", attachment: "" }), /JUST ASKED, 3 min ago/);
+
+// ---------- a developer's answer about delivery, held to the units that wait ----------
+for (const good of ["2 years", "1 year", "2.5 years", "December 2027", "12/2027", "2028", "Ready to move", "Q4 2027", "2029-06-30"]) assert.ok(isOneDelivery(good), good);
+for (const bad of ["1 year or 2 years", "10%", "soon", "", "الدوبلكس سنتين والباقي سنة", "10 years installments"]) assert.ok(!isOneDelivery(bad), bad);
+const flats = [{ id: 70, unit_type: "Apartment", area_sqm: 124 }, { id: 71, unit_type: "Apartment", area_sqm: 149 }, { id: 72, unit_type: "Duplex", area_sqm: 303 }];
+const dates = (parts: unknown[]) => checkReading({ outcome: "dates", parts, question: "", says: "" }, flats);
+assert.deepEqual(dates([{ delivery: "2 years", units: [1, 2, 3] }]).parts, [{ delivery: "2 years", ids: [70, 71, 72] }]);
+for (const wrong of [[{ delivery: "2 years", units: [4] }], [{ delivery: "2 years", units: [1] }, { delivery: "1 year", units: [1] }], [{ delivery: "soon", units: [1] }], [{ delivery: "2 years", units: [] }], []]) assert.equal(dates(wrong).outcome, "unread");
+assert.equal(checkReading({ outcome: "unclear", question: "" }, flats).outcome, "unread");
+assert.equal(proposal("Scene 7", [{ delivery: "2 years", ids: [70, 71, 72] }], flats), "أكتب الاستلام «سنتين» على الـ 3 وحدات اللي مستنيينه في Scene 7؟");
+assert.equal(proposal("Scene 7", [{ delivery: "1 year", ids: [70, 71] }], flats), "أكتب الاستلام في Scene 7 كده؟\n- استلام سنة: وحدتين (شقة 124 متر، شقة 149 متر)\nويفضل وحدة واحدة من غير ميعاد.");
+
 assert.throws(() => checkUnderstood({ kind: "x" }, questions));
 assert.equal(checkUnderstood({ kind: "chat", reply: "أنهي واحدة؟</br>" }, questions).reply, "أنهي واحدة؟");
 assert.equal(checkUnderstood({ kind: "chat", confirms_plan: true, reply: "أهلا" }, questions).confirmsPlan, false);

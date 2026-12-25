@@ -1,10 +1,13 @@
-// The Admin's desk (Ahmed, 22 to 25 Dec 2026, plan/BRAIN_MAP.md section 4). Two jobs, no AI:
+// The Admin's desk (Ahmed, 22 to 25 Dec 2026, plan/BRAIN_MAP.md section 4). Three jobs:
 //   questions: something is missing -> the Admin drafts a question, Ahmed sends it ("ابعت 3"), rewrites it ("ابعت 3: ...",
 //     sent word for word) or drops it. Two working hours with no answer: one reply of ❌️❌️❌️❌️ on the same question, once.
 //   appointments: a developer invites him -> "هبلغ أحمد وأرد عليك", Ahmed picks the time, the Admin tells the developer
 //     and writes it in her own calendar (wa_admin_calendar).
+//   delivery dates: the answer to a question about them is read against the units that wait (delivery.ts), and she comes with
+//     a proposal: write it on those units, or the next question to the developer. Each needs his yes.
 // She speaks to developers and Ahmed only, never to a client: every message here goes to a known group, never a person.
 // Setting wa_admin_ask: "test" = what developers would get goes to Ahmed's group instead; "on" = their groups; else off.
+import { checkReading, deliveryPrompt, isOneDelivery, proposal, sayDelivery, sayUnits, type Part, type Reading } from "./delivery.ts";
 import { afterWorkMinutes, cairoNow, inWorkHours, isPast, parseWhen, sayWhen, type When } from "./when.ts";
 
 type Json = Record<string, unknown>;
@@ -26,6 +29,10 @@ export interface DeskDeps {
   isOwner?: (payload: Json) => boolean;
   /** Sends to a group, as a reply when replyTo is given, and returns WhatsApp's id of the message. */
   send: (groupId: string, message: string, replyTo?: string) => Promise<string>;
+  /** A reaction on a message, never a word. */
+  react?: (messageId: string, emoji: string) => Promise<boolean>;
+  /** Claude reads a developer's answer about a delivery date (delivery.ts) and returns its JSON. */
+  read?: (prompt: string) => Promise<Json>;
   now?: Date;
 }
 const on = (deps: DeskDeps) => deps.mode === "on" || deps.mode === "test";
@@ -93,13 +100,13 @@ export async function propose(deps: DeskDeps, row: Json, said = ""): Promise<str
     filling = kind === "name" ? { project: text(news?.project_name) } : { news: cut(news?.headline_ar, 120) };
   }
   if (!/@g\.us$/.test(group.id)) return `مش عارفة الخبر ده جه من أنهي جروب، فمش هقدر أسأل.`;
-  const topic = kind === "missing" ? text(args._topic) : kind;
+  const topic = text(args._topic) || kind;
   const template = (await phrases(deps))[topic] || DRAFTS[topic];
   if (!template && !said) return `قولي أسألهم إيه عن ده؟`;
   const question = said.trim() || fill(template, filling, deps.now ?? new Date());
   const { error } = await deps.db.from("wa_review_items").update({
     kind: "ask", tool: "desk", label: `رسالة لجروب ${group.name}: «${cut(question, 160)}»`,
-    args: { ...(text(args._ref) ? { _ref: args._ref } : {}), _group: group.id, _group_name: group.name, _text: question, _said: Boolean(said), _topic: topic, _fill: filling, _back: { kind, label: row.label, tool: row.tool, args } },
+    args: { ...(text(args._ref) ? { _ref: args._ref } : {}), ...(text(args._project) ? { _project: args._project } : {}), _group: group.id, _group_name: group.name, _text: question, _said: Boolean(said), _topic: topic, _fill: filling, _back: { kind, label: row.label, tool: row.tool, args } },
   }).eq("id", row.id);
   if (error) throw new Error(error.message);
   return shown(group.name, question);
@@ -116,7 +123,8 @@ export async function sendQuestion(deps: DeskDeps, row: Json, said = ""): Promis
     nudge_at: afterWorkMinutes(now, NUDGE_MINUTES).toISOString(), back: (args._back as Json | null) ?? {},
   });
   if (error) console.error("admin thread not saved", error.message);
-  const template = his ? learn(his, (args._fill as Filling | null) ?? {}) : "";
+  // Only the ready questions learn his wording: a follow-up fits its own answer, not the next project.
+  const template = his && DRAFTS[text(args._topic)] ? learn(his, (args._fill as Filling | null) ?? {}) : "";
   if (template) {
     const value = JSON.stringify({ ...(await phrases(deps)), [text(args._topic)]: template });
     await deps.db.from("media_admin_settings").upsert({ key: PHRASES_KEY, value, updated_at: now.toISOString() });
@@ -256,11 +264,14 @@ export async function fromDeveloper(deps: DeskDeps, event: Json): Promise<"answe
   if (thread) {
     const { data: mine } = await deps.db.from("wa_admin_threads").update({ state: "answered", answer: body.slice(0, 2000), answered_at: now.toISOString() }).eq("id", thread.id).in("state", ["sent", "nudged"]).select("id");
     if (!mine?.length) return "";
-    const back = (thread.back ?? {}) as Json, head = `*رد من جروب ${text(thread.group_name)}*\nالسؤال: ${cut(thread.body, 160)}\nالرد: ${cut(body, 600)}`;
-    if (["name", "project"].includes(text(back.kind))) {
+    // A thank you without a word. Only on the reply to her own question.
+    if (deps.mode === "on") await deps.react?.(text(payload.id), "👍");
+    const back = (thread.back ?? {}) as Json, head = answerHead(thread, body);
+    if (deliveryProject((back.args as Json | null) ?? {})) await onDelivery(deps, thread, body, head);
+    else if (["name", "project"].includes(text(back.kind))) {
       const n = await askAhmed(deps, { kind: text(back.kind), label: text(back.label), tool: text(back.tool), args: (back.args as Json) ?? {} });
       await deps.send(deps.home, `${head}\n\n${text(back.kind) === "name" ? "كده ده مشروع جديد، ولا تبع مشروع عندنا؟" : "أسجله على أنهي مشروع؟"} (${n})`);
-    } else await deps.send(deps.home, `${head}\n\nتحب أعمل بيه إيه؟`);
+    } else await deps.send(deps.home, head);
     return "answer";
   }
 
@@ -289,6 +300,95 @@ export async function fromDeveloper(deps: DeskDeps, event: Json): Promise<"answe
   });
   await deps.send(deps.home, `*ميعاد من جروب ${name}*\n${title}\nالميعاد: ${sayWhen(when)}\n\nهتحضر، ولا يناسبك ميعاد تاني؟ (${n})`);
   return "invite";
+}
+
+// ---------- delivery dates ----------
+
+export const answerHead = (thread: Json, body: string) => `*رد من جروب ${text(thread.group_name)}*\nالسؤال: ${cut(thread.body, 160)}\nالرد: ${cut(text(body).split(/\s*\n\s*/).join("، "), 600)}`;
+
+/** The project whose units wait for a delivery date, from the question's reference ("missing|<project>|delivery"). */
+const deliveryProject = (args: Json) => /^missing\|([^|]+)\|delivery$/.exec(text(args._ref))?.[1] ?? "";
+
+async function waitingUnits(deps: DeskDeps, projectId: string): Promise<Json[]> {
+  const { data, error } = await deps.db.from("wa_unit_inbox").select("id,unit_type,phase,area_sqm,bedrooms_text,starting_price").eq("project_id", projectId).eq("status", "pending").is("delivery_text", null).order("id").limit(200);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as Json[];
+}
+
+/** What to keep of the question for whatever comes next about it. before = what was said, oldest first. */
+const carried = (args: Json, before: string[]) => ({ _ref: args._ref, _project: args._project, _group: args._group, _group_name: args._group_name, _topic: "delivery_more", _before: before.slice(-6) });
+
+/** Reads an answer (the developer's, or Ahmed's own words) against the waiting units. */
+async function readDelivery(deps: DeskDeps, args: Json, question: string, answer: string, units: Json[]): Promise<Reading> {
+  try {
+    if (!deps.read) throw new Error("no_reader");
+    return checkReading(await deps.read(deliveryPrompt({ project: text(args._project), question, before: (args._before as string[] | undefined) ?? [], answer, units })), units);
+  } catch (error) {
+    console.error("admin delivery", text((error as Error)?.message));
+    return { outcome: "unread", parts: [], question: "", says: "" };
+  }
+}
+
+/** The developer answered: she tells Ahmed what it means and what she proposes. */
+export async function onDelivery(deps: DeskDeps, thread: Json, body: string, head: string): Promise<void> {
+  const args = ((thread.back as Json | null)?.args as Json | null) ?? {}, project = text(args._project);
+  const units = await waitingUnits(deps, deliveryProject(args));
+  if (!units.length) return void await deps.send(deps.home, `${head}\n\nمفيش وحدات مستنية الميعاد ده دلوقتي، فمش محتاجة منك حاجة.`);
+  const read = await readDelivery(deps, args, text(thread.body), body.slice(0, 1500), units);
+  if (read.outcome === "later") {
+    // They will come back: the question stays open for the next reply, without a ❌.
+    await deps.db.from("wa_admin_threads").update({ state: "nudged" }).eq("id", thread.id);
+    return void await deps.send(deps.home, `${head}\n\n${read.says || "هيشوفوا ويردوا."} هبلغك أول ما يردوا.`);
+  }
+  const keep = carried(args, [...((args._before as string[] | undefined) ?? []), `Question: ${cut(thread.body, 300)}`, `Answer: ${cut(body, 600)}`]);
+  if (read.outcome === "unclear") {
+    const group = text(args._group_name) || text(thread.group_name);
+    const n = await askAhmed(deps, {
+      kind: "ask", tool: "desk", label: `رسالة لجروب ${group}: «${cut(read.question, 160)}»`,
+      args: { ...keep, _text: read.question, _back: { kind: "fill", tool: "desk", label: `ميعاد استلام ${project}`, args: keep } },
+    });
+    return void await deps.send(deps.home, `${head}\n\n${read.says}\nأبعتلهم السؤال ده؟ (${n})\n«${read.question}»`);
+  }
+  const what = read.outcome === "dates" ? proposal(project, read.parts, units) : `مش قادرة أحدد منه الاستلام. تقولي أكتب إيه، ولا أسألهم تاني؟`;
+  const n = await askAhmed(deps, { kind: "fill", tool: "desk", label: fillLabel(project, read.parts, units.length), args: { ...keep, ...(read.parts.length ? { _parts: read.parts } : {}) } });
+  await deps.send(deps.home, `${head}\n\n${what} (${n})`);
+}
+
+const fillLabel = (project: string, parts: Part[], waiting: number) => (parts.length
+  ? `كتابة ميعاد الاستلام في ${project}: ${parts.map((part) => `${sayDelivery(part.delivery)} على ${sayUnits(part.ids.length)}`).join("، ")}`
+  : `ميعاد استلام ${project}: ${sayUnits(waiting)} من غير ميعاد`);
+
+/**
+ * His answer about a delivery date. value "" = yes to what she proposed; one date = write it on every unit that waits;
+ * anything longer ("الدوبلكس سنتين والباقي سنة") is read like a developer's answer and shown to him first.
+ * done = it is written, and the question is finished.
+ */
+export async function fillDelivery(deps: DeskDeps, row: Json, value = ""): Promise<{ said: string; done: boolean; ids: number[] }> {
+  const args = (row.args as Json | null) ?? {}, projectId = deliveryProject(args), project = text(args._project);
+  const not = (said: string) => ({ said, done: false, ids: [] as number[] });
+  if (!projectId) return not("دي مش عن ميعاد استلام. قولي أكتب إيه وعلى أنهي مشروع؟");
+  const units = await waitingUnits(deps, projectId);
+  if (!units.length) return { said: `مفيش وحدات في ${project} مستنية ميعاد دلوقتي.`, done: true, ids: [] };
+  let parts = value ? [] : ((args._parts as Part[] | undefined) ?? []);
+  if (!value && !parts.length) return not("أكتب الاستلام إمتى؟");
+  if (value && isOneDelivery(value)) parts = [{ delivery: value, ids: units.map((unit) => Number(unit.id)) }];
+  else if (value) {
+    const read = await readDelivery(deps, args, "What is the delivery date? (Ahmed himself answers)", value, units);
+    if (read.outcome !== "dates") return not("مش واضحلي أنهي وحدات وأنهي ميعاد. قولهالي بشكل تاني؟");
+    const { data, error } = await deps.db.from("wa_review_items").update({ kind: "fill", tool: "desk", label: fillLabel(project, read.parts, units.length), args: { ...carried(args, (args._before as string[] | undefined) ?? []), _parts: read.parts } }).eq("id", row.id).eq("status", "open").select("id");
+    if (error || !data?.length) throw new Error(error?.message || "taken_already");
+    return not(proposal(project, read.parts, units));
+  }
+  const written: number[] = [];
+  for (const part of parts) {
+    // Only units that still wait: one that got its own date since, or was decided, is left alone.
+    const { data, error } = await deps.db.from("wa_unit_inbox").update({ delivery_text: part.delivery, updated_at: (deps.now ?? new Date()).toISOString() }).in("id", part.ids).eq("project_id", projectId).eq("status", "pending").is("delivery_text", null).select("id");
+    if (error) throw new Error(error.message);
+    written.push(...((data ?? []) as Json[]).map((unit) => Number(unit.id)));
+  }
+  if (!written.length) return { said: `الوحدات دي في ${project} اتكتبلها ميعاد قبل كده.`, done: true, ids: [] };
+  const how = parts.length === 1 ? `«${sayDelivery(parts[0].delivery)}» ` : "";
+  return { said: `✅ كتبت الاستلام ${how}على ${sayUnits(written.length)} في ${project}. ${written.length === 1 ? "هي" : "هما"} في الأدمن دلوقتي، ومش هينزلوا على الموقع غير بموافقتك.`, done: true, ids: written };
 }
 
 /** He accepted their time or picked another: her answer to the developer is written and shown to him first. */
