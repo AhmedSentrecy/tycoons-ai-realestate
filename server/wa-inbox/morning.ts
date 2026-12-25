@@ -211,7 +211,8 @@ export function buildMorning(input: MorningInput): { message: string; items: Num
   for (const change of input.prices) {
     if (change.before > 0 && change.after > 0 && change.before !== change.after) byProject.set(change.project, [...(byProject.get(change.project) ?? []), change]);
   }
-  for (const [project, changes] of byProject) lines.push({ rank: 0, at: 0, line: priceLine(project, changes) });
+  // One line for all of them: they are on the site already, and must not push the news out of the message.
+  if (byProject.size) lines.push({ rank: 1.5, at: 0, line: pricesLine([...byProject]) });
   lines.sort((a, b) => a.rank - b.rank || b.at - a.at);
 
   // ---------- the message ----------
@@ -263,16 +264,20 @@ function howToAnswer(items: Numbered[], desk: boolean): string[] {
 
 const newsWord = (n: number) => (n === 1 ? "خبر" : n === 2 ? "خبرين" : n <= 10 ? `${n} أخبار` : `${n} خبر`);
 const clients = (n: number) => (n === 1 ? "عميل" : n === 2 ? "عميلين" : n <= 10 ? `${n} عملاء` : `${n} عميل`);
-const unitsWord = (n: number) => (n === 1 ? "وحدة سعرها اتغير" : n === 2 ? "وحدتين سعرهم اتغير" : n <= 10 ? `${n} وحدات سعرهم اتغير` : `${n} وحدة سعرهم اتغير`);
+const MAX_PRICE_PROJECTS = 5;
 
-/** "3 وحدات سعرهم اتغير على الموقع، زيادة 4% لـ 8%". */
-function priceLine(project: string, changes: PriceChange[]): string {
-  const pct = changes.map((c) => Math.round((c.after / c.before - 1) * 1000) / 10);
+/** "أسعار اتغيرت على الموقع: Hove (نزول 4.1%)، The Hillage (زيادة من 5% لـ 8%)". */
+function pricesLine(projects: [string, PriceChange[]][]): string {
   const range = (values: number[]) => {
     const abs = values.map((v) => Math.max(Math.abs(v), 0.1)), low = Math.min(...abs), high = Math.max(...abs);
     return low === high ? `${high}%` : `من ${low}% لـ ${high}%`;
   };
-  const up = pct.filter((v) => v >= 0), down = pct.filter((v) => v < 0);
-  const how = up.length && down.length ? `${up.length} زادوا و${down.length} نزلوا` : up.length ? `زيادة ${range(up)}` : `نزول ${range(down)}`;
-  return `مشروع ${project}: ${unitsWord(changes.length)} على الموقع، ${how}`;
+  const parts = projects.map(([project, changes]) => {
+    const pct = changes.map((c) => Math.round((c.after / c.before - 1) * 1000) / 10);
+    const up = pct.filter((v) => v >= 0), down = pct.filter((v) => v < 0);
+    const how = up.length && down.length ? `${up.length} زادوا و${down.length} نزلوا` : up.length ? `زيادة ${range(up)}` : `نزول ${range(down)}`;
+    return { text: `${project} (${how})`, size: Math.max(...pct.map(Math.abs)) };
+  }).sort((a, b) => b.size - a.size);
+  const more = parts.length - MAX_PRICE_PROJECTS;
+  return `أسعار اتغيرت على الموقع: ${parts.slice(0, MAX_PRICE_PROJECTS).map((part) => part.text).join("، ")}${more > 0 ? `، و${more} غيرهم` : ""}`;
 }

@@ -113,7 +113,7 @@ console.log(text, "\n");
 assertEquals(text, dry.data.message);
 assert(!/تقرير الصبح|صرف Claude|مراجعة الصبح|https?:/.test(text));
 match(text, /⚠️ عميل من الموقع/);
-match(text, /مشروع Sarai: وحدة سعرها اتغير على الموقع، زيادة 5%/);
+match(text, /أسعار اتغيرت على الموقع: Sarai \(زيادة 5%\)/);
 match(text, /مشروع Solay: خصم 50% للكاش على Solay \(للكلام بس، مش على الموقع\)/);
 match(text, /1\. عرض Sarai: كاش باك 100 ألف وسنة إضافية\. أنزّله؟/);
 assertEquals([item(1).kind, item(2).kind, item(3).kind], ["offer", "name", "project"]);
