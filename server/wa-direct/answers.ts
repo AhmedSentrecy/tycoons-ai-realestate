@@ -9,12 +9,12 @@ type Json = Record<string, unknown>;
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim());
 const latin = (value: string) => value.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
 
-export type Answer = { n: number; do: "run" | "skip" } | { n: number; do: "say"; value: string }
+export type Answer = { n: number; do: "run" | "skip" } | { n: number; do: "say" | "draft"; value: string }
   /** sure = he wrote تبع / مشروع, so a name we cannot find is worth telling him. */
   | { n: number; do: "assign"; value: string; sure: boolean };
 
 const NUMBERS = String.raw`(\d{1,2}(?:\s*(?:[,،\-و+&]|\s)\s*\d{1,2})*)`;
-const YES = String.raw`(?:نفذ|نفّذ|نفد|نفّد|نزل|نزّل|موافق(?:\s+على)?|اه|آه|ايوه|أيوه|ايوة|أيوة)`;
+const YES = String.raw`(?:نفذ|نفّذ|نفد|نفّد|نزل|نزّل|موافق(?:\s+على)?|وافق(?:\s+على)?|اه|آه|ايوه|أيوه|ايوة|أيوة)`;
 const NO = String.raw`(?:لا|لأ|بلاش|سيب|ارفض)`;
 const ALL = String.raw`(?:الكل|كله|كلهم|all)`;
 const RUN = new RegExp(String.raw`^${YES}\s+(?:رقم\s+)?(?:(${ALL})|${NUMBERS})$`, "i");
@@ -38,9 +38,17 @@ function numbersOf(value: string): number[] {
   return [...out];
 }
 
+// He writes it either way round: "اسأل 16" and "16 اسأل", "جديد 15" and "15 جديد", "16 ابعت" and "ابعت 16".
+const NUM = String.raw`(?:(?:عن|على|ل|لـ|رقم|ال)\s*)*(\d{1,2})`;
+const ASK_FIRST = new RegExp(String.raw`^([اإأ]س[أا]ل(?:ه|هم|ي)?(?:\s+(?:ال)?(?:مطور|جروب|شركة|شركه))?)\s+${NUM}$`);
+const NEW_FIRST = new RegExp(String.raw`^((?:مشروع\s+)?(?:جديد|جديدة|جديده))\s+${NUM}$`);
+const SEND_LAST = /^(\d{1,2})\s*[:.)\-]?\s+(ابعت(?:ها|ه|هم)?)$/;
+const inOrder = (line: string) => line.replace(ASK_FIRST, "$2 $1").replace(NEW_FIRST, "$2 $1").replace(SEND_LAST, "$2 $1");
+
 /** Could this message be an answer at all? Cheap, before the open questions are read. */
 export function looksLikeAnswer(body: string): boolean {
   const value = latin(text(body)).replace(/^claude[\s:،,]+/i, "");
+  if (inOrder(value.trim()) !== value.trim()) return true;
   if (/^ابعت/.test(value)) return SAY.test(body) || SEND.test(value.split("\n")[0].trim());
   return value.length <= 300 && (new RegExp(`^(?:${YES}|${NO})\\s+(?:رقم\\s+)?(?:${ALL}|\\d)`, "i").test(value) || /^\d{1,2}\D/.test(value));
 }
@@ -52,7 +60,7 @@ export function parseAnswers(body: string, open: { n: number; kind: string }[]):
   const drafts = open.filter((item) => item.kind === "ask").map((item) => item.n);
   const own = SAY.exec(body);
   if (own) return drafts.includes(Number(latin(own[1]))) ? [{ n: Number(latin(own[1])), do: "say", value: own[2] }] : null;
-  const lines = latin(text(body)).replace(/^claude[\s:،,]+/i, "").split(/\n+/).map((line) => line.replace(/\s+/g, " ").replace(/[.!؟?]+$/, "").trim()).filter(Boolean);
+  const lines = latin(text(body)).replace(/^claude[\s:،,]+/i, "").split(/\n+/).map((line) => line.replace(/\s+/g, " ").replace(/[.!؟?]+$/, "").trim()).filter(Boolean).map(inOrder);
   if (!lines.length || lines.length > 10) return null;
   const out = new Map<number, Answer>();
   for (const line of lines) {

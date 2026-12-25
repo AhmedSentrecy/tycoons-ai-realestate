@@ -69,10 +69,21 @@ async function phrases(deps: DeskDeps): Promise<Record<string, string>> {
 
 export const wantsAsk = (value: string) => /^(?:ا|إ|أ)س[أا]ل(?:ه|هم|ي)?(?:\s+(?:ال)?(?:مطور|جروب|شركة|شركه))?$/.test(value.trim());
 
-/** "3 اسأل": the question becomes a draft for him to send. Returns what he is told. */
-export async function propose(deps: DeskDeps, row: Json): Promise<string> {
+/** What he sees before anything goes to a developer. */
+const shown = (group: string, body: string) => `هبعت لجروب ${group}:\n«${body}»\n\nأبعتها كده، ولا تحب تغيّر حاجة؟`;
+
+/** He wants the draft in other words: the new draft is kept and shown. It is sent only when he says so after seeing it. */
+export async function redraft(deps: DeskDeps, row: Json, said: string): Promise<string> {
+  const args = (row.args as Json | null) ?? {}, group = text(args._group_name), body = said.trim();
+  const { data, error } = await deps.db.from("wa_review_items").update({ label: `رسالة لجروب ${group}: «${cut(body, 160)}»`, args: { ...args, _text: body, _said: true } }).eq("id", row.id).eq("status", "open").select("id");
+  if (error || !data?.length) throw new Error(error?.message || "taken_already");
+  return shown(group, body);
+}
+
+/** "3 اسأل": the question becomes a draft for him to send, in his words when he gave them. Returns what he is told. */
+export async function propose(deps: DeskDeps, row: Json, said = ""): Promise<string> {
   const n = Number(row.n), args = (row.args as Json | null) ?? {}, kind = text(row.kind);
-  if (!on(deps)) return `${n}. سؤال المطورين لسه مقفول.`;
+  if (!on(deps)) return `سؤال المطورين لسه مقفول.`;
   let group = { id: text(args._group), name: text(args._group_name) };
   let filling: Filling = { project: text(args._project) };
   if (!group.id) {
@@ -81,35 +92,36 @@ export async function propose(deps: DeskDeps, row: Json): Promise<string> {
     group = { id: text(log?.group_id), name: text(log?.group_name) || text(news?.source_group) };
     filling = kind === "name" ? { project: text(news?.project_name) } : { news: cut(news?.headline_ar, 120) };
   }
-  if (!/@g\.us$/.test(group.id)) return `${n}. مش عارفة الخبر ده جه من أنهي جروب، فمش هقدر أسأل.`;
+  if (!/@g\.us$/.test(group.id)) return `مش عارفة الخبر ده جه من أنهي جروب، فمش هقدر أسأل.`;
   const topic = kind === "missing" ? text(args._topic) : kind;
   const template = (await phrases(deps))[topic] || DRAFTS[topic];
-  if (!template) return `${n}. مش عارفة أسأل عن ده. ابعت: claude والسؤال اللي عايزه.`;
-  const question = fill(template, filling, deps.now ?? new Date());
+  if (!template && !said) return `قولي أسألهم إيه عن ده؟`;
+  const question = said.trim() || fill(template, filling, deps.now ?? new Date());
   const { error } = await deps.db.from("wa_review_items").update({
-    kind: "ask", tool: "desk", label: `سؤال لجروب ${group.name}: «${cut(question, 160)}»`,
-    args: { ...(text(args._ref) ? { _ref: args._ref } : {}), _group: group.id, _group_name: group.name, _text: question, _topic: topic, _fill: filling, _back: { kind, label: row.label, tool: row.tool, args } },
+    kind: "ask", tool: "desk", label: `رسالة لجروب ${group.name}: «${cut(question, 160)}»`,
+    args: { ...(text(args._ref) ? { _ref: args._ref } : {}), _group: group.id, _group_name: group.name, _text: question, _said: Boolean(said), _topic: topic, _fill: filling, _back: { kind, label: row.label, tool: row.tool, args } },
   }).eq("id", row.id);
   if (error) throw new Error(error.message);
-  return `${n}. هبعت لجروب ${group.name}:\n«${question}»\n\nلو موافق ابعت: ابعت ${n}\nلو عايز كلام تاني: ابعت ${n}: والكلام اللي عايزه\nلو لأ: لا ${n}`;
+  return shown(group.name, question);
 }
 
 /** "ابعت 3" sends the draft; "ابعت 3: ..." sends his words exactly as he wrote them. */
 export async function sendQuestion(deps: DeskDeps, row: Json, said = ""): Promise<string> {
   const args = (row.args as Json | null) ?? {}, now = deps.now ?? new Date();
-  const group = { id: text(args._group), name: text(args._group_name) }, body = said || text(args._text);
+  const group = { id: text(args._group), name: text(args._group_name) }, body = said || text(args._text), his = said || (args._said ? body : "");
+  if (args._meet) return await setMeeting(deps, args, body);
   const messageId = await toDeveloper(deps, group, body);
   const { error } = await deps.db.from("wa_admin_threads").insert({
     kind: "question", state: deps.mode === "test" ? "test" : "sent", group_id: group.id, group_name: group.name, topic: text(args._topic), body, message_id: messageId || null,
     nudge_at: afterWorkMinutes(now, NUDGE_MINUTES).toISOString(), back: (args._back as Json | null) ?? {},
   });
   if (error) console.error("admin thread not saved", error.message);
-  const template = said ? learn(said, (args._fill as Filling | null) ?? {}) : "";
+  const template = his ? learn(his, (args._fill as Filling | null) ?? {}) : "";
   if (template) {
     const value = JSON.stringify({ ...(await phrases(deps)), [text(args._topic)]: template });
     await deps.db.from("media_admin_settings").upsert({ key: PHRASES_KEY, value, updated_at: now.toISOString() });
   }
-  return `✅ ${row.n}. ${deps.mode === "test" ? "تجربة: الرسالة نزلت هنا بس." : `اتبعت لجروب ${group.name}. هبلغك أول ما يردوا.`}`;
+  return deps.mode === "test" ? "دي تجربة: الرسالة نزلت هنا بس، ومراحتش للمطور." : `اتبعتت لجروب ${group.name}. هبلغك أول ما يردوا.`;
 }
 
 /** Every 5 minutes: the one reminder of each question that got no answer, in working hours only. */
@@ -125,7 +137,7 @@ export async function nudge(deps: DeskDeps): Promise<number> {
     try {
       if (text(row.answer)) {
         const n = await askAhmed(deps, { kind: "remind", tool: "desk", label: `أفكر جروب ${text(row.group_name)} بالسؤال: «${cut(row.body, 90)}»`, args: { _thread: row.id } });
-        await deps.send(deps.home, `سألت جروب ${text(row.group_name)}: «${cut(row.body, 160)}»\nمحدش رد على السؤال نفسه، بس اتكتب في الجروب بعده:\n${cut(row.answer, 500)}\n\nلو ده الرد خلاص. لو مش هو وعايزني أفكرهم ابعت: نفذ ${n}`);
+        await deps.send(deps.home, `سألت جروب ${text(row.group_name)}: «${cut(row.body, 160)}»\nمحدش رد على السؤال نفسه، بس اتكتب في الجروب بعده:\n${cut(row.answer, 500)}\n\nده الرد، ولا أفكرهم بالسؤال؟ (${n})`);
         continue;
       }
       await toDeveloper(deps, { id: text(row.group_id), name: text(row.group_name) }, NUDGE, text(row.message_id));
@@ -140,9 +152,9 @@ export async function nudge(deps: DeskDeps): Promise<number> {
 /** He said the talk in the group was no answer: the same one reminder, now. */
 export async function remind(deps: DeskDeps, row: Json): Promise<string> {
   const { data: thread } = await deps.db.from("wa_admin_threads").select("group_id,group_name,message_id,state").eq("id", Number((row.args as Json | null)?._thread)).maybeSingle();
-  if (!thread || text(thread.state) !== "nudged" || !text(thread.message_id)) return `${row.n}. السؤال ده اتقفل خلاص.`;
+  if (!thread || text(thread.state) !== "nudged" || !text(thread.message_id)) return `السؤال ده اتقفل خلاص.`;
   await toDeveloper(deps, { id: text(thread.group_id), name: text(thread.group_name) }, NUDGE, text(thread.message_id));
-  return `✅ ${row.n}. فكرت جروب ${text(thread.group_name)}.`;
+  return `فكرت جروب ${text(thread.group_name)}.`;
 }
 
 // ---------- what comes from a developer's group ----------
@@ -247,8 +259,8 @@ export async function fromDeveloper(deps: DeskDeps, event: Json): Promise<"answe
     const back = (thread.back ?? {}) as Json, head = `*رد من جروب ${text(thread.group_name)}*\nالسؤال: ${cut(thread.body, 160)}\nالرد: ${cut(body, 600)}`;
     if (["name", "project"].includes(text(back.kind))) {
       const n = await askAhmed(deps, { kind: text(back.kind), label: text(back.label), tool: text(back.tool), args: (back.args as Json) ?? {} });
-      await deps.send(deps.home, `${head}\n\n${text(back.kind) === "name" ? `لو جديد ابعت: ${n} جديد\nلو تبع مشروع عندنا: ${n} تبع واسم المشروع` : `ابعت: ${n} تبع واسم المشروع`}`);
-    } else await deps.send(deps.home, `${head}\n\nلو عايزني أسجله ابعت: claude واللي تحب أعمله.`);
+      await deps.send(deps.home, `${head}\n\n${text(back.kind) === "name" ? "كده ده مشروع جديد، ولا تبع مشروع عندنا؟" : "أسجله على أنهي مشروع؟"} (${n})`);
+    } else await deps.send(deps.home, `${head}\n\nتحب أعمل بيه إيه؟`);
     return "answer";
   }
 
@@ -275,29 +287,36 @@ export async function fromDeveloper(deps: DeskDeps, event: Json): Promise<"answe
     kind: "meet", tool: "desk", label: `ميعاد من جروب ${name}: ${title}، ${sayWhen(when)}`,
     args: { _thread: saved?.id ?? null, _group: groupId, _group_name: name, _title: title, _day: when.date, _time: when.time, _message: text(payload.id) },
   });
-  await deps.send(deps.home, `*ميعاد من جروب ${name}*\n${title}\nالميعاد: ${sayWhen(when)}\n\nلو هتحضر ابعت: نفذ ${n}\nلو ميعاد تاني: ${n} واليوم والساعة\nلو لأ: لا ${n}`);
+  await deps.send(deps.home, `*ميعاد من جروب ${name}*\n${title}\nالميعاد: ${sayWhen(when)}\n\nهتحضر، ولا يناسبك ميعاد تاني؟ (${n})`);
   return "invite";
 }
 
-/** He picked a time (or took theirs): the developer is told and it goes in the Admin's calendar. */
-export async function setMeeting(deps: DeskDeps, row: Json, value = ""): Promise<{ done: boolean; say: string }> {
+/** He accepted their time or picked another: her answer to the developer is written and shown to him first. */
+export async function draftMeeting(deps: DeskDeps, row: Json, value = ""): Promise<string> {
   const args = (row.args as Json | null) ?? {}, now = deps.now ?? new Date();
   const theirs: When = { date: text(args._day), time: text(args._time) };
-  let when = theirs;
-  if (value) {
-    const his = parseWhen(value, now);
-    if (!his) return { done: false, say: `${row.n}. مفهمتش الميعاد. اكتبه كده: ${row.n} الخميس 4 العصر` };
-    when = his;
-  }
-  if (isPast(when, now)) return { done: false, say: `${row.n}. الميعاد ده عدّى. ابعت: ${row.n} واليوم والساعة` };
-  const same = when.date === theirs.date && (!value || when.time === theirs.time || !when.time);
-  if (same && !when.time) when = theirs;
+  const his = value ? parseWhen(value, now) : theirs;
+  if (!his) return "مش واضحلي الميعاد. قولي اليوم والساعة؟";
+  if (isPast(his, now)) return "الميعاد ده عدّى. قولي يوم وساعة تانيين؟";
+  const same = his.date === theirs.date && (!his.time || his.time === theirs.time), when = same ? theirs : his;
+  const body = same ? `أحمد هيحضر إن شاء الله، ${sayWhen(when)}` : `أحمد يناسبه ${sayWhen(when)}. مناسب ليكم؟`, group = text(args._group_name);
+  const { data, error } = await deps.db.from("wa_review_items").update({
+    kind: "ask", label: `رد على دعوة جروب ${group} (${text(args._title)}): «${body}»`,
+    args: { _group: args._group, _group_name: group, _text: body, _meet: { ...args, _day: when.date, _time: when.time, _same: same } },
+  }).eq("id", row.id).eq("status", "open").select("id");
+  if (error || !data?.length) throw new Error(error?.message || "taken_already");
+  return shown(group, body);
+}
+
+/** He approved the answer: the developer is told, and the appointment goes in the Admin's calendar. */
+async function setMeeting(deps: DeskDeps, args: Json, body: string): Promise<string> {
+  const meet = args._meet as Json, when: When = { date: text(meet._day), time: text(meet._time) };
   const group = { id: text(args._group), name: text(args._group_name) };
-  await toDeveloper(deps, group, same ? `أحمد هيحضر إن شاء الله، ${sayWhen(when)}` : `أحمد يناسبه ${sayWhen(when)}. مناسب ليكم؟`, text(args._message));
+  await toDeveloper(deps, group, body, text(meet._message));
   const { error } = await deps.db.from("wa_admin_calendar").insert({
-    day: when.date, at_time: when.time, title: text(args._title), group_id: group.id, group_name: group.name, thread_id: Number(args._thread) || null, state: same ? "confirmed" : "proposed",
+    day: when.date, at_time: when.time, title: text(meet._title), group_id: group.id, group_name: group.name, thread_id: Number(meet._thread) || null, state: meet._same ? "confirmed" : "proposed",
   });
-  if (Number(args._thread)) await deps.db.from("wa_admin_threads").update({ state: "closed" }).eq("id", Number(args._thread));
-  if (error) throw new Error(error.message);
-  return { done: true, say: `✅ ${row.n}. ${deps.mode === "test" ? "تجربة: الرد نزل هنا بس، والميعاد اتسجل" : `بلغت جروب ${group.name}، وسجلت الميعاد`}: ${sayWhen(when)}.` };
+  if (Number(meet._thread)) await deps.db.from("wa_admin_threads").update({ state: "closed" }).eq("id", Number(meet._thread));
+  if (error) console.error("admin calendar not saved", error.message);
+  return `${deps.mode === "test" ? "دي تجربة: الرد نزل هنا بس" : `بلغت جروب ${group.name}`}${error ? "، بس الميعاد ما اتسجلش عندي" : "، وسجلت الميعاد"}: ${sayWhen(when)}.`;
 }

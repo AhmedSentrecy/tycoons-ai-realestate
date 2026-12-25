@@ -40,6 +40,9 @@ const tables: Record<string, Row[]> = {
 
 const sent: { to: string; text: string; reply: string }[] = [];
 let wahaDown = false, serial = 0;
+/** What "Claude" reads in his next message (understand.ts), and what it was shown. */
+let means: Row | null = { kind: "site_content" };
+const asked: string[] = [];
 globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
   const url = String(input instanceof Request ? input.url : input);
   const json = (value: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(value), { status }));
@@ -51,6 +54,11 @@ globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
   }
   if (url === "https://tycoons-inv.com/mcp/admin/mcp-test") return json({ result: { content: [{ text: "{}" }] } });
   if (url.endsWith("/functions/v1/wa-inbox")) return json({ track: true, stored: 0 });
+  if (url.startsWith("https://api.anthropic.com/") && String(init?.body).includes("confirms_plan")) {
+    asked.push(JSON.parse(String(init!.body)).messages[0].content);
+    if (!means) return json({ error: { message: "busy" } }, 529);
+    return json({ content: [{ type: "text", text: JSON.stringify({ kind: "actions", sure: true, confirms_plan: false, actions: [], reply: "", ...means }) }], stop_reason: "end_turn", usage: {} });
+  }
   if (url.startsWith("https://api.anthropic.com/")) return json({ content: [{ type: "text", text: JSON.stringify({ updates: [], units: [], is_inventory: false, message_note: "" }) }], stop_reason: "end_turn", usage: {} });
   return json({}, 404);
 }) as typeof fetch;
@@ -104,11 +112,26 @@ console.log(sent.at(-1)!.text, "\n");
 match(sent.at(-1)!.text, /1\. مشروع Elan Plaza \(Madinet Masr\) مش على الموقع/);
 match(sent.at(-1)!.text, /2\. مشروع Scene 7: 3 وحدات مستنية ميعاد الاستلام\. أسأل المطور؟/);
 
-// ---------- 4) The draft goes to him, never to the developer. Then his own words go out word for word ----------
-const draft = await ahmed("2 اسأل");
+// ---------- 4) He talks normally: the draft is shown, changed, shown again, and only then sent ----------
+/** Ahmed writes; "Claude" reads it as `reading`. */
+const says = (body: string, reading: Row | null, more: Row = {}) => { means = reading; return arrives(HOME, body, more, "Ahmed", OWNER); };
+const act = (n: number, what: string, value = "") => ({ kind: "actions", actions: [{ n, do: what, value }] });
+const draft = await ahmed("اسأل ٢");
 assertEquals(draft.map((m) => m.to), [HOME]);
-match(draft[0].text, /هبعت لجروب Akam \/ Tai Tycoons:\n«مساء الخير، ممكن ميعاد استلام Scene 7؟»/);
-const out = await ahmed("ابعت 2: Masa2 el fol\nScene 7 delivery emta?");
+match(draft[0].text, /هبعت لجروب Akam \/ Tai Tycoons:\n«مساء الخير، ممكن ميعاد استلام Scene 7؟»\n\nأبعتها كده، ولا تحب تغيّر حاجة؟/);
+const changed = await says("لا خليها فرانكو", act(2, "rewrite_draft", "Masa2 el fol\nScene 7 delivery emta?"));
+assertEquals(changed.map((m) => m.to), [HOME], "a change is shown, never sent");
+match(changed[0].text, /«Masa2 el fol\nScene 7 delivery emta\?»/);
+match(asked.at(-1)!, /#2 \[ask\][\s\S]*DRAFT he was shown: «مساء الخير/);
+match(asked.at(-1)!, /Ahmed: اسأل ٢\nYou: هبعت لجروب Akam/);
+// Unsure, or Claude is down: nothing happens, and he hears it.
+assertEquals((await says("خلاص بقى", { kind: "actions", sure: false, reply: "أبعتها ولا أسيبها؟" })).map((m) => [m.to, m.text]), [[HOME, "أبعتها ولا أسيبها؟"]]);
+match((await says("ابعتها يا ستي", null))[0].text, /حصلت عندي مشكلة ومعملتش حاجة/);
+assertEquals((await says("ازيك", { kind: "chat", reply: "بخير يا أحمد، معاك." })).map((m) => m.text), ["بخير يا أحمد، معاك."]);
+assertEquals(await says("عرض جديد في سراي مقدم 5% على 10 سنين", { kind: "site_content" }), [], "material for the site is read as before");
+assertEquals(threads.length, 0);
+const out = await says("اه ابعتها", act(2, "send_draft"), { replyTo: { id: "x", body: "هبعت لجروب Akam" } });
+match(asked.at(-1)!, /HE REPLIED ON THIS MESSAGE:\nهبعت لجروب Akam/);
 assertEquals([out[0].to, out[0].text, out[1].to], [AKAM, "Masa2 el fol\nScene 7 delivery emta?", HOME]);
 assertEquals([threads[0].state, threads[0].message_id], ["sent", `true_${AKAM}_OUT${serial - 1}_2010@c.us`]);
 assertEquals(JSON.parse(String(tables.media_admin_settings.find((row) => row.key === "wa_admin_phrases")!.value)), { delivery: "Masa2 el fol\n{project} delivery emta?" });
@@ -131,44 +154,44 @@ match(answer[0].text, /رد من جروب Akam[\s\S]*الرد: 3 سنين من �
 assertEquals(await arrives(AKAM, "تمام"), []);
 
 // ---------- 7) A question about a name: the answer brings the same question back with a new number ----------
-await ahmed("1 اسأل المطور");
-const asked = await ahmed("ابعت 1");
-assertEquals([asked[0].to, asked[0].text], [MNHD, "مساء الخير، مشروع Elan Plaza ده مشروع جديد ولا مرحلة من مشروع موجود؟"]);
+await says("اسألهم على كاي ده", act(1, "ask_developer"));
+const question = await says("ابعت", act(1, "send_draft"));
+assertEquals([question[0].to, question[0].text], [MNHD, "مساء الخير، مشروع Elan Plaza ده مشروع جديد ولا مرحلة من مشروع موجود؟"]);
 // Somebody answers without replying on the question: no ❌ over his head, Ahmed looks first and may still send it.
 const askedId = `OUT${serial - 1}`;
 assertEquals(await arrives(MNHD, "دي مرحلة عندنا"), []);
 clock += 121 * 60_000;
 const look = await tick();
 assertEquals(look.map((m) => m.to), [HOME]);
-match(look[0].text, /اتكتب في الجروب بعده:\nدي مرحلة عندنا[\s\S]*نفذ 3/);
-const nudged = await ahmed("نفذ 3");
+match(look[0].text, /اتكتب في الجروب بعده:\nدي مرحلة عندنا[\s\S]*ده الرد، ولا أفكرهم بالسؤال؟/);
+const nudged = await says("لا فكرهم", act(3, "remind"));
 assertEquals([nudged[0].to, nudged[0].text], [MNHD, "❌️❌️❌️❌️"]);
 const reply = await arrives(MNHD, "مرحلة في سراي", { replyTo: { id: askedId } });
-match(reply[0].text, /لو جديد ابعت: 4 جديد\nلو تبع مشروع عندنا: 4 تبع واسم المشروع/);
-match((await ahmed("4 Sarai")).at(-1)!.text, /اتسجل على Sarai/);
+match(reply[0].text, /كده ده مشروع جديد، ولا تبع مشروع عندنا؟/);
+match((await says("تبع سراي", act(4, "belongs_to_project", "Sarai"))).at(-1)!.text, /اتسجل على Sarai/);
 
 // ---------- 8) An invitation: she says she will tell him; he picks; the developer is told; it is in the calendar ----------
 const invite = await arrives(MNHD, INVITE, {}, "Mary Saad");
 assertEquals([invite[0].to, invite[0].text, invite[0].reply], [MNHD, "هبلغ أحمد وأرد عليكي", `false_${MNHD}_IN${n}_x@c.us`]);
 assertEquals(invite[1].to, HOME);
-match(invite[1].text, /الميعاد: الخميس 31 ديسمبر الساعة 5 العصر[\s\S]*نفذ 5/);
+match(invite[1].text, /الميعاد: الخميس 31 ديسمبر الساعة 5 العصر[\s\S]*هتحضر، ولا يناسبك ميعاد تاني؟/);
 assertEquals(await arrives(MNHD, `${INVITE}\nمستنيينكم`), [], "the same invitation again: nothing");
 await ahmed("نفذ الكل");
 assertEquals(tables.wa_admin_calendar.length, 0, "all never accepts an appointment");
-const past = await ahmed("5 يوم 20/12 الساعة 5");
-assertEquals(past.map((m) => m.to), [HOME]);
-match(past[0].text, /الميعاد ده عدّى/);
-await ahmed("5 مش هقدر الخميس");
-assertEquals(tables.wa_admin_calendar.length, 0, "a refusal with a day in it is not a choice");
-const other = await ahmed("5 الأربع 3 العصر");
+match((await says("يوم 20 الساعة 5", act(5, "attend", "2026-12-20 17:00")))[0].text, /الميعاد ده عدّى/);
+const answerDraft = await says("خليها بكرة ٣ العصر", act(5, "attend", "2026-12-30 15:00"));
+assertEquals(answerDraft.map((m) => m.to), [HOME], "her answer to the developer is shown first");
+match(answerDraft[0].text, /«أحمد يناسبه الأربع 30 ديسمبر الساعة 3 العصر\. مناسب ليكم؟»/);
+assertEquals(tables.wa_admin_calendar.length, 0);
+const other = await says("اه", act(5, "send_draft"));
 assertEquals([other[0].to, other[0].text], [MNHD, "أحمد يناسبه الأربع 30 ديسمبر الساعة 3 العصر. مناسب ليكم؟"]);
 assertEquals(tables.wa_admin_calendar.map((row) => [row.day, row.at_time, row.state]), [["2026-12-30", "15:00", "proposed"]]);
-
 // The same answer handed over twice at once: the developer hears it once.
 const twice = await arrives(AKAM, "ندعوكم لحضور افتتاح Scene 7 يوم 31/12 الساعة 6 مساءً");
 assertEquals(twice.length, 2);
+match((await ahmed("نفذ 6"))[0].text, /«أحمد هيحضر إن شاء الله، الخميس 31 ديسمبر الساعة 6 بالليل»/);
 const count = sent.length;
-await Promise.all([ahmed("نفذ 6"), ahmed("نفذ 6")]);
+await Promise.all([ahmed("ابعت 6"), ahmed("ابعت 6")]);
 assertEquals(sent.slice(count).filter((message) => message.to === AKAM).length, 1);
 assertEquals(tables.wa_review_items.find((row) => row.n === 6)!.status, "done");
 
@@ -188,7 +211,35 @@ console.log(next);
 match(next, /\*المواعيد\*\n- النهارده الساعة 3 العصر: .*Elan Plaza \(جروب MNHD \/ Tai Tycoons\)، ولسه المطور ما أكدش/);
 match(next, /\*سألت ولسه محدش رد\*\n- جروب Akam: سؤال قديم؟/);
 match(next, /9\. سؤال\. أبعته؟/, "it keeps its number");
+assert(next.endsWith("رد عليا عادي بكلامك."));
 assert(!next.includes("مستنية ميعاد الاستلام"), "asked once");
+
+// ---------- 10b) Anything else he asks: read tools first; the change tools only after his yes to the plan he was shown ----------
+const runs: { tools: number; model: string }[] = [];
+const net = globalThis.fetch;
+let plan = "أقدر أعمل كذا. أعمل كده؟ [[AWAITING_CONFIRMATION]]";
+globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
+  const body = String(init?.body ?? "");
+  if (!body.includes("mcp_toolset")) return net(input, init);
+  const sentBody = JSON.parse(body);
+  runs.push({ tools: sentBody.tools[0].default_config ? 1 : 2, model: sentBody.model });
+  return Promise.resolve(new Response(JSON.stringify({ content: [{ type: "text", text: plan }], stop_reason: "end_turn", usage: {} })));
+}) as typeof fetch;
+match((await says("شيل عرض سراي من الموقع", { kind: "request" })).at(-1)!.text, /أعمل كده؟$/);
+await says("وايه اخبار تاج سيتي؟", { kind: "request" });
+assertEquals(runs.map((run) => run.tools), [1, 1], "a new question is not a yes");
+await says("طيب وشيل عرض سراي", { kind: "request" });
+plan = "اتشال.";
+await says("اه يلا", { kind: "request", confirms_plan: true });
+assertEquals(runs.map((run) => run.tools), [1, 1, 1, 2]);
+
+// ---------- 10c) The dry reading says what she understood and touches nothing; without the key it is refused ----------
+const state = JSON.stringify([tables.wa_review_items, threads, tables.wa_commands.length]), told = sent.length;
+means = act(9, "send_draft");
+const dry = (key: string) => direct(new Request(`http://fake.invalid/?key=${key}`, { method: "POST", body: JSON.stringify({ action: "talk_dry", message: "ابعتها" }) }));
+assertEquals((await (await dry(KEY)).json()).answers, [{ n: 9, do: "run" }]);
+assert((await dry("wrong")).status >= 400);
+assertEquals([JSON.stringify([tables.wa_review_items, threads, tables.wa_commands.length]), sent.length], [state, told]);
 
 // ---------- 11) No message of the desk ever went to a person ----------
 assert(sent.every((message) => message.to.endsWith("@g.us")));

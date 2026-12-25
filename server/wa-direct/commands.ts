@@ -1,14 +1,13 @@
-// Command mode in Ahmed's group «website offers and updates» (3 Dec 2026).
-// A message that starts with the word "claude" (any letter case), sent from Ahmed's number (setting
-// wa_command_owner, default 201002006693), is a command: Claude Opus 5.5 carries it out with the website admin
-// tools (Admin MCP, through the owner link saved in setting wa_command_mcp_key) and answers in the same group from
-// the automation number. Nothing else in the group is ever treated as a command.
-// Safety: a command runs with READ tools only. When it needs a change (save, upload, approve, apply, rebuild…)
-// Claude answers with the exact plan and asks Ahmed to reply "claude نفذ". Only the next command after such a plan
-// (within 30 minutes) runs with the change tools on. Every command and answer is kept in public.wa_commands.
+// What Ahmed says to the Admin in his own group («Tycoons Admin», formerly «website offers and updates»).
+// He writes normally (26 Dec 2026): talk() takes the plain answers as they are, and anything else is read by Claude
+// (understand.ts) as an action on an open question, a request, a chat, or material for the site.
+// Safety: a message reaches a developer only as a draft he was shown and approved, or words he typed for it himself. A
+// request runs with READ tools only; when it needs a change Claude shows the exact plan, and only his yes to that plan
+// (within 30 minutes) runs with the change tools on. Every message and answer is kept in public.wa_commands.
 
 import { isGeneral, isNew, looksLikeAnswer, numbersAsked, parseAnswers, projectsNamed, type Answer, type Project } from "./answers.ts";
-import { propose, remind, sendQuestion, setMeeting, wantsAsk, type DeskDeps } from "./desk.ts";
+import { draftMeeting, propose, redraft, remind, sendQuestion, wantsAsk, type DeskDeps } from "./desk.ts";
+import { checkUnderstood, TALK_MAX, TALK_MODEL, TALK_SCHEMA, TALK_SYSTEM, talkPrompt, type Open, type Understood } from "./understand.ts";
 import { offerItem, type News } from "../wa-inbox/morning.ts";
 
 type Json = Record<string, unknown>;
@@ -54,9 +53,10 @@ export function isOwner(numbers: string[], owner: string) {
   return numbers.some((n) => n === want || (n.length >= 10 && n.slice(-10) === tail));
 }
 
-const SYSTEM = String.raw`You are Claude, working for Ahmed, owner of Tycoons Investments (Egypt) and the website tycoons-inv.com. Ahmed sends you commands in his WhatsApp group «website offers and updates». You carry them out with the website admin tools (the "tycoons-admin" MCP tools) and answer him in that WhatsApp group.
+const SYSTEM = String.raw`You are Claude, working for Ahmed, owner of Tycoons Investments (Egypt) and the website tycoons-inv.com. Ahmed talks to you in his WhatsApp group «Tycoons Admin», where you are «الأدمن», a woman who works for him. You carry out what he asks with the website admin tools (the "tycoons-admin" MCP tools) and answer him in that WhatsApp group.
 
 How to answer (Ahmed reads it on his phone and has no technical background):
+- You are a woman: speak of yourself in the feminine («بصيت»، «لقيت»، «عايزة»، «مستنية»).
 - Talk to him like a person in simple Egyptian colloquial Arabic, the way a smart colleague answers on WhatsApp. Short: usually 3–8 lines. Lead with the answer.
 - No internal words: never write ids or numbers of updates/offers/messages (3463, 561…), status names (pending, applied, ignored, active, awaiting), error codes or tool names. Say what they mean instead («لسه مستنية»، «نزل على الموقع»، «مش مربوط بصفحة مشروع»).
 - Name things by project and developer. Prices in «مليون / ألف».
@@ -68,7 +68,7 @@ How to answer (Ahmed reads it on his phone and has no technical background):
 - Land area is always in feddan. Dates are Cairo time.
 
 Changes:
-- The tools you have in this run are listed to you. If the command needs a change tool you do not have in this run (any save, upload, approve, reject, apply, ignore, decide, status or rebuild tool), do NOT pretend: read what you need, then write the exact plan (what will change, on which project, which values) and end with: «لو موافق ابعت: claude نفذ». (Any approving answer from him that starts with claude works too.) Then put the line ${AWAITING_MARK} at the very end of your answer.
+- The tools you have in this run are listed to you. If the command needs a change tool you do not have in this run (any save, upload, approve, reject, apply, ignore, decide, status or rebuild tool), do NOT pretend: read what you need, then write the exact plan (what will change, on which project, which values) and end with: «أعمل كده؟». (Any approving answer from him works: he talks normally.) Then put the line ${AWAITING_MARK} at the very end of your answer.
 - If you do have the change tools, it is because Ahmed just answered your previous plan. Carry out ONLY that plan (shown in the conversation) if his new message confirms it (نفذ / اه / موافق / yes / go). If his message changes the plan, do the changed plan only when it is just as clear; otherwise write the new plan and end with ${AWAITING_MARK}. If his message is a new unrelated command, do not change anything: read and plan, ending with ${AWAITING_MARK}.
 - After saving anything that shows on the site, call rebuild_site once at the end (when you have it).
 - Photos: before uploading, look at the photo (the link is given); refuse photos with another site's logo, a watermark or a phone number other than 201110100025.
@@ -170,7 +170,7 @@ async function arabicNames(): Promise<Record<string, string>> {
 
 const DAY = 86_400_000;
 /** The questions that still wait for him: this morning's (3 days at most), and questions to developers and appointments for a week. */
-async function openQuestions(db: CommandDeps["db"]): Promise<Json[]> {
+export async function openQuestions(db: CommandDeps["db"]): Promise<Json[]> {
   const { data } = await db.from("wa_review_items").select("id,created_at,batch,n,kind,label,tool,args").eq("status", "open").order("id", { ascending: false }).limit(200);
   const seen = new Set<number>();
   return ((data ?? []) as Json[]).filter((row) => {
@@ -210,29 +210,84 @@ async function oldNumbers(db: CommandDeps["db"], body: string): Promise<boolean>
   return numbers.every((n) => known.has(n));
 }
 
-/** True when this message from Ahmed answers the morning message, with or without the word claude. */
-export async function isMorningAnswer(db: CommandDeps["db"], body: string): Promise<boolean> {
-  if (!looksLikeAnswer(body)) return false;
-  return Boolean(await answersIn(db, body, await openQuestions(db))) || await oldNumbers(db, body);
+const openFor = (items: Json[]): Open[] => items.map((row) => ({
+  n: Number(row.n), kind: text(row.kind), label: text(row.label), ...(text(row.kind) === "ask" ? { draft: text((row.args as Json | null)?._text) } : {}),
+})).sort((a, b) => a.n - b.n);
+
+export type Said = { logId: number; groupId: string; sender: string; body: string; mediaUrl: string; fileName: string; quoted?: string };
+
+/** The last few messages between them (a day at most), oldest first, and whether her last one was a plan that waits for his yes. */
+async function lastTurns(db: CommandDeps["db"]) {
+  const { data } = await db.from("wa_commands").select("created_at,command,reply,status").not("reply", "is", null).gte("created_at", new Date(Date.now() - DAY).toISOString()).order("id", { ascending: false }).limit(8);
+  const rows = (data ?? []) as Json[];
+  return {
+    past: rows.map((row) => ({ said: text(row.command).slice(0, 500), answer: text(row.reply).slice(0, 700) })).reverse(),
+    pendingPlan: text(rows[0]?.status) === "awaiting" && Date.now() - Date.parse(text(rows[0]?.created_at)) < CONFIRM_MINUTES * 60_000,
+  };
 }
 
-/** Returns true when the message was an answer to the morning message (handled here, no AI). */
-async function runReview(deps: CommandDeps, input: { logId: number; groupId: string; sender: string; body: string }) {
-  if (!looksLikeAnswer(input.body)) return false;
+/** What he means, read by Claude (understand.ts). Nothing is carried out here. */
+export async function understand(deps: CommandDeps, said: Pick<Said, "body" | "fileName" | "quoted">, items: Json[], ref = ""): Promise<Understood> {
+  const { past, pendingPlan } = await lastTurns(deps.db), open = openFor(items);
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": await deps.anthropicKey(), "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({
+      model: TALK_MODEL, max_tokens: 2000,
+      system: [{ type: "text", text: TALK_SYSTEM, cache_control: { type: "ephemeral" } }],
+      output_config: { effort: "low", format: { type: "json_schema", schema: TALK_SCHEMA } },
+      messages: [{ role: "user", content: talkPrompt({
+        now: new Date().toLocaleString("en-GB", { timeZone: "Africa/Cairo", weekday: "long", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }),
+        open, past, pendingPlan, quoted: text(said.quoted).slice(0, 1500), body: said.body, attachment: said.fileName,
+      }) }],
+    }),
+    signal: AbortSignal.timeout(45_000),
+  });
+  const data = (await response.json().catch(() => ({}))) as Json;
+  if (!response.ok) throw new Error(`claude_${response.status}`);
+  await deps.logUsage?.("wa_talk", TALK_MODEL, data.usage, ref);
+  const answer = ((data.content as Json[]) ?? []).filter((block) => block.type === "text").map((block) => text(block.text)).join("");
+  return checkUnderstood(JSON.parse(answer) as Json, open);
+}
+
+/** One message from Ahmed in his group. "content" = it is material for the site, to be read as before. Never throws. */
+export async function talk(deps: CommandDeps, said: Said): Promise<"handled" | "content"> {
   const { db } = deps;
-  const items = await openQuestions(db);
-  const answers = await answersIn(db, input.body, items);
-  if (!answers) {
-    if (!(await oldNumbers(db, input.body))) return false;
-    await deps.sendToGroup(input.groupId, "الرقم ده خلص أو من رسالة قديمة، فمنفذتش حاجة. رد بالأرقام اللي في آخر رسالة.").catch(() => undefined);
-    return true;
+  const say = async (reply: string) => {
+    await deps.sendToGroup(said.groupId, reply).catch(() => undefined);
+    await db.from("wa_commands").insert({ log_id: said.logId, sender: said.sender, command: said.body.slice(0, 4000), reply, status: "done", tools_used: ["talk"] });
+  };
+  try {
+    if (!said.body) return "content";
+    const items = await openQuestions(db);
+    // The plain ones ("نفذ 11", "لا 12") need no reading.
+    const plain = looksLikeAnswer(said.body) ? await answersIn(db, said.body, items) : null;
+    if (plain) { await carryOut(deps, said, items, plain); return "handled"; }
+    if (await oldNumbers(db, said.body)) { await say("الرقم ده خلص أو من رسالة قديمة، فمعملتش حاجة. تقصد أنهي واحدة؟"); return "handled"; }
+    if (isCommand(said.body)) { await runCommand(deps, said, true); return "handled"; }
+    if (said.body.length > TALK_MAX) return "content";
+    const meant = await understand(deps, said, items, `log:${said.logId}`);
+    if (meant.kind === "site_content") return "content";
+    if (meant.kind === "request") await runCommand(deps, said, meant.confirmsPlan);
+    else if (meant.answers.length) await carryOut(deps, said, items, meant.answers);
+    else await say(meant.reply || "معاك. قولي محتاج إيه؟");
+    return "handled";
+  } catch (error) {
+    console.error("talk", said.logId, text((error as Error)?.message || error).slice(0, 200));
+    await say("معلش، حصلت عندي مشكلة ومعملتش حاجة. ابعتهالي تاني؟").catch(() => undefined);
+    return "handled";
   }
+}
+
+/** Carries out what he decided. Every answer was checked against its open question before it gets here. */
+async function carryOut(deps: CommandDeps, input: Said, items: Json[], answers: Answer[]): Promise<void> {
+  const { db } = deps;
   const { data: logRow } = await db.from("wa_commands").insert({ log_id: input.logId, sender: input.sender, command: input.body.slice(0, 4000) }).select("id").maybeSingle();
   const mcpKey = text((await deps.settings()).wa_command_mcp_key);
   // "نفذ" runs what is ready to run. A question about a project (kind name / project, no decision yet) waits for a name.
   const needsName = (row: Json) => ["name", "project"].includes(text(row.kind)) && !text((row.args as Json | null)?.decision);
   const toRun = answers.filter((answer) => answer.do === "run" && !["ask", "meet", "missing", "remind"].includes(text(items.find((row) => Number(row.n) === answer.n)!.kind)) && !needsName(items.find((row) => Number(row.n) === answer.n)!));
-  if (toRun.length) await deps.sendToGroup(input.groupId, "⏳ بنفّذ…").catch(() => undefined);
+  if (toRun.length) await deps.sendToGroup(input.groupId, "بنفّذ دلوقتي…").catch(() => undefined);
   // Taken before a developer is spoken to, so the same answer handed over twice can never send twice.
   const take = async (row: Json) => {
     const { data } = await db.from("wa_review_items").update({ status: "done", result: "taken", decided_at: new Date().toISOString() }).eq("id", row.id).eq("status", "open").select("id");
@@ -248,27 +303,21 @@ async function runReview(deps: CommandDeps, input: { logId: number; groupId: str
     try {
       if (answer.do === "skip") {
         await close(row, "done", "skipped");
-        lines.push(`${row.n}. اتسابت${text(row.kind) === "meet" ? "، ومبعتش للمطور حاجة" : ""}: ${label}`);
+        lines.push(`سيبتها${["meet", "ask"].includes(text(row.kind)) ? "، ومبعتش للمطور حاجة" : ""}: ${label}`);
         continue;
       }
       const kind = text(row.kind);
-      if (["ask", "meet", "missing", "remind"].includes(kind) || (answer.do === "assign" && wantsAsk(answer.value))) {
+      if (["ask", "meet", "missing", "remind"].includes(kind) || answer.do === "draft" || (answer.do === "assign" && wantsAsk(answer.value))) {
         const desk = await deps.desk?.();
         if (!desk || !desk.mode) throw new Error("desk_off");
         tools.push(`desk:${kind}`);
-        if (!["ask", "meet", "remind"].includes(kind)) {
-          lines.push(await propose(desk, row));
-          continue;
-        }
+        // A draft is written and shown; only "run" on a draft he has seen, or his own typed words, reaches a developer.
+        if (kind === "meet") { lines.push(await draftMeeting(desk, row, answer.do === "assign" ? answer.value : "")); continue; }
+        if (kind === "ask" && answer.do === "draft") { lines.push(await redraft(desk, row, answer.value)); continue; }
+        if (!["ask", "remind"].includes(kind)) { lines.push(await propose(desk, row, answer.do === "draft" ? answer.value : "")); continue; }
         await take(row);
         try {
-          if (kind === "ask") lines.push(await sendQuestion(desk, row, answer.do === "say" ? answer.value : ""));
-          else if (kind === "remind") lines.push(await remind(desk, row));
-          else {
-            const set = await setMeeting(desk, row, answer.do === "assign" ? answer.value : "");
-            lines.push(set.say);
-            if (!set.done) await reopen(row);
-          }
+          lines.push(kind === "ask" ? await sendQuestion(desk, row, answer.do === "say" ? answer.value : "") : await remind(desk, row));
         } catch (error) {
           await reopen(row);
           throw error;
@@ -282,13 +331,13 @@ async function runReview(deps: CommandDeps, input: { logId: number; groupId: str
         continue;
       }
       if (needsName(row)) {
-        lines.push(`${row.n}. دي محتاجة اسم المشروع. ابعت: ${row.n} تبع واسم المشروع`);
+        lines.push(`دي محتاجة أعرف تبع أنهي مشروع: ${label}`);
         continue;
       }
       await runReviewItem(deps, mcpKey, row);
       tools.push(text(row.tool));
       await close(row, "done", "ok");
-      lines.push(`✅ ${row.n}. ${label}`);
+      lines.push(`✅ ${label}`);
       if (text(row.tool) !== "project_name_decide") rebuild = true;
       if ((row.args as Json | null)?.offer) offerLive = true;
     } catch (error) {
@@ -296,7 +345,7 @@ async function runReview(deps: CommandDeps, input: { logId: number; groupId: str
       console.error("morning answer", row.id, message);
       // A message WhatsApp did not take can be tried again with the same number.
       if (!/waha_|desk_off|taken_already/.test(message)) await close(row, "failed", message);
-      lines.push(`⚠️ ${row.n}. ${label}: ${reviewFailure(message)}`);
+      lines.push(`⚠️ ${label}: ${reviewFailure(message)}`);
     }
   }
   if (rebuild && mcpKey) {
@@ -311,7 +360,6 @@ async function runReview(deps: CommandDeps, input: { logId: number; groupId: str
   const reply = lines.join("\n");
   await deps.sendToGroup(input.groupId, reply).catch(() => undefined);
   if (logRow?.id) await db.from("wa_commands").update({ status: "done", reply, tools_used: ["review", ...tools] }).eq("id", logRow.id);
-  return true;
 }
 
 /** "4 جديد" / "4 Sarai": puts the news in its place. An offer of a known project then becomes an ordinary "أنزّله؟" with the same number. */
@@ -320,18 +368,18 @@ async function assignProject(deps: CommandDeps, mcpKey: string, row: Json, value
   const args = (row.args as Json | null) ?? {};
   const byName = text(row.kind) === "name";
   if (isNew(value)) {
-    if (!byName) return `${row.n}. الخبر ده مكتوبش فيه اسم مشروع. ابعت: ${row.n} تبع واسم المشروع`;
+    if (!byName) return `الخبر ده مش مكتوب فيه اسم مشروع. تعرف هو تبع أنهي واحد؟`;
     await callAdminTool(mcpKey, "project_name_decide", { key: args.key, decision: "new", ...(text(args._dev) ? { developer: args._dev } : {}) });
     await close(row, "done", "new");
-    return `✅ ${row.n}. اتفتحله ملف مشروع جديد في الأدمن، ومش هينزل على الموقع غير لما توافق.`;
+    return `✅ اتفتحله ملف مشروع جديد في الأدمن، ومش هينزل على الموقع غير لما توافق.`;
   }
   if (isGeneral(value)) {
     await close(row, "done", "general");
-    return `✅ ${row.n}. اتسجل إنه عن كل مشاريع المطور، ومش هينزل على صفحة مشروع.`;
+    return `✅ اتسجل إنه عن كل مشاريع المطور، ومش هينزل على صفحة مشروع.`;
   }
   const found = (await siteProjects(db))(value);
-  if (!found.length) return `${row.n}. مالقتش على الموقع مشروع اسمه «${value}». ابعت: ${row.n} تبع والاسم زي ما هو على الموقع.`;
-  if (found.length > 1) return `${row.n}. فيه أكتر من مشروع بالاسم ده: ${found.slice(0, 4).map((project) => project.name).join("، ")}. ابعت: ${row.n} تبع والاسم كامل`;
+  if (!found.length) return `مالقتش على الموقع مشروع اسمه «${value}». اكتبهولي زي ما هو على الموقع؟`;
+  if (found.length > 1) return `فيه أكتر من مشروع بالاسم ده: ${found.slice(0, 4).map((project) => project.name).join("، ")}. تقصد أنهي؟`;
   const project = found[0];
   const updateId = Number(byName ? args._id : args.id);
   if (byName) await callAdminTool(mcpKey, "project_name_decide", { key: args.key, decision: "link", project: project.id });
@@ -343,21 +391,16 @@ async function assignProject(deps: CommandDeps, mcpKey: string, row: Json, value
   const next = news && text(news.status) === "pending" ? offerItem({ ...(news as unknown as News), id: updateId, project_id: project.id }, project.name) : null;
   if (!next) {
     await close(row, "done", `linked:${project.id}`);
-    return `✅ ${row.n}. اتسجل على ${project.name}.`;
+    return `✅ اتسجل على ${project.name}.`;
   }
   const { error } = await db.from("wa_review_items").update({ kind: next.kind, label: next.label, tool: next.tool, args: next.args }).eq("id", row.id);
   if (error) throw new Error(error.message);
-  return `✅ ${row.n}. اتسجل على ${project.name}. أنزّله على الموقع؟ لو آه ابعت: نفذ ${row.n}`;
+  return `✅ اتسجل على ${project.name}. أنزّله على الموقع؟`;
 }
 
-/** Runs one command message and answers in the group. Never throws. */
-export async function runCommand(deps: CommandDeps, input: { logId: number; groupId: string; sender: string; body: string; mediaUrl: string; fileName: string }) {
-  if (await runReview(deps, input).catch((error) => { console.error("review", error); return false; })) return;
-  // An answer without the word claude that could not be carried out never turns into an AI command.
-  if (!isCommand(input.body)) {
-    await deps.sendToGroup(input.groupId, "حصلت مشكلة وما عرفتش أنفّذ ردك. جرّب تاني بعد شوية.").catch(() => undefined);
-    return;
-  }
+/** Anything else he asks for: Claude with the website admin tools, reading first, changing only after his yes. Never throws. */
+/** mayConfirm = his message can be the yes to the plan she just showed. */
+async function runCommand(deps: CommandDeps, input: Said, mayConfirm: boolean) {
   const { db } = deps;
   const forced = TEST_PREFIX.test(input.body);
   if (forced) input = { ...input, body: `claude ${input.body.replace(TEST_PREFIX, "")}` };
@@ -368,7 +411,7 @@ export async function runCommand(deps: CommandDeps, input: { logId: number; grou
     const s = await deps.settings();
     const mcpKey = text(s.wa_command_mcp_key);
     if (!mcpKey) {
-      const msg = "🤖 وضع الأوامر لسه مش متفعّل: محتاج لينك Admin MCP بتاع الـ owner يتحفظ في الإعدادات (wa_command_mcp_key).";
+      const msg = "وضع الأوامر لسه مش متفعّل: محتاج لينك Admin MCP بتاع الـ owner يتحفظ في الإعدادات (wa_command_mcp_key).";
       await deps.sendToGroup(input.groupId, msg);
       return await finish({ status: "error", reply: msg, error: "mcp_key_missing" });
     }
@@ -377,7 +420,7 @@ export async function runCommand(deps: CommandDeps, input: { logId: number; grou
       .neq("id", commandId).not("reply", "is", null).order("id", { ascending: false }).limit(6);
     const past = ((history ?? []) as Json[]).reverse();
     const last = past[past.length - 1];
-    const confirming = Boolean(last && text(last.status) === "awaiting"
+    const confirming = Boolean(mayConfirm && last && text(last.status) === "awaiting"
       && Date.now() - Date.parse(text(last.created_at)) < CONFIRM_MINUTES * 60_000);
     const messages: Json[] = [];
     for (const item of past) {
@@ -389,7 +432,7 @@ export async function runCommand(deps: CommandDeps, input: { logId: number; grou
     messages.push({ role: "user", content: `${input.body}${attached}` });
 
     const model = forced ? TEST_MODEL : confirming ? COMMAND_MODEL : READ_MODEL;
-    await deps.sendToGroup(input.groupId, confirming ? "⏳ بنفّذ…" : "⏳ شغال على أمرك…").catch(() => undefined);
+    await deps.sendToGroup(input.groupId, confirming ? "بنفّذ دلوقتي…" : "ثواني بشوفلك…").catch(() => undefined);
 
     const toolset: Json = confirming
       ? { type: "mcp_toolset", mcp_server_name: "tycoons-admin" }
@@ -427,13 +470,13 @@ export async function runCommand(deps: CommandDeps, input: { logId: number; grou
       conversation = [...conversation, { role: "assistant", content }];
     }
     const awaiting = answer.includes(AWAITING_MARK);
-    const reply = answer.replaceAll(AWAITING_MARK, "").trim() || "🤖 ما قدرتش أطلّع رد، جرّب تاني.";
-    await deps.sendToGroup(input.groupId, `🤖 ${reply}`.slice(0, 60_000));
+    const reply = answer.replaceAll(AWAITING_MARK, "").trim() || "ما عرفتش أوصل لرد. تقولهالي بشكل تاني؟";
+    await deps.sendToGroup(input.groupId, reply.slice(0, 60_000));
     await finish({ status: awaiting ? "awaiting" : "done", reply, tools_used: [`model:${model}`, ...toolsUsed] });
   } catch (error) {
     const message = text((error as Error)?.message || error).slice(0, 300);
     console.error("wa command", input.logId, message);
-    await deps.sendToGroup(input.groupId, "🤖 حصلت مشكلة وأنا بنفّذ الأمر. راجع الأدمن الأول قبل ما تبعته تاني، عشان لو كان جزء منه اتنفذ.").catch(() => undefined);
+    await deps.sendToGroup(input.groupId, "حصلت مشكلة وأنا بنفّذ الأمر. راجع الأدمن الأول قبل ما تبعته تاني، عشان لو كان جزء منه اتنفذ.").catch(() => undefined);
     await finish({ status: "error", error: message });
   }
 }

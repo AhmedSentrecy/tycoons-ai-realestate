@@ -1,7 +1,8 @@
 // The Admin's desk: dates, invitations, questions to developers (server/wa-direct/when.ts, desk.ts).
 // Run: node --import tsx scripts/test-admin-desk.ts
 import assert from "node:assert/strict";
-import { parseAnswers } from "../server/wa-direct/answers.ts";
+import { looksLikeAnswer, parseAnswers } from "../server/wa-direct/answers.ts";
+import { checkUnderstood, talkPrompt } from "../server/wa-direct/understand.ts";
 import { fill, inviteIn, inviteTitle, learn, nextNumber, quotedId, wantsAsk, willTell } from "../server/wa-direct/desk.ts";
 import { afterWorkMinutes, isPast, parseWhen, sayWhen } from "../server/wa-direct/when.ts";
 
@@ -76,4 +77,31 @@ for (const body of ["4 وحدات في سراي", "4 مش هقدر الخميس"
 assert.deepEqual(read("2 اسأل المطور\n5 اسأل"), [{ n: 2, do: "assign", value: "اسأل المطور", sure: false }, { n: 5, do: "assign", value: "اسأل", sure: false }]);
 assert.deepEqual(read("نفذ الكل")?.map((answer) => answer.n), [1, 2], "all never speaks to a developer");
 assert.deepEqual(read("لا الكل")?.length, 5);
+// Either way round (26 Dec 2026: he wrote "اسأل ١٦" and got silence).
+for (const [body, n, value] of [["اسأل ٥", 5, "اسأل"], ["اسال المطور 5", 5, "اسال المطور"], ["اسأل عن 2", 2, "اسأل"], ["اسأل رقم ٥", 5, "اسأل"], ["جديد 2", 2, "جديد"]] as [string, number, string][]) {
+  assert.ok(looksLikeAnswer(body), body);
+  assert.deepEqual(read(body), [{ n, do: "assign", value, sure: false }], body);
+}
+assert.deepEqual([read("3 ابعت"), read("وافق 1")], [[{ n: 3, do: "run" }], [{ n: 1, do: "run" }]]);
+assert.equal(read("اسأل 9"), null);
+
+// ---------- what Claude read, held to the list ----------
+const questions = [{ n: 11, kind: "offer", label: "طرح جديد في Wadi Yemm" }, { n: 14, kind: "project", label: "«مدينة مصر: خصم»" }, { n: 15, kind: "name", label: "Kay 90" }, { n: 16, kind: "missing", label: "Scene 7" }, { n: 17, kind: "ask", label: "رسالة", draft: "ممكن الميعاد؟" }, { n: 18, kind: "meet", label: "ميعاد" }];
+const act = (actions: unknown[], more = {}) => checkUnderstood({ kind: "actions", sure: true, confirms_plan: false, reply: "", actions, ...more }, questions);
+assert.deepEqual(act([{ n: 11, do: "publish", value: "" }, { n: 15, do: "drop", value: "" }]).answers, [{ n: 11, do: "run" }, { n: 15, do: "skip" }]);
+assert.deepEqual(act([{ n: 16, do: "ask_developer", value: "Masa2 el kheir, el estelam emta?" }]).answers, [{ n: 16, do: "draft", value: "Masa2 el kheir, el estelam emta?" }]);
+assert.deepEqual(act([{ n: 16, do: "ask_developer", value: "" }]).answers, [{ n: 16, do: "assign", value: "اسأل", sure: true }]);
+assert.deepEqual(act([{ n: 17, do: "rewrite_draft", value: "كلام تاني" }]).answers, [{ n: 17, do: "draft", value: "كلام تاني" }]);
+assert.deepEqual(act([{ n: 18, do: "attend", value: "2026-12-31 16:00" }]).answers, [{ n: 18, do: "assign", value: "2026-12-31 16:00", sure: true }]);
+assert.equal(at("2026-12-31 16:00"), "2026-12-31 16:00");
+// Nothing is done when the reading is unsure, names a question that is not open, does not fit it, or says two things about one draft.
+for (const bad of [
+  act([{ n: 11, do: "publish", value: "" }], { sure: false }), act([{ n: 99, do: "publish", value: "" }]), act([{ n: 16, do: "publish", value: "" }]), act([{ n: 16, do: "send_draft", value: "" }]),
+  act([{ n: 17, do: "rewrite_draft", value: "كلام" }, { n: 17, do: "send_draft", value: "" }]), act([{ n: 11, do: "publish", value: "" }, { n: 12, do: "publish", value: "" }]), act([{ n: 18, do: "attend", value: "الخميس" }]),
+  act([{ n: 17, do: "rewrite_draft", value: "" }]), act([]), act([{ n: 11, do: "delete_everything", value: "" }]),
+]) { assert.deepEqual(bad.answers, []); assert.ok(bad.reply.length > 5); }
+assert.throws(() => checkUnderstood({ kind: "x" }, questions));
+assert.equal(checkUnderstood({ kind: "chat", reply: "أنهي واحدة؟</br>" }, questions).reply, "أنهي واحدة؟");
+assert.equal(checkUnderstood({ kind: "chat", confirms_plan: true, reply: "أهلا" }, questions).confirmsPlan, false);
+assert.match(talkPrompt({ now: "x", open: questions, past: [], pendingPlan: false, quoted: "", body: "ابعت", attachment: "" }), /#17 \[ask\] رسالة\n   DRAFT he was shown: «ممكن الميعاد؟»/);
 console.log("admin desk: ok");

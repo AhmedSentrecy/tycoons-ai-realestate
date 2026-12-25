@@ -27,7 +27,8 @@ assert.match(offer.message, /1\. عرض Sarai: كاش باك 100 ألف وسنة
 assert.ok(!offer.message.includes("اللي اتغير"));
 assert.equal(offer.items[0].tool, "whatsapp_update_apply");
 assert.equal((offer.items[0].args.offer as { title_ar: string }).title_ar, "عرض سراي: كاش باك 100 ألف وسنة إضافية");
-assert.match(offer.message, /للموافقة: نفذ 1/);
+assert.match(offer.message, /رد عليا عادي بكلامك\.$/);
+assert.ok(!/ترد إزاي|نفذ/.test(offer.message), "no commands to learn");
 
 // A cash discount is told, never offered to the site; in a mixed offer only the rest is.
 const only = build([news({ project_id: "p3", headline_ar: "خصم 35% للدفع كاش على KIN" })]);

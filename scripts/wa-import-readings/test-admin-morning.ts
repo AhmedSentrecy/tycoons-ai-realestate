@@ -47,6 +47,9 @@ const tables: Record<string, Row[]> = {
 
 const sent: { chatId: string; text: string }[] = [], tools: { name: string; args: Row }[] = [];
 let claude = 0, wahaDown = false, toolDown = "";
+/** What "Claude" reads in his next message (understand.ts), and what it was shown. */
+let means: Row | null = { kind: "site_content" };
+const asked: string[] = [];
 globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
   const url = String(input instanceof Request ? input.url : input), body = init?.body ? String(init.body) : "";
   const json = (value: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(value), { status }));
@@ -64,6 +67,11 @@ globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
     return json({ result: { content: [{ text: "{}" }] } });
   }
   if (url.startsWith("https://raw.githubusercontent.com/")) return json({ projects: { "sarai--madinet-masr": { h1: "كمبوند سراي مدينة مصر المستقبل سيتي — Sarai" } } });
+  if (url.startsWith("https://api.anthropic.com/") && String(init?.body).includes("confirms_plan")) {
+    asked.push(JSON.parse(String(init!.body)).messages[0].content);
+    if (!means) return json({ error: { message: "busy" } }, 529);
+    return json({ content: [{ type: "text", text: JSON.stringify({ kind: "actions", sure: true, confirms_plan: false, actions: [], reply: "", ...means }) }], stop_reason: "end_turn", usage: {} });
+  }
   if (url.startsWith("https://api.anthropic.com/")) { claude++; return json({ content: [{ type: "text", text: JSON.stringify({ updates: [] }) }], stop_reason: "end_turn", usage: {} }); }
   return json({}, 404);
 }) as typeof fetch;
@@ -138,14 +146,14 @@ const run = await say("نفذ 1");
 assertEquals(tools.map((tool) => tool.name), ["whatsapp_update_apply", "rebuild_site"]);
 assertEquals(tools[0].args, { id: 1, offer: { title_ar: "عرض سراي: كاش باك 100 ألف وسنة إضافية", body_ar: "كاش باك 100 ألف." } });
 assertEquals([item(1).status, claude], ["done", spent]);
-match(run.at(-1)!, /✅ 1\. عرض Sarai/);
+match(run.at(-1)!, /✅ عرض Sarai/);
 
 // ---------- 6) A question about a project: "نفذ" is not enough; an unknown name is asked again; the name settles it ----------
 tools.length = 0;
-match((await say("نفذ 3")).at(-1)!, /3\. دي محتاجة اسم المشروع/);
+match((await say("نفذ 3")).at(-1)!, /دي محتاجة أعرف تبع أنهي مشروع/);
 match((await say("3 تبع مدينة الأحلام")).at(-1)!, /مالقتش على الموقع مشروع/);
 assertEquals([tools.length, item(3).status], [0, "open"]);
-match((await say("3 تبع سراي")).at(-1)!, /اتسجل على Sarai\. أنزّله على الموقع؟ لو آه ابعت: نفذ 3/);
+match((await say("3 تبع سراي")).at(-1)!, /اتسجل على Sarai\. أنزّله على الموقع؟/);
 assertEquals([tables.wa_project_updates[2].project_id, item(3).kind, item(3).status], ["p-sarai", "offer", "open"]);
 await say("نفذ 3");
 assertEquals([tools[0].args.id, item(3).status], [3, "done"]);
@@ -154,7 +162,7 @@ assertEquals([tools[0].args.id, item(3).status], [3, "done"]);
 tools.length = 0;
 match((await say("claude 2 Solay")).at(-1)!, /اتسجل على Solay\. أنزّله على الموقع؟/);
 assertEquals(tools[0], { name: "project_name_decide", args: { key: "solayhouse", decision: "link", project: "p-solay" } });
-match((await say("لا 2")).at(-1)!, /2\. اتسابت/);
+match((await say("لا 2")).at(-1)!, /سيبتها/);
 assertEquals([item(2).status, item(2).result, tools.length], ["done", "skipped", 1]);
 assertEquals(claude, spent, "answers never cost an AI call");
 
@@ -177,7 +185,7 @@ assertEquals(tools[0].args, { key: "kay90", decision: "new", developer: "Kandeel
 tables.wa_project_updates.push(update(20, { project_id: "p-solay", project_name: "Solay", headline_ar: "خصم 15% على التقسيط", created_at: new Date().toISOString() }));
 await morning();
 toolDown = "whatsapp_update_apply";
-match((await say("نفذ الكل")).at(-1)!, /⚠️ 5\. عرض Solay: خصم 15% على التقسيط: اتعمل قبل كده/);
+match((await say("نفذ الكل")).at(-1)!, /⚠️ عرض Solay: خصم 15% على التقسيط: اتعمل قبل كده/);
 toolDown = "";
 
 // ---------- 10) A quiet day is two lines ----------

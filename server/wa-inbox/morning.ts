@@ -234,7 +234,7 @@ export function buildMorning(input: MorningInput): { message: string; items: Num
   if (waiting.length) out.push("", "*سألت ولسه محدش رد*", ...waiting.slice(0, 3).map((row) => `- جروب ${row.group}: ${cut(row.body, 90)}`));
   if (listed.length) {
     out.push("", "*محتاج ردك*", ...listed.map((item) => `${item.n}. ${item.label}${ASK[item.kind] ?? ""}`));
-    out.push("", ...howToAnswer(listed, Boolean(input.desk)));
+    out.push("", "رد عليا عادي بكلامك.");
   } else out.push("", lines.length || meetings.length || waiting.length ? "مفيش حاجة محتاجة ردك النهارده." : "مفيش جديد، ومفيش حاجة محتاجاك النهارده.");
   return { message: out.join("\n"), items, quiet: !listed.length && !lines.length && !meetings.length && !waiting.length && !input.leadsStuck };
 }
@@ -248,19 +248,6 @@ const ASK: Record<string, string> = {
   meet: ". هتحضر؟",
   remind: "؟",
 };
-
-function howToAnswer(items: Numbered[], desk: boolean): string[] {
-  const at = (...kinds: string[]) => items.find((item) => kinds.includes(item.kind))?.n ?? 0;
-  const yes = at("offer", "missing", "remind"), name = at("name"), project = at("project"), ask = at("ask"), meet = at("meet");
-  const out: string[] = [];
-  if (yes) out.push(`للموافقة: نفذ ${yes}`);
-  if (name) out.push(`للمشروع: ${name} جديد، أو ${name} تبع واسم المشروع${desk ? `، أو ${name} اسأل المطور` : ""}`);
-  else if (project) out.push(`للمشروع: ${project} تبع واسم المشروع${desk ? `، أو ${project} اسأل المطور` : ""}`);
-  if (ask) out.push(`للسؤال: ابعت ${ask}، أو ابعت ${ask}: والكلام اللي عايزه`);
-  if (meet) out.push(`للميعاد: نفذ ${meet}، أو ${meet} واليوم والساعة`);
-  out.push(`للرفض: لا ${yes || name || project || ask || meet}`);
-  return ["*ترد إزاي*", ...out.map((line) => `- ${line}`)];
-}
 
 const newsWord = (n: number) => (n === 1 ? "خبر" : n === 2 ? "خبرين" : n <= 10 ? `${n} أخبار` : `${n} خبر`);
 const clients = (n: number) => (n === 1 ? "عميل" : n === 2 ? "عميلين" : n <= 10 ? `${n} عملاء` : `${n} عميل`);
