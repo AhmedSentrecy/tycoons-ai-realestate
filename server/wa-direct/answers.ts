@@ -3,11 +3,13 @@
 // when every line of it is one and every number is an open question; anything else in the group is left as it was.
 // Pure, tested by scripts/test-admin-morning.ts.
 
+import { isPlainWhen } from "./when.ts";
+
 type Json = Record<string, unknown>;
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim());
 const latin = (value: string) => value.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
 
-export type Answer = { n: number; do: "run" | "skip" } | { n: number; do: "assign"; value: string };
+export type Answer = { n: number; do: "run" | "skip" } | { n: number; do: "assign" | "say"; value: string };
 
 const NUMBERS = String.raw`(\d{1,2}(?:\s*(?:[,،\-و+&]|\s)\s*\d{1,2})*)`;
 const YES = String.raw`(?:نفذ|نفّذ|نفد|نفّد|نزل|نزّل|موافق(?:\s+على)?|اه|آه|ايوه|أيوه|ايوة|أيوة)`;
@@ -19,11 +21,14 @@ const AFTER = new RegExp(String.raw`^${NUMBERS}\s*[:.)\-]?\s*(${YES}|${NO})$`, "
 const ASSIGN = /^(\d{1,2})\s*[:.)\-=]?\s+(?:(?:ده|دي|هو|هي)\s+)?(?:تبع\s+|في\s+)?(?:مشروع\s+)?(\S.{0,79})$/;
 
 const NOT_A_NAME = /[%٪]|(?:^|\s)(?:ال)?(?:شقق|شقة|شقه|فيلا|فيلات|وحدة|وحده|وحدات|غرف|متر|سنين|سنة|مقدم|مليون|ألف|الف|جنيه)(?=\s|$)/;
+// The Admin's draft to a developer: "ابعت 3" sends it, "ابعت 3: ..." sends his own words exactly as he typed them.
+const SEND = /^\s*(?:claude[\s:،,]+)?ابعت(?:ها|ه|هم)?(?:\s+(?:رقم\s+)?([\d٠-٩]{1,2}))?\s*(?:(?:[:：]\s*|\n\s*)([\s\S]*\S))?\s*$/i;
 const numbersOf = (value: string) => [...new Set((value.match(/\d+/g) ?? []).map(Number))];
 
 /** Could this message be an answer at all? Cheap, before the open questions are read. */
 export function looksLikeAnswer(body: string): boolean {
   const value = latin(text(body)).replace(/^claude[\s:،,]+/i, "");
+  if (/^ابعت/.test(value)) return SEND.test(body);
   return value.length <= 300 && (new RegExp(`^(?:${YES}|${NO})\\s+(?:رقم\\s+)?(?:${ALL}|\\d)`, "i").test(value) || /^\d{1,2}\D/.test(value));
 }
 
@@ -31,6 +36,13 @@ export function looksLikeAnswer(body: string): boolean {
 export function parseAnswers(body: string, open: { n: number; kind: string }[]): Answer[] | null {
   const kinds = new Map(open.map((item) => [item.n, item.kind]));
   if (!kinds.size) return null;
+  const send = SEND.exec(body);
+  if (send) {
+    const drafts = open.filter((item) => item.kind === "ask").map((item) => item.n);
+    const n = send[1] ? Number(latin(send[1])) : drafts.length === 1 ? drafts[0] : 0;
+    if (!drafts.includes(n)) return null;
+    return [send[2] ? { n, do: "say", value: send[2] } : { n, do: "run" }];
+  }
   const lines = latin(text(body)).replace(/^claude[\s:،,]+/i, "").split(/\n+/).map((line) => line.replace(/\s+/g, " ").replace(/[.!؟?]+$/, "").trim()).filter(Boolean);
   if (!lines.length || lines.length > 10) return null;
   const out = new Map<number, Answer>();
@@ -39,14 +51,19 @@ export function parseAnswers(body: string, open: { n: number; kind: string }[]):
     if (run || skip || after) {
       const action = run || (after && new RegExp(`^${YES}$`, "i").test(after[2])) ? "run" as const : "skip" as const;
       const all = (run ?? skip)?.[1];
-      const numbers = all ? [...kinds.keys()] : numbersOf((run ?? skip)?.[2] ?? after![1]);
+      // "نفذ الكل" never speaks to a developer: a question or an appointment takes its own number.
+      const numbers = all ? [...kinds].filter(([, kind]) => action === "skip" || !["ask", "meet", "missing"].includes(kind)).map(([n]) => n) : numbersOf((run ?? skip)?.[2] ?? after![1]);
       if (!numbers.length || !numbers.every((n) => kinds.has(n))) return null;
       for (const n of numbers) out.set(n, { n, do: action });
       continue;
     }
     const assign = ASSIGN.exec(line);
     // Only a question about a project takes a name, and a name is short: "3 شقق في سراي بمقدم 5%" is an ordinary message.
-    if (!assign || assign[2].split(" ").length > 6 || NOT_A_NAME.test(assign[2]) || !["name", "project"].includes(kinds.get(Number(assign[1])) ?? "")) return null;
+    if (assign && kinds.get(Number(assign[1])) === "meet" && isPlainWhen(assign[2], new Date())) {
+      out.set(Number(assign[1]), { n: Number(assign[1]), do: "assign", value: assign[2].trim() });
+      continue;
+    }
+    if (!assign || assign[2].split(" ").length > 6 || NOT_A_NAME.test(assign[2]) || !(["name", "project"].includes(kinds.get(Number(assign[1])) ?? "") || (kinds.get(Number(assign[1])) === "missing" && /^[اإأ]س[أا]ل/.test(assign[2])))) return null;
     out.set(Number(assign[1]), { n: Number(assign[1]), do: "assign", value: assign[2].trim() });
   }
   return [...out.values()].sort((a, b) => a.n - b.n);

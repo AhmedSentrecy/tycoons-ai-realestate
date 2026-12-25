@@ -8,6 +8,7 @@
 // (within 30 minutes) runs with the change tools on. Every command and answer is kept in public.wa_commands.
 
 import { isGeneral, isNew, looksLikeAnswer, parseAnswers, projectsNamed, type Project } from "./answers.ts";
+import { propose, sendQuestion, setMeeting, wantsAsk, type DeskDeps } from "./desk.ts";
 import { offerItem, type News } from "../wa-inbox/morning.ts";
 
 type Json = Record<string, unknown>;
@@ -87,6 +88,8 @@ export interface CommandDeps {
   settings: () => Promise<Record<string, string>>;
   anthropicKey: () => Promise<string>;
   sendToGroup: (groupId: string, message: string) => Promise<void>;
+  /** The Admin's desk (desk.ts): questions to developers and appointments. */
+  desk?: () => Promise<DeskDeps>;
   logUsage?: (source: string, model: string, usage: unknown, ref?: string) => Promise<void>;
 }
 
@@ -111,6 +114,8 @@ async function callAdminTool(mcpKey: string, name: string, args: unknown) {
 function reviewFailure(error: string) {
   if (/already_decided|name_not_waiting/.test(error)) return "اتعمل قبل كده";
   if (/project_required|project_not_found/.test(error)) return "مش مربوط بمشروع على الموقع";
+  if (/desk_off/.test(error)) return "الكلام مع المطورين لسه مقفول";
+  if (/waha_/.test(error)) return "الواتساب ما بعتش الرسالة، جرّب كمان شوية";
   if (/offer_title_required/.test(error)) return "العرض ناقصه عنوان";
   return "ما اتنفذش، راجعه من الأدمن";
 }
@@ -188,7 +193,7 @@ async function runReview(deps: CommandDeps, input: { logId: number; groupId: str
   const mcpKey = text((await deps.settings()).wa_command_mcp_key);
   // "نفذ" runs what is ready to run. A question about a project (kind name / project, no decision yet) waits for a name.
   const needsName = (row: Json) => ["name", "project"].includes(text(row.kind)) && !text((row.args as Json | null)?.decision);
-  const toRun = answers.filter((answer) => answer.do === "run" && !needsName(items.find((row) => Number(row.n) === answer.n)!));
+  const toRun = answers.filter((answer) => answer.do === "run" && !["ask", "meet", "missing"].includes(text(items.find((row) => Number(row.n) === answer.n)!.kind)) && !needsName(items.find((row) => Number(row.n) === answer.n)!));
   if (toRun.length) await deps.sendToGroup(input.groupId, "⏳ بنفّذ…").catch(() => undefined);
   const close = (row: Json, status: string, result: string) => db.from("wa_review_items").update({ status, result, decided_at: new Date().toISOString() }).eq("id", row.id);
   const lines: string[] = [], tools: string[] = [];
@@ -199,7 +204,22 @@ async function runReview(deps: CommandDeps, input: { logId: number; groupId: str
     try {
       if (answer.do === "skip") {
         await close(row, "done", "skipped");
-        lines.push(`${row.n}. اتسابت: ${label}`);
+        lines.push(`${row.n}. اتسابت${text(row.kind) === "meet" ? "، ومبعتش للمطور حاجة" : ""}: ${label}`);
+        continue;
+      }
+      const kind = text(row.kind);
+      if (["ask", "meet", "missing"].includes(kind) || (answer.do === "assign" && wantsAsk(answer.value))) {
+        const desk = await deps.desk?.();
+        if (!desk) throw new Error("desk_off");
+        if (kind === "ask") {
+          lines.push(await sendQuestion(desk, row, answer.do === "say" ? answer.value : ""));
+          await close(row, "done", "sent");
+        } else if (kind === "meet") {
+          const set = await setMeeting(desk, row, answer.do === "assign" ? answer.value : "");
+          lines.push(set.say);
+          if (set.done) await close(row, "done", "ok");
+        } else lines.push(await propose(desk, row));
+        tools.push(`desk:${kind}`);
         continue;
       }
       if (!mcpKey) throw new Error("mcp_key_missing");
@@ -221,7 +241,8 @@ async function runReview(deps: CommandDeps, input: { logId: number; groupId: str
     } catch (error) {
       const message = text((error as Error)?.message || error).slice(0, 300);
       console.error("morning answer", row.id, message);
-      await close(row, "failed", message);
+      // A message WhatsApp did not take can be tried again with the same number.
+      if (!/waha_|desk_off/.test(message)) await close(row, "failed", message);
       lines.push(`⚠️ ${row.n}. ${label}: ${reviewFailure(message)}`);
     }
   }
