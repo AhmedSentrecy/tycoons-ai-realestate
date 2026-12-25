@@ -39,7 +39,7 @@ const tables: Record<string, Row[]> = {
     { id: 2, created_at: ago(3), entity: "unit", action: "update", status: "approved", summary: "تعديل يدوي", project_id: "p-solay", before: { starting_price: 1 }, ops: [{ values: { starting_price: 2 } }] },
   ],
   website_leads: [{ id: "l1", created_at: ago(5), crm_status: "sent" }, { id: "l2", created_at: ago(4), crm_status: "failed" }, { id: "l3", created_at: ago(0.2), crm_status: "pending" }],
-  wa_review_items: [{ id: 50, created_at: ago(24), batch: "2026-01-01", n: 1, kind: "offer", label: "سؤال قديم", tool: "whatsapp_update_apply", args: { id: 99 }, status: "open" }],
+  wa_review_items: [{ id: 50, created_at: ago(24), batch: "2026-01-01", n: 60, kind: "offer", label: "سؤال قديم", tool: "whatsapp_update_apply", args: { id: 99 }, status: "open" }],
 };
 (globalThis as unknown as { __fakeDb: unknown }).__fakeDb = {
   nextId: 1000, unique: { wa_message_log: "message_id", media_admin_settings: "key" }, defaults: { wa_review_items: { status: "open" }, wa_commands: { status: "running" } }, tables,
@@ -78,7 +78,7 @@ const direct = last;
 assert(inbox !== direct);
 
 const morning = async (body: Row = {}, key = KEY) => {
-  const res = await inbox(new Request("http://fake.invalid/", { method: "POST", headers: { "content-type": "application/json", "x-intake-key": key }, body: JSON.stringify({ action: "morning_review", wait: true, ...body }) }));
+  const res = await inbox(new Request("http://fake.invalid/", { method: "POST", headers: { "content-type": "application/json", "x-intake-key": key }, body: JSON.stringify({ action: "morning_review", wait: true, force: true, ...body }) }));
   return { status: res.status, data: await res.json() as Row };
 };
 let n = 0;
@@ -101,7 +101,8 @@ assertEquals([sent.length, tables.wa_review_items.length], [0, 1]);
 wahaDown = true;
 assert((await morning()).status >= 500);
 wahaDown = false;
-assertEquals(tables.wa_review_items.filter((row) => row.status === "open").length, 0);
+assertEquals(tables.wa_review_items.filter((row) => row.status === "open").map((row) => row.n), [60], "what waited from before still waits");
+for (const row of tables.wa_review_items.splice(1)) assertEquals([row.status, row.args], ["failed", {}]);
 assertEquals(tables.media_admin_settings.some((row) => row.key === "wa_morning_last_at"), false);
 
 // ---------- 3) The message: one, to his group only ----------
@@ -118,10 +119,16 @@ match(text, /1\. عرض Sarai: كاش باك 100 ألف وسنة إضافية\. 
 assertEquals([item(1).kind, item(2).kind, item(3).kind], ["offer", "name", "project"]);
 assertEquals(tables.wa_review_items[0].status, "expired");
 
+// ---------- 3b) A second run on the same day sends nothing and closes nothing ----------
+assertEquals((await morning({ force: false })).data.skipped, "sent_today");
+assertEquals([sent.length, item(1).status], [1, "open"]);
+
 // ---------- 4) What is not an answer from him changes nothing ----------
 await say("نفذ 1", "201111111111");
 await say("نفذ 1", OWNER, "g-dev@g.us");
 await say("نفذ 7");
+await say("2 كمان");
+await say("3 دقايق وهبعتلكم");
 await say("3 شقق في سراي بمقدم 5% على 8 سنين");
 assertEquals([tools.length, sent.length, item(1).status], [0, 1, "open"]);
 
@@ -136,7 +143,7 @@ match(run.at(-1)!, /✅ 1\. عرض Sarai/);
 // ---------- 6) A question about a project: "نفذ" is not enough; an unknown name is asked again; the name settles it ----------
 tools.length = 0;
 match((await say("نفذ 3")).at(-1)!, /3\. دي محتاجة اسم المشروع/);
-match((await say("3 مدينة الأحلام")).at(-1)!, /مالقتش على الموقع مشروع/);
+match((await say("3 تبع مدينة الأحلام")).at(-1)!, /مالقتش على الموقع مشروع/);
 assertEquals([tools.length, item(3).status], [0, "open"]);
 match((await say("3 تبع سراي")).at(-1)!, /اتسجل على Sarai\. أنزّله على الموقع؟ لو آه ابعت: نفذ 3/);
 assertEquals([tables.wa_project_updates[2].project_id, item(3).kind, item(3).status], ["p-sarai", "offer", "open"]);
@@ -151,21 +158,26 @@ match((await say("لا 2")).at(-1)!, /2\. اتسابت/);
 assertEquals([item(2).status, item(2).result, tools.length], ["done", "skipped", 1]);
 assertEquals(claude, spent, "answers never cost an AI call");
 
+// ---------- 7b) A number of an older question: nothing is carried out, and he is told ----------
+tools.length = 0;
+match((await say("نفذ 1")).at(-1)!, /رقم ده خلص أو من رسالة قديمة/);
+assertEquals(tools.length, 0);
+
 // ---------- 8) The next morning: nothing is asked twice, and only what is new is told ----------
 tables.wa_project_updates.push(update(4, { project_name: "Kay 90", developer: "Kandeel", update_type: "payment_plan", headline_ar: "خطة سداد كاي 90: مقدم 10%", created_at: new Date().toISOString() }));
 const next = await morning();
 assertEquals(next.data.items, 1);
-match(sent.at(-1)!.text, /1\. مشروع Kay 90 \(Kandeel\) مش على الموقع/);
+match(sent.at(-1)!.text, /4\. مشروع Kay 90 \(Kandeel\) مش على الموقع/);
 assert(!/Sarai|Solay/.test(sent.at(-1)!.text));
 tools.length = 0;
-match((await say("1 جديد")).at(-1)!, /اتفتحله ملف مشروع جديد/);
+match((await say("4 جديد")).at(-1)!, /اتفتحله ملف مشروع جديد/);
 assertEquals(tools[0].args, { key: "kay90", decision: "new", developer: "Kandeel" });
 
 // ---------- 9) A tool that refuses is said in plain words ----------
 tables.wa_project_updates.push(update(20, { project_id: "p-solay", project_name: "Solay", headline_ar: "خصم 15% على التقسيط", created_at: new Date().toISOString() }));
 await morning();
 toolDown = "whatsapp_update_apply";
-match((await say("نفذ الكل")).at(-1)!, /⚠️ 1\. عرض Solay: خصم 15% على التقسيط: اتعمل قبل كده/);
+match((await say("نفذ الكل")).at(-1)!, /⚠️ 5\. عرض Solay: خصم 15% على التقسيط: اتعمل قبل كده/);
 toolDown = "";
 
 // ---------- 10) A quiet day is two lines ----------

@@ -21,8 +21,9 @@ import {
   unitKey, unitLabel, unitToReplace, unitType, withinDailyCap, type UnitType,
 } from "./rules.ts";
 import { settleDuplicates } from "./duplicates.ts";
-import { buildMorning, type Item, type MorningInput } from "./morning.ts";
+import { buildMorning, type MorningInput, type Numbered } from "./morning.ts";
 import { cairoNow, isPast, sayTime } from "../wa-direct/when.ts";
+import { nextNumber } from "../wa-direct/desk.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { canonicalDeveloper, cleanDeveloperName, developerKey, developersByProject, doubtsFor, findRaises, groupNameDeveloper, hotKind, HOT_UPDATE_TYPES, hasPlace, hasProjectName, isUnknownDeveloper, matchPhase, priceBand, priceDiff, projectKey, resolveDeveloper, type DeveloperRow, type Doubt, type PriceVerdict } from "./review.ts";
 import {
@@ -3393,7 +3394,7 @@ async function closeSiteHandled() {
 // A fixed template (no AI): new urgent items with a red mark and their details, then the counts.
 // Sent from the automation number (WAHA) to «Website offers and updates» only, and only when something changed.
 
-const SITE_GROUP_NAME = /website\s*offers\s*(and|&)\s*updates/i;
+const SITE_GROUP_NAME = /website\s*offers\s*(and|&)\s*updates|tycoons\s*admin/i;
 const ADMIN_URL = "https://tycoons-inv.com/admin";
 const SUMMARY_SEEN_KEY = "wa_summary_seen";
 const SUMMARY_LAST_KEY = "wa_summary_last";
@@ -3493,13 +3494,15 @@ async function ownerUser(): Promise<AdminUser> {
   return data as AdminUser;
 }
 
+/** Questions to developers and appointments wait for him over the days; the rest is asked in one message only. */
+const CARRIED = ["ask", "meet", "remind"];
 /** What the Admin's desk adds to the message (wa-direct/desk.ts); undefined while it is off (setting wa_admin_ask). */
 async function deskForMorning(now: Date): Promise<MorningInput["desk"]> {
   if (!["on", "test"].includes(await setting("wa_admin_ask"))) return undefined;
   const at = (days: number) => new Date(cairoNow(now).getTime() + days * DAY_MS).toISOString().slice(0, 10);
   const today = at(0), tomorrow = at(1);
   const [open, meetings, waiting, units] = await Promise.all([
-    db.from("wa_review_items").select("kind,label,tool,args").eq("status", "open").in("kind", ["ask", "meet"]).gte("created_at", new Date(now.getTime() - 7 * DAY_MS).toISOString()).order("id").limit(10),
+    db.from("wa_review_items").select("n,kind,label,tool,args").eq("status", "open").in("kind", CARRIED).gte("created_at", new Date(now.getTime() - 7 * DAY_MS).toISOString()).order("id").limit(10),
     db.from("wa_admin_calendar").select("day,at_time,title,group_name,state").in("day", [today, tomorrow]).neq("state", "cancelled").order("day").limit(20),
     db.from("wa_admin_threads").select("group_name,body").eq("kind", "question").eq("state", "nudged").gte("created_at", new Date(now.getTime() - 3 * DAY_MS).toISOString()).order("id").limit(10),
     readAll((from, to) => db.from("wa_unit_inbox").select("id,project_id,source_group_id,source_group").eq("status", "pending").not("project_id", "is", null).is("delivery_text", null)
@@ -3521,7 +3524,7 @@ async function deskForMorning(now: Date): Promise<MorningInput["desk"]> {
   });
   return {
     carry: ((open.data ?? []) as Json[]).filter((row) => text(row.kind) !== "meet" || !isPast({ date: text((row.args as Json)?._day), time: text((row.args as Json)?._time) }, now))
-      .map((row) => ({ kind: text(row.kind), label: text(row.label), tool: text(row.tool), args: (row.args as Json) ?? {} })) as Item[],
+      .map((row): Numbered => ({ n: Number(row.n), kind: text(row.kind), label: text(row.label), tool: text(row.tool), args: (row.args as Json) ?? {} })),
     meetings: ((meetings.data ?? []) as Json[]).sort((a, b) => `${a.day} ${a.at_time}`.localeCompare(`${b.day} ${b.at_time}`)).map((row) => ({
       when: `${text(row.day) === today ? "النهارده" : "بكرة"}${text(row.at_time) ? ` الساعة ${sayTime(text(row.at_time))}` : ""}`, title: text(row.title), group: text(row.group_name), proposed: text(row.state) === "proposed",
     })),
@@ -3531,16 +3534,23 @@ async function deskForMorning(now: Date): Promise<MorningInput["desk"]> {
   };
 }
 
+async function updateReviewItems(ids: number[], values: Json) {
+  if (ids.length) fail((await db.from("wa_review_items").update(values).in("id", ids).eq("status", "open")).error);
+}
+
 /** dry = the text and the questions only: nothing is sent and nothing is saved. */
-async function morningMessage(dry = false) {
-  const now = new Date();
+async function morningMessage(dry = false, force = false) {
+  const now = new Date(), today = cairoNow(now).toISOString().slice(0, 10);
   const last = Date.parse(await setting(MORNING_KEY));
+  // Once a day: a second run would close the questions he is about to answer.
+  if (!dry && !force && Number.isFinite(last) && cairoNow(new Date(last)).toISOString().slice(0, 10) === today) return { sent: false, skipped: "sent_today" };
   // Never less than what came since the last message, never more than 3 days after a stop.
   const since = new Date(Math.max(Number.isFinite(last) ? Math.min(last, now.getTime()) : now.getTime() - DAY_MS, now.getTime() - 3 * DAY_MS)).toISOString();
   const recent = new Date(now.getTime() - 3 * DAY_MS).toISOString();
-  const [desk, updates, asked, changes, stuck] = await Promise.all([
+  const [desk, numbers, updates, asked, changes, stuck] = await Promise.all([
     // The message never waits on the desk: without it he still gets the news.
     deskForMorning(now).catch((error) => { console.error("morning desk", error); return undefined; }),
+    db.from("wa_review_items").select("id,n,kind,status").order("id", { ascending: false }).limit(200),
     readAll((from, to) => db.from("wa_project_updates").select(NEWS_COLUMNS).eq("status", "pending").gte("created_at", recent).order("id").range(from, to)),
     readAll((from, to) => db.from("wa_review_items").select("args").gte("created_at", new Date(now.getTime() - 14 * DAY_MS).toISOString()).order("id").range(from, to)),
     readAll((from, to) => db.from("admin_change_requests").select("project_id,ops,before").eq("entity", "unit").eq("action", "update").eq("status", "approved")
@@ -3549,6 +3559,8 @@ async function morningMessage(dry = false) {
       .gte("created_at", recent).lt("created_at", new Date(now.getTime() - 3600_000).toISOString()),
   ]);
   fail(stuck.error);
+  fail(numbers.error);
+  const earlier = (numbers.data ?? []) as Json[];
   const projectIds = [...new Set([...updates, ...changes].map((row) => text(row.project_id)).filter(Boolean))];
   const projects = new Map<string, string>();
   await inParallel(chunksOf(projectIds, 100), async (chunk) => {
@@ -3568,22 +3580,21 @@ async function morningMessage(dry = false) {
       project: projects.get(text(row.project_id)) ?? "", before: Number((row.before as Json | null)?.starting_price) || 0,
       after: Number((((row.ops as Json[] | null) ?? [])[0]?.values as Json | undefined)?.starting_price) || 0,
     })).filter((row) => row.project),
-    leadsStuck: stuck.count ?? 0, desk,
+    leadsStuck: stuck.count ?? 0, desk, from: nextNumber(earlier), taken: earlier.filter((row) => text(row.status) === "open").map((row) => Number(row.n)),
   });
   if (dry) return { sent: false, message: morning.message, items: morning.items };
-  // Older open questions close; today's take their numbers.
-  const batch = new Date(now.getTime() + 2 * 3600_000).toISOString().slice(0, 10);
-  fail((await db.from("wa_review_items").update({ status: "expired" }).eq("status", "open")).error);
-  if (morning.items.length) {
-    fail((await db.from("wa_review_items").insert(morning.items.map((item, index) => ({ batch, n: index + 1, ...item })))).error);
-  }
+  const added = morning.items.length
+    ? await db.from("wa_review_items").insert(morning.items.map((item) => ({ batch: today, status: "open", ...item }))).select("id") : { data: [], error: null };
+  fail(added.error);
   try {
     await sendToSiteGroup(morning.message);
   } catch (error) {
-    // The questions he never saw are asked again next time.
-    await db.from("wa_review_items").update({ status: "failed", result: "not_sent", args: {} }).eq("status", "open").eq("batch", batch);
+    // He never saw them: they are asked again next time, and what waited from before still waits.
+    await updateReviewItems(((added.data ?? []) as Json[]).map((row) => Number(row.id)), { status: "failed", result: "not_sent", args: {} });
     throw error;
   }
+  // Only now do the earlier questions close, each one was asked in one message.
+  await updateReviewItems(earlier.filter((row) => text(row.status) === "open" && !CARRIED.includes(text(row.kind))).map((row) => Number(row.id)), { status: "expired" });
   await setSetting(MORNING_KEY, now.toISOString());
   return { sent: true, items: morning.items.length };
 }
@@ -4137,7 +4148,8 @@ Deno.serve(async (req: Request) => {
       await requireIntake(req);
       if (body.dry === true) return reply(await morningMessage(true));
       const run = async () => {
-        const result = await morningMessage();
+        const result = await morningMessage(false, body.force === true);
+        if (!result.sent) return result;
         const linked = await linkSafeNames().catch((error) => { console.error("morning_links", error); return 0; });
         return { ...result, linked };
       };

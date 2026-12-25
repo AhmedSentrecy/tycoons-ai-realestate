@@ -306,7 +306,8 @@ async function logSkipped(event: Json, reason: string) {
 
 // ---------- Ahmed's «website offers and updates» group ----------
 
-const SITE_GROUP = /website\s*offers\s*(and|&)\s*updates/i;
+// He will rename it «Tycoons Admin»; both names are known, so the day he does it nothing stops.
+const SITE_GROUP = /website\s*offers\s*(and|&)\s*updates|tycoons\s*admin/i;
 const SITE_FOLDER = "wa-site";
 const SITE_MAX_BYTES = 50 * 1024 * 1024;
 const siteGroupCache = new Map<string, boolean>();
@@ -427,7 +428,8 @@ async function deskDeps(): Promise<DeskDeps> {
   const [paused, { data }] = await Promise.all([automationPaused(), db.from("wa_groups").select("group_id,name").limit(1000)]);
   const home = text(((data ?? []) as Json[]).find((row) => SITE_GROUP.test(text(row.name)))?.group_id);
   if (paused || !home) return off;
-  return { db, mode, home, send: (groupId, message, replyTo) => sendGroupText(groupId, message, replyTo) };
+  const owner = (await settings()).wa_command_owner || "";
+  return { db, mode, home, isOwner: (payload) => isOwner(senderNumbers(payload), owner), send: (groupId, message, replyTo) => sendGroupText(groupId, message, replyTo) };
 }
 
 // ---------- reading the site group at once (Dec 2026): Claude Opus 5.5, effort medium ----------

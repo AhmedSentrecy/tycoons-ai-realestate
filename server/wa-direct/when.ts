@@ -14,7 +14,7 @@ const MONTHS: [RegExp, number][] = [
   [/يوليو|يوليه|\bjuly?\b/i, 7], [/[أا]غسطس|\baug(ust)?\b/i, 8], [/سبتمبر|\bsep(t|tember)?\b/i, 9], [/[أا]كتوبر|\boct(ober)?\b/i, 10], [/نوفمبر|\bnov(ember)?\b/i, 11], [/ديسمبر|\bdec(ember)?\b/i, 12],
 ];
 const DAYS: [RegExp, number][] = [
-  [/(?:^|[^\u0621-\u064a])ال[أا]حد(?![\u0621-\u064a])|\bsunday\b/i, 0], [/ال[إا]?ا?تنين|ال[إا]ثنين|\bmonday\b/i, 1], [/التلات|الثلاثاء|\btuesday\b/i, 2], [/ال[أا]ربع|\bwednesday\b/i, 3],
+  [/(?:^|[^\u0621-\u064a])ال[أا]حد(?![\u0621-\u064a])|\bsunday\b/i, 0], [/ال[إا]?ا?تنين|ال[إا]ثنين|\bmonday\b/i, 1], [/التلات(?![\u0621-\u064a])|الثلاثاء|\btuesday\b/i, 2], [/ال[أا]ربع(?:اء)?(?![\u0621-\u064a])|\bwednesday\b/i, 3],
   [/الخميس|\bthursday\b/i, 4], [/الجمع[ةه]|\bfriday\b/i, 5], [/السبت|\bsaturday\b/i, 6],
 ];
 const DAY_NAMES = ["الأحد", "الاتنين", "التلات", "الأربع", "الخميس", "الجمعة", "السبت"];
@@ -56,21 +56,25 @@ function dateOf(all: string, today: Date): Date | null {
     const date = day ? (year ? real(year, month, day) : near(month, day)) : null;
     if (date) return date;
   }
-  if (/بعد\s*بكر[ةه]|after tomorrow/i.test(all)) return new Date(midnight + 2 * DAY_MS);
-  if (/بكر[ةه]|\btomorrow\b/i.test(all)) return new Date(midnight + DAY_MS);
-  if (/النهارد[ةه]|انهارد[ةه]|\btoday\b/i.test(all)) return new Date(midnight);
+  // Words for a day: the first one in the message is the one it is about ("Saturday 12 PM ... I am there tomorrow").
+  const said: { at: number; days: number }[] = [];
+  const word = (name: RegExp, days: number) => { const at = all.search(name); if (at >= 0) said.push({ at, days }); };
+  word(/بعد\s*بكر[ةه]|after tomorrow/i, 2);
+  word(/(?<!بعد\s*)بكر[ةه]|(?<!after )\btomorrow\b/i, 1);
+  word(/النهارد[ةه]|انهارد[ةه]|\btoday\b/i, 0);
   for (const [name, day] of DAYS) {
-    if (!name.test(all)) continue;
     const ahead = (day - today.getUTCDay() + 7) % 7;
     // "الخميس الجاي" said on a Thursday is the next one.
-    return new Date(midnight + (ahead === 0 && /الجا[يى]|القادم|\bnext\b/i.test(all) ? 7 : ahead) * DAY_MS);
+    word(name, ahead === 0 && /الجا[يى]|القادم|\bnext\b/i.test(all) ? 7 : ahead);
   }
+  if (said.length) return new Date(midnight + said.sort((x, y) => x.at - y.at)[0].days * DAY_MS);
   return null;
 }
 
 function timeOf(all: string): string {
   const PART = String.raw`(ص(?:باح[اً]*)?(?![\u0621-\u064a])|الصبح|مساء[ًا]*|م(?![\u0621-\u064a])|بالليل|بليل|العصر|المغرب|العشا|الضهر|الظهر|ظهر[ًا]*|a\.?m\b\.?|p\.?m\b\.?)`;
-  const found = new RegExp(String.raw`(?<![\d:.,/])(\d{1,2})(?::(\d{2}))?\s*(?:ون[صُ]*\s*)?${PART}`, "i").exec(all)
+  // "مساحة 90 م الساعة 7 م": the first number that can be an hour.
+  const found = [...all.matchAll(new RegExp(String.raw`(?<![\d:.,/])(\d{1,2})(?::(\d{2}))?\s*(?:ون[صُ]*\s*)?${PART}`, "gi"))].find((match) => Number(match[1]) <= 23)
     ?? /(?:الساع[ةه]|\bat\b|@)\s*(\d{1,2})(?::(\d{2}))?(?!\d)/i.exec(all);
   if (!found) return /(?:الضهر|الظهر)/.test(all) ? "12:00" : "";
   let hour = Number(found[1]);

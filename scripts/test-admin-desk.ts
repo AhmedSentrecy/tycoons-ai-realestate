@@ -2,7 +2,7 @@
 // Run: node --import tsx scripts/test-admin-desk.ts
 import assert from "node:assert/strict";
 import { parseAnswers } from "../server/wa-direct/answers.ts";
-import { fill, inviteIn, inviteTitle, learn, quotedId, wantsAsk, willTell } from "../server/wa-direct/desk.ts";
+import { fill, inviteIn, inviteTitle, learn, nextNumber, quotedId, wantsAsk, willTell } from "../server/wa-direct/desk.ts";
 import { afterWorkMinutes, isPast, parseWhen, sayWhen } from "../server/wa-direct/when.ts";
 
 const now = new Date("2026-12-25T20:00:00Z"); // Friday 25 December, 10 pm in Cairo
@@ -12,6 +12,7 @@ for (const [value, want] of [
   ["النهارده 11 بالليل", "2026-12-25 23:00"], ["السبت 10 الصبح", "2026-12-26 10:00"], ["الجمعة", "2026-12-25"], ["الجمعة الجاية", "2027-01-01"], ["31/12 الساعة 7", "2026-12-31 19:00"], ["3 يناير", "2027-01-03"],
   ["📅 الخميس 31 ديسمبر ⏰ بداية الاحتفال من الساعة 7:00 مساءً", "2026-12-31 19:00"], ["الثلاثاء 29 ديسمبر 2026 يبدأ الاستقبال من الساعة 12 ظهرًا", "2026-12-29 12:00"],
   ["📌 Saturday | 12:00 PM", "2026-12-26 12:00"], ["next Thursday   31/12/2026 AT 5 PM ⏰", "2026-12-31 17:00"], ["26 NOVEMBER 🕚 Starting at 11:00 AM", "2026-11-26 11:00"], ["الاتنين 9 ص", "2026-12-28 09:00"], ["الأحد 1 م", "2026-12-27 13:00"],
+  ["📌 Saturday | 12:00 PM ... متواجدة بكرة في السايت", "2026-12-26 12:00"], ["مساحة 90 م يوم السبت 7 م", "2026-12-26 19:00"], ["التلاتين وحدة الأولى", null],
   ["مقدم 10% وتقسيط 8 سنين", null], ["Cash only 14.7", null], ["كل واحد وليه سعره", null], ["4-5 غرف", null], ["", null], ["24/7", null],
 ] as [string, string | null][]) assert.equal(at(value), want, value);
 assert.equal(sayWhen({ date: "2026-12-31", time: "19:00" }), "الخميس 31 ديسمبر الساعة 7 بالليل");
@@ -32,13 +33,16 @@ assert.equal(invited(pylon, "2026-12-23"), null, "passed");
 assert.equal(inviteTitle(pylon), "تتشرف دبي مصر بدعوتكم لحضور فعاليات تسكين مشروع THE PYLON بالعاصمة الإدارية الجديدة");
 assert.equal(invited("شركاء نجاحنا ❤️\n\nحابين نحتفل معاكم بليلة رأس السنة في Rock Gold\n📅 الخميس 31 ديسمبر\n⏰ بداية الاحتفال من الساعة 7:00 مساءً\n🎟️ سجّل حضورك من خلال اللينك\nhttps://example.com/x", "2026-12-21"), "2026-12-31 19:00");
 assert.equal(invited("*LASIRENA EVENT*\n🔥 EXTRA 2% DISCOUNT 🔥\n📅 26 NOVEMBER\n🤍 مستنيينكم في:\n📍 Sky Resort\n🕚 Starting at 11:00 AM", "2026-11-24"), "2026-11-26 11:00");
-assert.equal(invited("مساء الخير يا شباب \nهنستناكم يوم الخميس الجاى ١٢/١١ فى مشروعنا Chillout park", "2026-11-10"), "2026-11-12");
+assert.equal(invited("مساء الخير يا شباب \nهنستناكم يوم الخميس الجاى ١٢/١١ فى مشروعنا Chillout park\nhttps://maps.app.goo.gl/x", "2026-11-10"), "2026-11-12");
 assert.equal(invited("Dear partners, you are invited to our brokers event for the new project, Sunday 27 December at 5 pm", "2026-12-25"), "2026-12-27 17:00");
 assert.equal(invited("عندنا اورينتيشن للمشروع الجديد يوم الاتنين الساعة 3 في المقر", "2026-12-25"), "2026-12-28 15:00");
 for (const body of [
   "Hello i’m available today for any meeting,zoom,request Feel free to contact me anytime", "انا موجود في مكتب العلمين لو حد عنده meeting او site visit يكلمني النهارده",
   "مساء الخير يا شباب \n\nاحنا شغالين النهارده وبكرة عادي جدًا، ومستنيينكم في المكتب تستقبلوا عملائكم.", "The MarQ Gardens Twin House Delivery 6 months BUA 220 meter Cash only 14.7 For Site Visits call me",
   "Mega Launch Event Coming Soon! Brokers, secure your spots early", "خصم 5% لحد 31 ديسمبر على كل الوحدات بمقدم 10%", "استلام 2030-06-30 ومستنيينكم",
+  // Found by the review: offers, thanks and clients are not invitations.
+  "عرض الايفنت ساري لغاية 31/12 على كل وحدات المشروع بمقدم 5%", "Event prices valid till 31/12/2026 for all units", "We are launching event offer: 5% DP till Thursday",
+  "شكرا لحضوركم الايفنت امبارح، التسليم 1/1/2027", "لتأكيد حضور العميل يوم السبت 5/12 ابعت بياناته", "ياريت اللي حضر الايفنت يبعتلي اسمه النهاردة", "🔥 LIVE NOW | THE PYLON LAUNCH EVENT 🔥 النهارده من قلب الحدث",
 ]) assert.equal(invited(body, "2026-12-01"), null, body);
 assert.deepEqual(["Mary Saad", "أحمد بدر", "Sales Team", ""].map(willTell), ["هبلغ أحمد وأرد عليكي", "هبلغ أحمد وأرد عليك", "هبلغ أحمد وأرد على حضرتك", "هبلغ أحمد وأرد على حضرتك"]);
 
@@ -56,15 +60,20 @@ const open = [{ n: 1, kind: "offer" }, { n: 2, kind: "name" }, { n: 3, kind: "as
 const read = (body: string, items = open) => parseAnswers(body, items);
 assert.deepEqual(read("ابعت 3"), [{ n: 3, do: "run" }]);
 assert.deepEqual(read("ابعت"), [{ n: 3, do: "run" }], "one draft waits: no number needed");
+assert.deepEqual(read("ابعت 3\nنفذ 1"), [{ n: 1, do: "run" }, { n: 3, do: "run" }], "a second line is another answer, never words for the developer");
+for (const body of ["ابعت: صور المشروع للعميل", "ابعت\nصور المشروع", "claude ابعت: صور", "ابعت صور سراي"]) assert.equal(read(body), null, body);
+assert.equal(nextNumber([{ n: 4, status: "done" }, { n: 5, status: "open" }]), 6);
+assert.equal(nextNumber([{ n: 61, status: "done" }, { n: 1, status: "open" }]), 2);
+assert.equal(nextNumber([]), 1);
 assert.equal(read("ابعت", [...open, { n: 6, kind: "ask" }]), null, "two wait: which one?");
 assert.deepEqual(read("ابعت 3: Masa2 el fol ya gama3a.\nScene 7 delivery emta?  10% ولا ٥%؟"), [{ n: 3, do: "say", value: "Masa2 el fol ya gama3a.\nScene 7 delivery emta?  10% ولا ٥%؟" }], "word for word");
 assert.equal(read("ابعت 1"), null);
 assert.equal(read("ابعت الأسعار لجروب سراي"), null);
 assert.equal(read("3 Masa2 el fol"), null, "words for a developer always start with ابعت");
-assert.deepEqual(read("4 الخميس 4 العصر"), [{ n: 4, do: "assign", value: "الخميس 4 العصر" }]);
+assert.deepEqual(read("4 الخميس 4 العصر"), [{ n: 4, do: "assign", value: "الخميس 4 العصر", sure: false }]);
 assert.deepEqual(read("4 يوم الأحد الجاي الساعة ٥:٣٠ مساءً")?.length, 1);
 for (const body of ["4 وحدات في سراي", "4 مش هقدر الخميس", "4 السبت اللي فات", "4 كلمهم الخميس", "4 الساعة 5"]) assert.equal(read(body), null, body);
-assert.deepEqual(read("2 اسأل المطور\n5 اسأل"), [{ n: 2, do: "assign", value: "اسأل المطور" }, { n: 5, do: "assign", value: "اسأل" }]);
+assert.deepEqual(read("2 اسأل المطور\n5 اسأل"), [{ n: 2, do: "assign", value: "اسأل المطور", sure: false }, { n: 5, do: "assign", value: "اسأل", sure: false }]);
 assert.deepEqual(read("نفذ الكل")?.map((answer) => answer.n), [1, 2], "all never speaks to a developer");
 assert.deepEqual(read("لا الكل")?.length, 5);
 console.log("admin desk: ok");

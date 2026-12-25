@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { buildMorning, MAX_ASKS, MAX_CHANGES, publicText, refOf, type News } from "../server/wa-inbox/morning.ts";
-import { isGeneral, isNew, looksLikeAnswer, parseAnswers, projectsNamed } from "../server/wa-direct/answers.ts";
+import { isGeneral, isNew, looksLikeAnswer, numbersAsked, parseAnswers, projectsNamed } from "../server/wa-direct/answers.ts";
 
 const cash = createRequire(import.meta.url)("../netlify/functions/_cash-discount.cjs") as { publicText: (value: unknown) => string };
 let id = 0;
@@ -77,6 +77,9 @@ const old = { project_id: "p1", update_type: "delivery", headline_ar: "الاس�
 assert.ok(build([news(old)]).quiet);
 assert.match(build([news({ ...old, arrived: "2026-12-25T05:00:00Z" })]).message, /الاستلام خلال 3 سنين/);
 
+// Numbers go on from the last message and jump over those still in use.
+assert.deepEqual(build([...Array(3)].map((_, n) => news({ project_id: `p${n + 1}`, headline_ar: `عرض ${n + 5}% على التقسيط` })), { from: 7, taken: [8] }).items.map((item) => item.n), [7, 9, 10]);
+
 // It stays one screen: limits, the rest counted, both kinds of questions get a turn, no line opens in English.
 const many = Array.from({ length: 30 }, (_, n) => news({ project_id: `m${n}`, update_type: n % 2 ? "offer" : "delivery", headline_ar: `خبر رقم ${n} عن المشروع` }));
 const names = Array.from({ length: 6 }, (_, n) => news({ project_name: `New Name ${n}`, update_type: "launch", headline_ar: `إطلاق ${n} جديد` }));
@@ -100,10 +103,13 @@ for (const body of ["نفذ 1 3", "claude نفذ 1 3", "Claude نفّذ ١ و ٣
   assert.deepEqual(read(body), [{ n: 1, do: "run" }, { n: 3, do: "run" }], body);
 }
 assert.equal(read("نفذ الكل")?.length, 5);
+assert.deepEqual(read("نفذ 1-3")?.map((answer) => answer.n), [1, 2, 3], "a range is every number in it");
+assert.equal(read("نفذ 2-9"), null);
+assert.deepEqual([numbersAsked("نفذ 7"), numbersAsked("لا 2"), numbersAsked("claude نفذ"), numbersAsked("7 شقق")], [[7], [2], [], []]);
 assert.deepEqual(read("لا 2"), [{ n: 2, do: "skip" }]);
 assert.deepEqual(read("2 لا"), [{ n: 2, do: "skip" }]);
-assert.deepEqual(read("نفذ 1\nلا 2\n4 جديد\n5 تبع سراي"), [{ n: 1, do: "run" }, { n: 2, do: "skip" }, { n: 4, do: "assign", value: "جديد" }, { n: 5, do: "assign", value: "سراي" }]);
-assert.deepEqual(read("5: ده تبع مشروع Taj City"), [{ n: 5, do: "assign", value: "Taj City" }]);
+assert.deepEqual(read("نفذ 1\nلا 2\n4 جديد\n5 تبع سراي"), [{ n: 1, do: "run" }, { n: 2, do: "skip" }, { n: 4, do: "assign", value: "جديد", sure: false }, { n: 5, do: "assign", value: "سراي", sure: true }]);
+assert.deepEqual(read("5: ده تبع مشروع Taj City"), [{ n: 5, do: "assign", value: "Taj City", sure: true }]);
 // Not answers: ordinary messages, a number that is not open, a name for a question that did not ask for one, AI commands.
 for (const body of ["نفذ 9", "1 Sarai", "5 شقق في سراي بمقدم 5%", "4 فيلات للبيع", "claude نفذ", "claude ايه اخبار سراي", "3 شقق في سراي بمقدم 5%", "10% مقدم على 8 سنين", "نفذ 1 وبعدين ابعتلي الأسعار", "صباح الخير", "", "لا", "4", "عرض سراي 5% مقدم"]) {
   assert.equal(read(body), null, body);

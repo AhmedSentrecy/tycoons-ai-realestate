@@ -91,6 +91,12 @@ match(trial[0].text, /تجربة، مش متبعتة للمطور[\s\S]*هبلغ
 for (const table of ["wa_admin_threads", "wa_review_items"]) tables[table].length = 0;
 delete (tables.media_admin_settings.find((row) => row.key === "wa_morning_last_at") ?? {}).value;
 
+// A group we do not follow, and our own team's group, never get a word.
+tables.wa_groups.push({ group_id: "g-team@g.us", name: "Tycoons Sales Team", track: true }, { group_id: "g-off@g.us", name: "Old / Tai Tycoons", track: false });
+setting.ask.value = "on";
+for (const group of ["g-team@g.us", "g-off@g.us"]) assertEquals(await arrives(group, "ندعوكم لحضور اجتماع الفريق بكرة الساعة 5 في مقر الشركة"), []);
+assertEquals(await arrives(MNHD, INVITE, {}, "Ahmed", OWNER), [], "his own words in a developer's group");
+
 // ---------- 3) On: the morning message offers to ask ----------
 setting.ask.value = "on";
 await morning();
@@ -117,6 +123,8 @@ assertEquals(reminder, [{ to: AKAM, text: "❌️❌️❌️❌️", reply: Str
 assertEquals(await tick(), []);
 
 // ---------- 6) The answer comes to him, and only once ----------
+assertEquals(await arrives(AKAM, "صباح الخير يا جماعة"), [], "ordinary talk is no answer");
+assertEquals(threads[0].state, "nudged");
 const answer = await arrives(AKAM, "3 سنين من التعاقد", { replyTo: { id: `OUT${serial - 2}` } });
 assertEquals([answer.length, answer[0].to, threads[0].state], [1, HOME, "answered"]);
 match(answer[0].text, /رد من جروب Akam[\s\S]*الرد: 3 سنين من التعاقد/);
@@ -126,29 +134,45 @@ assertEquals(await arrives(AKAM, "تمام"), []);
 await ahmed("1 اسأل المطور");
 const asked = await ahmed("ابعت 1");
 assertEquals([asked[0].to, asked[0].text], [MNHD, "مساء الخير، مشروع Elan Plaza ده مشروع جديد ولا مرحلة من مشروع موجود؟"]);
-const reply = await arrives(MNHD, "مرحلة في سراي");
-match(reply[0].text, /لو جديد ابعت: 3 جديد\nلو تبع مشروع عندنا: 3 واسم المشروع/);
-match((await ahmed("3 Sarai")).at(-1)!.text, /اتسجل على Sarai/);
+// Somebody answers without replying on the question: no ❌ over his head, Ahmed looks first and may still send it.
+const askedId = `OUT${serial - 1}`;
+assertEquals(await arrives(MNHD, "دي مرحلة عندنا"), []);
+clock += 121 * 60_000;
+const look = await tick();
+assertEquals(look.map((m) => m.to), [HOME]);
+match(look[0].text, /اتكتب في الجروب بعده:\nدي مرحلة عندنا[\s\S]*نفذ 3/);
+const nudged = await ahmed("نفذ 3");
+assertEquals([nudged[0].to, nudged[0].text], [MNHD, "❌️❌️❌️❌️"]);
+const reply = await arrives(MNHD, "مرحلة في سراي", { replyTo: { id: askedId } });
+match(reply[0].text, /لو جديد ابعت: 4 جديد\nلو تبع مشروع عندنا: 4 تبع واسم المشروع/);
+match((await ahmed("4 Sarai")).at(-1)!.text, /اتسجل على Sarai/);
 
 // ---------- 8) An invitation: she says she will tell him; he picks; the developer is told; it is in the calendar ----------
 const invite = await arrives(MNHD, INVITE, {}, "Mary Saad");
 assertEquals([invite[0].to, invite[0].text, invite[0].reply], [MNHD, "هبلغ أحمد وأرد عليكي", `false_${MNHD}_IN${n}_x@c.us`]);
 assertEquals(invite[1].to, HOME);
-match(invite[1].text, /الميعاد: الخميس 31 ديسمبر الساعة 5 العصر[\s\S]*نفذ 4/);
+match(invite[1].text, /الميعاد: الخميس 31 ديسمبر الساعة 5 العصر[\s\S]*نفذ 5/);
 assertEquals(await arrives(MNHD, `${INVITE}\nمستنيينكم`), [], "the same invitation again: nothing");
 await ahmed("نفذ الكل");
 assertEquals(tables.wa_admin_calendar.length, 0, "all never accepts an appointment");
-const past = await ahmed("4 يوم 20/12 الساعة 5");
+const past = await ahmed("5 يوم 20/12 الساعة 5");
 assertEquals(past.map((m) => m.to), [HOME]);
 match(past[0].text, /الميعاد ده عدّى/);
-await ahmed("4 مش هقدر الخميس");
+await ahmed("5 مش هقدر الخميس");
 assertEquals(tables.wa_admin_calendar.length, 0, "a refusal with a day in it is not a choice");
-const other = await ahmed("4 الأربع 3 العصر");
+const other = await ahmed("5 الأربع 3 العصر");
 assertEquals([other[0].to, other[0].text], [MNHD, "أحمد يناسبه الأربع 30 ديسمبر الساعة 3 العصر. مناسب ليكم؟"]);
 assertEquals(tables.wa_admin_calendar.map((row) => [row.day, row.at_time, row.state]), [["2026-12-30", "15:00", "proposed"]]);
 
+// The same answer handed over twice at once: the developer hears it once.
+const twice = await arrives(AKAM, "ندعوكم لحضور افتتاح Scene 7 يوم 31/12 الساعة 6 مساءً");
+assertEquals(twice.length, 2);
+const count = sent.length;
+await Promise.all([ahmed("نفذ 6"), ahmed("نفذ 6")]);
+assertEquals(sent.slice(count).filter((message) => message.to === AKAM).length, 1);
+
 // ---------- 9) WhatsApp is down: the draft stays, the same number works later ----------
-tables.wa_review_items.push({ id: 900, created_at: new Date().toISOString(), batch: tables.wa_review_items.at(-1)!.batch, n: 9, kind: "ask", label: "سؤال", tool: "desk", args: { _group: AKAM, _group_name: "Akam", _text: "سؤال؟", _topic: "x", _back: {} }, status: "open" });
+tables.wa_review_items.push({ id: 900, created_at: new Date().toISOString(), batch: "x", n: 9, kind: "ask", label: "سؤال", tool: "desk", args: { _group: AKAM, _group_name: "Akam", _text: "سؤال؟", _topic: "x", _back: {} }, status: "open" });
 wahaDown = true;
 await ahmed("ابعت 9");
 assertEquals(tables.wa_review_items.at(-1)!.status, "open");
@@ -162,8 +186,8 @@ const next = sent.at(-1)!.text;
 console.log(next);
 match(next, /\*المواعيد\*\n- النهارده الساعة 3 العصر: .*Elan Plaza \(جروب MNHD \/ Tai Tycoons\)، ولسه المطور ما أكدش/);
 match(next, /\*سألت ولسه محدش رد\*\n- جروب Akam: سؤال قديم؟/);
-match(next, /1\. سؤال\. أبعته؟/);
-assert(!next.includes("Scene 7"), "asked once");
+match(next, /9\. سؤال\. أبعته؟/, "it keeps its number");
+assert(!next.includes("مستنية ميعاد الاستلام"), "asked once");
 
 // ---------- 11) No message of the desk ever went to a person ----------
 assert(sent.every((message) => message.to.endsWith("@g.us")));

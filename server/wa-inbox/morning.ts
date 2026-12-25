@@ -16,6 +16,8 @@ export type News = {
 };
 export type PriceChange = { project: string; before: number; after: number };
 export type Item = { kind: string; label: string; tool: string; args: Json };
+/** An item with the number he answers with. */
+export type Numbered = Item & { n: number };
 export type MorningInput = {
   now: Date;
   /** Updates still waiting, of the last few days (asks) and since the last message (what changed). */
@@ -29,10 +31,13 @@ export type MorningInput = {
   prices: PriceChange[];
   /** Clients who left their number on the site and have not reached the CRM for over an hour. */
   leadsStuck: number;
+  /** The number of the first new question (desk.ts nextNumber); numbers still in use are jumped over. */
+  from?: number;
+  taken?: number[];
   /** The Admin's desk (wa-direct/desk.ts). Questions to developers are offered only when it is open. */
   desk?: {
-    /** Questions and appointments still waiting for him from before: they come again with today's numbers. */
-    carry: Item[];
+    /** Questions and appointments still waiting for him from before: they come again with the number they have. */
+    carry: Numbered[];
     /** His appointments today and tomorrow. */
     meetings: { when: string; title: string; group: string; proposed: boolean }[];
     /** Questions no developer has answered. */
@@ -125,7 +130,7 @@ export function offerItem(row: News, site: string): Item | null {
   };
 }
 
-export function buildMorning(input: MorningInput): { message: string; items: Item[]; quiet: boolean } {
+export function buildMorning(input: MorningInput): { message: string; items: Numbered[]; quiet: boolean } {
   const today = cairoDay(input.now);
   const rows = input.news
     .filter((row) => label(row) && !(day(row.valid_until) && day(row.valid_until) < today))
@@ -210,7 +215,13 @@ export function buildMorning(input: MorningInput): { message: string; items: Ite
   lines.sort((a, b) => a.rank - b.rank || b.at - a.at);
 
   // ---------- the message ----------
-  const items = [...chosen.map(({ item }) => item), ...missing, ...(input.desk?.carry ?? [])];
+  const carry = input.desk?.carry ?? [], used = new Set([...carry.map((item) => item.n), ...(input.taken ?? [])]);
+  let number = (input.from ?? 1) - 1;
+  const items = [...chosen.map(({ item }) => item), ...missing].map((item): Numbered => {
+    do number++; while (used.has(number));
+    return { ...item, n: number };
+  });
+  const listed = [...items, ...carry];
   const meetings = input.desk?.meetings ?? [], waiting = input.desk?.waiting ?? [];
   const out = ["صباح الخير يا أحمد، أنا الأدمن"];
   if (input.leadsStuck) out.push("", `⚠️ ${clients(input.leadsStuck)} من الموقع لسه ${input.leadsStuck === 1 ? "ما وصلش الـ CRM. بص عليه" : "ما وصلوش الـ CRM. بص عليهم"} في الأدمن.`);
@@ -220,11 +231,11 @@ export function buildMorning(input: MorningInput): { message: string; items: Ite
     if (lines.length > MAX_CHANGES) out.push(`- وكمان ${newsWord(lines.length - MAX_CHANGES)} في الأدمن`);
   }
   if (waiting.length) out.push("", "*سألت ولسه محدش رد*", ...waiting.slice(0, 3).map((row) => `- جروب ${row.group}: ${cut(row.body, 90)}`));
-  if (items.length) {
-    out.push("", "*محتاج ردك*", ...items.map((item, index) => `${index + 1}. ${item.label}${ASK[item.kind]}`));
-    out.push("", ...howToAnswer(items, Boolean(input.desk)));
+  if (listed.length) {
+    out.push("", "*محتاج ردك*", ...listed.map((item) => `${item.n}. ${item.label}${ASK[item.kind] ?? ""}`));
+    out.push("", ...howToAnswer(listed, Boolean(input.desk)));
   } else out.push("", lines.length || meetings.length || waiting.length ? "مفيش حاجة محتاجة ردك النهارده." : "مفيش جديد، ومفيش حاجة محتاجاك النهارده.");
-  return { message: out.join("\n"), items, quiet: !items.length && !lines.length && !meetings.length && !waiting.length && !input.leadsStuck };
+  return { message: out.join("\n"), items, quiet: !listed.length && !lines.length && !meetings.length && !waiting.length && !input.leadsStuck };
 }
 
 const ASK: Record<string, string> = {
@@ -234,15 +245,16 @@ const ASK: Record<string, string> = {
   missing: ". أسأل المطور؟",
   ask: ". أبعته؟",
   meet: ". هتحضر؟",
+  remind: "؟",
 };
 
-function howToAnswer(items: Item[], desk: boolean): string[] {
-  const at = (...kinds: string[]) => items.findIndex((item) => kinds.includes(item.kind)) + 1;
-  const yes = at("offer", "missing"), name = at("name"), project = at("project"), ask = at("ask"), meet = at("meet");
+function howToAnswer(items: Numbered[], desk: boolean): string[] {
+  const at = (...kinds: string[]) => items.find((item) => kinds.includes(item.kind))?.n ?? 0;
+  const yes = at("offer", "missing", "remind"), name = at("name"), project = at("project"), ask = at("ask"), meet = at("meet");
   const out: string[] = [];
   if (yes) out.push(`للموافقة: نفذ ${yes}`);
-  if (name) out.push(`للمشروع: ${name} جديد، أو ${name} واسم المشروع${desk ? `، أو ${name} اسأل المطور` : ""}`);
-  else if (project) out.push(`للمشروع: ${project} واسم المشروع${desk ? `، أو ${project} اسأل المطور` : ""}`);
+  if (name) out.push(`للمشروع: ${name} جديد، أو ${name} تبع واسم المشروع${desk ? `، أو ${name} اسأل المطور` : ""}`);
+  else if (project) out.push(`للمشروع: ${project} تبع واسم المشروع${desk ? `، أو ${project} اسأل المطور` : ""}`);
   if (ask) out.push(`للسؤال: ابعت ${ask}، أو ابعت ${ask}: والكلام اللي عايزه`);
   if (meet) out.push(`للميعاد: نفذ ${meet}، أو ${meet} واليوم والساعة`);
   out.push(`للرفض: لا ${yes || name || project || ask || meet}`);
