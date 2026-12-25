@@ -105,7 +105,8 @@ match(sent.at(-1)!.text, /1\. مشروع Elan Plaza \(Madinet Masr\) مش على
 match(sent.at(-1)!.text, /2\. مشروع Scene 7: 3 وحدات مستنية ميعاد الاستلام\. أسأل المطور؟/);
 
 // ---------- 4) The draft goes to him, never to the developer. Then his own words go out word for word ----------
-const draft = await ahmed("2 اسأل");
+match((await ahmed("2 ايه ده")).at(-1)!.text, /مفهمتش ردك على رقم 2[\s\S]*اسأل 2/);
+const draft = await ahmed("اسأل ٢");
 assertEquals(draft.map((m) => m.to), [HOME]);
 match(draft[0].text, /هبعت لجروب Akam \/ Tai Tycoons:\n«مساء الخير، ممكن ميعاد استلام Scene 7؟»/);
 const out = await ahmed("ابعت 2: Masa2 el fol\nScene 7 delivery emta?");

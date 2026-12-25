@@ -251,14 +251,15 @@ const ASK: Record<string, string> = {
 
 function howToAnswer(items: Numbered[], desk: boolean): string[] {
   const at = (...kinds: string[]) => items.find((item) => kinds.includes(item.kind))?.n ?? 0;
-  const yes = at("offer", "missing", "remind"), name = at("name"), project = at("project"), ask = at("ask"), meet = at("meet");
+  const yes = at("offer", "remind"), missing = at("missing"), name = at("name"), project = at("project"), ask = at("ask"), meet = at("meet");
   const out: string[] = [];
   if (yes) out.push(`للموافقة: نفذ ${yes}`);
-  if (name) out.push(`للمشروع: ${name} جديد، أو ${name} تبع واسم المشروع${desk ? `، أو ${name} اسأل المطور` : ""}`);
-  else if (project) out.push(`للمشروع: ${project} تبع واسم المشروع${desk ? `، أو ${project} اسأل المطور` : ""}`);
+  if (name) out.push(`للمشروع: ${name} جديد، أو ${name} تبع واسم المشروع${desk ? `، أو اسأل ${name}` : ""}`);
+  else if (project) out.push(`للمشروع: ${project} تبع واسم المشروع${desk ? `، أو اسأل ${project}` : ""}`);
+  if (missing) out.push(`لسؤال المطور: اسأل ${missing} (هوريك الكلام الأول)`);
   if (ask) out.push(`للسؤال: ابعت ${ask}، أو ابعت ${ask}: والكلام اللي عايزه`);
   if (meet) out.push(`للميعاد: نفذ ${meet}، أو ${meet} واليوم والساعة`);
-  out.push(`للرفض: لا ${yes || name || project || ask || meet}`);
+  out.push(`للرفض: لا ${yes || name || project || missing || ask || meet}`);
   return ["*ترد إزاي*", ...out.map((line) => `- ${line}`)];
 }
 

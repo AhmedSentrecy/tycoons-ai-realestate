@@ -7,7 +7,7 @@
 // Claude answers with the exact plan and asks Ahmed to reply "claude نفذ". Only the next command after such a plan
 // (within 30 minutes) runs with the change tools on. Every command and answer is kept in public.wa_commands.
 
-import { isGeneral, isNew, looksLikeAnswer, numbersAsked, parseAnswers, projectsNamed, type Answer, type Project } from "./answers.ts";
+import { isGeneral, isNew, looksLikeAnswer, numbersAsked, howTo, unclearAbout, parseAnswers, projectsNamed, type Answer, type Project } from "./answers.ts";
 import { propose, remind, sendQuestion, setMeeting, wantsAsk, type DeskDeps } from "./desk.ts";
 import { offerItem, type News } from "../wa-inbox/morning.ts";
 
@@ -210,10 +210,13 @@ async function oldNumbers(db: CommandDeps["db"], body: string): Promise<boolean>
   return numbers.every((n) => known.has(n));
 }
 
+const kindsOf = (items: Json[]) => items.map((row) => ({ n: Number(row.n), kind: text(row.kind) }));
+
 /** True when this message from Ahmed answers the morning message, with or without the word claude. */
 export async function isMorningAnswer(db: CommandDeps["db"], body: string): Promise<boolean> {
   if (!looksLikeAnswer(body)) return false;
-  return Boolean(await answersIn(db, body, await openQuestions(db))) || await oldNumbers(db, body);
+  const items = await openQuestions(db);
+  return Boolean(await answersIn(db, body, items)) || (!isCommand(body) && unclearAbout(body, kindsOf(items)) !== null) || await oldNumbers(db, body);
 }
 
 /** Returns true when the message was an answer to the morning message (handled here, no AI). */
@@ -223,6 +226,12 @@ async function runReview(deps: CommandDeps, input: { logId: number; groupId: str
   const items = await openQuestions(db);
   const answers = await answersIn(db, input.body, items);
   if (!answers) {
+    const about = isCommand(input.body) ? null : unclearAbout(input.body, kindsOf(items));
+    if (about !== null) {
+      const row = items.find((item) => Number(item.n) === about)!;
+      await deps.sendToGroup(input.groupId, `مفهمتش ردك على رقم ${about}: ${text(row.label)}\n\n${howTo(about, text(row.kind))}`).catch(() => undefined);
+      return true;
+    }
     if (!(await oldNumbers(db, input.body))) return false;
     await deps.sendToGroup(input.groupId, "الرقم ده خلص أو من رسالة قديمة، فمنفذتش حاجة. رد بالأرقام اللي في آخر رسالة.").catch(() => undefined);
     return true;

@@ -1,7 +1,7 @@
 // The Admin's desk: dates, invitations, questions to developers (server/wa-direct/when.ts, desk.ts).
 // Run: node --import tsx scripts/test-admin-desk.ts
 import assert from "node:assert/strict";
-import { parseAnswers } from "../server/wa-direct/answers.ts";
+import { looksLikeAnswer, parseAnswers, unclearAbout } from "../server/wa-direct/answers.ts";
 import { fill, inviteIn, inviteTitle, learn, nextNumber, quotedId, wantsAsk, willTell } from "../server/wa-direct/desk.ts";
 import { afterWorkMinutes, isPast, parseWhen, sayWhen } from "../server/wa-direct/when.ts";
 
@@ -76,4 +76,14 @@ for (const body of ["4 وحدات في سراي", "4 مش هقدر الخميس"
 assert.deepEqual(read("2 اسأل المطور\n5 اسأل"), [{ n: 2, do: "assign", value: "اسأل المطور", sure: false }, { n: 5, do: "assign", value: "اسأل", sure: false }]);
 assert.deepEqual(read("نفذ الكل")?.map((answer) => answer.n), [1, 2], "all never speaks to a developer");
 assert.deepEqual(read("لا الكل")?.length, 5);
+// Either way round (26 Dec 2026: he wrote "اسأل ١٦" and got silence).
+for (const [body, n, value] of [["اسأل ٥", 5, "اسأل"], ["اسال المطور 5", 5, "اسال المطور"], ["اسأل عن 2", 2, "اسأل"], ["اسأل رقم ٥", 5, "اسأل"], ["جديد 2", 2, "جديد"]] as [string, number, string][]) {
+  assert.ok(looksLikeAnswer(body), body);
+  assert.deepEqual(read(body), [{ n, do: "assign", value, sure: false }], body);
+}
+assert.deepEqual([read("3 ابعت"), read("وافق 1")], [[{ n: 3, do: "run" }], [{ n: 1, do: "run" }]]);
+assert.equal(read("اسأل 9"), null);
+// Not understood, about an open number: he is told how. Ordinary messages stay ordinary.
+assert.deepEqual(["5 ايه ده", "اسأل 1", "ايه موضوع ٤", "اسأل 3"].map((body) => (read(body) ? "answer" : unclearAbout(body, open))), [5, 1, 4, 3]);
+for (const body of ["5 دقايق وهبعتلك", "2 كمان", "3 شقق في سراي", "الساعة 5", "5%", "مقدم 5", "سراي 120 متر", "9 ايه ده", "صباح الخير"]) assert.equal(unclearAbout(body, open), null, body);
 console.log("admin desk: ok");
