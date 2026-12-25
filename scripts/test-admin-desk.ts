@@ -101,6 +101,7 @@ for (const bad of [
   act([{ n: 17, do: "rewrite_draft", value: "" }]), act([]), act([{ n: 11, do: "delete_everything", value: "" }]),
 ]) { assert.deepEqual(bad.answers, []); assert.ok(bad.reply.length > 5); }
 assert.throws(() => checkUnderstood({ kind: "x" }, questions));
+assert.equal(checkUnderstood({ kind: "chat", reply: "أنهي واحدة؟</br>" }, questions).reply, "أنهي واحدة؟");
 assert.equal(checkUnderstood({ kind: "chat", confirms_plan: true, reply: "أهلا" }, questions).confirmsPlan, false);
 assert.match(talkPrompt({ now: "x", open: questions, past: [], pendingPlan: false, quoted: "", body: "ابعت", attachment: "" }), /#17 \[ask\] رسالة\n   DRAFT he was shown: «ممكن الميعاد؟»/);
 console.log("admin desk: ok");
