@@ -3,11 +3,12 @@
 //     sent word for word) or drops it. Two working hours with no answer: one reply of ❌️❌️❌️❌️ on the same question, once.
 //   appointments: a developer invites him -> "هبلغ أحمد وأرد عليك", Ahmed picks the time, the Admin tells the developer
 //     and writes it in her own calendar (wa_admin_calendar).
-//   delivery dates: the answer to a question about them is read against the units that wait (delivery.ts), and she comes with
-//     a proposal: write it on those units, or the next question to the developer. Each needs his yes.
+//   delivery dates: the answer to a question about them is read against the units that wait (delivery.ts) and written on them
+//     at once; Ahmed is told and can correct it or take it back. An answer about a project's name is filed the same way.
+//     Nothing of this goes on the site or to a developer by itself.
 // She speaks to developers and Ahmed only, never to a client: every message here goes to a known group, never a person.
 // Setting wa_admin_ask: "test" = what developers would get goes to Ahmed's group instead; "on" = their groups; else off.
-import { checkReading, deliveryPrompt, isOneDelivery, proposal, sayDelivery, sayUnits, type Part, type Reading } from "./delivery.ts";
+import { checkReading, deliveryPrompt, isOneDelivery, partLines, sayDelivery, sayUnits, type Part, type Reading } from "./delivery.ts";
 import { afterWorkMinutes, cairoNow, inWorkHours, isPast, parseWhen, sayWhen, type When } from "./when.ts";
 
 type Json = Record<string, unknown>;
@@ -33,6 +34,8 @@ export interface DeskDeps {
   react?: (messageId: string, emoji: string) => Promise<boolean>;
   /** Claude reads a developer's answer about a delivery date (delivery.ts) and returns its JSON. */
   read?: (prompt: string) => Promise<Json>;
+  /** Files a "which project is this?" question from a developer's answer (commands.ts). "" = the answer does not say. */
+  place?: (n: number, question: string, answer: string) => Promise<string>;
   now?: Date;
 }
 const on = (deps: DeskDeps) => deps.mode === "on" || deps.mode === "test";
@@ -255,22 +258,27 @@ export async function fromDeveloper(deps: DeskDeps, event: Json): Promise<"answe
   const { data: open } = await deps.db.from("wa_admin_threads").select("id,message_id,topic,body,group_name,back,answer").eq("group_id", groupId).eq("kind", "question").in("state", ["sent", "nudged"]).gte("created_at", since).order("id", { ascending: false }).limit(10);
   const threads = (open ?? []) as Json[];
   const quoted = quotedId(payload);
-  // Only a reply on the question itself is its answer. Other talk in the group is kept beside it, so that the reminder
-  // is not sent over somebody who did answer: Ahmed looks first (see nudge).
-  const thread = quoted ? threads.find((row) => tail(text(row.message_id)) === quoted) : undefined;
+  // A reply on the question itself is its answer. Other talk in the group counts only when it clearly answers a question
+  // about a delivery date (read by Claude); otherwise it is kept beside the question, so that the reminder is not sent
+  // over somebody who did answer: Ahmed looks first (see nudge).
+  let thread = quoted ? threads.find((row) => tail(text(row.message_id)) === quoted) : undefined, read: Heard | undefined;
   if (!thread && !quoted && threads.length && body.length <= 300 && !LISTING.test(body) && !GREETING.test(body) && !AVAILABLE.test(body)) {
-    for (const row of threads) await deps.db.from("wa_admin_threads").update({ answer: cut(`${text(row.answer) ? `${text(row.answer)} / ` : ""}${body}`, 600) }).eq("id", row.id).in("state", ["sent", "nudged"]);
+    const about = threads.find((row) => deliveryProject(argsOf(row)));
+    if (about) read = await hear(deps, about, body, true);
+    if (read && ["dates", "mixed", "later"].includes(read.outcome)) thread = about;
+    else for (const row of threads) await deps.db.from("wa_admin_threads").update({ answer: cut(`${text(row.answer) ? `${text(row.answer)} / ` : ""}${body}`, 600) }).eq("id", row.id).in("state", ["sent", "nudged"]);
   }
   if (thread) {
     const { data: mine } = await deps.db.from("wa_admin_threads").update({ state: "answered", answer: body.slice(0, 2000), answered_at: now.toISOString() }).eq("id", thread.id).in("state", ["sent", "nudged"]).select("id");
     if (!mine?.length) return "";
-    // A thank you without a word. Only on the reply to her own question.
+    // A thank you without a word.
     if (deps.mode === "on") await deps.react?.(text(payload.id), "👍");
     const back = (thread.back ?? {}) as Json, head = answerHead(thread, body);
-    if (deliveryProject((back.args as Json | null) ?? {})) await onDelivery(deps, thread, body, head);
+    if (deliveryProject(argsOf(thread))) await onDelivery(deps, thread, body, head, read);
     else if (["name", "project"].includes(text(back.kind))) {
       const n = await askAhmed(deps, { kind: text(back.kind), label: text(back.label), tool: text(back.tool), args: (back.args as Json) ?? {} });
-      await deps.send(deps.home, `${head}\n\n${text(back.kind) === "name" ? "كده ده مشروع جديد، ولا تبع مشروع عندنا؟" : "أسجله على أنهي مشروع؟"} (${n})`);
+      const placed = await deps.place?.(n, text(thread.body), body.slice(0, 1500)).catch((error) => { console.error("admin place", text((error as Error)?.message)); return ""; });
+      await deps.send(deps.home, `${head}\n\n${placed || (text(back.kind) === "name" ? "كده ده مشروع جديد، ولا تبع مشروع عندنا؟" : "أسجله على أنهي مشروع؟")}${placed && !placed.endsWith("؟") ? "" : ` (${n})`}`);
     } else await deps.send(deps.home, head);
     return "answer";
   }
@@ -318,29 +326,42 @@ async function waitingUnits(deps: DeskDeps, projectId: string): Promise<Json[]> 
 /** What to keep of the question for whatever comes next about it. before = what was said, oldest first. */
 const carried = (args: Json, before: string[]) => ({ _ref: args._ref, _project: args._project, _group: args._group, _group_name: args._group_name, _topic: "delivery_more", _before: before.slice(-6) });
 
-/** Reads an answer (the developer's, or Ahmed's own words) against the waiting units. */
-async function readDelivery(deps: DeskDeps, args: Json, question: string, answer: string, units: Json[]): Promise<Reading> {
+const argsOf = (thread: Json) => ((thread.back as Json | null)?.args as Json | null) ?? {};
+type Heard = Reading & { units: Json[] };
+
+/** Reads an answer (the developer's, or Ahmed's own words) against the units. loose = it was not a reply on the question. */
+async function readDelivery(deps: DeskDeps, args: Json, question: string, answer: string, units: Json[], loose = false): Promise<Reading> {
   try {
     if (!deps.read) throw new Error("no_reader");
-    return checkReading(await deps.read(deliveryPrompt({ project: text(args._project), question, before: (args._before as string[] | undefined) ?? [], answer, units })), units);
+    return checkReading(await deps.read(deliveryPrompt({ project: text(args._project), question, before: (args._before as string[] | undefined) ?? [], answer, units, loose })), units, deps.now ?? new Date());
   } catch (error) {
     console.error("admin delivery", text((error as Error)?.message));
     return { outcome: "unread", parts: [], question: "", says: "" };
   }
 }
 
-/** The developer answered: she tells Ahmed what it means and what she proposes. */
-export async function onDelivery(deps: DeskDeps, thread: Json, body: string, head: string): Promise<void> {
-  const args = ((thread.back as Json | null)?.args as Json | null) ?? {}, project = text(args._project);
-  const units = await waitingUnits(deps, deliveryProject(args));
+async function hear(deps: DeskDeps, thread: Json, body: string, loose = false): Promise<Heard> {
+  const args = argsOf(thread), units = await waitingUnits(deps, deliveryProject(args));
+  if (!units.length) return { outcome: "unread", parts: [], question: "", says: "", units };
+  return { ...(await readDelivery(deps, args, text(thread.body), body.slice(0, 1500), units, loose)), units };
+}
+
+/** The developer answered: she writes what is clear by herself and tells Ahmed; only what has no date in it comes back as a question. */
+export async function onDelivery(deps: DeskDeps, thread: Json, body: string, head: string, heard?: Heard): Promise<void> {
+  const args = argsOf(thread), project = text(args._project), { units, ...read } = heard ?? await hear(deps, thread, body);
   if (!units.length) return void await deps.send(deps.home, `${head}\n\nمفيش وحدات مستنية الميعاد ده دلوقتي، فمش محتاجة منك حاجة.`);
-  const read = await readDelivery(deps, args, text(thread.body), body.slice(0, 1500), units);
   if (read.outcome === "later") {
     // They will come back: the question stays open for the next reply, without a ❌.
     await deps.db.from("wa_admin_threads").update({ state: "nudged" }).eq("id", thread.id);
     return void await deps.send(deps.home, `${head}\n\n${read.says || "هيشوفوا ويردوا."} هبلغك أول ما يردوا.`);
   }
   const keep = carried(args, [...((args._before as string[] | undefined) ?? []), `Question: ${cut(thread.body, 300)}`, `Answer: ${cut(body, 600)}`]);
+  if (read.outcome === "dates" || read.outcome === "mixed") {
+    const ids = await writeDelivery(deps, deliveryProject(args), read.parts);
+    const why = read.outcome === "mixed" ? "قالوا أكتر من ميعاد وما حددوش أنهي وحدات، فأخدت الأقل.\n" : "";
+    await keepWritten(deps, keep, read.parts, ids);
+    return void await deps.send(deps.home, `${head}\n\n${why}${wrote(project, read.parts, ids, units)}`);
+  }
   if (read.outcome === "unclear") {
     const group = text(args._group_name) || text(thread.group_name);
     const n = await askAhmed(deps, {
@@ -349,46 +370,89 @@ export async function onDelivery(deps: DeskDeps, thread: Json, body: string, hea
     });
     return void await deps.send(deps.home, `${head}\n\n${read.says}\nأبعتلهم السؤال ده؟ (${n})\n«${read.question}»`);
   }
-  const what = read.outcome === "dates" ? proposal(project, read.parts, units) : `مش قادرة أحدد منه الاستلام. تقولي أكتب إيه، ولا أسألهم تاني؟`;
-  const n = await askAhmed(deps, { kind: "fill", tool: "desk", label: fillLabel(project, read.parts, units.length), args: { ...keep, ...(read.parts.length ? { _parts: read.parts } : {}) } });
-  await deps.send(deps.home, `${head}\n\n${what} (${n})`);
+  const n = await askAhmed(deps, { kind: "fill", tool: "desk", label: `ميعاد استلام ${project}: ${sayUnits(units.length)} من غير ميعاد`, args: keep });
+  await deps.send(deps.home, `${head}\n\nمش قادرة أحدد منه الاستلام. تقولي أكتب إيه، ولا أسألهم تاني؟ (${n})`);
 }
 
-const fillLabel = (project: string, parts: Part[], waiting: number) => (parts.length
-  ? `كتابة ميعاد الاستلام في ${project}: ${parts.map((part) => `${sayDelivery(part.delivery)} على ${sayUnits(part.ids.length)}`).join("، ")}`
-  : `ميعاد استلام ${project}: ${sayUnits(waiting)} من غير ميعاد`);
-
-/**
- * His answer about a delivery date. value "" = yes to what she proposed; one date = write it on every unit that waits;
- * anything longer ("الدوبلكس سنتين والباقي سنة") is read like a developer's answer and shown to him first.
- * done = it is written, and the question is finished.
- */
-export async function fillDelivery(deps: DeskDeps, row: Json, value = ""): Promise<{ said: string; done: boolean; ids: number[] }> {
-  const args = (row.args as Json | null) ?? {}, projectId = deliveryProject(args), project = text(args._project);
-  const not = (said: string) => ({ said, done: false, ids: [] as number[] });
-  if (!projectId) return not("دي مش عن ميعاد استلام. قولي أكتب إيه وعلى أنهي مشروع؟");
-  const units = await waitingUnits(deps, projectId);
-  if (!units.length) return { said: `مفيش وحدات في ${project} مستنية ميعاد دلوقتي.`, done: true, ids: [] };
-  let parts = value ? [] : ((args._parts as Part[] | undefined) ?? []);
-  if (!value && !parts.length) return not("أكتب الاستلام إمتى؟");
-  if (value && isOneDelivery(value)) parts = [{ delivery: value, ids: units.map((unit) => Number(unit.id)) }];
-  else if (value) {
-    const read = await readDelivery(deps, args, "What is the delivery date? (Ahmed himself answers)", value, units);
-    if (read.outcome !== "dates") return not("مش واضحلي أنهي وحدات وأنهي ميعاد. قولهالي بشكل تاني؟");
-    const { data, error } = await deps.db.from("wa_review_items").update({ kind: "fill", tool: "desk", label: fillLabel(project, read.parts, units.length), args: { ...carried(args, (args._before as string[] | undefined) ?? []), _parts: read.parts } }).eq("id", row.id).eq("status", "open").select("id");
-    if (error || !data?.length) throw new Error(error?.message || "taken_already");
-    return not(proposal(project, read.parts, units));
-  }
+/** Only units that still wait: one that got its own date since, or was decided, is left alone. Returns the units written. */
+async function writeDelivery(deps: DeskDeps, projectId: string, parts: Part[]): Promise<number[]> {
   const written: number[] = [];
   for (const part of parts) {
-    // Only units that still wait: one that got its own date since, or was decided, is left alone.
     const { data, error } = await deps.db.from("wa_unit_inbox").update({ delivery_text: part.delivery, updated_at: (deps.now ?? new Date()).toISOString() }).in("id", part.ids).eq("project_id", projectId).eq("status", "pending").is("delivery_text", null).select("id");
     if (error) throw new Error(error.message);
     written.push(...((data ?? []) as Json[]).map((unit) => Number(unit.id)));
   }
-  if (!written.length) return { said: `الوحدات دي في ${project} اتكتبلها ميعاد قبل كده.`, done: true, ids: [] };
-  const how = parts.length === 1 ? `«${sayDelivery(parts[0].delivery)}» ` : "";
-  return { said: `✅ كتبت الاستلام ${how}على ${sayUnits(written.length)} في ${project}. ${written.length === 1 ? "هي" : "هما"} في الأدمن دلوقتي، ومش هينزلوا على الموقع غير بموافقتك.`, done: true, ids: written };
+  return written;
+}
+
+const forUnits = (parts: Part[], ids: number[]) => parts.map((part) => ({ ...part, ids: part.ids.filter((id) => ids.includes(id)) })).filter((part) => part.ids.length);
+
+/** What she wrote stays at hand for a few days, so "لا خليها سنتين" and "رجعها" work on exactly those units. */
+async function keepWritten(deps: DeskDeps, keep: Json, parts: Part[], ids: number[]) {
+  const done = forUnits(parts, ids);
+  // What was still open about the same date (a follow-up he did not send yet) is answered now.
+  const { data } = await deps.db.from("wa_review_items").select("id,args").eq("status", "open").in("kind", ["ask", "fill", "filled"]).limit(100);
+  const old = ((data ?? []) as Json[]).filter((row) => text((row.args as Json | null)?._ref) === text(keep._ref)).map((row) => row.id);
+  if (done.length && old.length) await deps.db.from("wa_review_items").update({ status: "done", result: "answered", decided_at: (deps.now ?? new Date()).toISOString() }).in("id", old).eq("status", "open");
+  if (done.length) await askAhmed(deps, { kind: "filled", tool: "desk", label: `اتكتب استلام ${text(keep._project)}: ${done.map((part) => `${sayDelivery(part.delivery)} على ${sayUnits(part.ids.length)}`).join("، ")}`, args: { ...keep, _parts: done } });
+}
+
+function wrote(project: string, parts: Part[], ids: number[], units: Json[]): string {
+  const done = forUnits(parts, ids), left = units.length - ids.length;
+  if (!done.length) return `الوحدات دي في ${project} اتكتبلها ميعاد قبل كده.`;
+  const what = done.length === 1 ? `✅ كتبت الاستلام «${sayDelivery(done[0].delivery)}» على ${sayUnits(ids.length)} في ${project}.` : `✅ كتبت الاستلام في ${project}:\n${partLines(done, units).join("\n")}`;
+  return `${what}${left > 0 ? `\nويفضل ${sayUnits(left)} من غير ميعاد.` : ""}\nلو مش مظبوط قولي الصح. ومش هينزلوا على الموقع غير بموافقتك.`;
+}
+
+/**
+ * Ahmed gives a delivery date himself: one date = every unit that waits; "الدوبلكس سنتين والباقي سنة" is read like a
+ * developer's answer. On what she already wrote (kind "filled") it corrects exactly those units.
+ */
+export async function fillDelivery(deps: DeskDeps, row: Json, value = ""): Promise<{ said: string; done: boolean; ids: number[] }> {
+  const args = (row.args as Json | null) ?? {}, projectId = deliveryProject(args), project = text(args._project), again = text(row.kind) === "filled";
+  const not = (said: string) => ({ said, done: false, ids: [] as number[] });
+  if (!projectId) return not("دي مش عن ميعاد استلام. قولي أكتب إيه وعلى أنهي مشروع؟");
+  if (!value) return not(again ? "ده مكتوب خلاص. تحب أغيّره لإيه؟" : "أكتب الاستلام إمتى؟");
+  const units = again ? await writtenUnits(deps, projectId, args) : await waitingUnits(deps, projectId);
+  if (!units.length) return { said: again ? `وحدات ${project} دي اتغيرت أو اتوافق عليها بعدها، فملمستهاش.` : `مفيش وحدات في ${project} مستنية ميعاد دلوقتي.`, done: true, ids: [] };
+  let parts: Part[] = [{ delivery: value, ids: units.map((unit) => Number(unit.id)) }];
+  if (!isOneDelivery(value)) {
+    const read = await readDelivery(deps, args, "What is the delivery date? (Ahmed himself answers)", value, units);
+    if (read.outcome !== "dates" && read.outcome !== "mixed") return not("مش واضحلي أنهي وحدات وأنهي ميعاد. قولهالي بشكل تاني؟");
+    parts = read.parts;
+  }
+  // A correction empties only what the new words cover, then writes like the first time.
+  if (again) await emptyDelivery(deps, projectId, units.filter((unit) => parts.some((part) => part.ids.includes(Number(unit.id)))));
+  const ids = await writeDelivery(deps, projectId, parts);
+  await keepWritten(deps, carried(args, (args._before as string[] | undefined) ?? []), parts, ids);
+  return { said: wrote(project, parts, ids, units), done: true, ids };
+}
+
+/** The units she wrote, as long as they still say what she wrote and nobody decided them. */
+async function writtenUnits(deps: DeskDeps, projectId: string, args: Json): Promise<Json[]> {
+  const out: Json[] = [];
+  for (const part of (args._parts as Part[] | undefined) ?? []) {
+    const { data, error } = await deps.db.from("wa_unit_inbox").select("id,unit_type,phase,area_sqm,bedrooms_text,starting_price,delivery_text").in("id", part.ids).eq("project_id", projectId).eq("status", "pending").eq("delivery_text", part.delivery);
+    if (error) throw new Error(error.message);
+    out.push(...((data ?? []) as Json[]));
+  }
+  return out;
+}
+
+async function emptyDelivery(deps: DeskDeps, projectId: string, units: Json[]) {
+  for (const delivery of new Set(units.map((unit) => text(unit.delivery_text)))) {
+    const ids = units.filter((unit) => text(unit.delivery_text) === delivery).map((unit) => Number(unit.id));
+    const { error } = await deps.db.from("wa_unit_inbox").update({ delivery_text: null, updated_at: (deps.now ?? new Date()).toISOString() }).in("id", ids).eq("project_id", projectId).eq("status", "pending").eq("delivery_text", delivery);
+    if (error) throw new Error(error.message);
+  }
+}
+
+/** "رجعها": the units she wrote are without a date again. */
+export async function undoDelivery(deps: DeskDeps, row: Json): Promise<string> {
+  const args = (row.args as Json | null) ?? {}, projectId = deliveryProject(args), units = await writtenUnits(deps, projectId, args);
+  if (!units.length) return `وحدات ${text(args._project)} دي اتغيرت أو اتوافق عليها بعدها، فملمستهاش.`;
+  await emptyDelivery(deps, projectId, units);
+  return `رجعت ${sayUnits(units.length)} في ${text(args._project)} من غير ميعاد استلام.`;
 }
 
 /** He accepted their time or picked another: her answer to the developer is written and shown to him first. */

@@ -32,7 +32,7 @@ import { SYSTEM_PROMPT, UNITS_SCHEMA, knownProjectsText } from "./prompt.ts";
 import { contentKey, firstModel, isHotMessage, mayReadNow, needsSecondRead, LIGHT_MODEL, STRONG_MODEL, type ReaderMode } from "./rules.ts";
 import { listParts, partText } from "./parts.ts";
 import { UPDATES_PROMPT, UPDATES_SCHEMA, projectUpdates } from "./updates.ts";
-import { isOwner, openQuestions, senderNumbers, talk, understand } from "./commands.ts";
+import { isOwner, openQuestions, placeFromAnswer, senderNumbers, talk, understand } from "./commands.ts";
 import { DELIVERY_SCHEMA, DELIVERY_SYSTEM } from "./delivery.ts";
 import { answerHead, fromDeveloper, nudge, onDelivery, type DeskDeps } from "./desk.ts";
 import { TALK_MODEL } from "./understand.ts";
@@ -469,7 +469,8 @@ async function deskDeps(): Promise<DeskDeps> {
   const home = text(((data ?? []) as Json[]).find((row) => SITE_GROUP.test(text(row.name)))?.group_id);
   if (paused || !home) return off;
   const owner = (await settings()).wa_command_owner || "";
-  return { db, mode, home, isOwner: (payload) => isOwner(senderNumbers(payload), owner), send: (groupId, message, replyTo) => sendGroupText(groupId, message, replyTo), react, read: readDeliveryAnswer };
+  return { db, mode, home, isOwner: (payload) => isOwner(senderNumbers(payload), owner), send: (groupId, message, replyTo) => sendGroupText(groupId, message, replyTo), react, read: readDeliveryAnswer,
+    place: (n, question, answer) => placeFromAnswer({ db, settings, anthropicKey: siteAnthropicKey, sendToGroup: () => Promise.resolve(), logUsage: logClaudeUsage }, n, question, answer) };
 }
 
 // ---------- reading the site group at once (Dec 2026): Claude Opus 5.5, effort medium ----------
