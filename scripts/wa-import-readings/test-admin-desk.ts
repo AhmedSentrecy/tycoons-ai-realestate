@@ -178,14 +178,14 @@ match(asked.at(-1)!, /#3 \[ask\][^\n]*JUST ASKED/);
 assertEquals([more[0].to, more[0].text], [AKAM, "الاستلام بعد كام سنة؟"]);
 assertEquals(reactions.slice(-2).map(([, emoji]) => emoji), ["👀", "✅"]);
 assertEquals(JSON.parse(String(tables.media_admin_settings.find((row) => row.key === "wa_admin_phrases")!.value)), { delivery: "Masa2 el fol\n{project} delivery emta?" }, "a follow-up teaches no standing question");
-// Two dates and nothing more (Scene 7, 26 Dec 2026): written at once, the earliest first. No question to him.
+// Two dates and nothing more (Scene 7, 26 Dec 2026): written at once, the earliest one. No question to him.
 const second = `OUT${serial - 1}`;
 delivery = { outcome: "mixed", dates: ["2 years", "1 year"] };
 inbox3[1].delivery_text = "2028"; // It got its own date meanwhile: never written over.
 const answer = await arrives(AKAM, "1 year \n2 year", { replyTo: { id: second } });
-assertEquals([answer.map((m) => m.to), dated()], [[HOME], ["1 year or 2 years", "2028", "1 year or 2 years"]]);
+assertEquals([answer.map((m) => m.to), dated()], [[HOME], ["1 year", "2028", "1 year"]]);
 match(deliveryAsked.at(-1)!, /Said before:\nQuestion: Masa2[\s\S]*Project|Project: Scene 7[\s\S]*Answer: 1 year \n2 year[\s\S]*2\. Duplex, 103 sqm/);
-match(answer[0].text, /الرد: 1 year، 2 year\n\nما حددوش أنهي وحدات، فأخدت الأقل الأول\.\n✅ كتبت الاستلام «سنة أو سنتين» على وحدتين في Scene 7\.\nلو مش مظبوط قولي الصح/);
+match(answer[0].text, /الرد: 1 year، 2 year\n\nقالوا أكتر من ميعاد وما حددوش أنهي وحدات، فأخدت الأقل\.\n✅ كتبت الاستلام «سنة» على وحدتين في Scene 7\.\nلو مش مظبوط قولي الصح/);
 assertEquals(reactions.filter(([id]) => id.includes(AKAM)).map(([, emoji]) => emoji), ["👍", "👍", "👍"]);
 assertEquals(inbox3.map((unit) => unit.status), ["pending", "pending", "pending"], "nothing goes on the site");
 // He corrects it, one date or by type; then takes it back. The unit with its own date is never touched.

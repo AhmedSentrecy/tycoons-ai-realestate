@@ -2,8 +2,8 @@
 // the answer back to him as a riddle: she reads it against the units that wait for it and comes with a proposal.
 //   dates   -> she writes them on the waiting units by herself and tells him (Ahmed, 26 Dec 2026: "يفهم الكلام اللي جاي
 //              لوحده ويطبقه لوحده"). He can correct it or take it back. The units still wait for his approval to go live.
-//   mixed   -> several dates and not which unit gets which: the earliest first, "1 year or 2 years" (his rule: "هناخد
-//              الاستلام الأقل"). The site's cards read the first one, and a unit's page still says both, as the developer did.
+//   mixed   -> several dates and not which unit gets which: the earliest one, on all of them (his rule: "حتى لو قال سنة
+//              وسنتين هناخد الاستلام الأقل ونكتب إنه استلام سنة"). One value, the same everywhere it is read.
 //   unclear -> no date in it: the next question to the developer, as a draft he approves like any other
 //   later   -> "هسأل وأرد": she waits, and nobody gets a ❌
 // Claude only reads. What it returns is held to the list of waiting units here.
@@ -47,7 +47,7 @@ export function deliveryPrompt(input: { project: string; question: string; befor
 /** One plain date or period, as the site keeps it. */
 export const isOneDelivery = (value: string) => /^(?:ready(?: to (?:move|deliver))?|immediate(?: delivery)?|(?:within |in |after )?\d{1,2}(?:\.\d)? (?:years?|months?)|(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* |q[1-4] |h[12] |(?:end|mid) (?:of )?)?20[2-4]\d|\d{1,2}\/20[2-4]\d|20[2-4]\d-\d\d(?:-\d\d)?)$/i.test(value.trim());
 
-/** Months from now to a delivery, to put the earliest first. */
+/** Months from now to a delivery, to find the earliest. */
 function monthsTo(value: string, now: Date): number {
   const all = value.toLowerCase(), count = /(\d+(?:\.\d)?) (year|month)/.exec(all);
   if (count) return Number(count[1]) * (count[2] === "year" ? 12 : 1);
@@ -58,12 +58,11 @@ function monthsTo(value: string, now: Date): number {
   return (year - now.getUTCFullYear()) * 12 + month - (now.getUTCMonth() + 1);
 }
 
-/** "1 year or 2 years": the earliest first, "" when there is no usable date. */
-export function earliestFirst(dates: string[], now = new Date()): string {
+/** The earliest of the dates, "" when one of them is not a usable date. */
+export function earliest(dates: string[], now = new Date()): string {
   const all = [...new Set(dates.map((date) => date.trim()))];
   if (!all.length || all.length > 5 || !all.every(isOneDelivery)) return "";
-  all.sort((a, b) => monthsTo(a, now) - monthsTo(b, now));
-  return all.length === 1 ? all[0] : `${all.slice(0, -1).join(", ")} or ${all.at(-1)}`;
+  return all.sort((a, b) => monthsTo(a, now) - monthsTo(b, now))[0];
 }
 
 /** Claude's reading, held to the units that wait: a strange date, an unknown unit or one unit with two dates is "unread". */
@@ -72,7 +71,7 @@ export function checkReading(raw: Json, units: Json[], now = new Date()): Readin
   const none: Reading = { outcome: "unread", parts: [], question: "", says };
   if (raw.outcome === "later" || raw.outcome === "other") return { ...none, outcome: raw.outcome };
   if (raw.outcome === "mixed") {
-    const delivery = earliestFirst((Array.isArray(raw.dates) ? raw.dates : []).map(text), now);
+    const delivery = earliest((Array.isArray(raw.dates) ? raw.dates : []).map(text), now);
     return delivery && units.length ? { ...none, outcome: "mixed", parts: [{ delivery, ids: units.map((unit) => Number(unit.id)) }] } : none;
   }
   if (raw.outcome === "unclear") return question ? { ...none, outcome: "unclear", question } : none;
@@ -92,7 +91,6 @@ export function checkReading(raw: Json, units: Json[], now = new Date()): Readin
 
 const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 export function sayDelivery(value: string): string {
-  if (/, | or /.test(value)) return value.split(/, | or /).map(sayDelivery).join(" أو ");
   const years = /^(within |in |after )?(\d+(?:\.\d)?) years?$/i.exec(value.trim());
   if (years) { const n = Number(years[2]); return n === 1 ? "سنة" : n === 2 ? "سنتين" : n === 1.5 ? "سنة ونص" : n === 2.5 ? "سنتين ونص" : Number.isInteger(n) && n <= 10 ? `${n} سنين` : `${n} سنة`; }
   const month = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ").indexOf(value.trim().slice(0, 3).toLowerCase());

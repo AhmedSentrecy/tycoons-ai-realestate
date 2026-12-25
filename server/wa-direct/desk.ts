@@ -358,7 +358,7 @@ export async function onDelivery(deps: DeskDeps, thread: Json, body: string, hea
   const keep = carried(args, [...((args._before as string[] | undefined) ?? []), `Question: ${cut(thread.body, 300)}`, `Answer: ${cut(body, 600)}`]);
   if (read.outcome === "dates" || read.outcome === "mixed") {
     const ids = await writeDelivery(deps, deliveryProject(args), read.parts);
-    const why = read.outcome === "mixed" && / or /.test(read.parts[0].delivery) ? "ما حددوش أنهي وحدات، فأخدت الأقل الأول.\n" : "";
+    const why = read.outcome === "mixed" ? "قالوا أكتر من ميعاد وما حددوش أنهي وحدات، فأخدت الأقل.\n" : "";
     await keepWritten(deps, keep, read.parts, ids);
     return void await deps.send(deps.home, `${head}\n\n${why}${wrote(project, read.parts, ids, units)}`);
   }
