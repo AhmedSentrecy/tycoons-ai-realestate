@@ -170,6 +170,7 @@ assertEquals(twice.length, 2);
 const count = sent.length;
 await Promise.all([ahmed("نفذ 6"), ahmed("نفذ 6")]);
 assertEquals(sent.slice(count).filter((message) => message.to === AKAM).length, 1);
+assertEquals(tables.wa_review_items.find((row) => row.n === 6)!.status, "done");
 
 // ---------- 9) WhatsApp is down: the draft stays, the same number works later ----------
 tables.wa_review_items.push({ id: 900, created_at: new Date().toISOString(), batch: "x", n: 9, kind: "ask", label: "سؤال", tool: "desk", args: { _group: AKAM, _group_name: "Akam", _text: "سؤال؟", _topic: "x", _back: {} }, status: "open" });

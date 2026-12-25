@@ -112,7 +112,7 @@ async function callAdminTool(mcpKey: string, name: string, args: unknown) {
 
 /** Plain words for a failed item (no codes). */
 function reviewFailure(error: string) {
-  if (/already_decided|name_not_waiting/.test(error)) return "اتعمل قبل كده";
+  if (/already_decided|taken_already|name_not_waiting/.test(error)) return "اتعمل قبل كده";
   if (/project_required|project_not_found/.test(error)) return "مش مربوط بمشروع على الموقع";
   if (/desk_off/.test(error)) return "الكلام مع المطورين لسه مقفول";
   if (/waha_/.test(error)) return "الواتساب ما بعتش الرسالة، جرّب كمان شوية";
@@ -236,7 +236,7 @@ async function runReview(deps: CommandDeps, input: { logId: number; groupId: str
   // Taken before a developer is spoken to, so the same answer handed over twice can never send twice.
   const take = async (row: Json) => {
     const { data } = await db.from("wa_review_items").update({ status: "done", result: "taken", decided_at: new Date().toISOString() }).eq("id", row.id).eq("status", "open").select("id");
-    if (!data?.length) throw new Error("already_decided");
+    if (!data?.length) throw new Error("taken_already");
   };
   const reopen = (row: Json) => db.from("wa_review_items").update({ status: "open", result: null, decided_at: null }).eq("id", row.id);
   const close = (row: Json, status: string, result: string) => db.from("wa_review_items").update({ status, result, decided_at: new Date().toISOString() }).eq("id", row.id);
@@ -295,7 +295,7 @@ async function runReview(deps: CommandDeps, input: { logId: number; groupId: str
       const message = text((error as Error)?.message || error).slice(0, 300);
       console.error("morning answer", row.id, message);
       // A message WhatsApp did not take can be tried again with the same number.
-      if (!/waha_|desk_off/.test(message)) await close(row, "failed", message);
+      if (!/waha_|desk_off|taken_already/.test(message)) await close(row, "failed", message);
       lines.push(`⚠️ ${row.n}. ${label}: ${reviewFailure(message)}`);
     }
   }
