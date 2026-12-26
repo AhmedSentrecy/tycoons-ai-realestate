@@ -3496,6 +3496,13 @@ async function ownerUser(): Promise<AdminUser> {
 
 /** Questions to developers and appointments wait for him over the days; the rest is asked in one message only. */
 const CARRIED = ["ask", "meet", "remind", "fill"];
+/** What the payment drawer wrote and he was not told yet (wa-direct/payments.ts), oldest first. */
+async function filedForMorning(now: Date): Promise<NonNullable<MorningInput["filed"]>> {
+  const { data, error } = await db.from("wa_payment_reads").select("id,filed").eq("state", "filed").is("told_at", null).gte("created_at", new Date(now.getTime() - 14 * DAY_MS).toISOString()).order("id").limit(50);
+  fail(error);
+  return ((data ?? []) as Json[]).flatMap((row) => ((row.filed as Json[] | null) ?? []).map((item) => ({ ...item, read: Number(row.id) }) as NonNullable<MorningInput["filed"]>[number]));
+}
+
 /** What the Admin's desk adds to the message (wa-direct/desk.ts); undefined while it is off (setting wa_admin_ask). */
 async function deskForMorning(now: Date): Promise<MorningInput["desk"]> {
   if (!["on", "test"].includes(await setting("wa_admin_ask"))) return undefined;
@@ -3547,9 +3554,10 @@ async function morningMessage(dry = false, force = false) {
   // Never less than what came since the last message, never more than 3 days after a stop.
   const since = new Date(Math.max(Number.isFinite(last) ? Math.min(last, now.getTime()) : now.getTime() - DAY_MS, now.getTime() - 3 * DAY_MS)).toISOString();
   const recent = new Date(now.getTime() - 3 * DAY_MS).toISOString();
-  const [desk, numbers, updates, asked, changes, stuck] = await Promise.all([
+  const [desk, filed, numbers, updates, asked, changes, stuck] = await Promise.all([
     // The message never waits on the desk: without it he still gets the news.
     deskForMorning(now).catch((error) => { console.error("morning desk", error); return undefined; }),
+    filedForMorning(now).catch((error) => { console.error("morning filed", error); return []; }),
     db.from("wa_review_items").select("id,n,kind,status").order("id", { ascending: false }).limit(200),
     readAll((from, to) => db.from("wa_project_updates").select(NEWS_COLUMNS).eq("status", "pending").gte("created_at", recent).order("id").range(from, to)),
     readAll((from, to) => db.from("wa_review_items").select("args").gte("created_at", new Date(now.getTime() - 14 * DAY_MS).toISOString()).order("id").range(from, to)),
@@ -3580,7 +3588,7 @@ async function morningMessage(dry = false, force = false) {
       project: projects.get(text(row.project_id)) ?? "", before: Number((row.before as Json | null)?.starting_price) || 0,
       after: Number((((row.ops as Json[] | null) ?? [])[0]?.values as Json | undefined)?.starting_price) || 0,
     })).filter((row) => row.project),
-    leadsStuck: stuck.count ?? 0, desk, from: nextNumber(earlier), taken: earlier.filter((row) => text(row.status) === "open").map((row) => Number(row.n)),
+    leadsStuck: stuck.count ?? 0, desk, filed, from: nextNumber(earlier), taken: earlier.filter((row) => text(row.status) === "open").map((row) => Number(row.n)),
   });
   if (dry) return { sent: false, message: morning.message, items: morning.items };
   const added = morning.items.length
@@ -3595,6 +3603,10 @@ async function morningMessage(dry = false, force = false) {
   }
   // Only now do the earlier questions close, each one was asked in one message.
   await updateReviewItems(earlier.filter((row) => text(row.status) === "open" && !CARRIED.includes(text(row.kind))).map((row) => Number(row.id)), { status: "expired" });
+  // A message is told once all it filed is in this one; what did not fit comes tomorrow.
+  const shown = morning.items.filter((item) => item.kind === "filed").length;
+  const later = new Set(filed.slice(shown).map((row) => row.read)), told = [...new Set(filed.slice(0, shown).map((row) => row.read))].filter((id) => !later.has(id));
+  if (told.length) await db.from("wa_payment_reads").update({ told_at: now.toISOString() }).in("id", told);
   await setSetting(MORNING_KEY, now.toISOString());
   return { sent: true, items: morning.items.length };
 }

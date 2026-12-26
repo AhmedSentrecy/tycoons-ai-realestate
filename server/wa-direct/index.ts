@@ -36,6 +36,7 @@ import { isOwner, openQuestions, placeFromAnswer, senderNumbers, talk, understan
 import { DELIVERY_SCHEMA, DELIVERY_SYSTEM } from "./delivery.ts";
 import { answerHead, fromDeveloper, nudge, onDelivery, type DeskDeps } from "./desk.ts";
 import { TALK_MODEL } from "./understand.ts";
+import { fileMessage, filePayments, type PaymentDeps } from "./payments.ts";
 import { answerPrivate, isPrivate } from "./private.ts";
 
 type Json = Record<string, unknown>;
@@ -50,6 +51,9 @@ const WAIT_DAYS = 3;
 const DRAIN_MS = 60_000;
 /** No new backlog reading starts after this: one long answer must still end inside the function's 150 seconds. */
 const BACKLOG_MS = 30_000;
+/** The payment drawer starts no new message after this. */
+const PAYMENT_MS = 40_000;
+const CHECK_MODEL = "claude-opus-5-5";
 /** The API was busy, unreachable or refused us: not the message's fault, so the message is tried again later. */
 const apiUnavailable = (error: unknown) => /^claude_(401|402|403|408|429|5\d\d|unreachable)\b|^ANTHROPIC_API_KEY_missing|^claude_400:.*credit balance/i.test(text((error as Error)?.message || error));
 const MAX_SHEET_CHARS = 120_000;
@@ -808,6 +812,28 @@ async function drainBacklog(started: number): Promise<number> {
   return read;
 }
 
+/** What the payment drawer needs (payments.ts). The file is read again from our copy: without it a picture's numbers are not guessed. */
+function paymentDeps(started: number): PaymentDeps {
+  return {
+    db, setting: async (name) => text(await freshSetting(name)),
+    room: async () => !(await automationPaused()) && mayReadNow(await waSpentToday(), await freshSetting("wa_reader_daily_cap"), false),
+    left: () => PAYMENT_MS - (Date.now() - started),
+    ask: async (message, extra, ask, strong) => {
+      const kind = text(message.kind), url = text(message.media_temp_url).startsWith("http") ? text(message.media_temp_url) : text(message.media_url);
+      const content: unknown[] = [];
+      if (kind === "image" || kind === "pdf") {
+        const bytes = url ? await downloadMedia(url).catch(() => null) : null;
+        const type = bytes && kind === "image" && bytes.length <= 5_000_000 ? imageType(bytes) : "";
+        if (type) content.push({ type: "image", source: { type: "base64", media_type: type, data: base64(bytes!) } });
+        else if (bytes && kind === "pdf" && bytes.length <= 30_000_000) content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: base64(bytes) } });
+        else throw new Error("file_not_readable");
+      }
+      content.push({ type: "text", text: `${extra}\n\nWhatsApp group: ${text(message.group_name)}\nDate: ${text(message.created_at).slice(0, 10)}\nAttached file: ${text(message.file_name) || "none"}\nMessage text:\n${text(message.body).slice(0, 8000) || "(no text)"}` });
+      return await askClaude(content, false, strong ? CHECK_MODEL : STRONG_MODEL, strong ? "wa_payment_check" : "wa_payment_read", { ...ask, timeoutMs: 45_000 });
+    },
+  };
+}
+
 /** The project news of a message whose units were read before. Sheets are price lists: not read again. */
 async function readNews(m: Incoming) {
   if (m.kind === "sheet" || m.kind === "other") return;
@@ -849,11 +875,20 @@ Deno.serve(async (req: Request) => {
       await onDelivery(desk, thread as Json, text(thread.answer), answerHead(thread as Json, text(thread.answer)));
       return reply({ told: true });
     }
+    if (text(event.action) === "payments_dry") {
+      // What the payment drawer would file from these messages: Claude reads them, nothing is written.
+      const out: Json[] = [], deps = paymentDeps(Date.now());
+      await Promise.all((Array.isArray(event.ids) ? event.ids : []).slice(0, 6).map(Number).map(async (id) => {
+        out.push(await fileMessage(deps, id, true).then(({ filed, held }) => ({ id, would_file: filed.map((item) => item.line), held }), (error) => ({ id, error: text((error as Error)?.message).slice(0, 200) })));
+      }));
+      return reply({ out });
+    }
     if (text(event.action) === "drain") {
       // deno-lint-ignore no-explicit-any
       const background = (globalThis as any).EdgeRuntime;
       const reminders = deskDeps().then(nudge).catch((error) => { console.error("admin nudge", text((error as Error)?.message)); return 0; });
-      const job = Promise.all([drainWaiting(), reminders]).then(([drained]) => drained).catch((error) => { console.error("wa-direct drain", error); return { error: true }; });
+      const startedAt = Date.now();
+      const job = Promise.all([drainWaiting().then(async (drained) => "paused" in drained ? drained : ({ ...drained, payments: await filePayments(paymentDeps(startedAt)).catch((error) => { console.error("admin payments", error); return { error: true }; }) })), reminders]).then(([drained]) => drained).catch((error) => { console.error("wa-direct drain", error); return { error: true }; });
       if (background?.waitUntil) {
         background.waitUntil(job);
         return reply({ accepted: true, action: "drain" });
