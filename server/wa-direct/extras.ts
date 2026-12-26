@@ -55,6 +55,8 @@ export function entriesOf(plans: Plan[], places: Place[], day: string, today: st
     const steps = more ? [] : stepsOf(plan);
     if (typeof steps === "string") { no(steps); continue; }
     const note = plan.condition.replace(TIMED, " ").replace(/\s+/g, " ").trim();
+    // The payment of one listed unit is on that unit already: the project's other units do not say it.
+    if (/\d\s*(?:متر|م²|م2|sqm|m²)|مساحة\s*\d|(?:وحدة|محل|شقة)\s+رقم/i.test(latin(note))) { no(`one unit's own payment: ${note}`); continue; }
     const kind: Kind = plan.kind === "offer" || plan.until || more || plan.condition.search(TIMED) >= 0 ? "offer" : plan.discount ? "option" : note ? "condition" : "plan";
     const open = kind === "offer" && !plan.until, until = kind !== "offer" ? "" : plan.until || addDays(day, OPEN_DAYS);
     if (until && until < today) { no("ended"); continue; }

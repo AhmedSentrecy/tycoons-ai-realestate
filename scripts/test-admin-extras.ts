@@ -24,7 +24,7 @@ assert.deepEqual(one({ steps: [{ pct: 5, when: "booking", after_months: null }, 
 // ---------- the only three things that hold a message ----------
 for (const [why, bad] of Object.entries({
   "the project": { project: "Kay 90" }, "no years": { years: null }, "no down payment": { steps: [{ pct: null, when: "installments", after_months: null }] }, "discount up to": { discount_pct: 15, exact: false },
-  "a number nobody wrote": { discount_pct: 20 }, "more than 100%": { steps: [{ pct: 10, when: "booking", after_months: null }, { pct: 95, when: "installments", after_months: null }] }, ended: { valid_until: "2026-12-25" },
+  "a number nobody wrote": { discount_pct: 20 }, "more than 100%": { steps: [{ pct: 10, when: "booking", after_months: null }, { pct: 95, when: "installments", after_months: null }] }, ended: { valid_until: "2026-12-25" }, "one listed unit": { condition_ar: "على المحل مساحة ٣١ متر في الدور الأرضي" },
 })) { const found = read(bad); assert.deepEqual([found.entries.length, found.held.length], [0, 1], why); }
 assert.equal(read({ kind: "option", discount_pct: 15 }, { kind: "option", discount_pct: 7, quote: "7% discount" }).entries.length, 0, "the same payments with two discounts");
 assert.equal(one({ exact: false }).years, 7, "«لحد 7 سنين» is 7 years");
