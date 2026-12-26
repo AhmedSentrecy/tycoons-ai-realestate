@@ -41,6 +41,8 @@ assert.equal(cashChange(all35, "2026-12-20", [fact(1, "Rosail (KSH): خصم كا
 assert.equal(cashChange(all35, "2026-11-20", [fact(1, "Rosail (KSH): خصم كاش 50%.")]).action, "old", "an older message never replaces a newer one");
 // Lines that say more than the cash discount, or speak of some units only, are left alone.
 for (const kept of ["Rosail (KSH): المقدم يساوي الخصم من ٥٪ لحد ٢٠٪ على ١٠ سنين، وخصم الكاش ٥٠٪.", "Rosail (KSH): خصم كاش 50% على فيلات Lake House", "Rosail (KSH): كاش باك 100 ألف."]) assert.deepEqual(cashChange(all35, "2026-12-20", [fact(9, kept)]).replace, [], kept);
+assert.equal(cashChange(ready.items, "2026-12-20", [fact(3, "The Loft: خصم الكاش بيوصل لـ 50%.", "2026-12-20")]).action, "old", "the same discount in two messages is written once");
+assert.equal(cashOf(plans(cash({ condition_ar: "خصم الكاش مع تقسيط على 5 سنين", quote: "35% cash over 5 years" })), places).cash[0].items[0].condition, "مع تقسيط على 5 سنين");
 assert.deepEqual(cashChange(villas.items, "2026-12-20", [fact(2, "La Vista City: خصم كاش 30%.")]).replace, [], "a discount on some units does not close the project's");
 
 // ---------- payment plans ----------
@@ -61,6 +63,10 @@ for (const [name, list] of Object.entries({
   assert.ok(found.held.length, name);
   assert.ok(!found.scopes.some((scope) => !scope.types.length), name);
 }
+
+const yearMore = base(1, [], { kind: "offer", quote: "Extra 1 Year until 31 December" });
+assert.equal(scopes(base(12, [dp(5)], { phase: "Elan" }), yearMore).scopes.length, 0, "12 years may be 11 and the extra one");
+assert.equal(scopes(base(12, [dp(5)]), base(9, [dp(10)], { kind: "offer", discount_pct: 7.5 })).scopes.length, 1, "a discount for paying faster says nothing against the standard plan");
 
 const unit = (down: string, years: string, own: object[] = [], more = {}): Unit => ({ phase: "", unit_type: "Apartment", down, years, plans: own as never, ...more });
 const scope = scopes(base(10, [dp(5), after(5, 3)])).scopes[0];
