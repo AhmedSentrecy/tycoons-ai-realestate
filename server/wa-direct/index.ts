@@ -29,7 +29,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
 import { SYSTEM_PROMPT, UNITS_SCHEMA, knownProjectsText } from "./prompt.ts";
-import { contentKey, firstModel, isHotMessage, mayReadNow, needsSecondRead, LIGHT_MODEL, STRONG_MODEL, type ReaderMode } from "./rules.ts";
+import { capOf, contentKey, firstModel, isHotMessage, mayReadNow, needsSecondRead, LIGHT_MODEL, STRONG_MODEL, type ReaderMode } from "./rules.ts";
 import { listParts, partText } from "./parts.ts";
 import { UPDATES_PROMPT, UPDATES_SCHEMA, projectUpdates } from "./updates.ts";
 import { isOwner, openQuestions, placeFromAnswer, senderNumbers, talk, understand } from "./commands.ts";
@@ -816,7 +816,15 @@ async function drainBacklog(started: number): Promise<number> {
 function paymentDeps(started: number): PaymentDeps {
   return {
     db, setting: async (name) => text(await freshSetting(name)),
-    room: async () => !(await automationPaused()) && mayReadNow(await waSpentToday(), await freshSetting("wa_reader_daily_cap"), false),
+    // The day's budget is shared with the units: at most 10 payment messages a day for each dollar of the cap (about a quarter of it).
+    room: async () => {
+      const cap = await freshSetting("wa_reader_daily_cap");
+      if (await automationPaused() || !mayReadNow(await waSpentToday(), cap, false)) return false;
+      const cairo = new Date(Date.now() + 2 * 3600_000), day = new Date(Date.UTC(cairo.getUTCFullYear(), cairo.getUTCMonth(), cairo.getUTCDate()) - 2 * 3600_000).toISOString();
+      const { data, error } = await db.from("wa_payment_reads").select("id").gte("created_at", day).limit(1000);
+      if (error) throw new Error(`payments_unavailable:${error.message}`);
+      return (data ?? []).length < capOf(cap) * 10;
+    },
     left: () => PAYMENT_MS - (Date.now() - started),
     ask: async (message, extra, ask, strong) => {
       const kind = text(message.kind), url = text(message.media_temp_url).startsWith("http") ? text(message.media_temp_url) : text(message.media_url);
