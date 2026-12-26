@@ -53,4 +53,5 @@ assert.deepEqual(steps(base(8, [dp(10), rest(90)], { installments: "equal" })), 
 for (const wrong of [base(10, [dp(5), rest(90)]), base(10, [dp(5), after(null, 3), rest()]), base(10, [rest()]), base(0, [dp(5)]), base(10, [dp(5), { pct: 5, when: "yearly", after_months: null }]), base(10, [dp(5), dp(5)]), base(10, [dp(5), after(5, 0)])]) assert.equal(typeof steps(wrong), "string", JSON.stringify(wrong));
 assert.equal((steps(base(12, [dp(1.5)], { installments: "backloaded" })) as { equal_installments?: boolean }[]).at(-1)!.equal_installments, false, "bigger later: written, and never said as equal");
 assert.equal(sayPlan({ years: 10, steps: [{ pct: 5, timing: "booking" }, { pct: 5, timing: "after_months", after_months: 3 }, { pct: 90, timing: "installments" }] }), "5% و5% بعد 3 شهور على 10 سنين");
+assert.equal(sayPlan({ years: 12, steps: [{ pct: 5, timing: "after_months", after_months: 24 }, { pct: 95, timing: "installments" }] }), "5% بعد سنتين على 12 سنة");
 console.log("payment drawer rules: ok");

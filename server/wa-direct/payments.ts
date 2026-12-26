@@ -169,7 +169,7 @@ export function stepsOf(plan: Plan): Steps | string {
 }
 
 export const sayYears = (n: number) => (n === 1 ? "سنة" : n === 2 ? "سنتين" : Number.isInteger(n) && n <= 10 ? `${n} سنين` : `${n} سنة`);
-export const sayPlan = (plan: { years: number; steps: Steps }) => `${plan.steps.filter((step) => step.timing !== "installments").map((step) => `${step.pct}%${step.timing === "after_months" ? ` بعد ${step.after_months === 1 ? "شهر" : step.after_months === 12 ? "سنة" : step.after_months === 2 ? "شهرين" : step.after_months! <= 10 ? `${step.after_months} شهور` : `${step.after_months} شهر`}` : step.timing === "delivery" ? " عند الاستلام" : ""}`).join(" و") || "من غير مقدم"} على ${sayYears(plan.years)}`;
+export const sayPlan = (plan: { years: number; steps: Steps }) => `${plan.steps.filter((step) => step.timing !== "installments").map((step) => `${step.pct}%${step.timing === "after_months" ? ` بعد ${step.after_months === 1 ? "شهر" : step.after_months! % 12 === 0 ? sayYears(step.after_months! / 12) : step.after_months === 2 ? "شهرين" : step.after_months! <= 10 ? `${step.after_months} شهور` : `${step.after_months} شهر`}` : step.timing === "delivery" ? " عند الاستلام" : ""}`).join(" و") || "من غير مقدم"} على ${sayYears(plan.years)}`;
 
 // ---------- the run ----------
 export type PaymentDeps = {
