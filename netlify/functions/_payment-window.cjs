@@ -34,17 +34,21 @@ function publicWindow(raw) {
     ...(clean(item.first_payment_spoken) ? { first_payment: clean(item.first_payment_spoken, 160) } : {}),
     ...(item.stages && item.stages.big_payments > 0 ? { yearly: [number(item.stages.big_from), number(item.stages.big_to)] } : {}),
     ...(item.valid_until ? { valid_until: String(item.valid_until).slice(0, 10) } : {}),
+    // No last day was given: valid_until is only the day it leaves by itself, and is never said.
+    ...(item.open_end === true ? { open: true } : {}),
+    // A choice with a discount or a plan with a condition: it stands beside the project's own plan and is not it.
+    ...(item.kind === "base" && item.method !== "cash" && (number(item.discount_pct) > 0 || clean(item.extras_ar)) ? { beside: true } : {}),
   });
   const list = (items) => (Array.isArray(items) ? items : []).filter((item) => active(item) && clean(item.spoken)).map(plan);
-  const base = list(raw.base);
-  if (!base.length) return null;
+  const base = list(raw.base), running = list(raw.offers).filter((offer) => validDay(offer.valid_until));
+  if (!base.length && !running.length) return null;
   const place = clean(raw.place, 160);
-  return { ...(place ? { place } : {}), base, offers: list(raw.offers).filter((offer) => validDay(offer.valid_until)) };
+  return { ...(place ? { place } : {}), base, offers: running };
 }
 
 /** The window's lines that are true today: an offer disappears the day after its last day, even from a cached answer. */
 function windowLines(win, now = new Date()) {
-  if (!win || !Array.isArray(win.base) || !win.base.length) return { base: [], offers: [] };
+  if (!win || !Array.isArray(win.base) || !(win.base.length || (win.offers || []).length)) return { base: [], offers: [] };
   const today = cairoDay(now);
   return { ...(win.place ? { place: win.place } : {}), base: win.base, offers: (win.offers || []).filter((offer) => active(offer) && validDay(offer.valid_until) && offer.valid_until >= today) };
 }
@@ -67,8 +71,7 @@ function withoutConfirmed(plans, win) {
 /** The FAQ answer: base first, then the offer, each named for what it is. */
 function windowSentence(win, now = new Date()) {
   const { base, offers } = pageLines(win, now);
-  if (!base.length) return "";
-  return [...base.map((plan) => `${plan.text}.`), ...offers.map((offer) => `وفيه ${offer.text}.`)].join(" ");
+  return [...base.map((plan) => `${plan.text}.`), ...offers.map((offer, i) => `${base.length || i ? "وفيه" : "فيه"} ${offer.text}.`)].join(" ");
 }
 
 /** "عرض لحد 31 ديسمبر (13 سنة بدل 12 سنة): المقدم ..." -> its headline and its details. */
@@ -109,12 +112,15 @@ function windowSpoken(win, now = new Date()) {
   const { base } = windowLines(win, now);
   if (!base.length) return "";
   const offers = offersSpoken(win, now);
-  return [...base.map((plan) => `${withFirstPayment(plan)}.`), ...(offers ? [`وفيه ${offers}`] : [])].join(" ");
+  // A voice says the plan and three choices beside it at most.
+  const beside = base.filter((plan) => plan.beside);
+  const said = [...base.filter((plan) => !plan.beside).map((plan) => `${withFirstPayment(plan)}.`), ...beside.slice(0, 3).map((plan) => `وفيه اختيار تاني: ${plan.text}.`), ...(beside.length > 3 ? ["وفيه اختيارات سداد تانية بخصم."] : [])];
+  return [...said, ...(offers ? [`وفيه ${offers}`] : [])].join(" ");
 }
 
 function windowHtml(win, now = new Date()) {
   const { base, offers } = pageLines(win, now);
-  if (!base.length) return "";
+  if (!base.length && !offers.length) return "";
   return `<section id="payment-now"><h2>نظام السداد</h2>
   ${base.map((plan) => `<p><strong>${escape(plan.text)}.</strong></p>`).join("")}
   ${offers.map((offer) => { const { title, detail } = offerParts(offer); return `<div class="payment-offer" style="border:1px solid #e0b64a;background:#fff8e6;border-radius:12px;padding:14px 16px"><strong style="color:#8a5a12">${escape(title)}</strong>${detail ? `<br>${escape(detail)}.` : ""}</div>`; }).join("")}</section>`;

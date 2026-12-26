@@ -724,7 +724,7 @@ function renderUnitStatic(shell, unit, project, siblings = [], { indexable = tru
     { q: "إيه التشطيب؟", a: finishingAnswerAr(faqName, text(unit.finishing) ? arabicField(unit.finishing, "") : "") });
   // The confirmed plan and running offer (the one window) answer the payment question when there is one.
   const confirmedText = windowSentence(payment);
-  if (confirmedText) faqItems[1] = { q: "إيه خطة السداد المتاحة؟", a: confirmedText };
+  if (confirmedText) faqItems[1] = { q: "إيه خطة السداد المتاحة؟", a: payment.base.length ? confirmedText : [faqItems[1] && faqItems[1].a, confirmedText].filter(Boolean).join(" ") };
   const alternates = siblings
     .slice()
     .sort((a, b) => Math.abs(numberValue(a.starting_price) - numberValue(unit.starting_price)) - Math.abs(numberValue(b.starting_price) - numberValue(unit.starting_price)))

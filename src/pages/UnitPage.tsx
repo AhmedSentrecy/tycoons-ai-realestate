@@ -157,7 +157,9 @@ export default function UnitPage() {
   const payment = pageLines(unit.payment);
   const listed = { starting_price: unit.starting_price, payment_plans: withoutConfirmed(unit.payment_plans, unit.payment) };
   const plans = planRows(listed, "ar", (value) => arabicField(value));
-  const plansText = [windowSentence(unit.payment), plansSentence(listed, "ar")].filter(Boolean).join(" ");
+  // An offer alone is not the plan: the payment the unit or its project states is said before it.
+  const plansText = [windowSentence(payment.base.length ? unit.payment : null), plansSentence(listed, "ar")].filter(Boolean).join(" ");
+  const offersText = payment.base.length ? "" : windowSentence(unit.payment);
   const discounted = hasDiscountedPlan(listed);
   const projectPlan = payment.base.length || plans.length || unit.down_payment_text || unit.installments_text
     ? ""
@@ -186,7 +188,7 @@ export default function UnitPage() {
       `كام سعر ${unitTypeAr} في ${unit.project_name}؟`,
       `السعر يبدأ من ${formatPrice(unit.starting_price)} جنيه لمساحة ${unit.area_sqm} م²، حسب آخر تحديث. السعر والتوفر يحتاجان تأكيد وقت الطلب.`,
     ],
-    ["إيه خطة السداد المتاحة؟", planAnswerAr(faqName, plansText || projectPlan || `${arabicField(unit.down_payment_text, "المقدم يُحدَّد حسب المشروع.")} ${arabicField(unit.installments_text, "الأقساط تُحدَّد حسب المشروع وموعد الاستلام.")}`)],
+    ["إيه خطة السداد المتاحة؟", planAnswerAr(faqName, plansText || projectPlan || `${arabicField(unit.down_payment_text, "المقدم يُحدَّد حسب المشروع.")} ${arabicField(unit.installments_text, "الأقساط تُحدَّد حسب المشروع وموعد الاستلام.")}`) + (offersText ? ` ${offersText}` : "")],
     ["إيه التشطيب؟", finishingAnswerAr(faqName, unit.finishing ? arabicField(unit.finishing, "") : "")],
     ["امتى الاستلام؟", deliveryAnswerAr(faqName, unit.delivery_text ? arabicField(unit.delivery_text, "") : "")],
     [`هل ${area.ar} مكان مناسب للسكن أو الاستثمار؟`, facts.buyerNote],
@@ -267,7 +269,7 @@ export default function UnitPage() {
         <aside className="rounded-3xl bg-[#0a1628] p-7 text-white lg:sticky lg:top-28 lg:self-start"><p className="text-sm text-white/55">{discounted ? "السعر قبل الخصم" : "السعر يبدأ من"}</p><p className="mt-2 text-3xl font-extrabold text-[#f8dfa6]">{formatPrice(unit.starting_price)} جنيه</p><p className="mt-5 text-sm text-white/70">{unit.down_payment_text}</p>{bookingLabel(unit.starting_price, unit.down_payment_text) ? <p className="mt-1 text-base font-bold text-[#f8dfa6]">{bookingLabel(unit.starting_price, unit.down_payment_text)}</p> : null}<Link to={unit.project_slug ? `/projects/${unit.project_slug}` : "/"} className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[#f0bd4f]">شوف المشروع بالكامل <ArrowLeft className="h-4 w-4" /></Link></aside>
       </div></section>
 
-      {payment.base.length > 0 && <section id="payment-now" className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">
+      {payment.base.length + payment.offers.length > 0 && <section id="payment-now" className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">
         <h2 className="text-2xl font-extrabold">نظام السداد</h2>
         {payment.base.map((plan) => <p key={plan.text} className="mt-4 font-bold leading-loose">{plan.text}.</p>)}
         {payment.offers.map((offer) => { const { title, detail } = offerParts(offer); return <div key={offer.text} className="mt-4 rounded-2xl border border-[#e0b64a] bg-[#fff8e6] p-5 leading-loose"><p className="font-extrabold text-[#8a5a12]">{title}</p>{detail && <p>{detail}.</p>}</div>; })}

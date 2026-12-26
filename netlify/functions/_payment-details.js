@@ -117,10 +117,9 @@ export async function paymentDetailsFor(unit, now = Date.now()) {
  * null when nothing is confirmed: the caller then keeps the older fields.
  */
 async function confirmedPaymentFor(unit, snapshot) {
-  const win = windowText.windowLines(snapshot !== undefined
-    ? windowText.publicWindow(snapshot?.payment_window)
-    : await windowFetch.fetchPaymentWindow(unit?.id));
-  if (!win.base.length) return null;
+  const win = await windowOf(unit, snapshot);
+  // Only the project's own plan is a confirmed payment: a choice or an offer alone never takes the place of the older texts.
+  if (!win.base.some((plan) => !plan.beside)) return null;
   return {
     win,
     said: {
@@ -133,7 +132,7 @@ async function confirmedPaymentFor(unit, snapshot) {
       base: win.base.map((plan) => plan.text),
       // Money ready to say, with the price it was worked out from: another unit has another amount.
       ...(win.base[0].first_payment ? { first_payment_amount: win.base[0].first_payment } : {}),
-      offers: win.offers.map((offer) => ({ text: offer.text, valid_until: offer.valid_until })),
+      offers: win.offers.map((offer) => ({ text: offer.text, ...(offer.open ? { limited_time: true } : { valid_until: offer.valid_until }) })),
       ...(win.offers.length ? {} : { no_offer: "No offer that changes this plan is running on this phase and unit type: an extra instalment year or other years belong to other phases." }),
       notice: "Confirmed by Tycoons, for the phase and unit type in only_for: other units of the project have their own plan. A question about the payment plan or the down payment is answered with spoken, whole and as written; a question about offers only, after the plan was said, with offer_spoken. The base plan and the offer are two separate things: give every payment on its own and never add the down payments together. first_payment_amount belongs only to the price written in it. Do not work out any amount or monthly instalment that is not written here.",
     },
@@ -149,8 +148,20 @@ async function confirmedPaymentFor(unit, snapshot) {
  */
 export async function withConfirmedPayment(entry, unit, snapshot) {
   const payment = unit ? await confirmedPaymentFor(unit, snapshot) : null;
-  if (!payment) return entry;
+  if (!payment) return unit ? withOffers(entry, await windowOf(unit, snapshot)) : entry;
   return attachPayment(entry, payment);
+}
+
+const windowOf = async (unit, snapshot) => windowText.windowLines(snapshot !== undefined
+  ? windowText.publicWindow(snapshot?.payment_window)
+  : await windowFetch.fetchPaymentWindow(unit?.id));
+
+/** Without a confirmed plan: what developers' messages offer now stands among the updates, each named for what it is. */
+function withOffers(entry, win) {
+  const lines = [...win.offers, ...win.base.filter((plan) => plan.beside).slice(0, 3)];
+  if (!lines.length) return entry;
+  const news = lines.map((line) => ({ type: "offer", date: windowText.cairoDay(), details: line.text, ...(line.valid_until && !line.open ? { valid_until: line.valid_until } : {}) }));
+  return { ...entry, payment_details: { ...entry.payment_details, latest_updates: [...(entry.payment_details?.latest_updates || []), ...news] } };
 }
 
 function attachPayment(entry, payment) {
@@ -159,7 +170,7 @@ function attachPayment(entry, payment) {
   const place = plan ? Object.fromEntries(Object.entries(plan).filter(([key]) => !["down_payment", "installments", "description"].includes(key))) : {};
   const older = (updates || []).filter((update) => update.type !== "payment_plan" && update.type !== "offer")
     .map(({ down_payment: _down, installments: _years, ...update }) => update);
-  const base = win.base.find((item) => item.method === "installments") || win.base[0];
+  const base = win.base.find((item) => item.method === "installments" && !item.beside) || win.base[0];
   return {
     ...entry,
     payment_details: {
@@ -287,7 +298,7 @@ export async function withPaymentDetails(entries, unitsById, criteria) {
     const snapshot = snapshots.get(String(unit.id).trim()) ?? null;
     if (staleReason(unit, snapshot)) return null;
     const payment = await confirmedPaymentFor(unit, snapshot);
-    if (!payment) return enriched;
+    if (!payment) return withOffers(enriched, await windowOf(unit, snapshot));
     const { base, offers } = payment.win;
     return applyVerifiedPlanMatch(attachPayment(enriched, payment), [...base, ...offers], criteria);
   }));

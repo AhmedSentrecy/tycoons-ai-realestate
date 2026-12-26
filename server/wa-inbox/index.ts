@@ -3498,9 +3498,9 @@ async function ownerUser(): Promise<AdminUser> {
 const CARRIED = ["ask", "meet", "remind", "fill"];
 /** What the payment drawer wrote and he was not told yet (wa-direct/payments.ts), oldest first. */
 async function filedForMorning(now: Date): Promise<NonNullable<MorningInput["filed"]>> {
-  const { data, error } = await db.from("wa_payment_reads").select("id,filed,told").eq("state", "filed").is("told_at", null).gte("created_at", new Date(now.getTime() - 14 * DAY_MS).toISOString()).order("id").limit(50);
+  const { data, error } = await db.from("wa_payment_reads").select("id,filed").eq("state", "filed").is("told_at", null).gte("created_at", new Date(now.getTime() - 14 * DAY_MS).toISOString()).order("id").limit(50);
   fail(error);
-  return ((data ?? []) as Json[]).flatMap((row) => ((row.filed as Json[] | null) ?? []).slice(Number(row.told) || 0).map((item) => ({ ...item, read: Number(row.id) }) as NonNullable<MorningInput["filed"]>[number]));
+  return ((data ?? []) as Json[]).flatMap((row) => ((row.filed as Json[] | null) ?? []).map((item) => ({ ...item, read: Number(row.id) }) as NonNullable<MorningInput["filed"]>[number]));
 }
 
 /** What the Admin's desk adds to the message (wa-direct/desk.ts); undefined while it is off (setting wa_admin_ask). */
@@ -3508,17 +3508,14 @@ async function deskForMorning(now: Date): Promise<MorningInput["desk"]> {
   if (!["on", "test"].includes(await setting("wa_admin_ask"))) return undefined;
   const at = (days: number) => new Date(cairoNow(now).getTime() + days * DAY_MS).toISOString().slice(0, 10);
   const today = at(0), tomorrow = at(1);
-  const [open, meetings, waiting, offers, units] = await Promise.all([
+  const [open, meetings, waiting, units] = await Promise.all([
     db.from("wa_review_items").select("n,kind,label,tool,args").eq("status", "open").in("kind", CARRIED).gte("created_at", new Date(now.getTime() - 7 * DAY_MS).toISOString()).order("id").limit(10),
     db.from("wa_admin_calendar").select("day,at_time,title,group_name,state").in("day", [today, tomorrow]).neq("state", "cancelled").order("day").limit(20),
     db.from("wa_admin_threads").select("group_name,body").eq("kind", "question").eq("state", "nudged").gte("created_at", new Date(now.getTime() - 3 * DAY_MS).toISOString()).order("id").limit(10),
-    db.from("wa_payment_reads").select("id,message_log_id,waiting").eq("waits", "end").gte("created_at", new Date(now.getTime() - 7 * DAY_MS).toISOString()).order("message_log_id", { ascending: false }).limit(50),
     readAll((from, to) => db.from("wa_unit_inbox").select("id,project_id,source_group_id,source_group").eq("status", "pending").not("project_id", "is", null).is("delivery_text", null)
       .gte("created_at", new Date(now.getTime() - 14 * DAY_MS).toISOString()).order("id").range(from, to)),
   ]);
-  for (const result of [open, meetings, waiting, offers]) fail(result.error);
-  const { data: logs } = await db.from("wa_message_log").select("id,group_id,group_name").in("id", ((offers.data ?? []) as Json[]).map((row) => Number(row.message_log_id)));
-  const groupOf = (id: unknown) => ((logs ?? []) as Json[]).find((row) => Number(row.id) === Number(id));
+  for (const result of [open, meetings, waiting]) fail(result.error);
   // Missing = no message, no unit on the site and no project page ever gave a delivery date. Anything else fills itself.
   const byProject = new Map<string, Json[]>();
   for (const row of units) if (/@g\.us$/.test(text(row.source_group_id))) byProject.set(text(row.project_id), [...(byProject.get(text(row.project_id)) ?? []), row]);
@@ -3533,15 +3530,6 @@ async function deskForMorning(now: Date): Promise<MorningInput["desk"]> {
     for (const row of site) known.add(text(row.project_id));
   });
   return {
-    // Several offers of one project in one message are one question.
-    ends: ((offers.data ?? []) as Json[]).flatMap((row) => {
-      const group = groupOf(row.message_log_id), list = ((row.waiting as Json[] | null) ?? []).filter((item) => item.need === "end");
-      if (!/@g\.us$/.test(text(group?.group_id))) return [];
-      return [...new Set(list.map((item) => text(item.project)))].map((id) => {
-        const own = list.filter((item) => text(item.project) === id);
-        return { read: Number(row.id), project_id: id, project: text(own[0].name), line: own.slice(0, 3).map((item) => text(item.line)).join("، أو "), key: own.map((item) => text(item.key)).sort().join("#").replaceAll("|", "/"), group_id: text(group?.group_id), group: text(group?.group_name) };
-      });
-    }),
     carry: ((open.data ?? []) as Json[]).filter((row) => text(row.kind) !== "meet" || !isPast({ date: text((row.args as Json)?._day), time: text((row.args as Json)?._time) }, now))
       .map((row): Numbered => ({ n: Number(row.n), kind: text(row.kind), label: text(row.label), tool: text(row.tool), args: (row.args as Json) ?? {} })),
     meetings: ((meetings.data ?? []) as Json[]).sort((a, b) => `${a.day} ${a.at_time}`.localeCompare(`${b.day} ${b.at_time}`)).map((row) => ({

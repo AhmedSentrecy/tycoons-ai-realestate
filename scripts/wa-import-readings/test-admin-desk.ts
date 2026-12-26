@@ -329,48 +329,6 @@ const again = (thread: unknown) => direct(new Request(`http://fake.invalid/?key=
 assertEquals([(await again(kept.id)).status, (await again(99999)).status], [200, 409]);
 assertEquals(sent.slice(mark).map((m) => m.to), [HOME]);
 
-// ---------- 10e) An offer without its last day: the developer is asked, his answer writes it, "رجعها" takes it back ----------
-const step = (pct: number | null, when: string) => ({ pct, when, after_months: null });
-tables.projects.push({ id: "p-kin", name: "KIN", slug: "kin", developer: "Imarrae", merged_into: null, delivery_text: "3 years" });
-tables.wa_message_log.push({ id: 900, message_id: "kin.1", group_id: AKAM, group_name: "Akam / Tai Tycoons", created_at: ago(3), status: "stored", kind: "text", body: "Limited offer 10% DP 7 years" });
-tables.wa_project_updates.push({ id: 900, created_at: ago(3), message_date: ago(3), message_log_id: 900, status: "applied", project_id: "p-kin", project_name: "KIN", update_type: "offer" });
-tables.project_payment_plans = [{ id: 1, project_id: "p-kin", kind: "base", phase: "", unit_types: [], method: "installments", status: "confirmed", years: 12, discount_pct: 0, valid_until: null, confirmed_by: "Ahmed", confirmed_at: ago(99) }];
-tables.project_payment_steps = [{ plan_id: 1, position: 1, pct: 5, timing: "booking", after_months: null }, { plan_id: 1, position: 2, pct: 95, timing: "installments", after_months: null }];
-tables.payment_auto_confirm_log = [];
-tables.wa_payment_reads = [{ id: 70, created_at: ago(2), message_log_id: 900, state: "held", filed: [], told: 0, told_at: null, waits: "end", waiting: [{ need: "end", project: "p-kin", name: "KIN", line: "10% على 7 سنين", key: "|||7|10@booking|0" }],
-  plans: { plans: [{ project: "KIN", phase: "", unit_types: [], kind: "offer", cash: false, exact: true, discount_pct: null, years: 7, extra_years: null, steps: [step(10, "booking"), step(null, "installments")], installments: "unknown", valid_until: "", condition_ar: "لفترة محدودة", quote: "Limited offer 10% DP 7 years" }] } }];
-const rpcs: [string, Row][] = [];
-(globalThis as unknown as { __fakeDb: { rpc: unknown } }).__fakeDb.rpc = (name: string, args: Row) => { rpcs.push([name, args]); return { data: { plan: 55 }, error: null }; };
-let ending: Row = { outcome: "other" };
-const line = globalThis.fetch;
-globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
-  const body = String(init?.body ?? ""), reply = (value: unknown) => Promise.resolve(new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(value) }], stop_reason: "end_turn", usage: {} })));
-  if (body.includes("until when a payment offer")) return reply({ day: "", question: "", ...ending });
-  if (body.includes("LINES:")) return reply({ lines: [{ n: 1, ok: true, why: "" }] });
-  return line(input, init);
-}) as typeof fetch;
-clock += 86_400_000;
-await morning();
-const asks = sent.at(-1)!.text, no = Number(/(\d+)\. عرض KIN \(10% على 7 سنين\) من غير تاريخ نهاية، فمكتبتوش\. أسأل المطور؟/.exec(asks)?.[1]);
-assert(no > 0, asks);
-match((await says("اه اسألهم", act(no, "ask_developer")))[0].text, /بخصوص عرض KIN \(10% على 7 سنين\): ساري لحد إمتى؟/);
-const wentTo = await says("ابعت", act(no, "send_draft"));
-assertEquals([wentTo[0].to, rpcs.length], [AKAM, 0]);
-assertEquals((await arrives(AKAM, "صورة المشروع الجديد حلوة")).length, 0, "ordinary talk is no answer");
-const offerThread = threads.at(-1)!, onIt = { replyTo: { id: offerThread.message_id } };
-ending = { outcome: "date", day: "2027-01-15" };
-const heard = await arrives(AKAM, "لحد 15 يناير", onIt);
-assertEquals(heard.map((m) => m.to), [HOME]);
-match(heard[0].text, /✅ كتبت في سداد KIN: عرض لحد 15 يناير(?: 2027)?: 10% على 7 سنين\.\nهيختفي لوحده بعد اليوم ده/);
-assertEquals(rpcs.map(([name, args]) => [name, args.p_kind, (args.p_plan as Row).until]), [["payment_auto_extra", "offer", "2027-01-15"]]);
-assertEquals([tables.wa_payment_reads[0].waits, tables.wa_payment_reads[0].state, Boolean(tables.wa_payment_reads[0].told_at)], [null, "filed", true], "he was told, so the morning message does not say it again");
-const wrote = tables.wa_review_items.filter((row) => row.kind === "filed").at(-1)!;
-assertEquals((await says("رجعها", act(Number(wrote.n), "drop"))).map((m) => m.text), ["شلت عرض السداد بتاع KIN."]);
-assertEquals(rpcs.at(-1), ["payment_auto_undo", { p_plans: [55] }]);
-clock += 86_400_000;
-await morning();
-assert(!/KIN/.test(sent.at(-1)!.text), "asked and told once");
-
 // ---------- 11) No message of the desk ever went to a person ----------
 assert(sent.every((message) => message.to.endsWith("@g.us")));
 console.log("\nadmin desk end to end: ok");

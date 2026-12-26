@@ -1659,7 +1659,7 @@ function deliveryAnswerAr(name, delivery) {
     : `${name}: ميعاد الاستلام لسه بيتأكد مع المطور. اطلبه مكتوب في العقد قبل أي دفع.`;
 }
 
-function renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updatedText, plansText = "") {
+function renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updatedText, plansText = "", offersText = "") {
   const seed = unit.id || `${unit.project_name}-${unit.unit_type}-${unit.area_sqm}`;
   const faq = [
     [
@@ -1675,7 +1675,7 @@ function renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updated
     [
       "إيه خطة السداد المتاحة؟",
       // Every plan the developer announced for this unit, when the unit has its list; else the two old fields.
-      planAnswerAr(`${unitTypeAr} في ${project.name}`, plansText || `${payText(unit.down_payment_text, "ar", "المقدم يُحدَّد حسب المشروع.")} ${payText(unit.installments_text, "ar", "الأقساط تُحدَّد حسب المشروع وموعد الاستلام.")}`),
+      planAnswerAr(`${unitTypeAr} في ${project.name}`, plansText || `${payText(unit.down_payment_text, "ar", "المقدم يُحدَّد حسب المشروع.")} ${payText(unit.installments_text, "ar", "الأقساط تُحدَّد حسب المشروع وموعد الاستلام.")}`) + (offersText ? ` ${offersText}` : ""),
     ],
     ["إيه التشطيب؟", finishingAnswerAr(`${unitTypeAr} في ${project.name}`, clean(unit.finishing, "") ? payText(unit.finishing, "ar", "") : "")],
     ["امتى الاستلام؟", deliveryAnswerAr(`${unitTypeAr} في ${project.name}`, clean(unit.delivery_text, "") ? payText(unit.delivery_text, "ar", "") : "")],
@@ -1779,7 +1779,7 @@ function renderUnit(projects, unitId, lang = "ar", plans = null, payment = null)
     .slice(0, 4);
 
   const gVilla = gVillaExplainer(unit, project);
-  const faq = [...(gVilla.faq ? [gVilla.faq] : []), ...renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updatedText, [windowSentence(payment), plansSentence(priced, "ar")].filter(Boolean).join(" ") || projectPlan)];
+  const faq = [...(gVilla.faq ? [gVilla.faq] : []), ...renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updatedText, [confirmed ? windowSentence(payment) : "", plansSentence(priced, "ar")].filter(Boolean).join(" ") || projectPlan, confirmed ? "" : windowSentence(payment))];
 
   const inquiry = unitInquiry(unit, project.slug, lang);
 

@@ -119,4 +119,25 @@ const windows = await fetchPaymentWindows([{ id: unit.id, project_id: "p1" }, { 
 assert.deepEqual([[...windows.keys()], asked], [[unit.id], [unit.id]]);
 globalThis.fetch = realFetch;
 process.env = env;
+
+// 26 Dec 2026: an offer stands by itself, an offer without a last day never says one, and choices never pose as the plan.
+const alone = publicWindow({ on: "2026-12-26", price_settled: true, phase_unknown: false, launches: [], base: [], offers: [{ kind: "offer", method: "installments", years: 7, discount_pct: 0, down_payment_pct: 10, valid_until: "2026-12-31", open_end: true, spoken: "عرض لفترة محدودة: المقدم 10%، والباقي على 7 سنين" }] });
+assert.equal(windowSentence(alone, during), "فيه عرض لفترة محدودة: المقدم 10%، والباقي على 7 سنين.");
+assert.equal(windowHtml(alone, after), "", "it leaves by itself");
+const offerPage = renderUnit(projects, unit.id, "ar", [], { ...alone!, offers: [{ ...alone!.offers[0], valid_until: "2099-12-31" }] });
+assert.ok(offerPage.includes('id="payment-now"') && /12 سنة[^<]*فيه عرض لفترة محدودة/.test(offerPage), "the unit's own plan is said before the offer");
+const choice = (years: number, spoken: string, more = {}) => ({ plan_id: years, kind: "base", method: "installments", years, discount_pct: 15, down_payment_pct: 10, spoken, ...more });
+const mixed = publicWindow({ ...raw, base: [...raw.base, choice(7, "a"), choice(6, "b"), choice(5, "c"), choice(4, "d"), choice(3, "e", { discount_pct: 0, extras_ar: "ده على وحدات الاستلام الفوري" })] })!;
+assert.deepEqual(mixed.base.map((plan: { beside?: boolean }) => Boolean(plan.beside)), [false, true, true, true, true, true]);
+assert.ok(windowSpoken(mixed, after).endsWith("وفيه اختيار تاني: c. وفيه اختيارات سداد تانية بخصم."), "a voice never reads the whole list");
+process.env.SUPABASE_SERVICE_ROLE_KEY = "test";
+const answer = async (window: object) => { globalThis.fetch = (async () => new Response(JSON.stringify(window))) as typeof fetch; return (await withConfirmedPayment(entry, unit)).payment_details; };
+const onlyOffer = await answer({ ...raw, base: [], offers: [{ ...raw.offers[0], valid_until: "2099-12-31", open_end: true, spoken: "عرض لفترة محدودة: x" }] });
+assert.ok(!onlyOffer.confirmed_payment && onlyOffer.project_plan.installments === "16 years", "without a confirmed plan the older texts stay");
+assert.deepEqual(onlyOffer.latest_updates.at(-1), { type: "offer", date: onlyOffer.latest_updates.at(-1).date, details: "عرض لفترة محدودة: x" }, "and the day it leaves is not told");
+const said2 = await answer({ ...raw, offers: [{ ...raw.offers[0], valid_until: "2099-12-31", open_end: true }] });
+assert.deepEqual(Object.keys(said2.confirmed_payment.offers[0]), ["text", "limited_time"]);
+globalThis.fetch = realFetch;
+delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+
 console.log("payment window: all checks passed");
