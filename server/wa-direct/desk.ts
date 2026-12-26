@@ -9,6 +9,9 @@
 // She speaks to developers and Ahmed only, never to a client: every message here goes to a known group, never a person.
 // Setting wa_admin_ask: "test" = what developers would get goes to Ahmed's group instead; "on" = their groups; else off.
 import { checkReading, deliveryPrompt, isOneDelivery, partLines, sayDelivery, sayUnits, type Part, type Reading } from "./delivery.ts";
+import type { EndReading } from "./offer-end.ts";
+import { sayDay } from "./extras.ts";
+import type { Filed } from "./payments.ts";
 import { afterWorkMinutes, cairoNow, inWorkHours, isPast, parseWhen, sayWhen, type When } from "./when.ts";
 
 type Json = Record<string, unknown>;
@@ -36,6 +39,10 @@ export interface DeskDeps {
   read?: (prompt: string) => Promise<Json>;
   /** Files a "which project is this?" question from a developer's answer (commands.ts). "" = the answer does not say. */
   place?: (n: number, question: string, answer: string) => Promise<string>;
+  /** Claude reads the answer to "until when does this offer run?" (offer-end.ts). */
+  readEnd?: (input: { project: string; offer: string; question: string; answer: string; today: string; loose?: boolean }) => Promise<EndReading>;
+  /** Writes an offer that waited for its last day (payments.ts endOffer). */
+  endOffer?: (read: number, project: string, until: string, answer: string) => Promise<{ filed: Filed[]; why: string }>;
   now?: Date;
 }
 const on = (deps: DeskDeps) => deps.mode === "on" || deps.mode === "test";
@@ -55,6 +62,7 @@ export const DRAFTS: Record<string, string> = {
   name: "{greeting}، مشروع {project} ده مشروع جديد ولا مرحلة من مشروع موجود؟",
   project: "{greeting}، بخصوص «{news}»: ده على أنهي مشروع؟",
   delivery: "{greeting}، ممكن ميعاد استلام {project}؟",
+  offer_end: "{greeting}، بخصوص عرض {project} ({news}): ساري لحد إمتى؟",
 };
 const PHRASES_KEY = "wa_admin_phrases";
 type Filling = { project?: string; news?: string };
@@ -95,7 +103,7 @@ export async function propose(deps: DeskDeps, row: Json, said = ""): Promise<str
   const n = Number(row.n), args = (row.args as Json | null) ?? {}, kind = text(row.kind);
   if (!on(deps)) return `سؤال المطورين لسه مقفول.`;
   let group = { id: text(args._group), name: text(args._group_name) };
-  let filling: Filling = { project: text(args._project) };
+  let filling: Filling = { project: text(args._project), ...(text(args._offer) ? { news: text(args._offer) } : {}) };
   if (!group.id) {
     const { data: news } = await deps.db.from("wa_project_updates").select("message_log_id,project_name,headline_ar,source_group").eq("id", Number(kind === "name" ? args._id : args.id)).maybeSingle();
     const { data: log } = news ? await deps.db.from("wa_message_log").select("group_id,group_name").eq("id", Number(news.message_log_id)).maybeSingle() : { data: null };
@@ -109,7 +117,7 @@ export async function propose(deps: DeskDeps, row: Json, said = ""): Promise<str
   const question = said.trim() || fill(template, filling, deps.now ?? new Date());
   const { error } = await deps.db.from("wa_review_items").update({
     kind: "ask", tool: "desk", label: `رسالة لجروب ${group.name}: «${cut(question, 160)}»`,
-    args: { ...(text(args._ref) ? { _ref: args._ref } : {}), ...(text(args._project) ? { _project: args._project } : {}), _group: group.id, _group_name: group.name, _text: question, _said: Boolean(said), _topic: topic, _fill: filling, _back: { kind, label: row.label, tool: row.tool, args } },
+    args: { ...(text(args._ref) ? { _ref: args._ref } : {}), ...(text(args._project) ? { _project: args._project } : {}), ...(args._read ? { _read: args._read, _offer: args._offer } : {}), _group: group.id, _group_name: group.name, _text: question, _said: Boolean(said), _topic: topic, _fill: filling, _back: { kind, label: row.label, tool: row.tool, args } },
   }).eq("id", row.id);
   if (error) throw new Error(error.message);
   return shown(group.name, question);
@@ -127,7 +135,7 @@ export async function sendQuestion(deps: DeskDeps, row: Json, said = ""): Promis
   });
   if (error) console.error("admin thread not saved", error.message);
   // Only the ready questions learn his wording: a follow-up fits its own answer, not the next project.
-  const template = his && DRAFTS[text(args._topic)] ? learn(his, (args._fill as Filling | null) ?? {}) : "";
+  const template = his && DRAFTS[text(args._topic)] && text(args._topic) !== "offer_end" ? learn(his, (args._fill as Filling | null) ?? {}) : "";
   if (template) {
     const value = JSON.stringify({ ...(await phrases(deps)), [text(args._topic)]: template });
     await deps.db.from("media_admin_settings").upsert({ key: PHRASES_KEY, value, updated_at: now.toISOString() });
@@ -261,11 +269,12 @@ export async function fromDeveloper(deps: DeskDeps, event: Json): Promise<"answe
   // A reply on the question itself is its answer. Other talk in the group counts only when it clearly answers a question
   // about a delivery date (read by Claude); otherwise it is kept beside the question, so that the reminder is not sent
   // over somebody who did answer: Ahmed looks first (see nudge).
-  let thread = quoted ? threads.find((row) => tail(text(row.message_id)) === quoted) : undefined, read: Heard | undefined;
+  let thread = quoted ? threads.find((row) => tail(text(row.message_id)) === quoted) : undefined, read: Heard | undefined, end: EndReading | undefined;
   if (!thread && !quoted && threads.length && body.length <= 300 && !LISTING.test(body) && !GREETING.test(body) && !AVAILABLE.test(body)) {
-    const about = threads.find((row) => deliveryProject(argsOf(row)));
+    const about = threads.find((row) => deliveryProject(argsOf(row))), offer = threads.find((row) => offerProject(argsOf(row)));
     if (about) read = await hear(deps, about, body, true);
     if (read && ["dates", "mixed", "later"].includes(read.outcome)) thread = about;
+    else if (offer && ["date", "open"].includes((end = await hearEnd(deps, argsOf(offer), text(offer.body), body, true)).outcome)) thread = offer;
     else for (const row of threads) await deps.db.from("wa_admin_threads").update({ answer: cut(`${text(row.answer) ? `${text(row.answer)} / ` : ""}${body}`, 600) }).eq("id", row.id).in("state", ["sent", "nudged"]);
   }
   if (thread) {
@@ -275,6 +284,7 @@ export async function fromDeveloper(deps: DeskDeps, event: Json): Promise<"answe
     if (deps.mode === "on") await deps.react?.(text(payload.id), "👍");
     const back = (thread.back ?? {}) as Json, head = answerHead(thread, body);
     if (deliveryProject(argsOf(thread))) await onDelivery(deps, thread, body, head, read);
+    else if (offerProject(argsOf(thread))) await onOfferEnd(deps, thread, body, head, end);
     else if (["name", "project"].includes(text(back.kind))) {
       const n = await askAhmed(deps, { kind: text(back.kind), label: text(back.label), tool: text(back.tool), args: (back.args as Json) ?? {} });
       const placed = await deps.place?.(n, text(thread.body), body.slice(0, 1500)).catch((error) => { console.error("admin place", text((error as Error)?.message)); return ""; });
@@ -316,6 +326,43 @@ export const answerHead = (thread: Json, body: string) => `*رد من جروب $
 
 /** The project whose units wait for a delivery date, from the question's reference ("missing|<project>|delivery"). */
 const deliveryProject = (args: Json) => /^missing\|([^|]+)\|delivery$/.exec(text(args._ref))?.[1] ?? "";
+
+// ---------- the last day of an offer ----------
+
+/** The project whose offer waits for its last day, from the question's reference ("offer_end|<project>|<the offer>"). */
+const offerProject = (args: Json) => /^offer_end\|([^|]+)\|/.exec(text(args._ref))?.[1] ?? "";
+const NO_END: EndReading = { outcome: "unclear", day: "", question: "العرض ده آخر يوم ليه إمتى بالتاريخ؟" };
+
+async function hearEnd(deps: DeskDeps, args: Json, question: string, answer: string, loose = false): Promise<EndReading> {
+  try {
+    if (!deps.readEnd) throw new Error("no_reader");
+    return await deps.readEnd({ project: text(args._project), offer: text(args._offer), question, answer: answer.slice(0, 1500), today: cairoNow(deps.now ?? new Date()).toISOString().slice(0, 10), loose });
+  } catch (error) {
+    console.error("admin offer end", text((error as Error)?.message));
+    return loose ? { ...NO_END, outcome: "other" } : NO_END;
+  }
+}
+
+/** The offer is written with its last day; "رجعها" takes it back. Returns what Ahmed is told. */
+async function writeEnd(deps: DeskDeps, args: Json, day: string, answer: string): Promise<string> {
+  const project = text(args._project), result = await deps.endOffer?.(Number(args._read), offerProject(args), day, answer) ?? { filed: [], why: "off" };
+  if (!result.filed.length) return result.why === "gone" ? `عرض ${project} ده اتكتب أو اتقفل قبل كده.` : `العرض آخره ${sayDay(day)}، بس مكتبتوش لأن مراجعته على رسالة المطور ما طلعتش مطابقة.`;
+  for (const filed of result.filed) await askAhmed(deps, { kind: "filed", tool: "payments", label: `${filed.name}: ${cut(filed.line, 160)}`, args: { read: Number(args._read), filed } });
+  return `✅ كتبت في سداد ${project}: ${result.filed.map((filed) => filed.line).join("، و")}.\nهيختفي لوحده بعد اليوم ده. لو مش مظبوط قولي أرجعه.`;
+}
+
+export async function onOfferEnd(deps: DeskDeps, thread: Json, body: string, head: string, heard?: EndReading): Promise<void> {
+  const args = argsOf(thread), project = text(args._project), read = heard ?? await hearEnd(deps, args, text(thread.body), body);
+  if (read.outcome === "later") {
+    await deps.db.from("wa_admin_threads").update({ state: "nudged" }).eq("id", thread.id);
+    return void await deps.send(deps.home, `${head}\n\nهيشوفوا ويردوا. هبلغك أول ما يردوا.`);
+  }
+  if (read.outcome === "date") return void await deps.send(deps.home, `${head}\n\n${await writeEnd(deps, args, read.day, body)}`);
+  if (read.outcome === "open") return void await deps.send(deps.home, `${head}\n\nمفيش آخر يوم محدد، فمش هكتب عرض ${project} في السداد.`);
+  const group = text(args._group_name) || text(thread.group_name), question = read.question || NO_END.question;
+  const n = await askAhmed(deps, { kind: "ask", tool: "desk", label: `رسالة لجروب ${group}: «${cut(question, 160)}»`, args: { ...args, _topic: "offer_end_more", _text: question, _back: { kind: "missing", tool: "desk", label: `آخر يوم لعرض ${project}`, args } } });
+  await deps.send(deps.home, `${head}\n\nمش واضح منه آخر يوم للعرض.\nأبعتلهم السؤال ده؟ (${n})\n«${question}»`);
+}
 
 async function waitingUnits(deps: DeskDeps, projectId: string): Promise<Json[]> {
   const { data, error } = await deps.db.from("wa_unit_inbox").select("id,unit_type,phase,area_sqm,bedrooms_text,starting_price").eq("project_id", projectId).eq("status", "pending").is("delivery_text", null).order("id").limit(200);
@@ -411,6 +458,12 @@ function wrote(project: string, parts: Part[], ids: number[], units: Json[]): st
 export async function fillDelivery(deps: DeskDeps, row: Json, value = ""): Promise<{ said: string; done: boolean; ids: number[] }> {
   const args = (row.args as Json | null) ?? {}, projectId = deliveryProject(args), project = text(args._project), again = text(row.kind) === "filled";
   const not = (said: string) => ({ said, done: false, ids: [] as number[] });
+  if (offerProject(args)) {
+    // He gives the last day of an offer himself.
+    const end = value ? await hearEnd(deps, args, "Until when does the offer run? (Ahmed himself answers)", value) : NO_END;
+    if (end.outcome !== "date") return not("العرض ده آخره إمتى بالتاريخ؟");
+    return { said: await writeEnd(deps, args, end.day, value), done: true, ids: [] };
+  }
   if (!projectId) return not("دي مش عن ميعاد استلام. قولي أكتب إيه وعلى أنهي مشروع؟");
   if (!value) return not(again ? "ده مكتوب خلاص. تحب أغيّره لإيه؟" : "أكتب الاستلام إمتى؟");
   const units = again ? await writtenUnits(deps, projectId, args) : await waitingUnits(deps, projectId);
