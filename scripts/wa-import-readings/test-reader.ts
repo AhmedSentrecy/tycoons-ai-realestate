@@ -165,7 +165,7 @@ for (const row of db.tables.ai_usage as Row[]) row.created_at = new Date(Date.no
 const order: string[] = [];
 const seenBefore = intake.length;
 const drain = await handler(new Request("http://fake.invalid/", { method: "POST", headers: { "x-intake-key": KEY }, body: JSON.stringify({ action: "drain" }) }));
-assertEquals(await drain.json(), { waiting: 2, read: 2, given_up: 0, backlog: 0 });
+assertEquals(await drain.json(), { waiting: 2, read: 2, given_up: 0, backlog: 0, payments: { read: 0, filed: 0 } });
 for (const item of intake.slice(seenBefore)) order.push(String(item.message_id));
 assertEquals(order, [m7c, m7], "the launch is read before the ordinary message");
 assertEquals([logOf(m7).status, logOf(m7c).status], ["stored", "stored"]);

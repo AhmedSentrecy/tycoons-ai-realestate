@@ -31,6 +31,8 @@ export type MorningInput = {
   prices: PriceChange[];
   /** Clients who left their number on the site and have not reached the CRM for over an hour. */
   leadsStuck: number;
+  /** What the payment drawer wrote by itself since the last message (wa-direct/payments.ts). */
+  filed?: { read: number; kind: string; project: string; name: string; line: string }[];
   /** The number of the first new question (desk.ts nextNumber); numbers still in use are jumped over. */
   from?: number;
   taken?: number[];
@@ -49,6 +51,7 @@ export type MorningInput = {
 
 export const MAX_CHANGES = 7;
 export const MAX_ASKS = 5;
+export const MAX_FILED = 6;
 const MAX_LINE = 110;
 const NO_NAME = /^(needs? project name|unknown( project)?|n\/?a|none|)$/i;
 const RANK: Record<string, number> = { price_change: 0, launch: 1, offer: 2, delivery: 3, payment_plan: 4, finishing: 5, other: 6 };
@@ -190,10 +193,13 @@ export function buildMorning(input: MorningInput): { message: string; items: Num
 
   // ---------- what changed: one line per project, the most important news of the newest messages ----------
   const since = Date.parse(input.since);
+  const filed = (input.filed ?? []).slice(0, MAX_FILED), told = new Set((input.filed ?? []).map((row) => row.project));
   const best = new Map<string, News>();
   for (const row of rows) {
     if (!(Date.parse(text(row.arrived) || row.message_date) > since)) continue;
     const subject = row.project_id || nameKey(hasName(row) ? row.project_name : row.developer);
+    // Its payment or cash discount is written already, and said under its own heading.
+    if (told.has(row.project_id ?? "") && (row.update_type === "payment_plan" || (row.update_type === "offer" && !publicText(row.headline_ar)))) continue;
     if (askedIds.has(row.id) || askedAbout.has(`${subject}|${row.update_type}`)) continue;
     const kept = best.get(subject);
     if (!kept || (RANK[row.update_type] ?? 6) < (RANK[kept.update_type] ?? 6)) best.set(subject, row);
@@ -218,10 +224,13 @@ export function buildMorning(input: MorningInput): { message: string; items: Num
   // ---------- the message ----------
   const carry = input.desk?.carry ?? [], used = new Set([...carry.map((item) => item.n), ...(input.taken ?? [])]);
   let number = (input.from ?? 1) - 1;
-  const items = [...chosen.map(({ item }) => item), ...missing].map((item): Numbered => {
+  const give = (item: Item): Numbered => {
     do number++; while (used.has(number));
     return { ...item, n: number };
-  });
+  };
+  const items = [...chosen.map(({ item }) => item), ...missing].map(give);
+  // Each has a number only so that "رجع بتاع Rosail" finds it; nothing is asked about them.
+  const written = filed.map((row) => give({ kind: "filed", tool: "payments", label: `${row.name}: ${cut(row.line, 160)}`, args: { read: row.read, filed: row } }));
   const listed = [...items, ...carry];
   const meetings = input.desk?.meetings ?? [], waiting = input.desk?.waiting ?? [];
   const out = ["صباح الخير يا أحمد، أنا الأدمن"];
@@ -231,14 +240,20 @@ export function buildMorning(input: MorningInput): { message: string; items: Num
     out.push("", "*اللي اتغير*", ...lines.slice(0, MAX_CHANGES).map(({ line }) => `- ${line}`));
     if (lines.length > MAX_CHANGES) out.push(`- وكمان ${newsWord(lines.length - MAX_CHANGES)} في الأدمن`);
   }
+  if (written.length) {
+    out.push("", "*كتبته لوحدي من رسايل المطورين*", ...written.map((item) => `- مشروع ${item.label}`));
+    out.push("لو حاجة منهم مش مظبوطة قولي أرجعها.");
+  }
   if (waiting.length) out.push("", "*سألت ولسه محدش رد*", ...waiting.slice(0, 3).map((row) => `- جروب ${row.group}: ${cut(row.body, 90)}`));
   if (listed.length) {
-    out.push("", "*محتاج ردك*", ...listed.map((item) => `${item.n}. ${item.label}${item.kind === "fill" ? ". أكتب إيه؟" : ASK[item.kind] ?? ""}`));
+    out.push("", "*محتاج ردك*", ...listed.map((item) => `${item.n}. ${item.label}${item.kind === "fill" ? ". أكتب إيه؟" : (input.desk ? ASK_DEVELOPER[item.kind] : "") || ASK[item.kind] || ""}`));
     out.push("", "رد عليا عادي بكلامك.");
-  } else out.push("", lines.length || meetings.length || waiting.length ? "مفيش حاجة محتاجة ردك النهارده." : "مفيش جديد، ومفيش حاجة محتاجاك النهارده.");
-  return { message: out.join("\n"), items, quiet: !listed.length && !lines.length && !meetings.length && !waiting.length && !input.leadsStuck };
+  } else out.push("", lines.length || meetings.length || waiting.length || written.length ? "مفيش حاجة محتاجة ردك النهارده." : "مفيش جديد، ومفيش حاجة محتاجاك النهارده.");
+  return { message: out.join("\n"), items: [...items, ...written], quiet: !listed.length && !written.length && !lines.length && !meetings.length && !waiting.length && !input.leadsStuck };
 }
 
+/** He is not asked which project a name belongs to ("مش حافظ كل المشاريع"): the developer is, once he says yes. */
+const ASK_DEVELOPER: Record<string, string> = { name: ". أسأل المطور ده جديد ولا تبع مشروع؟", project: " من غير اسم المشروع. أسأل المطور؟" };
 const ASK: Record<string, string> = {
   offer: ". أنزّله؟",
   name: ". ده جديد، ولا تبع مشروع عندنا؟",

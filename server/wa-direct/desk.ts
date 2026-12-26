@@ -278,7 +278,7 @@ export async function fromDeveloper(deps: DeskDeps, event: Json): Promise<"answe
     else if (["name", "project"].includes(text(back.kind))) {
       const n = await askAhmed(deps, { kind: text(back.kind), label: text(back.label), tool: text(back.tool), args: (back.args as Json) ?? {} });
       const placed = await deps.place?.(n, text(thread.body), body.slice(0, 1500)).catch((error) => { console.error("admin place", text((error as Error)?.message)); return ""; });
-      await deps.send(deps.home, `${head}\n\n${placed || (text(back.kind) === "name" ? "كده ده مشروع جديد، ولا تبع مشروع عندنا؟" : "أسجله على أنهي مشروع؟")}${placed && !placed.endsWith("؟") ? "" : ` (${n})`}`);
+      await deps.send(deps.home, `${head}\n\n${placed || (text(back.kind) === "name" ? "مش واضح من الرد ده جديد ولا تبع مشروع عندنا. أسألهم تاني؟" : "مش واضح من الرد تبع أنهي مشروع. أسألهم تاني؟")}${placed && !placed.endsWith("؟") ? "" : ` (${n})`}`);
     } else await deps.send(deps.home, head);
     return "answer";
   }

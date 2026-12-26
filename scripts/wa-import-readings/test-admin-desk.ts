@@ -234,11 +234,11 @@ match(look[0].text, /اتكتب في الجروب بعده:\nدي مرحلة ع�
 const nudged = await says("لا فكرهم", act(3, "remind"));
 assertEquals([nudged[0].to, nudged[0].text], [MNHD, "❌️❌️❌️❌️"]);
 const reply = await arrives(MNHD, "مرحلة في سراي", { replyTo: { id: askedId } });
-match(reply[0].text, /كده ده مشروع جديد، ولا تبع مشروع عندنا؟/);
+match(reply[0].text, /مش واضح من الرد ده جديد ولا تبع مشروع عندنا\. أسألهم تاني؟/);
 match((await says("تبع سراي", act(4, "belongs_to_project", "Sarai"))).at(-1)!.text, /اتسجل على Sarai/);
 // The same answer when Claude reads it: filed by itself. A name we do not have, or no name, still comes to him.
 const nameThread = threads.find((row) => (row.back as Row)?.kind === "name")!, before7 = tables.wa_review_items.length;
-for (const [decision, project, wanted] of [["project", "Sarai", /✅ اتسجل على Sarai/], ["project", "Nowhere", /ولا تبع مشروع عندنا؟ \(\d+\)$/], ["unclear", "", /ولا تبع مشروع عندنا؟ \(\d+\)$/]] as const) {
+for (const [decision, project, wanted] of [["project", "Sarai", /✅ اتسجل على Sarai/], ["project", "Nowhere", /أسألهم تاني؟ \(\d+\)$/], ["unclear", "", /أسألهم تاني؟ \(\d+\)$/]] as const) {
   nameThread.state = "sent"; places = { decision, project };
   tables.wa_project_updates[0].status = "pending";
   match((await arrives(MNHD, "مرحلة في سراي", { replyTo: { id: askedId } }))[0].text, wanted);
