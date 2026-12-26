@@ -127,6 +127,13 @@ tables.wa_message_log.push(message(4.5, "late")); tables.wa_project_updates.push
 await filePayments(deps);
 assertEquals([calls.length, (read(4.5)!.held as string[])[0]], [0, "plan: a newer message is written (Sarai)"]);
 
+// A phase that is a project of its own is written on its own page.
+tables.projects.push({ id: "p-d2n", name: "D2N", developer: "Madinet Masr", merged_into: null }); tables.projects.find((row) => row.id === "p3")!.merged_into = null;
+tables.wa_message_log.push({ ...message(14, "d2n"), created_at: "2026-12-26T09:00:00+00:00" }); tables.wa_project_updates.push(update(28, 14, "p3", "Sarai")); answers[14] = [plan({ project: "Sarai", phase: "D2N", years: 15, steps: dp(10) })];
+await filePayments(deps);
+assertEquals([calls.at(-1)![1].p_project, calls.at(-1)![1].p_phase, (read(14)!.filed as Filed[])[0].name], ["p-d2n", "", "D2N"]);
+calls.length = 0;
+
 await undoFiled(db, whole[0]);
 assertEquals(calls.at(-1), ["payment_auto_undo", { p_plans: whole[0].plans }]);
 await undoFiled(db, { kind: "plan", project: "p3", name: "Sarai", line: "x", plans: [], days: [{ plan: 7, before: "2026-12-31" }] });

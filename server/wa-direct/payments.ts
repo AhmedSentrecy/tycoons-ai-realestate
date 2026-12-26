@@ -42,7 +42,7 @@ export const PLANS_SYSTEM = String.raw`You read one WhatsApp message (text, and 
 - kind: "offer" when it is limited in time, called an offer, or adds years to the usual plan; "option" when it is a standing choice that gives a discount for a bigger down payment or fewer years, with no time limit and not called an offer; else "base". Cash is always "offer".
 - extra_years: only when all it says is that years are added to the usual plan ("Extra 1 Year"): how many, with years null and steps []. One entry for each phase it names. Else null.
 - exact is about the DISCOUNT only: false when the message says "up to", "from", "لحد", "يصل", "من" about the discount percentage. "Installments up to 10 years" is 10 years, "down payment from 5%" is 5%: write the number, and exact stays true.
-- steps: every payment in order: the down payment ("booking"), each later lump ("after_months" with its months, or "delivery"), then one "installments" step with the remaining percentage (null when it is not written). "yearly" for a yearly lump. "0% down payment" is a booking step of 0.
+- steps: every payment in order: the down payment ("booking"), each later lump ("after_months" with its months, or "delivery"), then one "installments" step with the remaining percentage (null when it is not written). "5% after 2 years" is after_months 24: one step for each such payment. "yearly" only for a lump that repeats every year with no list. "0% down payment" is a booking step of 0.
 - installments: "equal" only when the message says equal; "backloaded" when it says yearly lumps or backloaded; quarterly / semi_annual when stated; else "unknown".
 - valid_until: YYYY-MM-DD when an end date is stated, else "". Never a delivery date. An end date of the whole offer, message or flyer ("valid until end of December", "قبل نهاية الشهر") is the end date of every cash discount and offer in it: write the last day, with the year of the message's date. "Only for 3 days" counts the message's day as the first.
 - condition_ar: every condition that limits the entry (only ready units, only today, an exhibition, a finishing level, a price adjustment, a unit list), as one short Egyptian-Arabic phrase that can follow the discount, for example "على وحدات الاستلام الفوري" or "لفترة محدودة". "" when there is none. Leave out a phase, unit types or an end date already given above, and what is only a description of the project or its units (delivery, finishing, location, prices, areas): a condition is something the buyer or the unit must meet to get this plan and others do not.
@@ -150,6 +150,8 @@ export function stepsOf(plan: Plan): Steps | string {
       rest = step.pct;
       continue;
     }
+    // "5% after 1 year" may come as a yearly payment with its month.
+    if (step.when === "yearly" && Number.isInteger(step.after) && step.after! > 0) step.when = "after_months";
     if (!["booking", "after_months", "delivery"].includes(step.when)) return "a payment with no clear time";
     if (step.pct == null || !Number.isFinite(step.pct) || step.pct < 0 || step.pct >= 100) return "a payment without its percentage";
     if (step.pct === 0) continue;
@@ -244,7 +246,13 @@ export async function fileMessage(deps: PaymentDeps, logId: number, dry = false)
   const raw = await deps.ask(message, `KNOWN PROJECTS of the message: ${[...new Set(updates.map((row) => text(row.project_name)))].join(" | ")}`, { system: PLANS_SYSTEM, schema: PLANS_SCHEMA }, false);
   const cairo = (date: Date) => new Date(date.getTime() + 2 * 3600_000).toISOString().slice(0, 10), day = cairo(new Date(text(message.created_at))), today = cairo(now);
   const project = (id: string) => projects.find((row) => row.id === id)!, sites = new Map(await Promise.all(ids.map(async (id): Promise<[string, Site]> => [id, await siteNames(db, id)])));
-  const plans = toPlans(raw), cash = cashOf(plans, places), read = entriesOf(plans, places, day, today, (id) => sites.get(id)!), held = [...cash.held, ...read.held];
+  const family = projects.length ? await rows(db.from("projects").select("id,name,developer").in("developer", [...new Set(projects.map((row) => text(row.developer)).filter(Boolean))]).is("merged_into", null).limit(300)) : [];
+  const ownPage = (id: string, phase: string) => {
+    const same = family.filter((row) => row.id !== id && (!id || text(row.developer) === text(project(id).developer)) && key(row.name) === key(phase));
+    if (same.length === 1 && !projects.some((row) => row.id === same[0].id)) projects.push(same[0]);
+    return same.length === 1 ? text(same[0].id) : "";
+  };
+  const plans = toPlans(raw), cash = cashOf(plans, places), read = entriesOf(plans, places, day, today, (id) => sites.get(id) ?? { phases: [], types: [] }, ownPage), held = [...cash.held, ...read.held];
 
   // ---------- what could be filed, before the second reading ----------
   type Ready = { say: string; run?: () => Promise<Filed | null>; entry?: Entry };

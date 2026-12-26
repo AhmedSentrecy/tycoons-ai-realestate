@@ -41,11 +41,12 @@ export function onSite(value: string, list: string[]): string {
   return close.length === 1 ? close[0] : value;
 }
 
-export function entriesOf(plans: Plan[], places: Place[], day: string, today: string, siteOf: (project: string) => Site = () => ({ phases: [], types: [] })): { entries: Entry[]; held: string[] } {
+export function entriesOf(plans: Plan[], places: Place[], day: string, today: string, siteOf: (project: string) => Site = () => ({ phases: [], types: [] }), own: (project: string, phase: string) => string = () => ""): { entries: Entry[]; held: string[] } {
   const entries: Entry[] = [], held: string[] = [];
   for (const plan of plans.filter((item) => !item.cash)) {
     const no = (why: string) => held.push(`plan: ${why} (${plan.quote.slice(0, 60)})`);
-    const project = placeOf(plan.project, places);
+    // Not among the projects the message was linked to, but it is one of the same developer's on the site, by its full name.
+    const project = placeOf(plan.project, places) || (plan.project ? own("", plan.project) : "");
     if (!project) { no(`project not sure: ${plan.project}`); continue; }
     if (plan.discount && !plan.exact) { no("how much the discount is, is not said"); continue; }
     if (plan.discount && !(plan.discount >= 1 && plan.discount <= 75 && new RegExp(`(?<![\\d.])${String(plan.discount).replace(".", "\\.")}(?![\\d]|\\.\\d)`).test(latin(plan.quote)))) { no(`${plan.discount}% is not in the words`); continue; }
@@ -57,8 +58,9 @@ export function entriesOf(plans: Plan[], places: Place[], day: string, today: st
     const kind: Kind = plan.kind === "offer" || plan.until || more || plan.condition.search(TIMED) >= 0 ? "offer" : plan.discount ? "option" : note ? "condition" : "plan";
     const open = kind === "offer" && !plan.until, until = kind !== "offer" ? "" : plan.until || addDays(day, OPEN_DAYS);
     if (until && until < today) { no("ended"); continue; }
-    const site = siteOf(project);
-    const entry: Entry = { project, phase: onSite(plan.phase, site.phases), types: [...new Set(plan.types.map((type) => onSite(type, site.types)))].sort(), kind, discount: plan.discount, years: more ? 0 : plan.years, more, steps, until, open, note, quote: plan.quote };
+    // A phase that has a page of its own (D2N in a message about Sarai) is written there and nowhere else.
+    const site = siteOf(project), named = onSite(plan.phase, site.phases), moved = named && !site.phases.includes(named) ? own(project, named) : "";
+    const entry: Entry = { project: moved || project, phase: moved ? "" : named, types: [...new Set(plan.types.map((type) => onSite(type, site.types)))].sort(), kind, discount: plan.discount, years: more ? 0 : plan.years, more, steps, until, open, note, quote: plan.quote };
     if (!entries.some((other) => place(other) === place(entry) && shape(other) === shape(entry) && other.discount === entry.discount && other.kind === entry.kind && other.note === entry.note)) entries.push(entry);
   }
   // Two discounts for the very same payments: the message contradicts itself, so neither is written.
@@ -131,7 +133,10 @@ export function entryLine(name: string, entry: Entry): string {
 }
 
 /** The condition as the plan says it: "، وده على وحدات الاستلام الفوري". */
-export const sayNote = (note: string) => (!note ? "" : /^(?:على|لل|ل|في|مع|عند|من|لو)/.test(note) ? `ده ${note}` : `الشرط: ${note}`);
+export function sayNote(value: string): string {
+  const note = value.replace(/^و\s*(?=مع|على|ل|في|شامل)/, "");
+  return !note ? "" : /^(?:معا|شامل)/.test(note) ? note : /^(?:على|لل|ل|في|مع|عند|من|لو)/.test(note) ? `ده ${note}` : `الشرط: ${note}`;
+}
 
 const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 export const sayDay = (day: string) => `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1] ?? ""}`;

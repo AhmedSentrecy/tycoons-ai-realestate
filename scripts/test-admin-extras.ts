@@ -17,6 +17,10 @@ const more = one({ kind: "offer", years: null, extra_years: 1, steps: [], valid_
 assert.deepEqual([more.more, more.years], [1, 0]);
 assert.deepEqual([one({ phase: "Seaville", unit_types: ["twin house"] }).phase, one({ unit_types: ["twin house"] }).types, one({ phase: "Building 01" }).phase], ["Seaville Phase", ["Twin House"], "Building 01"], "the site's own spelling when it has one");
 assert.equal(onSite("Phase 2", site.phases), "Phase 2");
+const moved = entriesOf(toPlans({ plans: [raw({ phase: "D2N" }), raw({ phase: "Phase 1" })] }), places, day, today, () => site, (_, phase) => (["D2N", "Phase 1"].includes(phase) ? "p-own" : "")).entries;
+assert.deepEqual(moved.map((entry) => [entry.project, entry.phase]), [["p-own", ""], ["p1", "Phase 1"]], "a phase with its own page is written there only");
+assert.equal(entriesOf(toPlans({ plans: [raw({ project: "The Butterfly" })] }), places, day, today, () => site, (project, name) => (!project && name === "The Butterfly" ? "p-fly" : "")).entries[0].project, "p-fly", "another project of the same developer, by its full name");
+assert.deepEqual(one({ steps: [{ pct: 5, when: "booking", after_months: null }, { pct: 5, when: "yearly", after_months: 12 }] }).steps[1], { pct: 5, timing: "after_months", after_months: 12 });
 // ---------- the only three things that hold a message ----------
 for (const [why, bad] of Object.entries({
   "the project": { project: "Kay 90" }, "no years": { years: null }, "no down payment": { steps: [{ pct: null, when: "installments", after_months: null }] }, "discount up to": { discount_pct: 15, exact: false },
@@ -66,5 +70,5 @@ assert.deepEqual(go(more, [{ ...rai, stages: true }, known({ id: 9, kind: "offer
 assert.equal(entryLine("KIN", option), "KIN (the whole project): CHOICE: 10% booking + 90% installments over 7 years with a 15% discount");
 assert.equal(entryLine("KIN", ready), "KIN (the whole project): 10% booking + 90% installments over 7 years [condition: على وحدات الاستلام الفوري]");
 assert.deepEqual([plan, option, offer, open, more, ready].map(sayEntry), ["10% على 7 سنين", "10% على 7 سنين بخصم 15%", "عرض لحد 31 ديسمبر: 10% على 7 سنين", "عرض لفترة محدودة: 10% على 7 سنين", "عرض لحد 31 ديسمبر: سنة زيادة في التقسيط (Rai)", "10% على 7 سنين على وحدات الاستلام الفوري"]);
-assert.deepEqual([sayNote("على الدور الأرضي"), sayNote("عقد إيجار إلزامي"), sayNote("")], ["ده على الدور الأرضي", "الشرط: عقد إيجار إلزامي", ""]);
+assert.deepEqual([sayNote("على الدور الأرضي"), sayNote("عقد إيجار إلزامي"), sayNote("ومعاها فرش مجاني"), sayNote("")], ["ده على الدور الأرضي", "الشرط: عقد إيجار إلزامي", "معاها فرش مجاني", ""]);
 console.log("the newest message is right: ok");
