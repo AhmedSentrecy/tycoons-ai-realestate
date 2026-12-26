@@ -46,14 +46,12 @@ export type MorningInput = {
     waiting: { group: string; body: string }[];
     /** Projects whose units cannot go on the site because no message ever gave this. */
     missing: { project_id: string; project: string; units: number; group_id: string; group: string }[];
-    /** Payment offers no message gave a last day for (wa-direct/extras.ts). */
-    ends?: { read: number; project_id: string; project: string; line: string; key: string; group_id: string; group: string }[];
   };
 };
 
 export const MAX_CHANGES = 7;
 export const MAX_ASKS = 5;
-export const MAX_FILED = 6;
+export const MAX_FILED = 20;
 const MAX_LINE = 110;
 const NO_NAME = /^(needs? project name|unknown( project)?|n\/?a|none|)$/i;
 const RANK: Record<string, number> = { price_change: 0, launch: 1, offer: 2, delivery: 3, payment_plan: 4, finishing: 5, other: 6 };
@@ -193,12 +191,6 @@ export function buildMorning(input: MorningInput): { message: string; items: Num
     args: { _ref: `missing|${row.project_id}|delivery`, _topic: "delivery", _project: row.project, _group: row.group_id, _group_name: row.group },
   }));
 
-  // An offer without its last day is not written: the developer is asked when it ends. Two in one message at most.
-  const ends = (input.desk?.ends ?? []).filter((row, i, all) => !input.asked.has(`offer_end|${row.project_id}|${row.key}`) && all.findIndex((other) => other.project_id === row.project_id) === i).slice(0, 2).map((row): Item => ({
-    kind: "missing", tool: "desk", label: `عرض ${row.project} (${cut(row.line, 90)}) من غير تاريخ نهاية، فمكتبتوش`,
-    args: { _ref: `offer_end|${row.project_id}|${row.key}`, _topic: "offer_end", _read: row.read, _offer: cut(row.line, 120), _project: row.project, _group: row.group_id, _group_name: row.group },
-  }));
-
   // ---------- what changed: one line per project, the most important news of the newest messages ----------
   const since = Date.parse(input.since);
   const filed = (input.filed ?? []).slice(0, MAX_FILED), told = new Set((input.filed ?? []).map((row) => row.project));
@@ -236,7 +228,7 @@ export function buildMorning(input: MorningInput): { message: string; items: Num
     do number++; while (used.has(number));
     return { ...item, n: number };
   };
-  const items = [...chosen.map(({ item }) => item), ...missing, ...ends].map(give);
+  const items = [...chosen.map(({ item }) => item), ...missing].map(give);
   // Each has a number only so that "رجع بتاع Rosail" finds it; nothing is asked about them.
   const written = filed.map((row) => give({ kind: "filed", tool: "payments", label: `${row.name}: ${cut(row.line, 160)}`, args: { read: row.read, filed: row } }));
   const listed = [...items, ...carry];

@@ -36,8 +36,7 @@ import { isOwner, openQuestions, placeFromAnswer, senderNumbers, talk, understan
 import { DELIVERY_SCHEMA, DELIVERY_SYSTEM } from "./delivery.ts";
 import { answerHead, fromDeveloper, nudge, onDelivery, type DeskDeps } from "./desk.ts";
 import { TALK_MODEL } from "./understand.ts";
-import { checkEnd, endPrompt, END_SCHEMA, END_SYSTEM } from "./offer-end.ts";
-import { endOffer, fileMessage, filePayments, type PaymentDeps } from "./payments.ts";
+import { fileMessage, filePayments, type PaymentDeps } from "./payments.ts";
 import { answerPrivate, isPrivate } from "./private.ts";
 
 type Json = Record<string, unknown>;
@@ -447,22 +446,21 @@ async function react(messageId: string, emoji: string): Promise<boolean> {
   }
 }
 
-/** Claude reads a developer's answer: about a delivery date (delivery.ts), or about the last day of an offer (offer-end.ts). */
-const readDeliveryAnswer = (prompt: string) => readAnswer("wa_admin_delivery", DELIVERY_SYSTEM, DELIVERY_SCHEMA, prompt);
-async function readAnswer(source: string, system: string, schema: unknown, prompt: string): Promise<Json> {
+/** Claude reads a developer's answer about a delivery date (delivery.ts). */
+async function readDeliveryAnswer(prompt: string): Promise<Json> {
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": await siteAnthropicKey(), "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
-      model: TALK_MODEL, max_tokens: 4000, system,
-      output_config: { effort: "medium", format: { type: "json_schema", schema } },
+      model: TALK_MODEL, max_tokens: 4000, system: DELIVERY_SYSTEM,
+      output_config: { effort: "medium", format: { type: "json_schema", schema: DELIVERY_SCHEMA } },
       messages: [{ role: "user", content: prompt }],
     }),
     signal: AbortSignal.timeout(60_000),
   });
   const data = (await response.json().catch(() => ({}))) as Json;
   if (!response.ok) throw new Error(`claude_${response.status}`);
-  await logClaudeUsage(source, TALK_MODEL, data.usage);
+  await logClaudeUsage("wa_admin_delivery", TALK_MODEL, data.usage);
   return JSON.parse(((data.content as Json[]) ?? []).filter((block) => block.type === "text").map((block) => text(block.text)).join("")) as Json;
 }
 
@@ -476,8 +474,6 @@ async function deskDeps(): Promise<DeskDeps> {
   if (paused || !home) return off;
   const owner = (await settings()).wa_command_owner || "";
   return { db, mode, home, isOwner: (payload) => isOwner(senderNumbers(payload), owner), send: (groupId, message, replyTo) => sendGroupText(groupId, message, replyTo), react, read: readDeliveryAnswer,
-    readEnd: async (input) => checkEnd(await readAnswer("wa_admin_offer_end", END_SYSTEM, END_SCHEMA, endPrompt(input)), input.today),
-    endOffer: (read, project, until, answer) => endOffer(paymentDeps(Date.now()), read, project, until, answer),
     place: (n, question, answer) => placeFromAnswer({ db, settings, anthropicKey: siteAnthropicKey, sendToGroup: () => Promise.resolve(), logUsage: logClaudeUsage }, n, question, answer) };
 }
 
@@ -891,7 +887,7 @@ Deno.serve(async (req: Request) => {
       // What the payment drawer would file from these messages: Claude reads them, nothing is written.
       const out: Json[] = [], deps = paymentDeps(Date.now());
       await Promise.all((Array.isArray(event.ids) ? event.ids : []).slice(0, 6).map(Number).map(async (id) => {
-        out.push(await fileMessage(deps, id, true).then(({ filed, held, waiting }) => ({ id, would_file: filed.map((item) => item.line), held, waiting: waiting.map((item) => `${item.need}: ${item.name}: ${item.line}`) }), (error) => ({ id, error: text((error as Error)?.message).slice(0, 200) })));
+        out.push(await fileMessage(deps, id, true).then(({ filed, held }) => ({ id, would_file: filed.map((item) => item.line), held }), (error) => ({ id, error: text((error as Error)?.message).slice(0, 200) })));
       }));
       return reply({ out });
     }

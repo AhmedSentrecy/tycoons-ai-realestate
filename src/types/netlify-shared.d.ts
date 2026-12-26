@@ -100,7 +100,7 @@ declare module "*netlify/functions/_cash-discount.cjs" {
 }
 
 declare module "*netlify/functions/_payment-window.cjs" {
-  export interface PaymentLine { method: "installments" | "cash"; years: number; discount_pct: number; down_payment_pct: number; text: string; first_payment?: string; valid_until?: string }
+  export interface PaymentLine { method: "installments" | "cash"; years: number; discount_pct: number; down_payment_pct: number; text: string; first_payment?: string; valid_until?: string; open?: boolean; beside?: boolean }
   export interface PaymentWindow { place?: string; base: PaymentLine[]; offers: PaymentLine[] }
   export function publicWindow(raw: unknown): PaymentWindow | null;
   /** Base plans, and the offers still running today (Cairo). */
