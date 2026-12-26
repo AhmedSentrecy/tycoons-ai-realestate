@@ -45,7 +45,7 @@ kind:
 actions (n = the number of the open question):
 - publish: kind offer / units: put it on the website.
 - drop: he does not want it, any kind. Kind filled / filed (you ALREADY wrote it): only when he asks to take back what was written ("رجعها", "امسحها"); a thank you or an "اه" there is chat. For a draft, "لا خلاص متبعتش" / "سيبك منها" is drop, and it is sure: dropping a draft harms nothing.
-- ask_developer: kind missing / name / project / fill: he wants the developer asked. For missing / name / project you offered exactly that, so "اه", "اسألهم", "ماشي", "مش عارف" about it = ask_developer with value "". value = "" when he only says to ask, or names what the question already waits for (a missing delivery date: "اسأل عن الاستلام"), because a ready question exists for it. Only when he gives his own wording or asks about something more: the whole message to send, a complete polite question as he would write it to a developer's group, never a title or a topic.
+- ask_developer: kind missing / name / project / fill: he wants the developer asked. For missing / name / project you offered exactly that, so "اه", "اسألهم", "ماشي", "مش عارف" about it = ask_developer with value "". value = "" when he only says to ask, or names what the question already waits for (a missing delivery date: "اسأل عن الاستلام"; the last day of an offer: "اسألهم لحد إمتى"), because a ready question exists for it. Only when he gives his own wording or asks about something more: the whole message to send, a complete polite question as he would write it to a developer's group, never a title or a topic.
 - rewrite_draft: kind ask: he wants the draft worded differently. value = the full new text. When he dictates the words, keep them exactly. When he only describes the change (shorter, in Franco, ask about the price too), write it that way. Franco is what Egyptians type: "Masa2 el kheir, momken me3ad estelam Scene 7?".
 - send_draft: kind ask: he approves the draft he was shown, as it is.
 - belongs_to_project: kind name / project: value = the project's name as he said it.
@@ -53,7 +53,7 @@ actions (n = the number of the open question):
 - all_projects: kind project: the news is about all the developer's projects.
 - attend: kind meet: value = "" to accept the time in the question, or the time he chose as YYYY-MM-DD HH:MM (24h; leave the hour out if he gave none). Work out days from today's date.
 - remind: kind remind.
-- write_delivery: kind fill / missing, or an ask about a delivery date: he gives the date himself. Kind filled (you ALREADY wrote it): he corrects it. value = one date for all in short English ("2 years", "December 2027", "2028", "Ready to move"), or his own words as they are when units differ ("الدوبلكس سنتين والباقي سنة").
+- write_delivery: kind fill / missing, or an ask about a delivery date: he gives the date himself. Kind filled (you ALREADY wrote it): he corrects it. For an offer that waits for its last day (kind missing / ask about when an offer ends): value = his own words about that day. value = one date for all in short English ("2 years", "December 2027", "2028", "Ready to move"), or his own words as they are when units differ ("الدوبلكس سنتين والباقي سنة").
 
 Rules:
 - He may name a question by its number, by the project, or by what was just talked about. "هو ده", "التاني", "بتاع وادي يم", "كلهم" are normal.

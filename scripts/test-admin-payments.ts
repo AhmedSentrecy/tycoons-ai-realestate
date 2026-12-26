@@ -56,15 +56,18 @@ const scopes = (...list: object[]) => scopesOf(plans(...list), places);
 assert.equal(scopes(base(10, [dp(5)])).scopes.length, 1);
 assert.equal(scopes(base(10, [dp(5)]), base(8, [dp(10)])).scopes[0].plans.length, 2, "two plans of one place stay together");
 for (const [name, list] of Object.entries({
-  "up to": [base(10, [dp(5)], { exact: false })], offer: [base(10, [dp(5)], { kind: "offer" })], discount: [base(5, [dp(10)], { discount_pct: 20 })], condition: [base(10, [dp(5)], { condition_ar: "للدور التالت بس" })],
-  "end date": [base(10, [dp(5)], { valid_until: "2026-12-31" })], "one of two is not whole": [base(10, [dp(5)]), base(8, [dp(10), after(null, 6)])], "project beside its shops": [base(10, [dp(5)]), base(6, [dp(20)], { unit_types: ["Retail"] })].slice(0, 2),
+  "up to": [base(10, [dp(5)], { exact: false })], condition: [base(10, [dp(5)], { condition_ar: "للدور التالت بس" })],
+  "one of two is not whole": [base(10, [dp(5)]), base(8, [dp(10), after(null, 6)])], "project beside its shops": [base(10, [dp(5)]), base(6, [dp(20)], { unit_types: ["Retail"] })].slice(0, 2),
 })) {
   const found = scopes(...list);
   assert.ok(found.held.length, name);
   assert.ok(!found.scopes.some((scope) => !scope.types.length), name);
 }
 
-const yearMore = base(1, [], { kind: "offer", quote: "Extra 1 Year until 31 December" });
+// Offers and discounts are never the project's plan: extras.ts has its own rules for them.
+for (const more of [{ kind: "offer" }, { discount_pct: 20 }, { valid_until: "2026-12-31" }, { kind: "option", discount_pct: 20 }]) assert.equal(scopes(base(10, [dp(5)], more)).scopes.length, 0, JSON.stringify(more));
+
+const yearMore = base(0, [], { kind: "offer", extra_years: 1, quote: "Extra 1 Year until 31 December" });
 assert.equal(scopes(base(12, [dp(5)], { phase: "Elan" }), yearMore).scopes.length, 0, "12 years may be 11 and the extra one");
 assert.equal(scopes(base(12, [dp(5)]), base(9, [dp(10)], { kind: "offer", discount_pct: 7.5 })).scopes.length, 1, "a discount for paying faster says nothing against the standard plan");
 
