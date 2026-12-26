@@ -222,3 +222,17 @@ begin
   if (length(d) - length(replace(d, a, ''))) / length(a) <> 1 then raise exception 'window order'; end if;
   execute replace(d, a, $s$order by method desc, (discount_pct > 0 or extras_ar <> ''), years desc$s$);
 end $patch$;
+
+-- Migration payment_card_yearly_words: "5% بعد سنة وسنتين و3 و4" on a 12-year plan is four payments, not one every year; one amount is said once.
+do $patch$
+declare d text; a text;
+begin
+  d := pg_get_functiondef('public.payment_plan_card(bigint,numeric)'::regprocedure);
+  a := $s$case when yearly then 'دفعة كبيرة كل سنة' else$s$;
+  if (length(d) - length(replace(d, a, ''))) / length(a) <> 1 then raise exception 'yearly'; end if;
+  d := replace(d, a, $s$case when yearly and lumps >= floor(p.years) - 2 then 'دفعة كبيرة كل سنة' when yearly then 'دفعة كبيرة كل سنة في أول ' || public.payment_years_ar(lumps) else$s$);
+  a := $s$else public.payment_money_ar(total * lump_lo / 100) || ' لـ ' || public.payment_money_ar(total * lump_hi / 100) end;$s$;
+  if (length(d) - length(replace(d, a, ''))) / length(a) <> 1 then raise exception 'amounts'; end if;
+  execute replace(d, a, $s$when lump_lo = lump_hi then public.payment_money_ar(total * lump_lo / 100)
+              else public.payment_money_ar(total * lump_lo / 100) || ' لـ ' || public.payment_money_ar(total * lump_hi / 100) end;$s$);
+end $patch$;
