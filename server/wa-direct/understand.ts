@@ -43,7 +43,7 @@ kind:
 - "chat": a greeting, thanks, a question about you or how this works, or anything you can answer from what is in front of you.
 
 actions (n = the number of the open question):
-- publish: kind offer / units: put it on the website.
+- publish: kind offer / units: put it on the website. Kind lesson (something Sara may learn): he approves it. "اعتمدهم" / "اه" about the lessons = publish for each lesson of that message.
 - drop: he does not want it, any kind. Kind filled / filed (you ALREADY wrote it): only when he asks to take back what was written ("رجعها", "امسحها"); a thank you or an "اه" there is chat. For a draft, "لا خلاص متبعتش" / "سيبك منها" is drop, and it is sure: dropping a draft harms nothing.
 - ask_developer: kind missing / name / project / fill: he wants the developer asked. For missing / name / project you offered exactly that, so "اه", "اسألهم", "ماشي", "مش عارف" about it = ask_developer with value "". value = "" when he only says to ask, or names what the question already waits for (a missing delivery date: "اسأل عن الاستلام"), because a ready question exists for it. Only when he gives his own wording or asks about something more: the whole message to send, a complete polite question as he would write it to a developer's group, never a title or a topic.
 - rewrite_draft: kind ask: he wants the draft worded differently. value = the full new text. When he dictates the words, keep them exactly. When he only describes the change (shorter, in Franco, ask about the price too), write it that way. Franco is what Egyptians type: "Masa2 el kheir, momken me3ad estelam Scene 7?".
@@ -75,7 +75,7 @@ export function talkPrompt(input: { now: string; open: Open[]; past: { said: str
 }
 
 const ALLOWED: Record<string, string[]> = {
-  publish: ["offer", "units"], drop: ["offer", "units", "name", "project", "missing", "ask", "meet", "remind", "fill", "filled", "filed"], ask_developer: ["missing", "name", "project", "fill"], write_delivery: ["fill", "missing", "ask", "filled"], rewrite_draft: ["ask"], send_draft: ["ask"],
+  publish: ["offer", "units", "lesson"], drop: ["offer", "units", "lesson", "name", "project", "missing", "ask", "meet", "remind", "fill", "filled", "filed"], ask_developer: ["missing", "name", "project", "fill"], write_delivery: ["fill", "missing", "ask", "filled"], rewrite_draft: ["ask"], send_draft: ["ask"],
   belongs_to_project: ["name", "project"], new_project: ["name"], all_projects: ["project"], attend: ["meet"], remind: ["remind"],
 };
 

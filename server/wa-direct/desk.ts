@@ -6,7 +6,8 @@
 //   delivery dates: the answer to a question about them is read against the units that wait (delivery.ts) and written on them
 //     at once; Ahmed is told and can correct it or take it back. An answer about a project's name is filed the same way.
 //     Nothing of this goes on the site or to a developer by itself.
-// She speaks to developers and Ahmed only, never to a client: every message here goes to a known group, never a person.
+// She speaks to developers and Ahmed only, never to a client: every message here goes to a known group, or to Ahmed's own
+// private chat (boss, 28 Dec 2026: what a waiting client needs, see waits.ts).
 // Setting wa_admin_ask: "test" = what developers would get goes to Ahmed's group instead; "on" = their groups; else off.
 import { checkReading, deliveryPrompt, isOneDelivery, partLines, sayDelivery, sayUnits, type Part, type Reading } from "./delivery.ts";
 import { afterWorkMinutes, cairoNow, inWorkHours, isPast, parseWhen, sayWhen, type When } from "./when.ts";
@@ -26,6 +27,8 @@ export interface DeskDeps {
   mode: string;
   /** Ahmed's own group. */
   home: string;
+  /** Ahmed's own private chat, for what a waiting client needs. "" or missing = everything goes to his group. */
+  boss?: string;
   /** Is this message from Ahmed's own number? His words in a developer's group are no answer and no invitation. */
   isOwner?: (payload: Json) => boolean;
   /** Sends to a group, as a reply when replyTo is given, and returns WhatsApp's id of the message. */
@@ -38,6 +41,8 @@ export interface DeskDeps {
   place?: (n: number, question: string, answer: string) => Promise<string>;
   now?: Date;
 }
+/** Where he is told about this question: his private chat when a client waits for the answer, else his group. */
+const toldAt = (deps: DeskDeps, thread: Json) => (text((thread.back as Json | null)?.kind) === "client" && deps.boss ? deps.boss : deps.home);
 const on = (deps: DeskDeps) => deps.mode === "on" || deps.mode === "test";
 
 /** The one door to a developer's group. In test mode it opens on Ahmed's group instead. */
@@ -139,7 +144,7 @@ export async function sendQuestion(deps: DeskDeps, row: Json, said = ""): Promis
 export async function nudge(deps: DeskDeps): Promise<number> {
   const now = deps.now ?? new Date();
   if (deps.mode !== "on" || !inWorkHours(now)) return 0;
-  const { data } = await deps.db.from("wa_admin_threads").select("id,group_id,group_name,message_id,body,answer").eq("kind", "question").eq("state", "sent").lte("nudge_at", now.toISOString()).limit(20);
+  const { data } = await deps.db.from("wa_admin_threads").select("id,group_id,group_name,message_id,body,answer,back").eq("kind", "question").eq("state", "sent").lte("nudge_at", now.toISOString()).limit(20);
   let sent = 0;
   for (const row of (data ?? []) as Json[]) {
     // Claimed first, so two runs at once can never send it twice.
@@ -148,7 +153,7 @@ export async function nudge(deps: DeskDeps): Promise<number> {
     try {
       if (text(row.answer)) {
         const n = await askAhmed(deps, { kind: "remind", tool: "desk", label: `أفكر جروب ${text(row.group_name)} بالسؤال: «${cut(row.body, 90)}»`, args: { _thread: row.id } });
-        await deps.send(deps.home, `سألت جروب ${text(row.group_name)}: «${cut(row.body, 160)}»\nمحدش رد على السؤال نفسه، بس اتكتب في الجروب بعده:\n${cut(row.answer, 500)}\n\nده الرد، ولا أفكرهم بالسؤال؟ (${n})`);
+        await deps.send(toldAt(deps, row), `سألت جروب ${text(row.group_name)}: «${cut(row.body, 160)}»\nمحدش رد على السؤال نفسه، بس اتكتب في الجروب بعده:\n${cut(row.answer, 500)}\n\nده الرد، ولا أفكرهم بالسؤال؟ (${n})`);
         continue;
       }
       await toDeveloper(deps, { id: text(row.group_id), name: text(row.group_name) }, NUDGE, text(row.message_id));
@@ -247,9 +252,20 @@ export async function askAhmed(deps: DeskDeps, item: { kind: string; label: stri
   throw new Error("no_free_number");
 }
 
+/** A file sent without a reply: it names the project, or names nothing at all ("brochure.pdf" with no words). */
+export function fileFits(args: Json, words: string, fileName: string): boolean {
+  const plain = (value: string) => value.toLowerCase().replace(/[^a-z0-9\u0621-\u064a]+/g, "");
+  const project = plain(text(args._project));
+  if (project.length >= 3 && plain(`${words} ${fileName}`).includes(project)) return true;
+  return !words && /brochure|layout|master\s*plan|floor\s*plan|بروشور|مخطط/i.test(fileName);
+}
+
 /** Looks at one message of a developer's group before anything else does. Reads only; the message goes on as usual. */
 export async function fromDeveloper(deps: DeskDeps, event: Json): Promise<"answer" | "invite" | ""> {
-  const payload = (event.payload ?? {}) as Json, groupId = text(payload.from), body = text(payload.body), now = deps.now ?? new Date();
+  const payload = (event.payload ?? {}) as Json, groupId = text(payload.from), now = deps.now ?? new Date();
+  // A file without a word is an answer too when it was asked for (a brochure, the layouts).
+  const file = payload.hasMedia === true || payload.media ? (payload.media ?? {}) as Json : null, isPdf = /pdf/i.test(text(file?.mimetype)) || /\.pdf$/i.test(text(file?.filename));
+  const words = text(payload.body), body = words || (file ? `[ملف${text(file.filename) ? `: ${text(file.filename)}` : ""}]` : "");
   if (!on(deps) || text(event.event) !== "message" || payload.fromMe === true || !/@g\.us$/.test(groupId) || groupId === deps.home || !body || deps.isOwner?.(payload)) return "";
   const sender = text(((payload._data as Json | undefined)?.Info as Json | undefined)?.PushName) || text(payload.notifyName);
 
@@ -262,11 +278,26 @@ export async function fromDeveloper(deps: DeskDeps, event: Json): Promise<"answe
   // about a delivery date (read by Claude); otherwise it is kept beside the question, so that the reminder is not sent
   // over somebody who did answer: Ahmed looks first (see nudge).
   let thread = quoted ? threads.find((row) => tail(text(row.message_id)) === quoted) : undefined, read: Heard | undefined;
-  if (!thread && !quoted && threads.length && body.length <= 300 && !LISTING.test(body) && !GREETING.test(body) && !AVAILABLE.test(body)) {
+  // Only a client's question can be answered by a bare file; a delivery date or a project's name needs words.
+  if (thread && !words && text((thread.back as Json | null)?.kind) !== "client") thread = undefined;
+  // The brochure he was asked for usually comes by itself, not as a reply on the question.
+  if (!thread && !quoted && isPdf) thread = threads.find((row) => text((row.back as Json | null)?.kind) === "client" && fileFits(argsOf(row), words, text(file?.filename)));
+  // Pictures and other files after a client's question may be the layouts: he is told once, and no reminder goes over them.
+  if (!thread && !quoted && !words && file && !/audio|sticker/i.test(text(file.mimetype))) {
+    for (const row of threads.filter((one) => text((one.back as Json | null)?.kind) === "client" && !text(one.answer))) {
+      await deps.db.from("wa_admin_threads").update({ answer: body }).eq("id", row.id).in("state", ["sent", "nudged"]);
+      await deps.send(toldAt(deps, row), `*جروب ${text(row.group_name)}* بعت ملف أو صورة بعد سؤالك عشان ${text(argsOf(row)._client) || "العميل"}. بص عليه، ممكن يكون المطلوب.`).catch(() => "");
+    }
+  }
+  if (!thread && !quoted && words && threads.length && body.length <= 300 && !LISTING.test(body) && !GREETING.test(body) && !AVAILABLE.test(body)) {
     const about = threads.find((row) => deliveryProject(argsOf(row)));
     if (about) read = await hear(deps, about, body, true);
     if (read && ["dates", "mixed", "later"].includes(read.outcome)) thread = about;
-    else for (const row of threads) await deps.db.from("wa_admin_threads").update({ answer: cut(`${text(row.answer) ? `${text(row.answer)} / ` : ""}${body}`, 600) }).eq("id", row.id).in("state", ["sent", "nudged"]);
+    else for (const row of threads) {
+      // A client waits for this one: what they write next in the group is told at once, once. The question stays open.
+      if (text((row.back as Json | null)?.kind) === "client" && !text(row.answer)) await deps.send(toldAt(deps, row), `*كلام في جروب ${text(row.group_name)}* بعد سؤالك عشان ${text(argsOf(row)._client) || "العميل"}:\n${cut(body, 500)}\n\nلو ده الرد كلم العميل، ولو لأ هفكرهم بالسؤال.`).catch(() => "");
+      await deps.db.from("wa_admin_threads").update({ answer: cut(`${text(row.answer) ? `${text(row.answer)} / ` : ""}${body}`, 600) }).eq("id", row.id).in("state", ["sent", "nudged"]);
+    }
   }
   if (thread) {
     const { data: mine } = await deps.db.from("wa_admin_threads").update({ state: "answered", answer: body.slice(0, 2000), answered_at: now.toISOString() }).eq("id", thread.id).in("state", ["sent", "nudged"]).select("id");
@@ -279,9 +310,11 @@ export async function fromDeveloper(deps: DeskDeps, event: Json): Promise<"answe
       const n = await askAhmed(deps, { kind: text(back.kind), label: text(back.label), tool: text(back.tool), args: (back.args as Json) ?? {} });
       const placed = await deps.place?.(n, text(thread.body), body.slice(0, 1500)).catch((error) => { console.error("admin place", text((error as Error)?.message)); return ""; });
       await deps.send(deps.home, `${head}\n\n${placed || (text(back.kind) === "name" ? "مش واضح من الرد ده جديد ولا تبع مشروع عندنا. أسألهم تاني؟" : "مش واضح من الرد تبع أنهي مشروع. أسألهم تاني؟")}${placed && !placed.endsWith("؟") ? "" : ` (${n})`}`);
-    } else await deps.send(deps.home, head);
+    } else await deps.send(toldAt(deps, thread), text(back.kind) === "client" ? `${head}\n\nده عشان ${text(argsOf(thread)._client) || "العميل"} اللي مستني.${file ? " الملف في جروب المطور." : ""}` : head);
     return "answer";
   }
+
+  if (!words) return "";
 
   // ---------- an invitation ----------
   const when = inviteIn(body, now);

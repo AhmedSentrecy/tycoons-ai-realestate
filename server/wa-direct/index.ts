@@ -23,7 +23,8 @@
 // Command mode (3 Dec 2026): a message in that group from Ahmed's number starting with "claude" is a command for
 // Claude Opus 5.5 with the admin tools, answered in the same group (commands.ts).
 // Private messages (24 Dec 2026): a client who answers Sara on this number is answered through the CRM (private.ts,
-// setting wa_sara_chat: test | on). They never reach the group reader and are not written to wa_message_log.
+// setting wa_sara_chat: test | on). What Ahmed himself writes here goes to the Admin, as in his group (28 Dec 2026, setting
+// wa_owner_chat: on), and she writes to him here when a client waits for something (waits.ts). They never reach the group reader and are not written to wa_message_log.
 // Secrets: ANTHROPIC_API_KEY (Edge Function secret). Settings: wa_inbox_key, wa_waha_base_url, wa_waha_key.
 // Deploy with verify_jwt = false (WAHA cannot send a Supabase JWT; the ?key= check protects it).
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -37,7 +38,9 @@ import { DELIVERY_SCHEMA, DELIVERY_SYSTEM } from "./delivery.ts";
 import { answerHead, fromDeveloper, nudge, onDelivery, type DeskDeps } from "./desk.ts";
 import { TALK_MODEL } from "./understand.ts";
 import { fileMessage, filePayments, type PaymentDeps } from "./payments.ts";
-import { answerPrivate, isPrivate } from "./private.ts";
+import { answerPrivate, isPrivate, senderPhone } from "./private.ts";
+import { addLessons, learn, lessonsDoor, LEARN_SCHEMA, LEARN_SYSTEM, type LearnDeps } from "./learn.ts";
+import { tellWaits, WAIT_SCHEMA, WAIT_SYSTEM } from "./waits.ts";
 
 type Json = Record<string, unknown>;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -346,7 +349,7 @@ function siteKind(mime: string, fileName: string) {
 }
 
 /** Logs one site-group message and keeps its file in our storage for Claude's site task. */
-async function processSiteMessage(event: Json) {
+async function processSiteMessage(event: Json, mine = false) {
   const payload = (event.payload ?? {}) as Json;
   const media = (payload.media ?? {}) as Json;
   const info = ((payload._data as Json | undefined)?.Info ?? {}) as Json;
@@ -355,7 +358,7 @@ async function processSiteMessage(event: Json) {
   const mime = text(media.mimetype).toLowerCase();
   const fileName = text(media.filename);
   const mediaUrl = text(media.url);
-  const { data: group } = await db.from("wa_groups").select("name").eq("group_id", groupId).maybeSingle();
+  const { data: group } = mine ? { data: { name: "خاص أحمد" } } : await db.from("wa_groups").select("name").eq("group_id", groupId).maybeSingle();
   const { data: logRow, error } = await db.from("wa_message_log").insert({
     message_id: messageId || null, group_id: groupId, group_name: text(group?.name) || groupId,
     sender: text(info.PushName) || text(payload.notifyName) || text(payload.participant),
@@ -369,7 +372,7 @@ async function processSiteMessage(event: Json) {
   const logId = logRow?.id as number | undefined;
   if (!logId) return;
   // What Ahmed writes here is said to the Admin (commands.ts): she understands it, and only material for the site is read as such.
-  const his = isOwner(senderNumbers(payload), (await settings()).wa_command_owner || "");
+  const his = mine || isOwner(senderNumbers(payload), (await settings()).wa_command_owner || "");
   // 👀 = she has seen it, ✅ = what he asked is finished. When WhatsApp does not take the reaction she writes "ثواني" as before.
   const seen = his && messageId ? await react(messageId, "👀") : false;
   const handle = async (publicUrl: string, image: { mime: string; bytes: Uint8Array } | null) => {
@@ -464,6 +467,27 @@ async function readDeliveryAnswer(prompt: string): Promise<Json> {
   return JSON.parse(((data.content as Json[]) ?? []).filter((block) => block.type === "text").map((block) => text(block.text)).join("")) as Json;
 }
 
+/** One reading by Claude that answers in a fixed shape: a client who waits (waits.ts), the lessons of the day (learn.ts). */
+async function readAs(prompt: string, how: { system: string; schema: unknown; source: string; effort: string; timeoutMs: number }): Promise<Json> {
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": await siteAnthropicKey(), "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({
+      model: TALK_MODEL, max_tokens: 6000, system: how.system,
+      output_config: { effort: how.effort, format: { type: "json_schema", schema: how.schema } },
+      messages: [{ role: "user", content: prompt }],
+    }),
+    signal: AbortSignal.timeout(how.timeoutMs),
+  });
+  const data = (await response.json().catch(() => ({}))) as Json;
+  if (!response.ok) throw new Error(`claude_${response.status}`);
+  await logClaudeUsage(how.source, TALK_MODEL, data.usage);
+  return JSON.parse(((data.content as Json[]) ?? []).filter((block) => block.type === "text").map((block) => text(block.text)).join("")) as Json;
+}
+
+const readWait = (prompt: string) => readAs(prompt, { system: WAIT_SYSTEM, schema: WAIT_SCHEMA, source: "wa_client_wait", effort: "low", timeoutMs: 45_000 });
+const learnDeps = async (): Promise<LearnDeps> => ({ desk: await deskDeps(), mode: await freshSetting("wa_learn"), read: (prompt) => readAs(prompt, { system: LEARN_SYSTEM, schema: LEARN_SCHEMA, source: "wa_learn", effort: "medium", timeoutMs: 100_000 }) });
+
 /** What the Admin's desk needs (desk.ts). Off while «وقّف كل الأتمتة» is on, or without Ahmed's group. */
 async function deskDeps(): Promise<DeskDeps> {
   const mode = await freshSetting("wa_admin_ask");
@@ -472,8 +496,9 @@ async function deskDeps(): Promise<DeskDeps> {
   const [paused, { data }] = await Promise.all([automationPaused(), db.from("wa_groups").select("group_id,name").limit(1000)]);
   const home = text(((data ?? []) as Json[]).find((row) => SITE_GROUP.test(text(row.name)))?.group_id);
   if (paused || !home) return off;
-  const owner = (await settings()).wa_command_owner || "";
-  return { db, mode, home, isOwner: (payload) => isOwner(senderNumbers(payload), owner), send: (groupId, message, replyTo) => sendGroupText(groupId, message, replyTo), react, read: readDeliveryAnswer,
+  const owner = (await settings()).wa_command_owner || "", chat = owner.replace(/\D/g, "");
+  const boss = chat.length >= 10 && (await freshSetting("wa_owner_chat")) === "on" ? `${chat}@c.us` : "";
+  return { db, mode, home, boss, isOwner: (payload) => isOwner(senderNumbers(payload), owner), send: (groupId, message, replyTo) => sendGroupText(groupId, message, replyTo), react, read: readDeliveryAnswer,
     place: (n, question, answer) => placeFromAnswer({ db, settings, anthropicKey: siteAnthropicKey, sendToGroup: () => Promise.resolve(), logUsage: logClaudeUsage }, n, question, answer) };
 }
 
@@ -891,12 +916,25 @@ Deno.serve(async (req: Request) => {
       }));
       return reply({ out });
     }
+    if (text(event.action) === "lessons") {
+      // The laptop asks every morning: what the phone Sara learned, from her calls and from WhatsApp. Approved lessons only.
+      return reply({ lessons: (await lessonsDoor(db, { op: "list", status: ["approved"], channels: ["shared", "call"] })).slice(0, 40).map((row) => ({ id: row.id, channel: row.channel, lesson: row.lesson })) });
+    }
+    if (text(event.action) === "lesson_add") return reply({ added: await addLessons(await learnDeps(), event.lessons, "calls") });
+    if (text(event.action) === "learn") {
+      const job = learnDeps().then(learn).then((done) => { console.log("learn", JSON.stringify(done)); return done; }).catch((error) => { console.error("learn", text((error as Error)?.message)); return { error: true }; });
+      // deno-lint-ignore no-explicit-any
+      const later = (globalThis as any).EdgeRuntime;
+      if (later?.waitUntil) { later.waitUntil(job); return reply({ accepted: true, action: "learn" }); }
+      return reply(await job);
+    }
     if (text(event.action) === "drain") {
       // deno-lint-ignore no-explicit-any
       const background = (globalThis as any).EdgeRuntime;
       const reminders = deskDeps().then(nudge).catch((error) => { console.error("admin nudge", text((error as Error)?.message)); return 0; });
+      const waits = deskDeps().then((desk) => tellWaits({ desk, read: readWait })).catch((error) => { console.error("client waits", text((error as Error)?.message)); return 0; });
       const startedAt = Date.now();
-      const job = Promise.all([drainWaiting().then(async (drained) => "paused" in drained ? drained : ({ ...drained, payments: await filePayments(paymentDeps(startedAt)).catch((error) => { console.error("admin payments", error); return { error: true }; }) })), reminders]).then(([drained]) => drained).catch((error) => { console.error("wa-direct drain", error); return { error: true }; });
+      const job = Promise.all([drainWaiting().then(async (drained) => "paused" in drained ? drained : ({ ...drained, payments: await filePayments(paymentDeps(startedAt)).catch((error) => { console.error("admin payments", error); return { error: true }; }) })), reminders, waits]).then(([drained]) => drained).catch((error) => { console.error("wa-direct drain", error); return { error: true }; });
       if (background?.waitUntil) {
         background.waitUntil(job);
         return reply({ accepted: true, action: "drain" });
@@ -915,8 +953,16 @@ Deno.serve(async (req: Request) => {
     }
     if (isPrivate(event)) {
       const job = (async () => {
+        const owner = s.wa_command_owner || "201002006693", ownerChat = (await freshSetting("wa_owner_chat")) === "on";
+        if (ownerChat) {
+          const phone = await senderPhone((event.payload ?? {}) as Json, { mode: "", owner, wahaUrl: s.wa_waha_base_url || "", wahaKey: s.wa_waha_key || "", crmKey: "" });
+          // Ahmed himself: he talks to the Admin, and is never taken for a client.
+          // Not known who writes (WhatsApp hid the number): nobody answers, so that he is never answered as a client.
+          if (!phone) { console.log("wa-direct private: no_phone"); return; }
+          if (phone.slice(-10) === owner.replace(/\D/g, "").slice(-10)) return await processSiteMessage(event, true);
+        }
         const mode = (await automationPaused()) ? "" : await freshSetting("wa_sara_chat");
-        const result = await answerPrivate(event, { mode, owner: s.wa_command_owner || "201002006693", wahaUrl: s.wa_waha_base_url || "", wahaKey: s.wa_waha_key || "", crmKey: s.wa_inbox_key });
+        const result = await answerPrivate(event, { mode, owner: (await freshSetting("wa_sara_test_number")) || owner, wahaUrl: s.wa_waha_base_url || "", wahaKey: s.wa_waha_key || "", crmKey: s.wa_inbox_key });
         console.log("wa-direct private:", result);
       })().catch((error) => console.error("wa-direct private", text((error as Error)?.name)));
       if (edge?.waitUntil) edge.waitUntil(job);
