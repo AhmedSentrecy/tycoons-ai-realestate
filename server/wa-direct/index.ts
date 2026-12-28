@@ -35,7 +35,7 @@ import { listParts, partText } from "./parts.ts";
 import { UPDATES_PROMPT, UPDATES_SCHEMA, projectUpdates } from "./updates.ts";
 import { isOwner, openQuestions, placeFromAnswer, senderNumbers, talk, understand } from "./commands.ts";
 import { DELIVERY_SCHEMA, DELIVERY_SYSTEM } from "./delivery.ts";
-import { answerHead, fromDeveloper, nudge, onDelivery, type DeskDeps } from "./desk.ts";
+import { answerHead, fromDeveloper, nudge, onDelivery, sentQuestions, type DeskDeps } from "./desk.ts";
 import { TALK_MODEL } from "./understand.ts";
 import { fileMessage, filePayments, type PaymentDeps } from "./payments.ts";
 import { answerPrivate, isPrivate, senderPhone } from "./private.ts";
@@ -896,7 +896,7 @@ Deno.serve(async (req: Request) => {
     const event = ((await req.json().catch(() => ({}))) ?? {}) as Json;
     if (text(event.action) === "talk_dry") {
       // How she reads a sentence, against the questions open now or those given: nothing is said, saved or carried out.
-      const items = Array.isArray(event.items) ? (event.items as Json[]) : await openQuestions(db);
+      const items = Array.isArray(event.items) ? (event.items as Json[]) : [...(await openQuestions(db)), ...(await sentQuestions(db))];
       const deps = { db, settings, anthropicKey: siteAnthropicKey, sendToGroup: () => Promise.resolve(), logUsage: logClaudeUsage };
       return reply(await understand(deps, { body: text(event.message).slice(0, 700), fileName: "", quoted: text(event.quoted) }, items, "dry"));
     }

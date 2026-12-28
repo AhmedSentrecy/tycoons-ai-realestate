@@ -4,6 +4,7 @@
 // the question for the developer's group ready to send. Nothing is sent to a developer before his yes (desk.ts sendQuestion),
 // and nothing is ever sent to the client from here. Setting wa_owner_chat: "on"; anything else = off, as it was before.
 import { askAhmed, fill, type DeskDeps } from "./desk.ts";
+import { clearSeller, developerGroups, groupsFor, plainName, tellApart, unitsByGroup } from "./groups.ts";
 import { projectsNamed, type Project } from "./answers.ts";
 import { cairoNow, inWorkHours } from "./when.ts";
 
@@ -75,12 +76,11 @@ export function sayWait(wait: Wait, read: Read | null, now: Date, ask?: { group:
   return lines.join("\n");
 }
 
-const plainName = (value: unknown) => text(value).toLowerCase().replace(/[^a-z0-9\u0621-\u064a]+/g, "");
 /** The developer's group: the one set for him, else his name in its title. The one that wrote last, when there are two. */
 export function groupOf(developer: string, groups: Json[]): { id: string; name: string } | null {
   const want = plainName(developer);
   if (want.length < 3) return null;
-  const ours = groups.filter((row) => row.track === true && /@g\.us$/.test(text(row.group_id)) && !/sales|consultant|فريق|سيلز|admin|website/i.test(text(row.name)));
+  const ours = developerGroups(groups);
   const newest = (rows: Json[]) => rows.sort((a, b) => text(b.last_seen_at).localeCompare(text(a.last_seen_at)))[0];
   const found = newest(ours.filter((row) => plainName(row.developer) === want))
     ?? newest(ours.filter((row) => text(row.name).split(/[\/|&]|\s-\s/).some((part) => { const name = plainName(part); return name === want || (want.length >= 5 && name.startsWith(want)); })));
@@ -171,7 +171,10 @@ export async function tellWaits(deps: WaitDeps): Promise<number> {
         console.error("client wait read", text((err as Error)?.message)); // he is told anyway, in the CRM's own words
       }
       if (read?.about === "not_client") continue;
-      const project = find(read?.project ?? "") ?? find(wait.project), group = project ? groupOf(text(project.developer), (groups ?? []) as Json[]) : null;
+      const project = find(read?.project ?? "") ?? find(wait.project), rows = (groups ?? []) as Json[];
+      // The group that sells this very project comes before the one that carries its developer's name.
+      const seller = project ? clearSeller(await unitsByGroup(desk.db, project.name).catch(() => new Map<string, number>()), rows) : "";
+      const group = seller ? { id: seller, name: text(rows.find((row) => text(row.group_id) === seller)?.name) } : project ? groupOf(text(project.developer), rows) : null;
       // One question for one client: not a second draft while the first waits for his yes or for the developer.
       const [{ data: drafts }, { data: sent }] = await Promise.all([
         desk.db.from("wa_review_items").select("args").eq("kind", "ask").eq("status", "open").limit(200),
@@ -185,7 +188,8 @@ export async function tellWaits(deps: WaitDeps): Promise<number> {
           kind: "ask", tool: "desk", label: `عشان ${wait.name || "عميل"} مستني: رسالة لجروب ${group.name}: «${cut(body, 160)}»`,
           args: { _group: group.id, _group_name: group.name, _project: project!.name, _text: body, _topic: "client", _back: { kind: "client", args: { _client: wait.name, _conversation: wait.conversation, _project: project!.name } } },
         });
-        ask = { group: group.name, body, n };
+        const near = await groupsFor(desk.db, project!.name, group).catch(() => []);
+        ask = { group: tellApart(near.find((one) => one.id === group.id), near, group.name), body, n };
       }
       await desk.send(desk.boss, sayWait(wait, read, now, ask, already));
       told++;

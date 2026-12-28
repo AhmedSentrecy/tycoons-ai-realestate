@@ -106,6 +106,15 @@ const read = (prompt: string) => Promise.resolve(prompt.includes("بعرض لح�
   assert.equal(rows.wa_review_items.filter((row) => row.kind === "ask").length, drafts, "no second question while the first is with the developer");
   assert.ok(sent.at(-1)!.body.includes("من قبل كده"));
 }
+// ---------- the group that sells the project comes before the one with its developer's name ----------
+{
+  const { rows, sent, desk } = world();
+  rows.wa_unit_inbox = [1, 2, 3].map((id) => ({ id, project_name: "Gardens R8", source_group_id: "1@g.us" }));
+  rows.wa_message_log = [{ id: 1, group_id: "1@g.us", sender: "Salma Youssef" }, { id: 2, group_id: "2@g.us", sender: "Mayar Mahmoud" }];
+  assert.equal(await tellWaits({ desk, read }), 1);
+  assert.ok(sent[0].body.includes("هسأل جروب Modon / Tai Tycoons (آخر حد كتب فيه: Salma Youssef)"), sent[0].body);
+  assert.equal((rows.wa_review_items[0].args as Json)._group, "1@g.us");
+}
 // ---------- Claude is down, WhatsApp is down, the switch is off, the chat still goes on ----------
 {
   const { sent, desk } = world();

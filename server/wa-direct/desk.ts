@@ -10,6 +10,7 @@
 // private chat (boss, 28 Dec 2026: what a waiting client needs, see waits.ts).
 // Setting wa_admin_ask: "test" = what developers would get goes to Ahmed's group instead; "on" = their groups; else off.
 import { checkReading, deliveryPrompt, isOneDelivery, partLines, sayDelivery, sayUnits, type Part, type Reading } from "./delivery.ts";
+import { groupLabel, groupsFor, pickGroup, tellApart } from "./groups.ts";
 import { afterWorkMinutes, cairoNow, inWorkHours, isPast, parseWhen, sayWhen, type When } from "./when.ts";
 
 type Json = Record<string, unknown>;
@@ -92,7 +93,49 @@ export async function redraft(deps: DeskDeps, row: Json, said: string): Promise<
   const args = (row.args as Json | null) ?? {}, group = text(args._group_name), body = said.trim();
   const { data, error } = await deps.db.from("wa_review_items").update({ label: `رسالة لجروب ${group}: «${cut(body, 160)}»`, args: { ...args, _text: body, _said: true } }).eq("id", row.id).eq("status", "open").select("id");
   if (error || !data?.length) throw new Error(error?.message || "taken_already");
-  return shown(group, body);
+  return shown(await nameOf(deps, args), body);
+}
+
+/** The draft's group, told apart from one that is called nearly the same. */
+async function nameOf(deps: DeskDeps, args: Json): Promise<string> {
+  const group = { id: text(args._group), name: text(args._group_name) }, near = await groupsFor(deps.db, text(args._project), group).catch(() => []);
+  return tellApart(near.find((one) => one.id === group.id), near, group.name);
+}
+
+/** Questions of the last two days that did go out, from the record itself. They are no open questions: a number never reaches them. */
+export async function sentQuestions(db: DeskDeps["db"], now = new Date()): Promise<Json[]> {
+  const { data } = await db.from("wa_admin_threads").select("id,created_at,group_id,group_name,topic,body,back,state,answer").eq("kind", "question").in("state", ["sent", "nudged", "answered", "closed"])
+    .gte("created_at", new Date(now.getTime() - 2 * 86_400_000).toISOString()).order("id", { ascending: false }).limit(6);
+  return ((data ?? []) as Json[]).map((row) => ({
+    n: 100_000 + Number(row.id), kind: "sent", created_at: row.created_at,
+    label: `ALREADY SENT ${new Date(text(row.created_at)).toLocaleString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })} to group ${text(row.group_name)}: «${cut(row.body, 300)}». ${text(row.answer) ? `The group wrote back: «${cut(row.answer, 200)}»` : "No answer yet"}${text(row.state) === "closed" ? ". Closed: it was the wrong group" : ""}`,
+    args: { _thread: row.id, _group: row.group_id, _group_name: row.group_name, _project: argsOf(row)._project, _text: row.body, _topic: row.topic, _back: row.back },
+  }));
+}
+
+/** "ده الجروب الغلط": the same words for another group, as a draft he is shown. Nothing goes out here, and what was sent stays sent. */
+export async function regroup(deps: DeskDeps, row: Json, said: string): Promise<string> {
+  const args = (row.args as Json | null) ?? {}, current = { id: text(args._group), name: text(args._group_name) }, body = text(args._text);
+  if (!on(deps)) throw new Error("desk_off");
+  if (args._meet) return "ده رد على دعوة، فبيروح لنفس الجروب اللي بعتها.";
+  const { one, options, known } = await pickGroup(deps.db, said, text(args._project), current);
+  if (!one) {
+    const list = options.length ? `\n${options.map((group) => `- ${groupLabel(group)}`).join("\n")}` : "";
+    return `${said && !known ? `ملقتش جروب اسمه ${said} في اللي بتابعهم. ` : ""}تقصد أنهي جروب؟${list}`;
+  }
+  const next: Json = { ...args, _group: one.id, _group_name: one.name }, label = `رسالة لجروب ${one.name}: «${cut(body, 160)}»`;
+  const name = tellApart(one, [one, ...options, { ...current, units: 0, who: "" }], one.name);
+  if (text(row.kind) !== "sent") {
+    const { data, error } = await deps.db.from("wa_review_items").update({ label, args: next }).eq("id", row.id).eq("status", "open").select("id");
+    if (error || !data?.length) throw new Error(error?.message || "taken_already");
+    return shown(name, body);
+  }
+  // Closed first: the wrong group gets no reminder, and the same correction handed over twice makes one draft.
+  const { data, error } = await deps.db.from("wa_admin_threads").update({ state: "closed" }).eq("id", args._thread).in("state", ["sent", "nudged", "answered"]).select("id");
+  if (error || !data?.length) throw new Error(error?.message || "taken_already");
+  delete next._thread;
+  await askAhmed(deps, { kind: "ask", tool: "desk", label, args: next });
+  return `اللي راحت لجروب ${current.name} مقدرش أسحبها، ومش هفكرهم بيها.\n\n${shown(name, body)}`;
 }
 
 /** "3 اسأل": the question becomes a draft for him to send, in his words when he gave them. Returns what he is told. */
@@ -117,7 +160,7 @@ export async function propose(deps: DeskDeps, row: Json, said = ""): Promise<str
     args: { ...(text(args._ref) ? { _ref: args._ref } : {}), ...(text(args._project) ? { _project: args._project } : {}), _group: group.id, _group_name: group.name, _text: question, _said: Boolean(said), _topic: topic, _fill: filling, _back: { kind, label: row.label, tool: row.tool, args } },
   }).eq("id", row.id);
   if (error) throw new Error(error.message);
-  return shown(group.name, question);
+  return shown(await nameOf(deps, { _group: group.id, _group_name: group.name, _project: args._project }), question);
 }
 
 /** "ابعت 3" sends the draft; "ابعت 3: ..." sends his words exactly as he wrote them. */
