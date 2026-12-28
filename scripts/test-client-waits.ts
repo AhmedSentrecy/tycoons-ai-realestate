@@ -90,7 +90,9 @@ const read = (prompt: string) => Promise.resolve(prompt.includes("بعرض لح�
   // The brochure comes by itself: he is told in private, and the question is closed.
   rows.wa_admin_threads[0].created_at = now.toISOString();
   const event = (payload: Json) => ({ event: "message", payload: { from: "2@g.us", id: "false_2@g.us_IN1", notifyName: "Mayar", ...payload } });
-  assert.equal(await fromDeveloper(desk, event({ body: "", hasMedia: true, media: { mimetype: "image/jpeg" } })), "", "a picture by itself says nothing");
+  assert.equal(await fromDeveloper(desk, event({ body: "", hasMedia: true, media: { mimetype: "image/jpeg" } })), "", "a picture closes nothing");
+  assert.ok(sent.at(-1)!.to === "201002006693@c.us" && sent.at(-1)!.body.includes("بص عليه"), "he is told to look");
+  assert.equal(rows.wa_admin_threads[0].state, "sent");
   assert.equal(await fromDeveloper(desk, event({ body: "", hasMedia: true, media: { mimetype: "application/pdf", filename: "Waterfront.pdf" } })), "", "another project's file");
   assert.equal(await fromDeveloper(desk, event({ body: "", hasMedia: true, media: { mimetype: "application/pdf", filename: "Gardens R8 Brochure.pdf" } })), "answer");
   assert.equal(sent.at(-1)!.to, "201002006693@c.us");
@@ -98,7 +100,11 @@ const read = (prompt: string) => Promise.resolve(prompt.includes("بعرض لح�
   assert.equal(rows.wa_admin_threads[0].state, "answered");
   // A new promise in the same chat is told, alone.
   (rows["crm.lead_tasks"][0].ai_data as { items: string[] }).items.push("وعد للعميل: «هأكد» (سأل: فيه نادي؟)");
+  rows.wa_admin_threads[0].state = "sent";
+  const drafts = rows.wa_review_items.filter((row) => row.kind === "ask").length;
   assert.equal(await tellWaits({ desk, read }), 1);
+  assert.equal(rows.wa_review_items.filter((row) => row.kind === "ask").length, drafts, "no second question while the first is with the developer");
+  assert.ok(sent.at(-1)!.body.includes("من قبل كده"));
 }
 // ---------- Claude is down, WhatsApp is down, the switch is off, the chat still goes on ----------
 {

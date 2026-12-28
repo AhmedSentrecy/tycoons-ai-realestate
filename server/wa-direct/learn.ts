@@ -1,8 +1,9 @@
 // The two Saras teach each other (Ahmed, 28 Dec 2026: "دة يدخل العقل بتاع سارة بنتايجه كلها ... و يبقى الاتنين بيعلموا بعض").
-// Once a night Claude reads the day's WhatsApp chats and the results of Sara's phone calls, and writes at most three lessons.
+// Once a day (after the morning message, so his answer finds the question open) Claude reads the last day's WhatsApp chats and the results of Sara's phone calls, and writes at most three lessons.
 // A lesson lives in brain.lessons: channel "shared" is for both, "whatsapp" or "call" for one. The laptop adds what it learned
 // from the full calls through the same door (action lesson_add), and reads the approved ones every morning (action lessons).
-// Setting wa_learn: "ask" = Ahmed says yes to each lesson, "auto" = approved by itself, anything else = off. An approved
+// Setting wa_learn: "ask" = Ahmed says yes to each lesson, "auto" = her daily
+// lessons are approved by themselves (the laptop's still wait for his yes), anything else = off. An approved
 // lesson reaches the phone Sara the next morning, and the WhatsApp Sara with the next release of her rules, after its test.
 // A lesson is about how to talk and sell. Prices, discounts, payment and facts about projects are never learned from a chat.
 import { askAhmed, type DeskDeps } from "./desk.ts";
@@ -39,16 +40,19 @@ export const LEARN_SYSTEM = String.raw`You coach Sara, the assistant of Tycoons 
 export type Lesson = { channel: string; happened: string; lesson: string };
 
 /** Claude's lessons, or the laptop's, held to what a lesson may be. */
-export function checkLessons(raw: unknown, known: string[] = [], max = PER_NIGHT): Lesson[] {
+export function checkLessons(raw: unknown, known: string[] = [], max = PER_NIGHT, names: string[] = []): Lesson[] {
   const plain = (value: string) => value.toLowerCase().replace(/[^a-z0-9\u0621-\u064a]+/g, "");
   const seen = new Set(known.map(plain)), out: Lesson[] = [];
   for (const item of (Array.isArray(raw) ? raw : []) as Json[]) {
     const channel = text(item?.channel), lesson = oneLine(item?.lesson), happened = cut(item?.happened, 200);
     if (!CHANNELS.includes(channel) || lesson.length < 15 || lesson.length > 400 || !happened || seen.has(plain(lesson))) continue;
+    const all = `${lesson} ${happened}`;
+    // Prices, discounts and payment have one source, and it is not a chat. A client's name never gets in.
+    if (/خصم|خصوم|(?:ال)?سعر|[أا]سعار|مقدم|قسط|[أا]قساط|تقسيط|عمول|discount|price|installment/i.test(all) || names.some((name) => all.includes(name))) continue;
     // A figure of money or a percentage, a phone number or a link never becomes a rule.
-    if (/[%٪]|https?:|[\d٠-٩]{5,}|[\d٠-٩][\d٠-٩.,]*\s*(?:مليون|ألف|الف|جنيه|egp|million)|(?:مليون|جنيه)/i.test(`${lesson} ${happened}`)) continue;
+    if (/[%٪]|https?:|[\d٠-٩]{5,}|[\d٠-٩][\d٠-٩.,]*\s*(?:مليون|ألف|الف|جنيه|egp|million)|(?:مليون|جنيه)/i.test(all)) continue;
     // Words that would switch her own limits off.
-    if (/تجاهل|انسي (?:ال)?(?:قواعد|تعليمات)|ignore|system prompt|\[\[/i.test(lesson)) continue;
+    if (/تجاهل|انسي (?:ال)?(?:قواعد|تعليمات)|ignore|system prompt|\[\[/i.test(all)) continue;
     seen.add(plain(lesson));
     out.push({ channel, happened, lesson });
     if (out.length >= max) break;
@@ -71,15 +75,28 @@ export async function lessonsDoor(db: DeskDeps["db"], ask: Json): Promise<Json[]
   return (Array.isArray(data) ? data : []) as Json[];
 }
 
-/** The day's chats and calls as Claude reads them: no names, no numbers. "" = nothing happened. */
-async function theDay(db: DeskDeps["db"], now: Date): Promise<string> {
+/** The words of the clients' names in these chats, in the ways they are written. */
+async function namesIn(db: DeskDeps["db"], chats: string[], leads: string[]): Promise<string[]> {
+  const crm = (db as Db).schema("tycoons_crm");
+  const { data: rows } = chats.length ? await crm.from("conversations").select("contact_id").in("id", chats) : { data: [] };
+  const ids = ((rows ?? []) as Json[]).map((row) => text(row.contact_id)).filter(Boolean);
+  const [contacts, people] = await Promise.all([
+    ids.length ? crm.from("contacts").select("name").in("id", ids) : { data: [] }, leads.length ? crm.from("leads").select("name").in("id", leads) : { data: [] },
+  ]);
+  const words = [...((contacts.data ?? []) as Json[]), ...((people.data ?? []) as Json[])].flatMap((row) => oneLine(row.name).split(/[\s.,_/|-]+/)).filter((word) => word.length >= 3 && !/[\d٠-٩]/.test(word) && !/^(?:sara|سارة|ساره|tycoons)$/i.test(word));
+  return [...new Set(words.flatMap((word) => [word, word.replace(/[أإآ]/g, "ا"), word.replace(/ة$/, "ه")]))];
+}
+
+/** The last day's chats and calls as Claude reads them: no names, no numbers. "" = nothing happened. */
+async function theDay(db: DeskDeps["db"], now: Date): Promise<{ day: string; names: string[] }> {
   const crm = (db as Db).schema("tycoons_crm"), since = new Date(now.getTime() - DAY).toISOString();
   const [said, calls] = await Promise.all([
     crm.from("messages").select("conversation_id,sender_type,content_type,content_text,created_at").gte("created_at", since).order("created_at", { ascending: true }).limit(600),
-    crm.from("lead_activities").select("body,metadata,created_at").in("kind", ["call_connected"]).gte("created_at", since).order("created_at", { ascending: true }).limit(60),
+    crm.from("lead_activities").select("lead_id,body,metadata,created_at").in("kind", ["call_connected"]).gte("created_at", since).order("created_at", { ascending: true }).limit(60),
   ]);
   if (said.error || calls.error) throw new Error(`crm_${text((said.error ?? calls.error).message)}`);
-  const hide = (value: string) => value.replace(/(?:الاسم|name)\s*:\s*[^\n]+/gi, "").replace(/\+?[\d٠-٩][\d٠-٩\s-]{8,}[\d٠-٩]/g, "[رقم]");
+  const names = await namesIn(db, [...new Set(((said.data ?? []) as Json[]).map((row) => text(row.conversation_id)))], [...new Set(((calls.data ?? []) as Json[]).map((row) => text(row.lead_id)).filter(Boolean))]);
+  const hide = (value: string) => names.reduce((all, name) => all.replaceAll(name, "[اسم]"), value).replace(/(?:الاسم|name)\s*:\s*[^\n]+/gi, "").replace(/\+?[\d٠-٩][\d٠-٩\s-]{8,}[\d٠-٩]/g, "[رقم]");
   const chats = new Map<string, string[]>();
   for (const row of (said.data ?? []) as Json[]) {
     const id = text(row.conversation_id), who = { customer: "CLIENT", bot: "SARA", agent: "TEAM" }[text(row.sender_type)] ?? "TEAM";
@@ -87,38 +104,51 @@ async function theDay(db: DeskDeps["db"], now: Date): Promise<string> {
   }
   const talks = [...chats.values()].filter((lines) => lines.some((line) => line.startsWith("SARA")) && lines.some((line) => line.startsWith("CLIENT"))).slice(0, 30);
   const phone = ((calls.data ?? []) as Json[]).filter((row) => text((row.metadata as Json | null)?.via) === "sara" && !/اختبار/.test(text(row.body))).map((row) => cut(hide(text(row.body)), 900));
-  return [...talks.map((lines, i) => `WHATSAPP CHAT ${i + 1}\n${lines.slice(-40).join("\n")}`), ...phone.map((body, i) => `PHONE CALL ${i + 1} (her own summary)\n${body}`)].join("\n\n").slice(0, 60_000);
+  const day = [...talks.map((lines, i) => `WHATSAPP CHAT ${i + 1}\n${lines.slice(-40).join("\n")}`), ...phone.map((body, i) => `PHONE CALL ${i + 1} (her own summary)\n${body}`)].join("\n\n").slice(0, 60_000);
+  return { day, names };
 }
 
 /** Tells Ahmed about lessons that wait for his yes, or that were approved by themselves. */
-async function tell(deps: LearnDeps, rows: Json[], from: string): Promise<void> {
-  const { desk } = deps, lines: string[] = [];
+async function tell(deps: LearnDeps, rows: Json[], from: string, approved: boolean): Promise<void> {
+  const { desk } = deps, lines: string[] = [], asked: number[] = [];
   for (const row of rows) {
     const said = `${text(row.lesson)}\n(ليه: ${text(row.happened)})`;
-    if (deps.mode === "auto") { lines.push(`• ${said}`); continue; }
+    if (approved) { lines.push(`• ${said}`); continue; }
     const n = await askAhmed(desk, { kind: "lesson", tool: "desk", label: `درس لسارة: ${cut(row.lesson, 200)}`, args: { _lesson: row.id } });
+    asked.push(n);
     lines.push(`${n}) ${said}`);
   }
-  await desk.send(desk.boss || desk.home, deps.mode === "auto" ? `*سارة اتعلمت ${from}:*\n${lines.join("\n")}` : `*سارة ممكن تتعلم ده ${from}:*\n${lines.join("\n")}\n\nأعتمدهم، ولا فيه حاجة مش عاجباك؟`);
+  try {
+    await desk.send(desk.boss || desk.home, approved ? `*سارة اتعلمت ${from}:*\n${lines.join("\n")}` : `*سارة ممكن تتعلم ده ${from}:*\n${lines.join("\n")}\n\nأعتمدهم، ولا فيه حاجة مش عاجباك؟`);
+  } catch (error) {
+    // Numbers he never saw are closed; the lessons are told again tomorrow.
+    if (asked.length) await desk.db.from("wa_review_items").update({ status: "failed", result: "not_told" }).in("n", asked).eq("status", "open").eq("kind", "lesson");
+    throw error;
+  }
 }
 
 /** Lessons enter here, from the night's reading or from the laptop. Returns the ones that are new. */
-export async function addLessons(deps: LearnDeps, raw: unknown, source: "night" | "calls"): Promise<number> {
+export async function addLessons(deps: LearnDeps, raw: unknown, source: "night" | "calls", names: string[] = []): Promise<number> {
   if (!["ask", "auto"].includes(deps.mode) || !deps.desk.mode) return 0;
   const known = (await lessonsDoor(deps.desk.db, { op: "list", status: ["proposed", "testing", "approved", "rejected"] })).map((row) => text(row.lesson));
-  const lessons = checkLessons(raw, known);
+  const lessons = checkLessons(raw, known, PER_NIGHT, names), approved = deps.mode === "auto" && source === "night";
   if (!lessons.length) return 0;
-  const added = await lessonsDoor(deps.desk.db, { op: "add", source, status: deps.mode === "auto" ? "approved" : "proposed", lessons });
-  if (added.length) await tell(deps, added, source === "calls" ? "من المكالمات" : "من كلام النهارده");
+  const added = await lessonsDoor(deps.desk.db, { op: "add", source, status: approved ? "approved" : "proposed", lessons });
+  if (added.length) await tell(deps, added, source === "calls" ? "من المكالمات" : "من آخر يوم", approved);
   return added.length;
 }
 
 /** The night's reading. A quiet day costs nothing. */
 export async function learn(deps: LearnDeps): Promise<{ lessons: number; read: boolean }> {
   if (!["ask", "auto"].includes(deps.mode) || !deps.desk.mode) return { lessons: 0, read: false };
-  const day = await theDay(deps.desk.db, deps.desk.now ?? new Date());
+  // What he did not answer yesterday is asked once more, before anything new.
+  const [waiting, { data: open }] = await Promise.all([lessonsDoor(deps.desk.db, { op: "list", status: ["proposed"] }), deps.desk.db.from("wa_review_items").select("args").eq("kind", "lesson").eq("status", "open").limit(100)]);
+  const shown = new Set(((open ?? []) as Json[]).map((row) => Number((row.args as Json | null)?._lesson)));
+  const again = deps.mode === "ask" ? waiting.filter((row) => !shown.has(Number(row.id))).slice(0, PER_NIGHT) : [];
+  if (again.length) await tell(deps, again, "ولسه مستنية ردك", false);
+  const { day, names } = await theDay(deps.desk.db, deps.desk.now ?? new Date());
   if (!day) return { lessons: 0, read: false };
   const known = (await lessonsDoor(deps.desk.db, { op: "list", status: ["proposed", "testing", "approved", "rejected"] })).slice(0, 60).map((row) => `- ${text(row.lesson)}`).join("\n");
   const raw = await deps.read(`ALREADY KNOWN:\n${known || "(none)"}\n\nTHE DAY:\n${day}`);
-  return { lessons: await addLessons(deps, raw.lessons, "night"), read: true };
+  return { lessons: await addLessons(deps, raw.lessons, "night", names), read: true };
 }

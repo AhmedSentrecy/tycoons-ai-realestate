@@ -282,6 +282,13 @@ export async function fromDeveloper(deps: DeskDeps, event: Json): Promise<"answe
   if (thread && !words && text((thread.back as Json | null)?.kind) !== "client") thread = undefined;
   // The brochure he was asked for usually comes by itself, not as a reply on the question.
   if (!thread && !quoted && isPdf) thread = threads.find((row) => text((row.back as Json | null)?.kind) === "client" && fileFits(argsOf(row), words, text(file?.filename)));
+  // Pictures and other files after a client's question may be the layouts: he is told once, and no reminder goes over them.
+  if (!thread && !quoted && !words && file && !/audio|sticker/i.test(text(file.mimetype))) {
+    for (const row of threads.filter((one) => text((one.back as Json | null)?.kind) === "client" && !text(one.answer))) {
+      await deps.db.from("wa_admin_threads").update({ answer: body }).eq("id", row.id).in("state", ["sent", "nudged"]);
+      await deps.send(toldAt(deps, row), `*جروب ${text(row.group_name)}* بعت ملف أو صورة بعد سؤالك عشان ${text(argsOf(row)._client) || "العميل"}. بص عليه، ممكن يكون المطلوب.`).catch(() => "");
+    }
+  }
   if (!thread && !quoted && words && threads.length && body.length <= 300 && !LISTING.test(body) && !GREETING.test(body) && !AVAILABLE.test(body)) {
     const about = threads.find((row) => deliveryProject(argsOf(row)));
     if (about) read = await hear(deps, about, body, true);

@@ -5,6 +5,7 @@
 // and nothing is ever sent to the client from here. Setting wa_owner_chat: "on"; anything else = off, as it was before.
 import { askAhmed, fill, type DeskDeps } from "./desk.ts";
 import { projectsNamed, type Project } from "./answers.ts";
+import { cairoNow, inWorkHours } from "./when.ts";
 
 type Json = Record<string, unknown>;
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim());
@@ -60,7 +61,7 @@ export const asked = (item: string) => cut(/\(سأل: ([^)]*)\)?\s*$/.exec(oneLi
 export const windowClosed = (lastInbound: string, now: Date) => !Date.parse(lastInbound) || now.getTime() - Date.parse(lastInbound) >= 24 * HOUR;
 
 /** The one message he gets. ask = the draft for a developer's group, with its number. */
-export function sayWait(wait: Wait, read: Read | null, now: Date, ask?: { group: string; body: string; n: number }): string {
+export function sayWait(wait: Wait, read: Read | null, now: Date, ask?: { group: string; body: string; n: number }, already = false): string {
   const lines = [`🔴 *${wait.name || "عميل"} مستني ردك*${read?.project || wait.project ? ` (${read?.project || wait.project})` : ""}`];
   const missing = read ? read.missing : wait.items.filter((item) => item !== HANDED).map(asked);
   if (!read && wait.items.includes(HANDED)) lines.push("سارة سابت المحادثة من غير رد، ومحتاجة حد يكمل.");
@@ -69,6 +70,7 @@ export function sayWait(wait: Wait, read: Read | null, now: Date, ask?: { group:
   if (read?.have) lines.push(`عندنا فعلاً: ${read.have}`);
   if (windowClosed(wait.lastInbound, now)) lines.push(`عدّى 24 ساعة على آخر رسالة منه، فالواتساب مش هيقبل رد عادي. كلمه تليفون${wait.phone ? `: ${wait.phone}` : ""}`);
   if (ask) lines.push("", `هسأل جروب ${ask.group}:`, `«${ask.body}»`, "", `أبعتها كده، ولا تحب تغيّر حاجة؟ (${ask.n})`);
+  else if (already) lines.push("", "وفيه سؤال للمطور عشانه من قبل كده، فمجهزتش واحد تاني.");
   else if (read?.missing.length) lines.push("", "معنديش سؤال جاهز للمطور في دي. قولي أسأل مين وأقول إيه.");
   return lines.join("\n");
 }
@@ -115,13 +117,15 @@ async function waiting(desk: DeskDeps, now: Date): Promise<Wait[]> {
     const { data: known, error } = await desk.db.from("wa_client_alerts").select("item,created_at").eq("ref", ref);
     if (error) throw new Error(error.message);
     const told = new Set(((known ?? []) as Json[]).map((row) => text(row.item)));
-    const day = now.toISOString().slice(0, 10);
+    const day = cairoNow(now).toISOString().slice(0, 10);
     const items = [...new Set(wait.items.map((item) => (item === HANDED ? `${HANDED} ${day}` : item.slice(0, 500))))].filter((item) => !told.has(item));
     if (!items.length) continue;
     const { data: chat } = await crm.from("conversations").select("contact_id,last_inbound_at,last_reply_at").eq("id", wait.conversation).maybeSingle();
     // A person or Sara answered after his last message: a hand-over is settled. A promise stays one until its task is closed.
     const left = Date.parse(text(chat?.last_reply_at)) > Date.parse(text(chat?.last_inbound_at)) ? items.filter((item) => !item.startsWith(HANDED)) : items;
     if (!left.length) continue;
+    // The first message comes at any hour. The same hand-over again waits for working hours.
+    if (left.every((item) => item.startsWith(HANDED)) && told.size && !inWorkHours(now)) continue;
     const { data: contact } = chat ? await crm.from("contacts").select("name,phone").eq("id", chat.contact_id).maybeSingle() : { data: null };
     const { data: lead } = wait.lead ? await crm.from("leads").select("name,phone,project_interest").eq("id", wait.lead).maybeSingle() : { data: null };
     out.push({ ref, items: left, conversation: wait.conversation, name: cut(lead?.name || contact?.name, 60), phone: text(lead?.phone || contact?.phone), project: cut(lead?.project_interest, 80), lastInbound: text(chat?.last_inbound_at) });
@@ -168,7 +172,14 @@ export async function tellWaits(deps: WaitDeps): Promise<number> {
       }
       if (read?.about === "not_client") continue;
       const project = find(read?.project ?? "") ?? find(wait.project), group = project ? groupOf(text(project.developer), (groups ?? []) as Json[]) : null;
-      if (read?.question && group) {
+      // One question for one client: not a second draft while the first waits for his yes or for the developer.
+      const [{ data: drafts }, { data: sent }] = await Promise.all([
+        desk.db.from("wa_review_items").select("args").eq("kind", "ask").eq("status", "open").limit(200),
+        desk.db.from("wa_admin_threads").select("back").eq("kind", "question").in("state", ["sent", "nudged"]).order("id", { ascending: false }).limit(100),
+      ]);
+      const about = (args: unknown) => text((args as Json | null)?._conversation) === wait.conversation;
+      const already = ((drafts ?? []) as Json[]).some((row) => about(((row.args as Json | null)?._back as Json | null)?.args)) || ((sent ?? []) as Json[]).some((row) => about((row.back as Json | null)?.args));
+      if (read?.question && group && !already) {
         const body = `${fill("{greeting}", {}, now)}، ${read.question}`;
         const n = await askAhmed(desk, {
           kind: "ask", tool: "desk", label: `عشان ${wait.name || "عميل"} مستني: رسالة لجروب ${group.name}: «${cut(body, 160)}»`,
@@ -176,7 +187,7 @@ export async function tellWaits(deps: WaitDeps): Promise<number> {
         });
         ask = { group: group.name, body, n };
       }
-      await desk.send(desk.boss, sayWait(wait, read, now, ask));
+      await desk.send(desk.boss, sayWait(wait, read, now, ask, already));
       told++;
     } catch (err) {
       // Not told: it is free again for the next run.

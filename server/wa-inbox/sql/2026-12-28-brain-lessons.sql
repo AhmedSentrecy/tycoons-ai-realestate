@@ -1,5 +1,5 @@
--- Migration #99 in the CRM list (MIGRATIONS.md): #98 is reserved for the other session (Ahmed, 28 Dec 2026).
--- The lessons of the two Saras (server/wa-direct/learn.ts). NOT APPLIED YET (28 Dec 2026, another session is working).
+-- Migration #99 in the CRM list (MIGRATIONS.md); #98 belongs to the other session.
+-- The lessons of the two Saras (server/wa-direct/learn.ts).
 -- One door to brain.lessons for the Edge Function only: like brain.read_whatsapp_rules, any role but service_role is refused.
 create or replace function public.brain_lessons(p jsonb) returns jsonb
 language plpgsql security definer set search_path to '' as $f$
@@ -8,7 +8,7 @@ begin
   if current_setting('role') is distinct from 'service_role' then raise insufficient_privilege; end if;
   if p->>'op' = 'list' then
     select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'channel', l.channel, 'happened', l.said, 'lesson', l.proposed_text, 'status', l.status) order by l.id desc), '[]') into v
-    from brain.lessons l where l.proposed_text is not null and l.status in (select jsonb_array_elements_text(p->'status'))
+    from brain.lessons l where l.proposed_text is not null and l.note like 'learn/%' and l.status in (select jsonb_array_elements_text(p->'status'))
       and (p->'channels' is null or l.channel in (select jsonb_array_elements_text(p->'channels')));
     return v;
   elsif p->>'op' = 'add' then
