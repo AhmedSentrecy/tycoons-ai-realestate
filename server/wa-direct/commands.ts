@@ -8,6 +8,7 @@
 import { isGeneral, isNew, looksLikeAnswer, numbersAsked, parseAnswers, projectsNamed, type Answer, type Project } from "./answers.ts";
 import { draftMeeting, fillDelivery, propose, redraft, remind, sendQuestion, undoDelivery, wantsAsk, type DeskDeps } from "./desk.ts";
 import { undoFiled, type Filed } from "./payments.ts";
+import { lessonsDoor } from "./learn.ts";
 import { checkUnderstood, PLACE_SCHEMA, PLACE_SYSTEM, placeValue, TALK_MAX, TALK_MODEL, TALK_SCHEMA, TALK_SYSTEM, talkPrompt, type Open, type Understood } from "./understand.ts";
 import { offerItem, type News } from "../wa-inbox/morning.ts";
 
@@ -290,7 +291,7 @@ async function carryOut(deps: CommandDeps, input: Said, items: Json[], answers: 
   const mcpKey = text((await deps.settings()).wa_command_mcp_key);
   // "نفذ" runs what is ready to run. A question about a project (kind name / project, no decision yet) waits for a name.
   const needsName = (row: Json) => ["name", "project"].includes(text(row.kind)) && !text((row.args as Json | null)?.decision);
-  const toRun = answers.filter((answer) => answer.do === "run" && !["ask", "meet", "missing", "remind", "fill", "filled", "filed"].includes(text(items.find((row) => Number(row.n) === answer.n)!.kind)) && !needsName(items.find((row) => Number(row.n) === answer.n)!));
+  const toRun = answers.filter((answer) => answer.do === "run" && !["ask", "meet", "missing", "remind", "fill", "filled", "filed", "lesson"].includes(text(items.find((row) => Number(row.n) === answer.n)!.kind)) && !needsName(items.find((row) => Number(row.n) === answer.n)!));
   if (toRun.length && !input.seen) await deps.sendToGroup(input.groupId, "بنفّذ دلوقتي…").catch(() => undefined);
   // Taken before a developer is spoken to, so the same answer handed over twice can never send twice.
   const take = async (row: Json) => {
@@ -305,6 +306,14 @@ async function carryOut(deps: CommandDeps, input: Said, items: Json[], answers: 
     const row = items.find((item) => Number(item.n) === answer.n)!;
     const label = text(row.label);
     try {
+      if (text(row.kind) === "lesson") {
+        const yes = answer.do === "run", id = Number((row.args as Json)._lesson);
+        const done = await lessonsDoor(db, { op: "decide", id, status: yes ? "approved" : "rejected" });
+        if (!done.length) throw new Error("lesson_missing");
+        await close(row, "done", yes ? "approved" : "rejected");
+        lines.push(yes ? `اتعتمد: ${label}` : `اتلغى: ${label}`);
+        continue;
+      }
       if (text(row.kind) === "filed") {
         // Written by itself from a developer's message (payments.ts): "رجعها" is the one thing to do with it.
         if (answer.do !== "skip") { waits = true; lines.push("ده مكتوب خلاص. لو مش مظبوط قولي أرجعه."); continue; }

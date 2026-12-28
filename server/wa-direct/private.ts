@@ -2,7 +2,9 @@
 // WhatsApp writes the reply and keeps the chat in the client's file, and the reply goes back from this number.
 // The CRM answers only a number that already got a message from Sara after a call; anyone else (a developer's
 // salesperson, an unknown number) comes back as skipped, is not stored anywhere, and gets no answer.
-// Setting wa_sara_chat: "test" = only Ahmed's own number (wa_command_owner), "on" = every client, anything else = off.
+// Setting wa_sara_chat: "test" = only the test number (wa_sara_test_number, else Ahmed's own), "on" = every client, anything
+// else = off. With wa_owner_chat = "on" what Ahmed writes here himself goes to the Admin instead (index.ts), so testing Sara
+// as a client then needs another number.
 type Json = Record<string, unknown>;
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim());
 
