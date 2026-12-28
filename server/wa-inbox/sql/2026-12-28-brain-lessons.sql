@@ -1,3 +1,4 @@
+-- Migration #99 in the CRM list (MIGRATIONS.md): #98 is reserved for the other session (Ahmed, 28 Dec 2026).
 -- The lessons of the two Saras (server/wa-direct/learn.ts). NOT APPLIED YET (28 Dec 2026, another session is working).
 -- One door to brain.lessons for the Edge Function only: like brain.read_whatsapp_rules, any role but service_role is refused.
 create or replace function public.brain_lessons(p jsonb) returns jsonb
