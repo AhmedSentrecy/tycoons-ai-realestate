@@ -113,6 +113,17 @@ export async function sentQuestions(db: DeskDeps["db"], now = new Date()): Promi
   }));
 }
 
+/** A new message he asked for: a draft with its group, shown to him. It goes out only by his yes to it (sendQuestion). */
+export async function compose(deps: DeskDeps, message: { group: string; project: string; text: string }): Promise<string> {
+  if (!on(deps)) return "الكلام مع المطورين مقفول دلوقتي.";
+  if (!message.text) return message.group ? `أكتب لجروب ${message.group} إيه؟` : "أكتب إيه، ولأنهي جروب؟";
+  if (!message.group) return `هكتب:\n«${message.text}»\n\nأبعتها لأنهي جروب؟`;
+  const { one, options, known } = await pickGroup(deps.db, message.group, "", { id: "", name: "" });
+  if (!one) return `${known ? "عندي أكتر من جروب بالاسم ده. تقصد أنهي؟" : `ملقتش جروب اسمه ${message.group} في اللي بتابعهم. اسمه إيه على الواتساب؟`}${known ? `\n${options.map((group) => `- ${groupLabel(group)}`).join("\n")}` : ""}`;
+  await askAhmed(deps, { kind: "ask", tool: "desk", label: `رسالة لجروب ${one.name}: «${cut(message.text, 160)}»`, args: { _group: one.id, _group_name: one.name, ...(message.project ? { _project: message.project } : {}), _text: message.text, _topic: "own", _back: { kind: "own", args: message.project ? { _project: message.project } : {} } } });
+  return shown(groupLabel(one), message.text);
+}
+
 /** "ده الجروب الغلط": the same words for another group, as a draft he is shown. Nothing goes out here, and what was sent stays sent. */
 export async function regroup(deps: DeskDeps, row: Json, said: string): Promise<string> {
   const args = (row.args as Json | null) ?? {}, current = { id: text(args._group), name: text(args._group_name) }, body = text(args._text);
