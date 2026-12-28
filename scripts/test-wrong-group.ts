@@ -3,7 +3,7 @@
 // Run: node --import tsx scripts/test-wrong-group.ts
 import assert from "node:assert/strict";
 import { talk, type CommandDeps } from "../server/wa-direct/commands.ts";
-import { nudge, sentQuestions, type DeskDeps } from "../server/wa-direct/desk.ts";
+import { fromDeveloper, nudge, sentQuestions, type DeskDeps } from "../server/wa-direct/desk.ts";
 import { clearSeller, groupsFor, pickGroup } from "../server/wa-direct/groups.ts";
 import { checkUnderstood } from "../server/wa-direct/understand.ts";
 
@@ -117,5 +117,30 @@ for (const value of ["", "Modon / Tai Tycoons"]) {
   assert.equal(clearSeller(new Map([["444@g.us", 9]]), rows.wa_groups), "");
   const [sent] = await sentQuestions(db);
   for (const bad of ["send_draft", "drop", "rewrite_draft"]) assert.equal(checkUnderstood(act(Number(sent.n), "x", bad), [{ n: Number(sent.n), kind: "sent", label: "" }]).answers.length, 0, bad);
+}
+// ---------- a new message, from nothing: a draft first, sent once by his yes, and the answer comes back to him ----------
+const ask = (group: string, message: string, project = "") => ({ kind: "message", sure: true, confirms_plan: false, actions: [], reply: "", group, project, message });
+{
+  const { rows, out, desk, say } = world();
+  rows.wa_admin_threads.length = 0;
+  claude(ask("Sodic / Tai Tycoons", "مساء الخير، ممكن آخر أسعار June؟", "June"));
+  await say("ابعتي لجروب سوديك اسأليهم على أسعار جون");
+  assert.ok(shownToClaude.includes("- Sodic / Tai Tycoons (developer: SODIC)") && !shownToClaude.includes("Sales Modon"), "she sees the developers' groups, never our own");
+  assert.deepEqual(out.map((one) => one.to), ["boss@c.us"], "a draft only");
+  assert.ok(out[0].body.startsWith("هبعت لجروب Sodic / Tai Tycoons:") && out[0].body.includes("آخر أسعار June"));
+  claude(act(Number(rows.wa_review_items[0].n), "", "send_draft"));
+  await say("ابعتي");
+  await say("ابعتي");
+  assert.deepEqual(out.filter((one) => one.to.endsWith("@g.us")), [{ to: "333@g.us", body: "مساء الخير، ممكن آخر أسعار June؟" }], "once");
+  assert.equal(await fromDeveloper(desk, { event: "message", payload: { from: "333@g.us", id: "false_333@g.us_X", body: "الأسعار في الملف", replyTo: { id: "id" + 2 } } }), "answer");
+  assert.ok(out.at(-1)!.to === "home@g.us" && out.at(-1)!.body.includes("الأسعار في الملف"));
+}
+for (const [group, message, want] of [["", "نص", "لأنهي جروب"], ["Sodic / Tai Tycoons", "", "أكتب لجروب"], ["MODON", "نص", "أكتر من جروب"], ["مجهول", "نص", "ملقتش جروب"]]) {
+  const { rows, out, say } = world();
+  rows.wa_admin_threads.length = 0;
+  claude(ask(group, message));
+  await say("ابعتي رسالة");
+  assert.ok(out.length === 1 && out[0].to === "boss@c.us" && out[0].body.includes(want), out[0].body);
+  assert.equal(rows.wa_review_items.length, 0, "nothing that a yes could send");
 }
 console.log("wrong group: ok");

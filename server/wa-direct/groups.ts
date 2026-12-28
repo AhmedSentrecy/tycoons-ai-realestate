@@ -47,6 +47,12 @@ export async function groupsFor(db: Db, project: string, current: { id: string; 
   return await Promise.all(rows.map(async (row) => ({ id: text(row.group_id), name: text(row.name), units: units.get(text(row.group_id)) ?? 0, who: await lastWriter(db, text(row.group_id)) })));
 }
 
+/** Every group he may name, for Claude to find "سوديك" or "حسن علام" in. Names only. */
+export async function groupList(db: Db): Promise<string> {
+  const { data } = await db.from("wa_groups").select("group_id,name,developer,track").limit(1000);
+  return developerGroups((data ?? []) as Json[]).filter((row) => text(row.name)).sort((a, b) => text(a.name).localeCompare(text(b.name))).map((row) => `- ${text(row.name).replace(/\s*\n\s*/g, " ")}${text(row.developer) ? ` (developer: ${text(row.developer)})` : ""}`).join("\n");
+}
+
 /** The group's name as Ahmed can tell it: with the last person who wrote in it. */
 export const groupLabel = (group: { name: string; who?: string }) => `${group.name}${group.who ? ` (آخر حد كتب فيه: ${group.who})` : ""}`;
 
