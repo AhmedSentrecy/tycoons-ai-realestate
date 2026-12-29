@@ -19,7 +19,7 @@
   ],
   "typicalApartment": { "projects": 219, "area": 126, "price": 10320000 },
   "listings": {
-    "source": "Aqarmap",
+    "source": "market listings",
     "readOn": "2026-12-16",
     "areas": {
       "north-coast": [58496, 1081, "area"],

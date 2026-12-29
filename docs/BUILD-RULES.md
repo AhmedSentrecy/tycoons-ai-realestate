@@ -33,8 +33,8 @@ Rules:
 
 ### Yearly market report (owner decision, 16 Dec 2026)
 `/reports/egypt-real-estate-2026` gathers market figures like a magazine report, so it may name its
-sources (Aqarmap, JLL, The Board Consulting, CAPMAS, the Central Bank) with a date and no link. Never
-blend sources into one figure, and never name another brokerage. No other page names another website.
+sources (JLL, The Board Consulting, CAPMAS, the Central Bank) with a date and no link. Never
+blend sources into one figure, and never name another brokerage or listing site (call it "market listings"). No other page names another website.
 `/reports/egypt-property-prices-2027` attributes each forecast to the person who made it, with its date.
 It never gives a forecast of our own.
 
