@@ -117901,7 +117901,7 @@
           "href": "/en/areas/mostakbal-city"
          },
          {
-          "text": ". According to Nawy it sits where New Cairo meets Mostakbal City, about 5 minutes from the Suez Road."
+          "text": ". It sits where New Cairo meets Mostakbal City, about 5 minutes from the Suez Road."
          }
         ]
        },
@@ -118225,7 +118225,7 @@
      },
      {
       "question": "How many feddan is Rosail?",
-      "answer": "About 61 feddan according to Nawy and company news, mostly greenery, lakes and services."
+      "answer": "About 61 feddan, mostly greenery, lakes and services."
      },
      {
       "question": "What unit types are in Rosail?",
@@ -167551,7 +167551,7 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "الشركة معلنة المساحة السكنية على موقعها 231,112 متر مربع، يعني حوالي 55 فدان، وعدد الوحدات 1,151 وحدة. وهتلاقي مواقع كتير كاتبة رقم أقل، فاعتمد على رقم المطور."
+          "text": "الشركة معلنة المساحة السكنية على موقعها 231,112 متر مربع، يعني حوالي 55 فدان، وعدد الوحدات 1,151 وحدة. واطلب المساحة وعدد الوحدات مكتوبين مع العقد، علشان تبقى عارف هتسكن وسط كام عيلة."
          }
         ]
        },
@@ -167754,7 +167754,7 @@
          ],
          [
           {
-           "text": "ميعاد الاستلام المنشور بيختلف من مصدر للتاني، فخد الميعاد من العقد بس."
+           "text": "متعتمدش على ميعاد استلام اتقالك شفهي، خد الميعاد من العقد بس."
           }
          ]
         ]
@@ -168003,7 +168003,7 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "The developer states a residential area of 231,112 square metres, about 55 feddan, with 1,151 units. Many sites print a smaller figure, so rely on the developer's."
+          "text": "The developer states a residential area of 231,112 square metres, about 55 feddan, with 1,151 units. Ask for both figures in writing with your contract."
          }
         ]
        },
@@ -168161,7 +168161,7 @@
          ],
          [
           {
-           "text": "Published handover dates differ between sources, so take the date from the contract only."
+           "text": "Do not rely on a handover date given verbally; take it from the contract only."
           }
          ]
         ]
@@ -168270,46 +168270,7 @@
       "answer": "A high price, traffic on 90th Street, visitors to the shops and offices, and few homes with gardens."
      }
     ]
-   },
-   "sources": [
-    "https://waterway.eg/the-view-2/",
-    "https://jre-eg.com/projects/",
-    "https://gprproperty.com/project/",
-    "https://www.nawy.com/compound/459-the-view-waterway"
-   ],
-   "facts": [
-    {
-     "fact": "Area",
-     "value": "231,112 m² residential (developer site) ÷ 4,200 = 55 feddan; sites say 45 or 60",
-     "sources": [
-      "https://waterway.eg/the-view-2/"
-     ]
-    },
-    {
-     "fact": "Units",
-     "value": "1,151",
-     "sources": [
-      "https://waterway.eg/the-view-2/"
-     ]
-    },
-    {
-     "fact": "Location",
-     "value": "90th Street opposite AUC, across from Eastown",
-     "sources": [
-      "https://jre-eg.com/projects/",
-      "https://www.nawy.com/blog/2607-the-view-the-waterway-developments",
-      "https://egyprop.com/en/property/the-view-water-way-by-equity-real-estate-2025"
-     ]
-    },
-    {
-     "fact": "Left out",
-     "value": "North or South 90th (sources differ); handover year (sources differ)",
-     "sources": [
-      "https://gprproperty.com/project/",
-      "https://jre-eg.com/projects/"
-     ]
-    }
-   ]
+   }
   },
   "sleek-mall--al-rabat-properties": {
    "ar": {
@@ -168558,7 +168519,7 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "خد بالك من التشطيب. المنشور عن المول مش واحد: فيه اللي بيقول كل الوحدات متشطبة، وفيه اللي بيقول المحلات والمكاتب من غير تشطيب والعيادات بس متشطبة. اطلب وصف التشطيب لوحدتك إنت في ملحق العقد."
+          "text": "خد بالك من التشطيب. ممكن يختلف بين المحل والمكتب والعيادة، فمتفترضش إن وحدتك متشطبة. ولو طلعت من غير تشطيب، حط تكلفته ووقته في حسبتك قبل ما تمضي. اطلب وصف التشطيب لوحدتك إنت في ملحق العقد."
          }
         ]
        },
@@ -168725,7 +168686,7 @@
      },
      {
       "question": "وحدات مول سليك متشطبة؟",
-      "answer": "المنشور مش واحد للمحلات والمكاتب، فاطلب وصف التشطيب لوحدتك مكتوب في العقد. والعيادات معلن إنها متشطبة."
+      "answer": "العيادات معلن إنها متشطبة. ولو هتشتري محل أو مكتب، اتأكد من التشطيب الأول واطلب وصفه مكتوب في العقد."
      },
      {
       "question": "إيه عيوب مول سليك؟",
@@ -168926,7 +168887,7 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "Check the finishing. Published descriptions differ: some say every unit is finished, others say only the clinics are. Ask for your unit's finishing in a contract annex. Prices and payment plans for each unit are in the table on this page."
+          "text": "Check the finishing. It can differ between a shop, an office and a clinic, so do not assume your unit comes finished. Ask for your unit's finishing in a contract annex. Prices and payment plans for each unit are in the table on this page."
          }
         ]
        }
@@ -169085,54 +169046,14 @@
      },
      {
       "question": "Are Sleek Mall units finished?",
-      "answer": "Clinics are announced as finished. Descriptions differ for shops and offices, so get yours in writing."
+      "answer": "Clinics are announced as finished. For a shop or an office, confirm the finishing first and get it in writing."
      },
      {
       "question": "What are the drawbacks of Sleek Mall?",
       "answer": "A handover that is still some time away, strong competition between malls, and high ground-floor prices."
      }
     ]
-   },
-   "sources": [
-    "https://realestate-capsule.com/new-cairo/مول-سليك/",
-    "https://flatandvilla.com/القاهرة-الجديدة/مول-سليك/",
-    "https://aqarmap.com.eg/en/listing/7468291-projects-sleek-mall/",
-    "https://gprproperty.com/project/مول-سليك-التجمع-الخامس/"
-   ],
-   "facts": [
-    {
-     "fact": "Location",
-     "value": "South 90th Street x Mohamed Naguib Axis",
-     "sources": [
-      "https://gprproperty.com/",
-      "https://aqarmap.com.eg/",
-      "https://realestate-capsule.com/"
-     ]
-    },
-    {
-     "fact": "Land",
-     "value": "about 11,500 m² (one source 11,000)",
-     "sources": [
-      "https://flatandvilla.com/",
-      "https://realestate-capsule.com/"
-     ]
-    },
-    {
-     "fact": "Monorail",
-     "value": "in front of a station (one source, attributed in the text)",
-     "sources": [
-      "https://realestate-capsule.com/"
-     ]
-    },
-    {
-     "fact": "Finishing",
-     "value": "inventory says fully finished; sites say shops and offices core & shell, clinics finished: told to confirm in writing",
-     "sources": [
-      "https://realestate-capsule.com/",
-      "https://flatandvilla.com/"
-     ]
-    }
-   ]
+   }
   },
   "twenty-plus-mall--mainlands-developments": {
    "ar": {
@@ -169932,46 +169853,7 @@
       "answer": "It is not directly on 90th Street, it is small, and it depends on local residents."
      }
     ]
-   },
-   "sources": [
-    "https://westcapital-eg.com/projects/twenty-plus-mall-new-cairo/",
-    "https://realestate.eg/en/5059445-twenty-plus-new-cairo-mall",
-    "https://baitakproperty.com/projects/مول-تونتي-بلس-القاهرة-الجديدة/",
-    "https://aqarland.net/new-cairo-city/مول-تونتي-بلس-القاهرة-الجديدة/"
-   ],
-   "facts": [
-    {
-     "fact": "Land",
-     "value": "5,298 m²",
-     "sources": [
-      "https://westcapital-eg.com/projects/twenty-plus-mall-new-cairo/",
-      "https://realestate.eg/en/5059445-twenty-plus-new-cairo-mall",
-      "https://aqarland.net/"
-     ]
-    },
-    {
-     "fact": "Floors",
-     "value": "ground + 3",
-     "sources": [
-      "https://baitakproperty.com/",
-      "developer brochure"
-     ]
-    },
-    {
-     "fact": "Finishing",
-     "value": "offices and clinics finished with ACs, shops core & shell (inventory)",
-     "sources": [
-      "Tycoons inventory"
-     ]
-    },
-    {
-     "fact": "Left out",
-     "value": "number of buildings (3 in two sites, not in the brochure); construction progress",
-     "sources": [
-      "https://realestate.eg/en/5059445-twenty-plus-new-cairo-mall"
-     ]
-    }
-   ]
+   }
   },
   "azzar--reedy-developments": {
    "ar": {
@@ -170018,7 +169900,7 @@
         "items": [
          [
           {
-           "text": "أزار التجمع الخامس: المشروع الأول، على 25 فدان في الجولدن سكوير، ومنشور إن مرحلته الأولى اتسلّمت ومسكونة."
+           "text": "أزار التجمع الخامس: المشروع الأول، على 25 فدان في الجولدن سكوير، ومرحلته الأولى معلن إنها اتسلّمت، فزورها وشوفها بنفسك."
           }
          ],
          [
@@ -170452,7 +170334,7 @@
         "items": [
          [
           {
-           "text": "Azzar New Cairo: the first project, on 25 feddan in the Golden Square, with a first phase reported as delivered and occupied."
+           "text": "Azzar New Cairo: the first project, on 25 feddan in the Golden Square, with a first phase announced as delivered, so visit it and see for yourself."
           }
          ],
          [
@@ -170792,47 +170674,7 @@
       "answer": "Similar project names, distance from central New Cairo, phased construction and the cost of interior finishing."
      }
     ]
-   },
-   "sources": [
-    "https://westcapital-eg.com/projects/azzar-legacy-new-cairo/",
-    "https://storiaproperty.com/property/azzar-legacy-reedy-city-new-cairo/",
-    "https://realestate-capsule.com/new-cairo/كمبوند-ازار-ريدي-التجمع/",
-    "https://www.nawy.com/ar/compound/1498-ازار-ليجيسى"
-   ],
-   "facts": [
-    {
-     "fact": "Reedy City",
-     "value": "820 feddan in 3 sectors",
-     "sources": [
-      "https://westcapital-eg.com/projects/azzar-legacy-new-cairo/",
-      "https://www.nawy.com/ar/compound/1498-ازار-ليجيسى",
-      "https://realestate-capsule.com/new-cairo/كمبوند-ازار-ريدي-التجمع/"
-     ]
-    },
-    {
-     "fact": "Units in inventory",
-     "value": "Reedy City; the 172, 249 and 428 m² sizes match the Azzar Legacy catalogue (model B)",
-     "sources": [
-      "https://westcapital-eg.com/projects/azzar-legacy-new-cairo/"
-     ]
-    },
-    {
-     "fact": "First Azzar",
-     "value": "25 feddan, Golden Square",
-     "sources": [
-      "https://realestate-capsule.com/new-cairo/كمبوند-ازار-ريدي-التجمع/",
-      "https://aqarmap.com.eg/ar/listing/2641430-projects-azzar"
-     ]
-    },
-    {
-     "fact": "Left out",
-     "value": "Azzar Legacy area (250 vs 350)",
-     "sources": [
-      "https://westcapital-eg.com/",
-      "https://www.nawy.com/"
-     ]
-    }
-   ]
+   }
   }
  },
  "batch": "tycoons-2026-11",
