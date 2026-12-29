@@ -60,7 +60,7 @@ for (const [name, html, url] of [
   check(links.every((link) => link.startsWith("https://tycoons-inv.com") || link.startsWith("https://wa.me/")), `${name}: no outside link`);
 }
 const text = visible(m.renderMarketReport("ar"));
-check(text.includes("81,500") && text.includes("66,422") && /عقارماب/.test(text) && /JLL/.test(text), "report shows the market figure, our figure and the sources");
+check(text.includes("81,500") && text.includes("66,422") && /إعلانات السوق/.test(text) && !/عقار ?ماب|Aqarmap/i.test(m.renderMarketReport("ar") + m.renderMarketReport("en")) && /JLL/.test(text), "report shows the market figure, our figure and the sources");
 check(text.includes("السعر اللي في النص بعد ترتيب الأسعار، مش المتوسط الحسابي") && !/وسيط/.test(text), "our «متوسط» says how it is calculated");
 check(d.areas.every((row) => d.listings.areas[row[0]]?.[0] > 0), "every area has a market figure");
 check(!/Varnda|KW Egypt|Keller|كولدويل|Nawy/i.test(text + visible(m.renderMarketReport("en"))), "no other brokerage is named");
