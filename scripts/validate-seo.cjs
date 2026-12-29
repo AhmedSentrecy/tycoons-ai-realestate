@@ -194,6 +194,10 @@ assert.match(area, /<h2[^>]*>خريطة المستقبل سيتي بالمشار
 // before the written guide, and the guide is tables and cards, not running text.
 assert.match(area, /<td class="plot">16<\/td><th scope="row"><a href="\/projects\/mountain-view-aliva--mountain-view">ماونتن فيو أليفا<\/a>/, "Mostakbal City map key must list the numbered plots and link the projects we list");
 assert.equal((area.match(/<td class="plot">/g) || []).length, 24, "Mostakbal City map key must list all 24 plots");
+// The downloadable map key (Dec 2026): linked, present in public/, and built from today's plots.
+assert.match(area, /href="\/reports\/mostakbal-city-map-2026-ar\.pdf" download/, "Mostakbal City must offer the map key PDF");
+for (const lang of ["ar", "en"]) assert.ok(require("node:fs").existsSync(require("node:path").join(__dirname, "..", "public", "reports", `mostakbal-city-map-2026-${lang}.pdf`)), `map key PDF (${lang}) is in public/`);
+assert.equal(require("../content/mostakbal-map-pdf.json").plots, require("./build-mostakbal-map-pdf.cjs").stamp(), "the plots changed: run node scripts/build-mostakbal-map-pdf.cjs");
 assert.ok(area.indexOf('id="map"') < area.indexOf('id="projects"') && area.indexOf('id="projects"') < area.indexOf("مستقبل سيتي في سطور</h2>"), "map, then projects, then the written guide");
 for (const [, text] of area.matchAll(/<p(?:\s[^>]*)?>([\s\S]*?)<\/p>/g)) assert.ok(text.replace(/<[^>]+>/g, "").split(/\s+/).length <= 70, `no long paragraphs on the Mostakbal City page: ${text.slice(0, 60)}`);
 assert.doesNotMatch(area, /أكر(?![\u0600-\u06FF])/, "land area in feddan only");

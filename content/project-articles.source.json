@@ -117901,7 +117901,7 @@
           "href": "/en/areas/mostakbal-city"
          },
          {
-          "text": ". According to Nawy it sits where New Cairo meets Mostakbal City, about 5 minutes from the Suez Road."
+          "text": ". It sits where New Cairo meets Mostakbal City, about 5 minutes from the Suez Road."
          }
         ]
        },
@@ -118225,7 +118225,7 @@
      },
      {
       "question": "How many feddan is Rosail?",
-      "answer": "About 61 feddan according to Nawy and company news, mostly greenery, lakes and services."
+      "answer": "About 61 feddan, mostly greenery, lakes and services."
      },
      {
       "question": "What unit types are in Rosail?",
@@ -167403,6 +167403,3278 @@
      ]
     }
    ]
+  },
+  "the-view-waterway--the-waterway-developments": {
+   "ar": {
+    "h1": "كمبوند ذا فيو واتر واي التجمع الخامس من ذا ووتر واي — The View Waterway",
+    "seo_title": "كمبوند ذا فيو واتر واي التجمع الخامس 2026 | The View",
+    "seo_description": "كمبوند ذا فيو واتر واي التجمع الخامس على شارع التسعين قدام الجامعة الأمريكية، شقق وبنتهاوس متشطبة. اعرف الموقع والمساحة والأسعار والعيوب قبل الحجز.",
+    "article_sections": [
+     {
+      "key": "overview",
+      "heading": "",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "كمبوند ذا فيو واتر واي التجمع الخامس (The View Waterway) من شركة ذا ووتر واي للتطوير، على شارع التسعين قدام الجامعة الأمريكية. فيه شقق وبنتهاوس متشطبة، ومعاهم مكاتب ومنطقة تجارية، وأسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه. باختصار: مناسب لو عايز شقة متشطبة في قلب التجمع وحواليك كل حاجة، ومش أحسن اختيار لو ميزانيتك محدودة أو بتدوّر على بيت بجنينة."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "اللي بيدوّر على «ذا فيو واتر واي» أو «واتر واي ذا فيو» أو «ووتر واي فيو» أو «The View New Cairo» بيقصد المشروع ده. ومش هو «ذا ووتر واي» الأقدم في المستثمرين الشمالية، ولا ليه علاقة بمشروع اسمه ذا فيو في الغردقة."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "تعالى أقولك الفرق بينهم، والحاجات اللي لازم تسأل عنها قبل ما تدفع."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "location",
+      "heading": "موقع كمبوند ذا فيو واتر واي وإزاي توصله",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المشروع في "
+         },
+         {
+          "text": "التجمع الخامس بالقاهرة الجديدة",
+          "href": "/ar/areas/new-cairo"
+         },
+         {
+          "text": "، على شارع التسعين قدام الجامعة الأمريكية، وقريب من إيست تاون."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "لما الكمبوند يبقى على التسعين مباشرة، ده بينعكس على يومك. الجامعة والمدارس والمولات والبنوك على دقايق، ومش محتاج تخرج من التجمع علشان أي حاجة."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "بس نفس الميزة ليها تمن. التسعين بيزحم الصبح وبعد الضهر، والوحدات اللي على الواجهة هتسمع الشارع. زور المكان يوم دراسة الساعة تمانية الصبح، وافتح الشباك واسمع بنفسك."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ولو شغلك في مدينة نصر أو مصر الجديدة، جرّب طريق الدائري الأوسطي ومحور محمد نجيب في مواعيدك، مش في مواعيد البروشور."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "developer",
+      "heading": "المطور: ذا ووتر واي للتطوير",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المطور هو "
+         },
+         {
+          "text": "ذا ووتر واي للتطوير",
+          "href": "/ar/developers/the-waterway-developments"
+         },
+         {
+          "text": "، واسمها بيتكتب كمان «واتر واي» و«إيكويتي». أشهر حاجة ليها هي ذا ووتر واي نفسه، المشروع اللي فيه الكافيهات والمطاعم المعروفة في القاهرة الجديدة."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ومن مشاريعها المتاحة عندنا "
+         },
+         {
+          "text": "ذا ووتر واي القاهرة الجديدة",
+          "href": "/projects/the-waterway-new-cairo--the-waterway-developments"
+         },
+         {
+          "text": "، و"
+         },
+         {
+          "text": "دبليو سيجنتشر",
+          "href": "/projects/w-signature--the-waterway-developments"
+         },
+         {
+          "text": "، و"
+         },
+         {
+          "text": "تراينجل",
+          "href": "/projects/triangle--the-waterway-developments"
+         },
+         {
+          "text": "."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "دي ميزة عملية ليك. مش محتاج تتخيل مستوى الشركة، روح ووتر واي القديم واقعد فيه، وبص على النضافة والصيانة وحركة الجراج. ده أقرب صورة للي هتعيش فيه."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "masterplan",
+      "heading": "المخطط العام والمساحة",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "الشركة معلنة المساحة السكنية على موقعها 231,112 متر مربع، يعني حوالي 55 فدان، وعدد الوحدات 1,151 وحدة. واطلب المساحة وعدد الوحدات مكتوبين مع العقد، علشان تبقى عارف هتسكن وسط كام عيلة."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المشروع مش سكن بس. فيه جزء إداري وجزء تجاري على الشارع، والعمارات السكنية جوه حوالين الجناين والمية."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "لما السكن والمكاتب والمحلات يبقوا في مشروع واحد، ده بينعكس على حاجتين: الخدمات تحت بيتك، وزوار أكتر حواليك. فاسأل بوابة السكان منفصلة عن بوابة المحلات ولا لأ، والجراج بتاعك مين بيدخله."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "amenities",
+      "heading": "الخدمات والمرافق في ذا فيو واتر واي",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "الخدمات المعلنة:"
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "كلوب هاوس وجيم وحمامات سباحة."
+          }
+         ],
+         [
+          {
+           "text": "جناين ومسطحات مية وممشى."
+          }
+         ],
+         [
+          {
+           "text": "منطقة تجارية ومطاعم وكافيهات."
+          }
+         ],
+         [
+          {
+           "text": "جراج تحت الأرض."
+          }
+         ],
+         [
+          {
+           "text": "أمن وكاميرات وبوابات."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "في المشاريع المتشطبة، مصاريف الصيانة أهم من القايمة نفسها. اسأل الوديعة كام، وهتتزود إمتى، وبتغطي إيه بالتحديد."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "units",
+      "heading": "أنواع الوحدات في ذا فيو واتر واي",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المتاح عندنا شقق غرفتين وتلاتة وبنتهاوس، وكلها متشطبة، ومعاهم مكاتب إدارية."
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "عيلة صغيرة: شقة غرفتين هنا مساحتها كبيرة، وقريبة من مساحة تلات غرف في مشاريع تانية."
+          }
+         ],
+         [
+          {
+           "text": "عيلة أكبر: التلات غرف، واسأل على الدور والإطلالة قبل السعر."
+          }
+         ],
+         [
+          {
+           "text": "بتحب القعدة برة: البنتهاوس، بس اسأل التراس محسوب في المساحة ولا لأ."
+          }
+         ],
+         [
+          {
+           "text": "شركة: المكاتب الإدارية جوه نفس المشروع."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المشروع ده شقق في الأساس. لو نفسك في باب لوحدك وجنينة كبيرة، دوّر على تاون هاوس في مشروع تاني، ومتدفعش فرق الموقع في حاجة مش اللي إنت عايزها."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "وجدول الوحدات في الصفحة فيه السعر والمساحة والمقدم والتقسيط لكل وحدة، والاستلام لو معلن."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "compare",
+      "heading": "ذا فيو ولا ذا ووتر واي؟ الفرق بين المشروعين",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "الاسمين من نفس الشركة وناس كتير بتلخبط بينهم:"
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "ذا ووتر واي القاهرة الجديدة: الأقدم، في منطقة المستثمرين الشمالية، ومعروف بالمنطقة التجارية."
+          }
+         ],
+         [
+          {
+           "text": "ذا فيو: الأحدث، على التسعين قدام الجامعة الأمريكية، وأغلبه شقق متشطبة."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "قبل ما تحجز، اتأكد إن اسم المشروع في الاستمارة هو «The View»، ومعاه رقم العمارة والدور."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ولو بتقارن على السكن مش على الاسم: القديم فيه حياة شغالة من سنين وتقدر تشوف وحدتك على الطبيعة. والجديد أقرب للجامعة وتشطيبه أحدث، بس بعض وحداته لسه بتستنى الاستلام. اللي محتاج يسكن قريب يبدأ بالوحدات الجاهزة، واللي عنده وقت يقارن على سعر المتر."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "drawbacks",
+      "heading": "عيوب ذا فيو واتر واي: نقط لازم تعرفها قبل الشراء",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "سعره من الأعلى في التجمع، لأنك بتدفع في الموقع والتشطيب مع بعض."
+          }
+         ],
+         [
+          {
+           "text": "التسعين زحمة، والوحدات اللي على الواجهة أكتر عرضة للدوشة."
+          }
+         ],
+         [
+          {
+           "text": "المحلات والمكاتب معناها زوار وعربيات من برة."
+          }
+         ],
+         [
+          {
+           "text": "اختيارات الفيلات والجناين الخاصة محدودة."
+          }
+         ],
+         [
+          {
+           "text": "متعتمدش على ميعاد استلام اتقالك شفهي، خد الميعاد من العقد بس."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "واحسبها على أسوأ الظروف: لو هتأجر الشقة علشان تغطي القسط، والإيجار طلع أقل من توقعك، هتكمّل منين؟"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "audience",
+      "heading": "ذا فيو واتر واي مناسب لمين؟",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "شغلك أو جامعة ولادك على التسعين؟ مناسب جدًا."
+          }
+         ],
+         [
+          {
+           "text": "عايز تستلم متشطب ومتتعبش في مقاولين؟ مناسب."
+          }
+         ],
+         [
+          {
+           "text": "بتشتري للإيجار؟ قرب الجامعة بيساعد، بس سعر الشراء العالي بيقلل العائد."
+          }
+         ],
+         [
+          {
+           "text": "ميزانيتك محدودة؟ شوف مشاريع تانية في التجمع أو مستقبل سيتي بسعر متر أقل."
+          }
+         ],
+         [
+          {
+           "text": "بتحب الهدوء التام؟ اختار وحدة جوه بعيدة عن الشارع، أو مشروع مش على محور رئيسي."
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "before_booking",
+      "heading": "قبل ما تحجز في ذا فيو",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "اطلب رقم العمارة والدور، وشوف الوحدة بتبص على إيه."
+          }
+         ],
+         [
+          {
+           "text": "اسأل التشطيب شامل إيه بالورقة: تكييف ومطبخ ودواليب ولا لأ."
+          }
+         ],
+         [
+          {
+           "text": "خلّي ميعاد الاستلام وتعويض التأخير مكتوبين."
+          }
+         ],
+         [
+          {
+           "text": "اعرف وديعة الصيانة ومكان الجراج كام."
+          }
+         ],
+         [
+          {
+           "text": "قارن سعر المتر بشقة متشطبة تانية على التسعين، مش بشقة من غير تشطيب."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ولو محتار، ابعتلنا ميزانيتك ونقارنلك ذا فيو بمشروعين حواليه، ونقولك لو فيه أنسب ليك."
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "faq": [
+     {
+      "question": "كمبوند ذا فيو واتر واي فين؟",
+      "answer": "على شارع التسعين في التجمع الخامس، قدام الجامعة الأمريكية وقريب من إيست تاون."
+     },
+     {
+      "question": "أسعار ذا فيو واتر واي 2026 بتبدأ من كام؟",
+      "answer": "أسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه، وسعر كل وحدة ومقدمها وتقسيطها في الجدول."
+     },
+     {
+      "question": "إيه الفرق بين ذا فيو وذا ووتر واي؟",
+      "answer": "الاتنين من نفس الشركة. ذا ووتر واي هو الأقدم في المستثمرين الشمالية، وذا فيو هو الأحدث على التسعين قدام الجامعة الأمريكية."
+     },
+     {
+      "question": "مساحة ذا فيو واتر واي كام فدان؟",
+      "answer": "الشركة معلنة 231,112 متر مربع للمساحة السكنية، يعني حوالي 55 فدان، وفيها 1,151 وحدة."
+     },
+     {
+      "question": "شقق ذا فيو واتر واي متشطبة؟",
+      "answer": "أيوه، الشقق والبنتهاوس المتاحة عندنا متشطبة. اسأل التكييف والمطبخ داخلين ولا لأ."
+     },
+     {
+      "question": "إيه عيوب ومشاكل ذا فيو واتر واي؟",
+      "answer": "السعر العالي، وزحمة التسعين، وحركة زوار المحلات والمكاتب، وقلة الوحدات اللي بجنينة."
+     },
+     {
+      "question": "مين صاحب مشروع ذا فيو؟",
+      "answer": "شركة ذا ووتر واي للتطوير، صاحبة مشروع ذا ووتر واي المعروف في القاهرة الجديدة."
+     }
+    ]
+   },
+   "en": {
+    "h1": "The View Waterway New Cairo by The Waterway Developments — Location, Units and Drawbacks",
+    "seo_title": "The View Waterway New Cairo 2026 | Prices & Apartments",
+    "seo_description": "The View Waterway is a finished-apartment compound on 90th Street opposite AUC by The Waterway Developments. Location, size, unit types and drawbacks.",
+    "article_sections": [
+     {
+      "key": "overview",
+      "heading": "",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The View Waterway is a compound by The Waterway Developments on 90th Street in New Cairo, opposite the American University. It has finished apartments and penthouses alongside offices and retail, and prices of the units we have available start from EGP {{min_price}}. In short: it suits you if you want a finished apartment in the middle of New Cairo with everything close by, and it is not the best choice on a tight budget or if you want a house with a garden."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "If you searched for \"The View New Cairo\", \"Waterway View\" or \"The View by Waterway\", this is the project. It is not the older Waterway in the North Investors area."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "location",
+      "heading": "Where is The View Waterway and how to get there",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The compound is in "
+         },
+         {
+          "text": "New Cairo",
+          "href": "/en/areas/new-cairo"
+         },
+         {
+          "text": ", on 90th Street, opposite the American University and close to Eastown."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Being on 90th Street puts schools, malls, banks and the university minutes away. It also means rush-hour traffic and street noise for the front units. Visit on a school day at eight in the morning, open a window and listen."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "If you work in Heliopolis or Nasr City, try the Middle Ring Road and Mohamed Naguib Axis at your own commuting hours."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "developer",
+      "heading": "The developer: The Waterway Developments",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The project is by "
+         },
+         {
+          "text": "The Waterway Developments",
+          "href": "/en/developers/the-waterway-developments"
+         },
+         {
+          "text": ", best known for The Waterway itself and its restaurants and cafes. We also list "
+         },
+         {
+          "text": "The Waterway New Cairo",
+          "href": "/en/projects/the-waterway-new-cairo--the-waterway-developments"
+         },
+         {
+          "text": ", "
+         },
+         {
+          "text": "W Signature",
+          "href": "/en/projects/w-signature--the-waterway-developments"
+         },
+         {
+          "text": " and "
+         },
+         {
+          "text": "Triangle",
+          "href": "/en/projects/triangle--the-waterway-developments"
+         },
+         {
+          "text": "."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "That gives you something practical: go and spend an hour in the older project. Look at the cleaning, the maintenance and the parking. It is the closest preview of what you would live in."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "masterplan",
+      "heading": "Master plan and size",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The developer states a residential area of 231,112 square metres, about 55 feddan, with 1,151 units. Ask for both figures in writing with your contract."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "It is a mixed-use project: offices and shops face the street, and the apartment buildings sit inside around gardens and water. Services are downstairs, but so are visitors. Ask whether residents have a separate gate and who can enter your garage."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "amenities",
+      "heading": "Facilities and amenities",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Clubhouse, gym and swimming pools."
+          }
+         ],
+         [
+          {
+           "text": "Gardens, water features and walking paths."
+          }
+         ],
+         [
+          {
+           "text": "Retail area with restaurants and cafes."
+          }
+         ],
+         [
+          {
+           "text": "Underground parking."
+          }
+         ],
+         [
+          {
+           "text": "Security, cameras and gates."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "In a finished project the running cost matters as much as the list. Ask how much the maintenance deposit is, when it can rise, and what it covers."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "units",
+      "heading": "Unit types in The View",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "We currently list two and three-bedroom apartments and penthouses, all finished, plus administrative offices."
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "A small family: the two-bedroom apartments here are large, close to three-bedroom sizes elsewhere."
+          }
+         ],
+         [
+          {
+           "text": "A bigger family: three bedrooms, and ask about floor and view before price."
+          }
+         ],
+         [
+          {
+           "text": "If you like outdoor space: a penthouse, but check whether the terrace is counted in the area."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "This is mainly an apartment project. If you want your own door and a garden, look at townhouses elsewhere instead of paying the location premium for something you do not want."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "compare",
+      "heading": "The View or The Waterway: what is the difference?",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "The Waterway New Cairo: the older project, in the North Investors area, known for its retail strip."
+          }
+         ],
+         [
+          {
+           "text": "The View: the newer one, on 90th Street opposite AUC, mostly finished apartments."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Before you book, make sure the form says The View and gives the building and floor."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "drawbacks",
+      "heading": "Drawbacks of The View Waterway: what to know before buying",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Its price is among the highest in New Cairo, because you pay for location and finishing together."
+          }
+         ],
+         [
+          {
+           "text": "90th Street is busy, and front units are more exposed to noise."
+          }
+         ],
+         [
+          {
+           "text": "Shops and offices bring outside visitors and cars."
+          }
+         ],
+         [
+          {
+           "text": "There are few homes with private gardens."
+          }
+         ],
+         [
+          {
+           "text": "Do not rely on a handover date given verbally; take it from the contract only."
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "audience",
+      "heading": "Who is The View for?",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Work or university on 90th Street: a very good fit."
+          }
+         ],
+         [
+          {
+           "text": "You want a finished home without contractors: a good fit."
+          }
+         ],
+         [
+          {
+           "text": "Buying to let: the university helps, but a high purchase price lowers the return."
+          }
+         ],
+         [
+          {
+           "text": "Limited budget: compare lower prices per metre elsewhere in New Cairo or Mostakbal City."
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "before_booking",
+      "heading": "Before you book",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Get the building and floor number and check what the unit faces."
+          }
+         ],
+         [
+          {
+           "text": "Ask for a written finishing list: air conditioning, kitchen, wardrobes."
+          }
+         ],
+         [
+          {
+           "text": "Have the handover date and delay clause in the contract."
+          }
+         ],
+         [
+          {
+           "text": "Ask for the maintenance deposit and the parking price."
+          }
+         ],
+         [
+          {
+           "text": "Compare its price per metre with another finished apartment on 90th Street."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Send us your budget and we will compare The View with two projects nearby."
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "faq": [
+     {
+      "question": "Where is The View Waterway?",
+      "answer": "On 90th Street in the Fifth Settlement, New Cairo, opposite the American University and near Eastown."
+     },
+     {
+      "question": "How much are apartments in The View Waterway in 2026?",
+      "answer": "Units we have available start from EGP {{min_price}}. The table on this page lists each unit with its payment plan."
+     },
+     {
+      "question": "What is the difference between The View and The Waterway?",
+      "answer": "Both are by the same developer. The Waterway is the older project in the North Investors area; The View is the newer one on 90th Street."
+     },
+     {
+      "question": "How big is The View Waterway?",
+      "answer": "The developer states 231,112 square metres of residential area, about 55 feddan, with 1,151 units."
+     },
+     {
+      "question": "Are the apartments finished?",
+      "answer": "The apartments and penthouses we list are finished. Ask whether air conditioning and kitchens are included."
+     },
+     {
+      "question": "What are the drawbacks of The View Waterway?",
+      "answer": "A high price, traffic on 90th Street, visitors to the shops and offices, and few homes with gardens."
+     }
+    ]
+   }
+  },
+  "sleek-mall--al-rabat-properties": {
+   "ar": {
+    "h1": "مول سليك التجمع الخامس من الرباط العقارية — Sleek Mall",
+    "seo_title": "مول سليك التجمع الخامس 2026 | Sleek Mall New Cairo",
+    "seo_description": "مول سليك التجمع الخامس من الرباط العقارية، محلات ومكاتب وعيادات على ناصية التسعين الجنوبي ومحمد نجيب. اعرف الأسعار والعيوب قبل ما تشتري.",
+    "article_sections": [
+     {
+      "key": "overview",
+      "heading": "",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "مول سليك التجمع الخامس (Sleek Mall) مشروع من الرباط العقارية فيه محلات ومطاعم ومكاتب وعيادات، على تقاطع شارع التسعين الجنوبي مع محور محمد نجيب. وأسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه. باختصار: مناسب لدكتور أو شركة عايزين مكان على محور رئيسي وعندهم صبر لحد الاستلام، ومش أحسن اختيار لو محتاج تفتح السنة دي أو معتمد على إيجار سريع يسدد القسط."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "اللي بيدوّر على «سليك مول» أو «مول الرباط التسعين» أو «Sleek New Cairo» غالبًا بيقصد المشروع ده."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "شراء وحدة تجارية غير شراء شقة. الشقة بتسكنها لو متأجرتش، والمحل الفاضي مصاريف بس. فتعالى نحسبها بهدوء."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "location",
+      "heading": "موقع مول سليك وإزاي توصله",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المول في "
+         },
+         {
+          "text": "القاهرة الجديدة",
+          "href": "/ar/areas/new-cairo"
+         },
+         {
+          "text": "، على ناصية التسعين الجنوبي ومحور محمد نجيب، وحواليه كمبوندات ياردين وذا ريزيدنس، والجامعة الأمريكية على دقايق بالعربية. وبيانات المشروع بتقول إنه قدام محطة مونوريل."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "لما المول يبقى على ناصية بين محورين، ده بينعكس على حاجتين: العربيات شايفاه من أكتر من اتجاه، والوصول له سهل من غير ما الزبون يلف. بس المحور السريع مش زي الشارع اللي الناس بتمشي فيه. زبونك هنا جاي بالعربية، يعني الركنة هي نص القرار."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "روح التقاطع في تلات أوقات: الضهر، وبعد الشغل، ويوم الجمعة بالليل. وعدّ كام عربية بتهدّي أو بتركن، مش كام واحدة بتعدّي."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "developer",
+      "heading": "المطور: الرباط العقارية",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المطور هو "
+         },
+         {
+          "text": "الرباط العقارية",
+          "href": "/ar/developers/al-rabat-properties"
+         },
+         {
+          "text": "، وشغلها الأساسي مولات ومراكز طبية في القاهرة الجديدة والرحاب. من مشاريعها سلسلة ميديكال بارك، وسواي مول، وباي ناين، وذا يارد في الرحاب."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ده بيسهّل عليك أهم خطوة. روح مول منهم شغال من سنين وعدّ المحلات المقفولة، واسأل دكتور عنده عيادة هناك: الصيانة ماشية؟ الأسانسيرات شغالة؟ المصاريف زادت قد إيه؟ إجاباته أهم من أي عرض."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "masterplan",
+      "heading": "المخطط العام والتصميم",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المبنى على أرض مساحتها حوالي 11,500 متر مربع، وتصميمه من مكتب عبدالله إبراهيم. الدور الأرضي والأول للمحلات والمطاعم، والأدوار اللي فوق مكاتب وعيادات، وتحت الأرض دورين جراج."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "والعيادات ليها جناح طبي اسمه «نوتش». لما العيادات تتجمع في مكان واحد، ده بينعكس على المريض: بيعمل الكشف والتحليل في نفس المشوار. وده بينفع الدكتور التخصصي أكتر من عيادة لوحدها في وسط مكاتب."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "اسأل على حاجتين في المخطط: الأسانسير بتاع العيادات منفصل عن المكاتب ولا لأ، ووحدتك بعيدة قد إيه عن السلم الكهربا."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "amenities",
+      "heading": "الخدمات والمرافق في مول سليك",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "هايبر ماركت ومنطقة ترفيه عائلي ضمن الخطة."
+          }
+         ],
+         [
+          {
+           "text": "جراج تحت الأرض وركنات برة."
+          }
+         ],
+         [
+          {
+           "text": "أسانسيرات وسلالم كهربا."
+          }
+         ],
+         [
+          {
+           "text": "تكييف مركزي ونظام إطفاء."
+          }
+         ],
+         [
+          {
+           "text": "أمن وكاميرات."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "الهايبر ماركت مهم، لأنه بيجيب ناس كل يوم للمحلات اللي جنبه. اسأل العقد معاه اتمضى ولا لسه، ومين الاسم. وخلّي الإجابة مكتوبة، لأن كلمة «هيبقى فيه» مش عقد."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "numbers",
+      "heading": "إزاي تحسب وحدة تجارية قبل ما تشتريها",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "خد ورقة واكتب فيها أربع أرقام: سعر الوحدة، ووديعة الصيانة، وتكلفة التجهيز، والشهور اللي هتدفع فيها من غير دخل لحد ما حد يأجر. مجموعهم هو السعر الحقيقي."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "بعدها انزل شوف إيجار وحدة شبهها في مول شغال على التسعين دلوقتي. متاخدش الرقم من إعلان، اسأل مستأجر. واقسم إيجار السنة على السعر الحقيقي اللي كتبته فوق."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "لو النسبة اللي طلعت مش عاجباك وهي على إيجار النهارده، متشتريش على أمل إن الإيجار هيزيد. ولو إنت الدكتور أو صاحب الشركة اللي هيشغّل الوحدة بنفسه، الحسبة بتختلف: قارن القسط بالإيجار اللي بتدفعه حاليًا، وشوف هتملك مكانك بعد كام سنة. وفي الحالتين، سيب مبلغ احتياطي على جنب لأول سنة، علشان أول سنة في أي مول بتبقى هادية لحد ما الناس تتعود عليه."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "units",
+      "heading": "أنواع الوحدات في مول سليك",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المتاح عندنا محلات ومكاتب وعيادات بمساحات مختلفة:"
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "دكتور في أول عيادة ليه: العيادة الصغيرة كفاية، واسأل على دخول المية والصرف في الأوضة."
+          }
+         ],
+         [
+          {
+           "text": "مركز طبي: وحدة فيها كذا أوضة أحسن من وحدتين منفصلين."
+          }
+         ],
+         [
+          {
+           "text": "شركة صغيرة: مكتب، واحسب عدد الركنات لموظفينك."
+          }
+         ],
+         [
+          {
+           "text": "محل: الأرضي أغلى بكتير من الأول، فاسأل نفسك زبونك هيطلع سلم كهربا علشانك ولا لأ."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "خد بالك من التشطيب. ممكن يختلف بين المحل والمكتب والعيادة، فمتفترضش إن وحدتك متشطبة. ولو طلعت من غير تشطيب، حط تكلفته ووقته في حسبتك قبل ما تمضي. اطلب وصف التشطيب لوحدتك إنت في ملحق العقد."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "والأسعار والمقدم والتقسيط لكل وحدة في الجدول اللي في الصفحة."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "drawbacks",
+      "heading": "عيوب مول سليك: نقط لازم تعرفها قبل الشراء",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "الاستلام لسه قدامه وقت، يعني هتدفع أقساط من غير دخل لحد ما تستلم وتجهز وتأجر."
+          }
+         ],
+         [
+          {
+           "text": "مولات كتير بتتبني على التسعين وحواليه، والمنافسة على المستأجر عالية."
+          }
+         ],
+         [
+          {
+           "text": "محلات الدور الأرضي سعر مترها عالي، والإيجار لازم يبقى عالي علشان يغطيه."
+          }
+         ],
+         [
+          {
+           "text": "وديعة الصيانة بتتدفع فوق السعر."
+          }
+         ],
+         [
+          {
+           "text": "تشطيب المحلات والمكاتب محتاج تأكيد مكتوب."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "واحسبها على أسوأ الظروف: الوحدة فضيت سنة بعد الاستلام، هتقدر تكمّل القسط والصيانة من جيبك؟ لو لأ، خد وحدة أصغر."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "audience",
+      "heading": "مول سليك مناسب لمين؟",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "دكتور عايز يفتح في التجمع بعد كام سنة؟ مناسب."
+          }
+         ],
+         [
+          {
+           "text": "شركة بتدفع إيجار وعايزة تملك مقرها؟ مناسب، لو الميعاد ماشي مع عقد إيجارها الحالي."
+          }
+         ],
+         [
+          {
+           "text": "مستثمر أول مرة؟ ابدأ بعيادة أو مكتب صغير، مش بمحل أرضي."
+          }
+         ],
+         [
+          {
+           "text": "عايز دخل من أول يوم؟ مش مناسب. دوّر على وحدة جاهزة ومتأجرة."
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "before_booking",
+      "heading": "قبل ما تحجز في مول سليك",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "زور مول شغال للرباط وكلّم أصحاب الوحدات."
+          }
+         ],
+         [
+          {
+           "text": "اطلب مكان الوحدة على المخطط وعدد الأعمدة جواها."
+          }
+         ],
+         [
+          {
+           "text": "اسأل عن النشاط المسموح بيه في وحدتك، وهل فيه حصرية لحد تاني."
+          }
+         ],
+         [
+          {
+           "text": "اعرف مين هيدير المول ومصاريف الإدارة السنوية كام."
+          }
+         ],
+         [
+          {
+           "text": "خلّي التشطيب وميعاد الاستلام مكتوبين."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ولو عايز تقارنه بمولات تانية في التجمع زي "
+         },
+         {
+          "text": "جلير مول",
+          "href": "/projects/glare-mall--areva-developments"
+         },
+         {
+          "text": " أو "
+         },
+         {
+          "text": "فالوري مول",
+          "href": "/projects/valory-mall--menassat-developments"
+         },
+         {
+          "text": "، كلّمنا نحط الأرقام جنب بعض."
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "faq": [
+     {
+      "question": "مول سليك فين في التجمع الخامس؟",
+      "answer": "على تقاطع شارع التسعين الجنوبي مع محور محمد نجيب، وقريب من كمبوند ياردين وذا ريزيدنس."
+     },
+     {
+      "question": "أسعار مول سليك التجمع الخامس 2026 بتبدأ من كام؟",
+      "answer": "أسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه. وسعر كل محل ومكتب وعيادة في الجدول."
+     },
+     {
+      "question": "مين المطور بتاع مول سليك؟",
+      "answer": "الرباط العقارية، صاحبة ميديكال بارك وسواي مول وباي ناين."
+     },
+     {
+      "question": "مول سليك فيه عيادات؟",
+      "answer": "أيوه، فيه جناح طبي وعيادات بمساحات مختلفة، من أوضة واحدة لمركز كامل."
+     },
+     {
+      "question": "وحدات مول سليك متشطبة؟",
+      "answer": "العيادات معلن إنها متشطبة. ولو هتشتري محل أو مكتب، اتأكد من التشطيب الأول واطلب وصفه مكتوب في العقد."
+     },
+     {
+      "question": "إيه عيوب مول سليك؟",
+      "answer": "الاستلام لسه قدامه وقت، والمنافسة بين المولات على التسعين عالية، ومحلات الأرضي سعرها عالي."
+     },
+     {
+      "question": "أشتري محل ولا عيادة ولا مكتب في مول سليك؟",
+      "answer": "العيادة والمكتب الصغير أسهل في الدخول والتأجير. والمحل الأرضي محتاج ميزانية أكبر ونشاط قوي يغطي سعره."
+     }
+    ]
+   },
+   "en": {
+    "h1": "Sleek Mall New Cairo by Al Rabat Properties — Shops, Offices and Clinics",
+    "seo_title": "Sleek Mall New Cairo 2026 | Shops, Offices & Clinics",
+    "seo_description": "Sleek Mall is Al Rabat's retail, office and medical project at South 90th Street and Mohamed Naguib Axis, New Cairo. Location, units and drawbacks.",
+    "article_sections": [
+     {
+      "key": "overview",
+      "heading": "",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Sleek Mall is a commercial project by Al Rabat Properties with shops, restaurants, offices and clinics, at the junction of South 90th Street and the Mohamed Naguib Axis in New Cairo. Prices of the units we have available start from EGP {{min_price}}. In short: it suits a doctor or a company that wants a main-road address and can wait for handover, and it is not the best choice if you need to open this year or need quick rent to cover installments."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Buying a commercial unit is not like buying a flat. An empty flat is still a home; an empty shop is only a cost. So let us go through it calmly."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "location",
+      "heading": "Where is Sleek Mall and how to get there",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The mall is in "
+         },
+         {
+          "text": "New Cairo",
+          "href": "/en/areas/new-cairo"
+         },
+         {
+          "text": ", on the corner of South 90th Street and the Mohamed Naguib Axis, near the Yardin and The Residence compounds and minutes from the American University. The project's own material places it in front of a monorail station."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "A corner between two main roads means it is seen from several directions and easy to reach. But a fast road is not a walking street. Your customer arrives by car, so parking is half the decision."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Go to the junction at noon, after work and on a Friday night, and count the cars that slow down or park, not the ones that pass."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "developer",
+      "heading": "The developer: Al Rabat Properties",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Al Rabat's",
+          "href": "/en/developers/al-rabat-properties"
+         },
+         {
+          "text": " main business is malls and medical centres in New Cairo and Rehab, including the Medical Park series, Sway Mall, By 9 and The Yard."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "That makes the most important step easy. Visit one that has been open for years, count the closed shops, and ask a doctor with a clinic there about the lifts, the maintenance and how much the charges have risen."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "masterplan",
+      "heading": "Master plan and design",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The building stands on about 11,500 square metres and was designed by Abdullah + Ibrahim. The ground and first floors are for shops and food, the upper floors for offices and clinics, with two parking levels below."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Clinics are grouped in a medical wing called Notch, which helps specialists because patients can finish several visits in one trip. Ask whether the clinics have separate lifts, and how far your unit is from the escalator."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "amenities",
+      "heading": "Facilities and amenities",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "A hypermarket and family entertainment area in the plan."
+          }
+         ],
+         [
+          {
+           "text": "Underground and surface parking."
+          }
+         ],
+         [
+          {
+           "text": "Lifts and escalators."
+          }
+         ],
+         [
+          {
+           "text": "Central air conditioning and fire systems."
+          }
+         ],
+         [
+          {
+           "text": "Security and cameras."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The hypermarket matters because it brings daily visitors to nearby shops. Ask whether its contract is signed and with whom, and get the answer in writing."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "units",
+      "heading": "Unit types in Sleek Mall",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "A first clinic: a small unit is enough, but check the water and drainage points."
+          }
+         ],
+         [
+          {
+           "text": "A medical centre: one multi-room unit works better than two separate ones."
+          }
+         ],
+         [
+          {
+           "text": "A small company: an office, with enough parking for your staff."
+          }
+         ],
+         [
+          {
+           "text": "A shop: ground floor costs far more per metre than the first floor, so ask whether your customer would take an escalator for you."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Check the finishing. It can differ between a shop, an office and a clinic, so do not assume your unit comes finished. Ask for your unit's finishing in a contract annex. Prices and payment plans for each unit are in the table on this page."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "drawbacks",
+      "heading": "Drawbacks of Sleek Mall: what to know before buying",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Handover is still some time away, so you pay installments with no income until then."
+          }
+         ],
+         [
+          {
+           "text": "Many malls are being built on and around 90th Street, and tenants have choices."
+          }
+         ],
+         [
+          {
+           "text": "Ground-floor shops have a high price per metre that rent must justify."
+          }
+         ],
+         [
+          {
+           "text": "The maintenance deposit is paid on top of the price."
+          }
+         ],
+         [
+          {
+           "text": "Finishing for shops and offices needs written confirmation."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Plan for the worst case: if the unit stays empty for a year after handover, can you still pay the installment and the charges?"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "audience",
+      "heading": "Who is Sleek Mall for?",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "A doctor planning to open in New Cairo in a few years: a good fit."
+          }
+         ],
+         [
+          {
+           "text": "A company that wants to own its office: a good fit if the date suits its current lease."
+          }
+         ],
+         [
+          {
+           "text": "A first-time investor: start with a clinic or small office, not a ground-floor shop."
+          }
+         ],
+         [
+          {
+           "text": "Income from day one: not a fit. Look for a unit that is already let."
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "before_booking",
+      "heading": "Before you book",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Visit a running Al Rabat mall and talk to unit owners."
+          }
+         ],
+         [
+          {
+           "text": "See the unit on the plan, including its columns."
+          }
+         ],
+         [
+          {
+           "text": "Ask which activities are allowed and whether anyone has exclusivity."
+          }
+         ],
+         [
+          {
+           "text": "Ask who will manage the mall and the yearly charges."
+          }
+         ],
+         [
+          {
+           "text": "Get finishing and handover in writing."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "To compare it with "
+         },
+         {
+          "text": "Glare Mall",
+          "href": "/en/projects/glare-mall--areva-developments"
+         },
+         {
+          "text": " or "
+         },
+         {
+          "text": "Valory Mall",
+          "href": "/en/projects/valory-mall--menassat-developments"
+         },
+         {
+          "text": ", send us a message and we will put the numbers side by side."
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "faq": [
+     {
+      "question": "Where is Sleek Mall?",
+      "answer": "At the junction of South 90th Street and the Mohamed Naguib Axis in New Cairo."
+     },
+     {
+      "question": "How much are units in Sleek Mall in 2026?",
+      "answer": "Units we have available start from EGP {{min_price}}. The table on this page lists every shop, office and clinic."
+     },
+     {
+      "question": "Who is the developer of Sleek Mall?",
+      "answer": "Al Rabat Properties, the developer of Medical Park, Sway Mall and By 9."
+     },
+     {
+      "question": "Does Sleek Mall have clinics?",
+      "answer": "Yes, in a dedicated medical wing, from single rooms to full centres."
+     },
+     {
+      "question": "Are Sleek Mall units finished?",
+      "answer": "Clinics are announced as finished. For a shop or an office, confirm the finishing first and get it in writing."
+     },
+     {
+      "question": "What are the drawbacks of Sleek Mall?",
+      "answer": "A handover that is still some time away, strong competition between malls, and high ground-floor prices."
+     }
+    ]
+   }
+  },
+  "twenty-plus-mall--mainlands-developments": {
+   "ar": {
+    "h1": "مول تونتي بلس التجمع الخامس من مين لاندز — Twenty Plus Mall",
+    "seo_title": "مول تونتي بلس التجمع الخامس 2026 | Twenty Plus Mall",
+    "seo_description": "مول تونتي بلس التجمع الخامس من مين لاندز في الياسمين فيلات، محلات ومكاتب وعيادات قريبة من التسعين الشمالي. اعرف الأسعار والعيوب قبل الحجز.",
+    "article_sections": [
+     {
+      "key": "overview",
+      "heading": "",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "مول تونتي بلس التجمع الخامس (Twenty Plus Mall) مشروع من مين لاندز في منطقة الياسمين فيلات، على حوالي دقيقة من شارع التسعين الشمالي ومحور السادات. فيه محلات ومكاتب وعيادات، وأسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه. باختصار: مناسب لنشاط بيخدم سكان المنطقة كل يوم زي صيدلية أو عيادة أو كافيه صغير، ومش أحسن اختيار لو محتاج واجهة على شارع التسعين نفسه."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "اللي بيكتبه «توينتي بلس» أو «تونتي بلس الياسمين» أو «Twenty Plus New Cairo» بيقصد نفس المول."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "الفرق بينه وبين مولات التسعين إنه مول حي، مش مول محور. تعالى أقولك ده معناه إيه لفلوسك."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "location",
+      "heading": "موقع مول تونتي بلس وإزاي توصله",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المول في منطقة الياسمين في "
+         },
+         {
+          "text": "القاهرة الجديدة",
+          "href": "/ar/areas/new-cairo"
+         },
+         {
+          "text": "، بين التسعين الشمالي ومحور السادات، وقريب من البنفسج ونادي بتروسبورت. والرحاب وأكاديمية الشرطة على حوالي 10 دقايق."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "لما المول يبقى وسط فيلات وعمارات ساكنة، ده بينعكس على نوع الزبون. اللي هيدخلك ساكن على بعد شارعين وممكن يرجعلك كل أسبوع، مش عابر طريق. ده كويس للصيدلية والعيادة والسوبر ماركت والمغسلة، وأصعب على ماركة ملابس محتاجة زحمة."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "لف حوالين المول بالعربية بالليل وعدّ الشقق المنورة. الرقم ده بيقولك عدد الزباين الحقيقيين أحسن من أي دراسة."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "developer",
+      "heading": "المطور: مين لاندز",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المطور هو "
+         },
+         {
+          "text": "مين لاندز للتطوير",
+          "href": "/ar/developers/mainlands-developments"
+         },
+         {
+          "text": "، وشغلها مولات ومباني إدارية وطبية في القاهرة الجديدة والشروق. ومن مشاريعها عندنا "
+         },
+         {
+          "text": "أرتيا مول",
+          "href": "/projects/artea-mall--mainlands-developments"
+         },
+         {
+          "text": " في التجمع الخامس."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "اطلب من الشركة أسامي المباني اللي سلّمتها على التسعين، وزور واحد فيهم. بص على اللافتات والأسانسير والجراج، واسأل المستأجرين مين بيرد عليهم لما حاجة تعطل."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "masterplan",
+      "heading": "المخطط العام والتصميم",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المشروع على أرض مساحتها حوالي 5,300 متر مربع، وفيه دور أرضي و3 أدوار فوقه. يعني مبنى منخفض، والأدوار اللي فوق راجعة لورا وفيها تراسات مزروعة."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المبنى المنخفض ميزة للمحلات اللي فوق، لأن الزبون بيشوف الدور الأول من الشارع وبيطلعه بسهولة. وميزة للعيادات، لأن المريض مش هيستنى أسانسير لعشر أدوار."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "بس ده كمان معناه عدد وحدات أقل، يعني حركة أقل من مول كبير فيه هايبر ماركت. اعرف الأنشطة اللي اتباعت لحد دلوقتي، لأن جيرانك هما اللي هيجيبوا الزباين."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "amenities",
+      "heading": "الخدمات والمرافق في تونتي بلس",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "جراج وركنات."
+          }
+         ],
+         [
+          {
+           "text": "أسانسيرات ومولدات كهربا."
+          }
+         ],
+         [
+          {
+           "text": "نظام إطفاء وإنذار."
+          }
+         ],
+         [
+          {
+           "text": "نضافة وصيانة للواجهات والمناطق المشتركة."
+          }
+         ],
+         [
+          {
+           "text": "أمن وبوابات إلكترونية."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "اسأل عن عدد الركنات بالتحديد، وهل فيه مكان مخصص لوحدتك. في منطقة سكنية، لو الجراج صغير الزبون هيركن قدام فيلات الجيران، ودي مشكلة بتيجي على صاحب المحل."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "compare",
+      "heading": "مول حي ولا مول على شارع رئيسي؟",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "السؤال ده أهم من سؤال السعر، لأن الاتنين بيكسبوا بطريقتين مختلفتين."
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "مول الحي: زبون بيتكرر، وإعلانات أقل، وإيجار أهدى. بينفع للخدمات اليومية والعيادات."
+          }
+         ],
+         [
+          {
+           "text": "مول الشارع الرئيسي: زبون جديد كل يوم، وسعر متر أعلى، ومنافسة أكتر. بينفع للماركات والمطاعم الكبيرة."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "اعمل تجربة بسيطة قبل ما تحجز. اكتب أسامي عشر زباين حقيقيين لنشاطك، وشوف كام واحد فيهم ساكن في الياسمين والبنفسج والرحاب. لو أغلبهم من هناك، المول ده مكانك. ولو أغلبهم بييجوا من مناطق بعيدة، هيبقى أسهل عليهم يوصلولك على محور رئيسي."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ولو بتشتري علشان تأجر، فكّر بنفس الطريقة بس مكان المستأجر. مين النشاط اللي هيدفع إيجار هنا كل شهر ومش هيقفل بعد ست شهور؟ اسأل في المحلات اللي في الشارع حواليك: مين فاتح من سنين ومين غيّر اللافتة كذا مرة. الإجابة دي بتقولك أنهي وحدة تختار، وبأنهي مساحة."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "وخد بالك من حاجة تالتة: مواعيد الشغل. مول وسط سكن بيزحم بعد العصر ويوم الجمعة، وبيهدى الصبح. لو نشاطك بيعتمد على موظفين في وقت الغدا، ده مش أنسب مكان ليه، ومحتاج مول جنبه مكاتب وشركات كتير."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "units",
+      "heading": "أنواع الوحدات في مول تونتي بلس",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المتاح عندنا محلات ومطاعم صغيرة ومكاتب وعيادات. ومعظم المساحات صغيرة، وده بيخلي الدخول أسهل."
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "صيدلية أو معمل أو سوبر ماركت: دوّر على وحدة أرضي قريبة من المدخل."
+          }
+         ],
+         [
+          {
+           "text": "عيادة: المكاتب والعيادات معلن إنها متشطبة بالتكييف، وده بيوفر عليك وقت."
+          }
+         ],
+         [
+          {
+           "text": "كافيه: اسأل على المساحة الخارجية والمدخنة قبل السعر."
+          }
+         ],
+         [
+          {
+           "text": "استثمار: الوحدة الصغيرة في الدور المتكرر أرخص بكتير من الأرضي."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المحلات بتتسلم من غير تشطيب، فاحسب التجهيز. والسعر والمقدم والتقسيط والاستلام في جدول الوحدات في الصفحة، وبيختلفوا من وحدة للتانية."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "drawbacks",
+      "heading": "عيوب مول تونتي بلس: نقط لازم تعرفها قبل الشراء",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "مش على التسعين مباشرة، يعني العربيات اللي على المحور مش هتشوف محلك."
+          }
+         ],
+         [
+          {
+           "text": "حجمه صغير، ومفيش نشاط كبير معلن بيجيب زحمة لوحده."
+          }
+         ],
+         [
+          {
+           "text": "زبونه الأساسي سكان المنطقة، فالنشاط اللي محتاج زوار من برة هيتعب."
+          }
+         ],
+         [
+          {
+           "text": "المحلات من غير تشطيب."
+          }
+         ],
+         [
+          {
+           "text": "أنظمة السداد كتير ومختلفة حسب المقدم، فقارن السعر النهائي مش القسط بس."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "واحسبها على أسوأ الظروف: أول سنة بعد افتتاح أي مول بتبقى أهدى سنة. خلّي معاك مصاريفها من دلوقتي."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "audience",
+      "heading": "مول تونتي بلس مناسب لمين؟",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "دكتور أسنان أو أطفال أو نسا عايز زباين من سكان المنطقة؟ مناسب."
+          }
+         ],
+         [
+          {
+           "text": "صاحب صيدلية أو مغسلة أو بقالة؟ مناسب جدًا لو الموقع جوه المول كويس."
+          }
+         ],
+         [
+          {
+           "text": "شركة صغيرة عايزة مكتب هادي؟ مناسب."
+          }
+         ],
+         [
+          {
+           "text": "ماركة محتاجة واجهة وزحمة؟ مش مناسب، بص على مولات التسعين."
+          }
+         ],
+         [
+          {
+           "text": "عايز دخل ثابت ومضمون؟ مفيش مول يضمن ده."
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "before_booking",
+      "heading": "قبل ما تحجز في تونتي بلس",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "انزل الموقع وشوف البناء وصل لفين."
+          }
+         ],
+         [
+          {
+           "text": "اطلب قايمة بالأنشطة اللي اتباعت، واسأل على الحصرية."
+          }
+         ],
+         [
+          {
+           "text": "اعرف مساحة وحدتك الصافية من غير المحمّل عليها."
+          }
+         ],
+         [
+          {
+           "text": "اسأل مين هيدير المول بعد الاستلام ومصاريف الصيانة كام."
+          }
+         ],
+         [
+          {
+           "text": "قارن سعر المتر في الأرضي والدور الأول، واسأل نفسك الفرق يستاهل ولا لأ."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ولو محتار بينه وبين مول على محور رئيسي، ابعتلنا نشاطك ونقولك أنهي أنسب ليه."
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "faq": [
+     {
+      "question": "مول تونتي بلس فين بالظبط؟",
+      "answer": "في منطقة الياسمين فيلات في التجمع الخامس، على حوالي دقيقة من التسعين الشمالي ومحور السادات."
+     },
+     {
+      "question": "أسعار مول تونتي بلس 2026 بتبدأ من كام؟",
+      "answer": "أسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه. وسعر كل محل ومكتب وعيادة في الجدول."
+     },
+     {
+      "question": "مين المطور بتاع مول توينتي بلس؟",
+      "answer": "شركة مين لاندز للتطوير، صاحبة أرتيا مول في التجمع الخامس."
+     },
+     {
+      "question": "مول تونتي بلس كام دور؟",
+      "answer": "دور أرضي و3 أدوار فوقه، على أرض حوالي 5,300 متر مربع."
+     },
+     {
+      "question": "وحدات مول تونتي بلس متشطبة؟",
+      "answer": "المكاتب والعيادات معلن إنها متشطبة بالتكييف، والمحلات بتتسلم من غير تشطيب."
+     },
+     {
+      "question": "إيه عيوب مول تونتي بلس؟",
+      "answer": "مش على التسعين مباشرة، وحجمه صغير، ومعتمد على سكان المنطقة أكتر من الزوار."
+     },
+     {
+      "question": "إيه أحسن نشاط في مول تونتي بلس؟",
+      "answer": "الأنشطة اللي السكان محتاجينها كل أسبوع: صيدلية وعيادات وبقالة ومغسلة وكافيه صغير."
+     }
+    ]
+   },
+   "en": {
+    "h1": "Twenty Plus Mall New Cairo by Mainlands Developments — Shops, Offices and Clinics",
+    "seo_title": "Twenty Plus Mall New Cairo 2026 | Shops & Clinics",
+    "seo_description": "Twenty Plus Mall is Mainlands' retail, office and medical project in El Yasmeen, New Cairo, a minute from North 90th Street. Units and drawbacks.",
+    "article_sections": [
+     {
+      "key": "overview",
+      "heading": "",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Twenty Plus Mall is a project by Mainlands Developments in the El Yasmeen villas area of New Cairo, about a minute from North 90th Street and the Sadat Axis. It has shops, offices and clinics, and prices of the units we have available start from EGP {{min_price}}. In short: it suits a business that serves nearby residents every week, such as a pharmacy, a clinic or a small cafe, and it is not the best choice if you need a frontage on 90th Street itself."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The difference from the 90th Street malls is simple: this is a neighbourhood mall, not a highway mall. Here is what that means for your money."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "location",
+      "heading": "Where is Twenty Plus Mall and how to get there",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The mall is in El Yasmeen, "
+         },
+         {
+          "text": "New Cairo",
+          "href": "/en/areas/new-cairo"
+         },
+         {
+          "text": ", between North 90th Street and the Sadat Axis, near El Banafseg and Petrosport Club. Rehab and the Police Academy are about 10 minutes away."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Being surrounded by occupied villas and buildings shapes your customer. People live two streets away and can come back every week. That is good for a pharmacy, clinic, grocery or laundry, and harder for a fashion brand that needs crowds."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Drive around the mall at night and count the lit windows. That tells you more about real customers than any study."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "developer",
+      "heading": "The developer: Mainlands Developments",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The project is by "
+         },
+         {
+          "text": "Mainlands Developments",
+          "href": "/en/developers/mainlands-developments"
+         },
+         {
+          "text": ", which builds malls, offices and medical buildings in New Cairo and El Shorouk. We also list its "
+         },
+         {
+          "text": "Artea Mall",
+          "href": "/en/projects/artea-mall--mainlands-developments"
+         },
+         {
+          "text": " in the Fifth Settlement."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Ask for the names of buildings it has already handed over and visit one. Look at the signs, lifts and garage, and ask tenants who answers when something breaks."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "masterplan",
+      "heading": "Master plan and design",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The project stands on about 5,300 square metres, with a ground floor and three floors above it. Upper floors step back and have planted terraces."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "A low building helps first-floor shops, because customers can see them from the street, and helps clinics, because patients do not queue for a lift. It also means fewer units and less traffic than a large mall. Find out which activities have been sold so far, because your neighbours bring your customers."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "amenities",
+      "heading": "Facilities and amenities",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Parking."
+          }
+         ],
+         [
+          {
+           "text": "Lifts and generators."
+          }
+         ],
+         [
+          {
+           "text": "Fire alarm and firefighting systems."
+          }
+         ],
+         [
+          {
+           "text": "Cleaning and upkeep of facades and shared areas."
+          }
+         ],
+         [
+          {
+           "text": "Security and electronic gates."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Ask for the exact number of parking spaces and whether your unit has one. In a residential area, a small garage means customers park outside the neighbours' homes."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "units",
+      "heading": "Unit types in Twenty Plus Mall",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "We currently list shops, small food units, offices and clinics, mostly in small sizes."
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Pharmacy, laboratory or grocery: look for a ground-floor unit near the entrance."
+          }
+         ],
+         [
+          {
+           "text": "Clinic: offices and clinics are announced as finished with air conditioning."
+          }
+         ],
+         [
+          {
+           "text": "Cafe: ask about the outdoor area and the exhaust before the price."
+          }
+         ],
+         [
+          {
+           "text": "Investment: a small upper-floor unit costs far less than the ground floor."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Shops are handed over unfinished, so add the fit-out. Price, down payment, installments and handover are in the table on this page and differ by unit."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "drawbacks",
+      "heading": "Drawbacks of Twenty Plus Mall: what to know before buying",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "It is not directly on 90th Street, so passing cars will not see your shop."
+          }
+         ],
+         [
+          {
+           "text": "It is small, and no large anchor has been announced."
+          }
+         ],
+         [
+          {
+           "text": "It depends on local residents, which is hard for a business that needs visitors."
+          }
+         ],
+         [
+          {
+           "text": "Shops are unfinished."
+          }
+         ],
+         [
+          {
+           "text": "There are many payment plans, so compare the final price and not only the installment."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The first year of any mall is its quietest. Keep that year's costs aside from now."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "audience",
+      "heading": "Who is Twenty Plus Mall for?",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "A dentist, paediatrician or gynaecologist who wants local patients: a good fit."
+          }
+         ],
+         [
+          {
+           "text": "A pharmacy, laundry or grocery: a very good fit in the right spot."
+          }
+         ],
+         [
+          {
+           "text": "A small company that wants a quiet office: a good fit."
+          }
+         ],
+         [
+          {
+           "text": "A brand that needs frontage and crowds: look at the 90th Street malls."
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "before_booking",
+      "heading": "Before you book",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Visit the site and see how far construction has reached."
+          }
+         ],
+         [
+          {
+           "text": "Ask for the list of activities sold and any exclusivity."
+          }
+         ],
+         [
+          {
+           "text": "Find out the net area of your unit."
+          }
+         ],
+         [
+          {
+           "text": "Ask who will manage the mall and the yearly charges."
+          }
+         ],
+         [
+          {
+           "text": "Compare ground and first-floor prices per metre."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Tell us your business and we will say whether a neighbourhood mall or a main-road mall fits it better."
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "faq": [
+     {
+      "question": "Where is Twenty Plus Mall?",
+      "answer": "In the El Yasmeen villas area of New Cairo, about a minute from North 90th Street and the Sadat Axis."
+     },
+     {
+      "question": "How much are units in Twenty Plus Mall in 2026?",
+      "answer": "Units we have available start from EGP {{min_price}}. The table on this page lists each shop, office and clinic."
+     },
+     {
+      "question": "Who is the developer of Twenty Plus Mall?",
+      "answer": "Mainlands Developments, also the developer of Artea Mall."
+     },
+     {
+      "question": "How many floors does Twenty Plus Mall have?",
+      "answer": "A ground floor and three floors above it, on about 5,300 square metres."
+     },
+     {
+      "question": "Are the units finished?",
+      "answer": "Offices and clinics are announced as finished with air conditioning. Shops are handed over unfinished."
+     },
+     {
+      "question": "What are the drawbacks of Twenty Plus Mall?",
+      "answer": "It is not directly on 90th Street, it is small, and it depends on local residents."
+     }
+    ]
+   }
+  },
+  "azzar--reedy-developments": {
+   "ar": {
+    "h1": "كمبوند أزار التجمع الخامس من ريدي للتطوير — Azzar New Cairo",
+    "seo_title": "كمبوند ازار التجمع الخامس 2026 | Azzar New Cairo",
+    "seo_description": "كمبوند ازار التجمع الخامس من ريدي للتطوير: الفرق بين أزار الأول وأزار إنفينيتي وأزار ليجاسي في ريدي سيتي، والأسعار والعيوب قبل ما تحجز.",
+    "article_sections": [
+     {
+      "key": "overview",
+      "heading": "",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "كمبوند ازار التجمع الخامس (Azzar New Cairo) اسم لأكتر من مشروع فيلات من شركة ريدي للتطوير في القاهرة الجديدة. المتاح عندنا دلوقتي في ريدي سيتي، وهو المشروع المعروف باسم أزار ليجاسي: تاون هاوس وتوين هاوس وفيلات مستقلة. وأسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه. باختصار: مناسب لعيلة عايزة بيت بباب لوحدها وتقدر تستنى البناء، ومش أحسن اختيار لو عايز شقة أو عايز تبقى جنب التسعين."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "أهم حاجة في الصفحة دي إنك تعرف إنت بتشتري في أنهي أزار. فيه 3 مشاريع بنفس الاسم، وكل واحد في مكان وميعاد استلام مختلف."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "واللي بيكتب «ازاد التجمع الخامس» أو «Azzar Legacy» أو «Azzar Infinity» أو «أزار ريدي» هيلاقي الفرق تحت."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "compare",
+      "heading": "أزار ولا أزار إنفينيتي ولا أزار ليجاسي؟",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "أزار التجمع الخامس: المشروع الأول، على 25 فدان في الجولدن سكوير، ومرحلته الأولى معلن إنها اتسلّمت، فزورها وشوفها بنفسك."
+          }
+         ],
+         [
+          {
+           "text": "أزار إنفينيتي: وبيتقال عليه أزار 2، مشروع تاني منفصل في التجمع الخامس."
+          }
+         ],
+         [
+          {
+           "text": "أزار ليجاسي: جوه ريدي سيتي، وساعات بيتكتب «أزار ريدي سيتي». وده اللي وحداته في الجدول عندنا."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "أزار ليجاسي على حوالي 10 كيلو من أزار الأول، و12 كيلو من إنفينيتي. يعني لو حد فرّجك على الأول علشان تشتري في ليجاسي، فهو بيوريك مستوى الشغل، مش المكان اللي هتسكن فيه."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "اكتب اسم المشروع بالكامل في استمارة الحجز، ومعاه رقم الفيلا والقطاع."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "location",
+      "heading": "موقع أزار ليجاسي في ريدي سيتي وإزاي توصله",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ريدي سيتي في "
+         },
+         {
+          "text": "القاهرة الجديدة",
+          "href": "/ar/areas/new-cairo"
+         },
+         {
+          "text": "، في امتداد التسعين الجنوبي بين طريق العين السخنة والدائري الأوسطي، وقريبة من "
+         },
+         {
+          "text": "هايد بارك",
+          "href": "/projects/hydepark-new-cairo--hydepark-developments"
+         },
+         {
+          "text": ". والجامعة الأمريكية على حوالي 10 كيلو."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "لما المشروع يبقى في طرف القاهرة الجديدة، ده بينعكس عليك بحاجتين: أرض أوسع وهدوء، ومشوار أطول لكل حاجة. المدرسة والسوبر ماركت والدكتور كلهم بالعربية في الأول."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "جرّب الطريق من الموقع لمدرسة ولادك الساعة سبعة ونص الصبح. ده أهم اختبار لأي بيت عيلة."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "developer",
+      "heading": "المطور: ريدي للتطوير",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المطور هو "
+         },
+         {
+          "text": "ريدي للتطوير",
+          "href": "/ar/developers/reedy-developments"
+         },
+         {
+          "text": "، واسمها بيتكتب كمان «ريدي جروب» و«الريدي جروب». من مشاريعها أزار وأزار إنفينيتي وديجار في القاهرة الجديدة، وأزار آيلاند على الساحل الشمالي."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "عندك هنا فرصة كويسة للتأكد. انزل أزار الأول في الجولدن سكوير، وكلّم ساكن على البوابة، واسأله: استلمت في ميعادك؟ والتشطيب الخارجي عامل إيه بعد كام شتا؟ وهل حمامات السباحة شغالة؟"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "masterplan",
+      "heading": "المخطط العام والتصميم",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "الشركة بتقول إن ريدي سيتي على 820 فدان ومتقسمة على 3 قطاعات، وأزار ليجاسي جزء منها. وجنبه ديجار، وده شقق واستوديوهات من نفس الشركة."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "الفيلات في ليجاسي متوزعة على مجموعات حوالين جناين ومية. والتصميم أمريكي هادي، زي باقي مشاريع أزار."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "اسأل على حاجة محدش بيقولها: إيه اللي هيتبني قدام فيلتك في القطاعات التانية، وإمتى. مشروع بالحجم ده بيتبني على سنين، ومكان وحدتك بيحدد هتسمع البنا قد إيه."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ولما تبص على الماستر بلان، ركّز على 3 نقط: وحدتك بعيدة قد إيه عن البوابة، والشارع اللي قدامها داخلي ولا رئيسي، والجنينة اللي وراها بتاعتك ولا مشتركة. الفيلا اللي على شارع رئيسي بيبقى سعرها أقل، بس هتسمع عربيات كل يوم. والفيلا اللي ضهرها في جنينة مشتركة شكلها أحلى، بس خصوصيتها أقل. اختار على حسب عيلتك بتستخدم الجنينة إزاي، مش على حسب شكل الماكيت في مكتب المبيعات. واطلب مقاس الجنينة مكتوب بالمتر."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "amenities",
+      "heading": "الخدمات والمرافق في أزار ليجاسي",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "لاجون وحمامات سباحة ومنطقة ألعاب مائية."
+          }
+         ],
+         [
+          {
+           "text": "سينما في الهوا وجيم خارجي."
+          }
+         ],
+         [
+          {
+           "text": "ملعب كرة طايرة."
+          }
+         ],
+         [
+          {
+           "text": "منطقة أطفال ومنطقة شوي."
+          }
+         ],
+         [
+          {
+           "text": "جناين ومسطحات مية بين الفيلات."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "دي خدمات معلنة. اسأل أنهي فيهم في المرحلة بتاعتك، وهل هتبقى شغالة مع أول ساكن ولا بعد ما القطاع يخلص. وفي كمبوند فيلات، اسأل كمان وديعة الصيانة محسوبة على سعر الفيلا ولا على مساحة الأرض."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "units",
+      "heading": "أنواع الوحدات في أزار",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المتاح عندنا في ريدي سيتي تاون هاوس وتوين هاوس وفيلات مستقلة:"
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "خارج من شقة لأول مرة: التاون هاوس هو أقل سعر دخول، وفيه جنينة صغيرة."
+          }
+         ],
+         [
+          {
+           "text": "عيلتين جنب بعض: التوين هاوس حل عملي."
+          }
+         ],
+         [
+          {
+           "text": "عايز خصوصية من كل ناحية: الفيلا المستقلة."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "الفرق بين تاون هاوس في النص وتاون هاوس كورنر مش في المساحة بس. الكورنر جنينته أكبر وشبابيكه أكتر، وبيتباع أسهل بعدين."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "واسأل على 3 حاجات قبل ما تقارن: المساحة شاملة الحوائط ولا لأ، والروف محسوب ولا لأ، والتشطيب الداخلي على مين. وأسعار كل نوع وخطة سداده في جدول الوحدات."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "drawbacks",
+      "heading": "عيوب كمبوند أزار: نقط لازم تعرفها قبل الشراء",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "تشابه الأسامي: 3 مشاريع باسم أزار، والسعر والمكان والاستلام مختلفين."
+          }
+         ],
+         [
+          {
+           "text": "ريدي سيتي في طرف القاهرة الجديدة، والخدمات حواليها لسه بتكمل."
+          }
+         ],
+         [
+          {
+           "text": "ليجاسي فيلات وتوين وتاون هاوس بس، فلو محتاج شقة مش هتلاقيها فيه."
+          }
+         ],
+         [
+          {
+           "text": "مشروع كبير بيتبني على مراحل، يعني بنا حواليك لفترة."
+          }
+         ],
+         [
+          {
+           "text": "التشطيب الداخلي غالبًا عليك، وتكلفته في الفيلا كبيرة."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "واحسبها على أسوأ الظروف: ميعاد الاستلام اتأخر، والتشطيب خد سنة بعده. هتفضل فين وهتدفع كام في الوقت ده؟"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "audience",
+      "heading": "أزار مناسب لمين؟",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "عيلة عايزة تسكن في بيت مش شقة، ومش مستعجلة؟ مناسب."
+          }
+         ],
+         [
+          {
+           "text": "شغلك من البيت أو في التجمع؟ مناسب."
+          }
+         ],
+         [
+          {
+           "text": "بتنزل وسط البلد أو الجيزة كل يوم؟ المشوار هيتعبك."
+          }
+         ],
+         [
+          {
+           "text": "عايز تسكن بسرعة؟ اسأل على ريسيل في أزار الأول."
+          }
+         ],
+         [
+          {
+           "text": "بتشتري علشان تبيع بعد سنة؟ الفيلات بتاخد وقت في البيع، فمتحسبهاش كده."
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "before_booking",
+      "heading": "قبل ما تحجز في أزار",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "اتأكد من اسم المشروع في العقد: أزار ولا إنفينيتي ولا ليجاسي."
+          }
+         ],
+         [
+          {
+           "text": "انزل أرض ريدي سيتي وشوف البناء وصل لفين."
+          }
+         ],
+         [
+          {
+           "text": "اطلب رسم الفيلا بالمقاسات، واعرف الروف والبدروم داخلين ولا لأ."
+          }
+         ],
+         [
+          {
+           "text": "اسأل عن ميعاد الاستلام وتعويض التأخير."
+          }
+         ],
+         [
+          {
+           "text": "احسب التشطيب والصيانة فوق السعر."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ولو عايز تقارنه بتاون هاوس في كمبوند تاني، ابعتلنا ميزانيتك ونحطلك 3 اختيارات جنب بعض بعيوبهم."
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "faq": [
+     {
+      "question": "كمبوند ازار التجمع الخامس فين؟",
+      "answer": "أزار الأول في الجولدن سكوير. وأزار ليجاسي، اللي وحداته عندنا، جوه ريدي سيتي في امتداد التسعين الجنوبي قريب من هايد بارك."
+     },
+     {
+      "question": "أسعار كمبوند ازار 2026 بتبدأ من كام؟",
+      "answer": "أسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه للوحدات اللي في ريدي سيتي. وسعر كل نوع في الجدول."
+     },
+     {
+      "question": "إيه الفرق بين أزار وأزار إنفينيتي وأزار ليجاسي؟",
+      "answer": "3 مشاريع منفصلة من نفس الشركة. أزار الأول في الجولدن سكوير، وإنفينيتي هو أزار 2، وليجاسي جوه ريدي سيتي."
+     },
+     {
+      "question": "إيه نظام السداد في أزار ليجاسي؟",
+      "answer": "المقدم ومدة التقسيط لكل وحدة في جدول الوحدات في الصفحة. والنظام بيتغير، فأكده معانا وقت الحجز."
+     },
+     {
+      "question": "هل فيه شقق للبيع في كمبوند أزار؟",
+      "answer": "أزار ليجاسي فيلات وتاون هاوس وتوين هاوس. لو عايز شقة من نفس الشركة، ديجار في ريدي سيتي فيه شقق واستوديوهات."
+     },
+     {
+      "question": "مين صاحب كمبوند أزار؟",
+      "answer": "ريدي للتطوير، المعروفة كمان باسم ريدي جروب، ومن مشاريعها ديجار وأزار آيلاند على الساحل."
+     },
+     {
+      "question": "إيه عيوب ومشاكل كمبوند أزار؟",
+      "answer": "تشابه أسامي المشاريع، وبعد ريدي سيتي عن قلب التجمع، والبناء على مراحل، وتكلفة التشطيب الداخلي."
+     },
+     {
+      "question": "مساحة ريدي سيتي كام فدان؟",
+      "answer": "الشركة معلنة 820 فدان متقسمة على 3 قطاعات."
+     }
+    ]
+   },
+   "en": {
+    "h1": "Azzar New Cairo by Reedy Developments — Azzar, Infinity and Legacy Compared",
+    "seo_title": "Azzar New Cairo 2026 | Prices, Legacy & Infinity",
+    "seo_description": "Azzar is the name of three Reedy villa projects in New Cairo. The difference between Azzar, Azzar Infinity and Azzar Legacy, with units and drawbacks.",
+    "article_sections": [
+     {
+      "key": "overview",
+      "heading": "",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Azzar New Cairo is the name of more than one villa project by Reedy Developments. The units we list are in Reedy City, in the project known as Azzar Legacy: townhouses, twin houses and standalone villas. Prices of the units we have available start from EGP {{min_price}}. In short: it suits a family that wants its own front door and can wait for construction, and it is not the best choice if you want an apartment or need to be next to 90th Street."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The most important thing on this page is knowing which Azzar you are buying. Three projects share the name, each with its own location and handover."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "compare",
+      "heading": "Azzar, Azzar Infinity or Azzar Legacy?",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Azzar New Cairo: the first project, on 25 feddan in the Golden Square, with a first phase announced as delivered, so visit it and see for yourself."
+          }
+         ],
+         [
+          {
+           "text": "Azzar Infinity: also called Azzar 2, a separate project in the Fifth Settlement."
+          }
+         ],
+         [
+          {
+           "text": "Azzar Legacy: inside Reedy City, sometimes written Azzar Reedy City. This is the one in our table."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Azzar Legacy is about 10 km from the first Azzar and 12 km from Infinity. If someone shows you the first project to sell you Legacy, you are seeing the build quality and not the place you would live in. Write the full project name, sector and villa number on the booking form."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "location",
+      "heading": "Where is Azzar Legacy and how to get there",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Reedy City is in "
+         },
+         {
+          "text": "New Cairo",
+          "href": "/en/areas/new-cairo"
+         },
+         {
+          "text": ", on the extension of South 90th Street between the Ain Sokhna road and the Middle Ring Road, near "
+         },
+         {
+          "text": "Hyde Park",
+          "href": "/en/projects/hydepark-new-cairo--hydepark-developments"
+         },
+         {
+          "text": ". The American University is about 10 km away."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Being on the edge of New Cairo gives you space and quiet, and a longer drive for everything. School, shopping and the doctor all need a car at first. Try the road from the site to your children's school at half past seven in the morning."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "developer",
+      "heading": "The developer: Reedy Developments",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The developer is "
+         },
+         {
+          "text": "Reedy Developments",
+          "href": "/en/developers/reedy-developments"
+         },
+         {
+          "text": ", also written Reedy Group. Its projects include Azzar, Azzar Infinity and Dijar in New Cairo and Azzar Island on the North Coast."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "You can check its work in person. Go to the first Azzar in the Golden Square and ask a resident whether they received their home on time and how the facades have held up."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "masterplan",
+      "heading": "Master plan and design",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The company says Reedy City covers 820 feddan in three sectors, and Azzar Legacy is part of it. Next to it is Dijar, with apartments and studios by the same developer."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The villas are set in groups around gardens and water. Ask what will be built opposite yours in the other sectors, and when, because a project this size takes years and your plot decides how much of it you hear."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "amenities",
+      "heading": "Facilities and amenities",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Lagoon, swimming pools and water play."
+          }
+         ],
+         [
+          {
+           "text": "Outdoor cinema and outdoor gym."
+          }
+         ],
+         [
+          {
+           "text": "Volleyball court."
+          }
+         ],
+         [
+          {
+           "text": "Kids area and barbecue area."
+          }
+         ],
+         [
+          {
+           "text": "Gardens and water between the villas."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "These are announced facilities. Ask which are in your phase and whether they open with the first residents. Ask too how the maintenance deposit is calculated for a villa."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "units",
+      "heading": "Unit types in Azzar",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "In Reedy City we list townhouses, twin houses and standalone villas."
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Leaving an apartment for the first time: the townhouse is the lowest entry price."
+          }
+         ],
+         [
+          {
+           "text": "Two related families: a twin house is practical."
+          }
+         ],
+         [
+          {
+           "text": "Privacy on every side: a standalone villa."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "A corner townhouse has a larger garden and more windows than a middle one, and is easier to resell. Before you compare, ask whether the area includes walls, whether the roof is counted, and who pays for interior finishing. Prices and payment plans are in the table on this page."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "drawbacks",
+      "heading": "Drawbacks of Azzar: what to know before buying",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Three projects share the name, with different prices, places and dates."
+          }
+         ],
+         [
+          {
+           "text": "Reedy City is on the edge of New Cairo and services around it are still growing."
+          }
+         ],
+         [
+          {
+           "text": "Azzar Legacy has villas, twin houses and townhouses only, so there are no apartments in it."
+          }
+         ],
+         [
+          {
+           "text": "It is built in phases, so expect construction around you."
+          }
+         ],
+         [
+          {
+           "text": "Interior finishing is usually on you, and it costs a lot in a villa."
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "audience",
+      "heading": "Who is Azzar for?",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "A family that wants a house and is not in a hurry: a good fit."
+          }
+         ],
+         [
+          {
+           "text": "Working from home or in New Cairo: a good fit."
+          }
+         ],
+         [
+          {
+           "text": "Commuting to Downtown or Giza every day: the drive will tire you."
+          }
+         ],
+         [
+          {
+           "text": "Moving soon: ask about resale in the first Azzar."
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "before_booking",
+      "heading": "Before you book",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Check the project name in the contract: Azzar, Infinity or Legacy."
+          }
+         ],
+         [
+          {
+           "text": "Visit Reedy City and see how far construction has reached."
+          }
+         ],
+         [
+          {
+           "text": "Ask for the villa drawing with dimensions, including roof and basement."
+          }
+         ],
+         [
+          {
+           "text": "Ask about the handover date and the delay clause."
+          }
+         ],
+         [
+          {
+           "text": "Add finishing and maintenance to the price."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Send us your budget and we will put three options side by side, drawbacks included."
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "faq": [
+     {
+      "question": "Where is Azzar New Cairo?",
+      "answer": "The first Azzar is in the Golden Square. Azzar Legacy, which we list, is inside Reedy City on the extension of South 90th Street near Hyde Park."
+     },
+     {
+      "question": "What are Azzar prices in 2026?",
+      "answer": "Units we have available in Reedy City start from EGP {{min_price}}. The table on this page lists each type."
+     },
+     {
+      "question": "What is the Azzar Legacy payment plan?",
+      "answer": "The down payment and installment period of each unit are in the table on this page. Plans change, so confirm with us when you book."
+     },
+     {
+      "question": "What is the difference between Azzar, Azzar Infinity and Azzar Legacy?",
+      "answer": "They are three separate projects by the same developer. Infinity is also called Azzar 2, and Legacy is inside Reedy City."
+     },
+     {
+      "question": "Are there apartments in Azzar?",
+      "answer": "Azzar Legacy has villas, twin houses and townhouses only. Dijar in Reedy City has apartments and studios."
+     },
+     {
+      "question": "Who is the developer of Azzar?",
+      "answer": "Reedy Developments, also known as Reedy Group."
+     },
+     {
+      "question": "What are the drawbacks of Azzar?",
+      "answer": "Similar project names, distance from central New Cairo, phased construction and the cost of interior finishing."
+     }
+    ]
+   }
   }
  },
  "batch": "tycoons-2026-11",
