@@ -7,6 +7,8 @@
 // numbers do not add up never reaches the site); this file only formats it, for the server-rendered
 // unit page and for the React one.
 
+const { publicPayment } = require("./_cash-discount.cjs");
+
 function number(value) {
   const parsed = Number(String(value == null ? "" : value).replace(/,/g, ""));
   return Number.isFinite(parsed) ? parsed : 0;
@@ -40,7 +42,8 @@ function durationEn(years) {
 }
 
 /**
- * The unit's plans as stored, cleaned for display: longest installment first, cash last (the stored order).
+ * The unit's plans as stored, cleaned for display: longest installment first (the stored order).
+ * The cash plan is left out: a cash discount is for a conversation, not for the page (Ahmed, 22 Dec 2026; _cash-discount.cjs).
  * Returns [] for a unit saved before 13 Dec 2026 (it has only the two old fields) and for anything malformed.
  */
 function unitPlans(unit) {
@@ -53,9 +56,9 @@ function unitPlans(unit) {
   const out = [];
   for (const item of raw) {
     if (!item || typeof item !== "object") continue;
-    const cash = item.kind === "cash";
-    const years = cash ? 0 : number(item.years);
-    if (!cash && !(years > 0 && years <= 25)) continue;
+    if (item.kind === "cash") continue;
+    const years = number(item.years);
+    if (!(years > 0 && years <= 25)) continue;
     const discount = number(item.discount_pct);
     if (!(discount >= 0 && discount < 100)) continue;
     const down = item.down_payment_pct === null || item.down_payment_pct === undefined || item.down_payment_pct === "" || number(item.down_payment_pct) < 0
@@ -65,15 +68,14 @@ function unitPlans(unit) {
     const price = number(item.price) || (original ? Math.round(original * (1 - discount / 100)) : 0);
     // A plan may never show a price above the unit's own price.
     if (original && price > original * 1.005) continue;
-    out.push({ cash, down, years, discount, price, later: String(item.later || "").replace(/\s+/g, " ").trim().slice(0, 300) });
+    out.push({ down, years, discount, price, later: String(item.later || "").replace(/\s+/g, " ").trim().slice(0, 300) });
   }
   return out;
 }
 
-/** "مقدم 5% وتقسيط على 8 سنين" / "كاش". */
+/** "مقدم 5% وتقسيط على 8 سنين". */
 function planName(plan, lang = "ar") {
   const ar = lang === "ar";
-  if (plan.cash) return ar ? "كاش" : "Cash";
   if (plan.down === null) return ar ? `تقسيط على ${durationAr(plan.years)}` : `Installments over ${durationEn(plan.years)}`;
   if (plan.down === 0) return ar ? `من غير مقدم وتقسيط على ${durationAr(plan.years)}` : `0% down payment over ${durationEn(plan.years)}`;
   return ar ? `مقدم ${percent(plan.down)} وتقسيط على ${durationAr(plan.years)}` : `${percent(plan.down)} down payment over ${durationEn(plan.years)}`;
@@ -143,7 +145,7 @@ function plansHtml(unit, lang = "ar", display = null) {
 function projectPlanText(project, lang = "ar", display = null) {
   const ar = lang === "ar";
   const clean = (value) => String(value == null ? "" : value).replace(/\s+/g, " ").trim();
-  const down = clean(project && project.down_payment_text);
+  const down = publicPayment(project && project.down_payment_text);
   const term = clean(project && project.installments_text);
   if (!down && !term) return "";
   const shown = (value) => clean((display && display(value)) || value);
@@ -173,7 +175,7 @@ function priceBoxPlan(units, project, display = null) {
     const own = [cheapest.down_payment_text ? pct(cheapest.down_payment_text) : "", cheapest.installments_text ? shown(cheapest.installments_text) : ""].filter(Boolean);
     if (own.length) return { lines: own, label: "unit" };
   }
-  const projectLines = [project && project.down_payment_text ? pct(project.down_payment_text) : "", project && project.installments_text ? shown(project.installments_text) : ""].filter(Boolean);
+  const projectLines = [project && publicPayment(project.down_payment_text) ? pct(publicPayment(project.down_payment_text)) : "", project && project.installments_text ? shown(project.installments_text) : ""].filter(Boolean);
   return projectLines.length ? { lines: projectLines, label: "project" } : { lines: [], label: "" };
 }
 

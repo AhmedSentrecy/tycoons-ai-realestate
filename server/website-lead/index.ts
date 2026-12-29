@@ -11,6 +11,7 @@
 //   EIGHTX_CRM_URL      optional, defaults to the documented storeLead endpoint.
 // The CRM token never reaches the browser.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { crmPhone } from "./phone.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CRM_URL = Deno.env.get("EIGHTX_CRM_URL") || "https://tycoons.8xcrm.com/api/v1/lead_generation/web_form_routings/storeLead";
@@ -78,7 +79,9 @@ async function pushToCrm(lead: Lead) {
   if (!token) return { ok: false, error: "crm_token_missing" };
   const name = String(lead.full_name);
   const [first, ...rest] = name.split(" ");
-  const phone = String(lead.phone);
+  const phone = crmPhone(String(lead.phone));
+  // 8X refuses a phone without its country, so it is not called: the lead stays "failed" with this reason.
+  if (!phone) return { ok: false, error: "phone_country_unknown" };
   const body = {
     title: "",
     first_name: first || name,
@@ -90,7 +93,7 @@ async function pushToCrm(lead: Lead) {
     address: "",
     zip_code: "",
     birthdate: "",
-    phones: [{ phone: phone.startsWith("+") ? phone.slice(1) : phone, country_code: phone.startsWith("+") ? "" : "EG" }],
+    phones: [phone],
     social_accounts: [],
     form_id: CRM_FORM_ID,
   };

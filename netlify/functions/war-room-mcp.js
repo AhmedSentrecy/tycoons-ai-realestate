@@ -17,7 +17,7 @@ import {contactPhones, matchesPhone, phoneDigits, phoneQuery} from "../../src/li
 
 import { createHash, timingSafeEqual } from "node:crypto";
 
-import { inventoryUnitId, loadInventory } from "../../src/lib/inventory.ts";
+import { inventoryUnitId, loadMcpInventory } from "../../src/lib/inventory.ts";
 import { searchInventory } from "../../src/lib/propertySearch.ts";
 
 const SERVER_NAME = "tycoons-sales-war-room";
@@ -1110,7 +1110,7 @@ async function searchUnits(args) {
   const query = cleanText(args.query, 300);
   if (query.length < 2) throw new ToolInputError("query must contain at least 2 characters");
   const limit = boundedInteger(args.limit, 8, 1, 20);
-  const units = await loadInventory();
+  const { units } = await loadMcpInventory();
   const result = searchInventory(units, query);
   const view = (item, match) => ({
     match,

@@ -1,6 +1,8 @@
+import { publicText } from "../../netlify/functions/_cash-discount.cjs";
 import { parseUnitParam } from "@/lib/unitUrl";
 
 import { publicUnit, canonicalProjectSlug } from "../../netlify/functions/_inventory-facts.cjs";
+import type { PaymentWindow } from "../../netlify/functions/_payment-window.cjs";
 
 const viteEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {};
 
@@ -33,6 +35,8 @@ export interface UnitPageData {
   last_updated_at: string;
   /** Every payment plan the developer announced for the unit (Dec 2026); [] for a unit saved with the two old fields only. */
   payment_plans: unknown;
+  /** The confirmed plan and running offer from the one window; null when nothing is confirmed for the unit. */
+  payment: PaymentWindow | null;
   /** The project's own plan, shown (labelled «خطة المشروع») only when the unit has none of its own. */
   project_down_payment_text: string;
   project_installments_text: string;
@@ -112,6 +116,19 @@ async function loadUnitPlans(unitId: string): Promise<unknown[]> {
   }
 }
 
+/** The unit's confirmed payment (Netlify function unit-payment). Any error = null: the page shows its old payment fields. */
+async function loadUnitPayment(unitId: string): Promise<PaymentWindow | null> {
+  if (!unitId) return null;
+  try {
+    const response = await fetch(`/.netlify/functions/unit-payment?id=${encodeURIComponent(unitId)}`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(4500) });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { payment?: PaymentWindow | null };
+    return body.payment && Array.isArray(body.payment.base) ? body.payment : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function loadUnitPage(id: string): Promise<UnitPageData | null> {
   // The URL holds a readable slug ("<8 hex>-words") or a legacy UUID.
   const parsed = parseUnitParam(id);
@@ -137,9 +154,10 @@ export async function loadUnitPage(id: string): Promise<UnitPageData | null> {
     id: `eq.${projectId}`,
     limit: "1",
   });
-  const [[project], plans] = await Promise.all([
+  const [[project], plans, payment] = await Promise.all([
     projectId ? getRows("projects", projectParams) : Promise.resolve([] as Record<string, unknown>[]),
     loadUnitPlans(text(unit.id)),
+    loadUnitPayment(text(unit.id)),
   ]);
 
   return {
@@ -159,13 +177,14 @@ export async function loadUnitPage(id: string): Promise<UnitPageData | null> {
     installments_text: text(unit.installments_text),
     delivery_text: text(unit.delivery_text),
     finishing: text(unit.finishing),
-    description: text(unit.description),
+    description: publicText(unit.description),
     image_url: text(unit.image_url),
     gallery_urls: text(unit.gallery_urls),
     brochure_url: text(unit.brochure_url),
     video_url: text(unit.video_url),
     last_updated_at: text(unit.last_updated_at),
     payment_plans: plans,
+    payment,
     project_down_payment_text: text(project?.down_payment_text),
     project_installments_text: text(project?.installments_text),
     project_image_url: text(project?.image_url),

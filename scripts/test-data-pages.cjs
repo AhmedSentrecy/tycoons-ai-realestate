@@ -157,6 +157,17 @@ assert.doesNotMatch(
   /A complete unit description with enough detail for a useful standalone search result page\./,
 );
 
+// The confirmed plan and running offer reach the built page too (17 Dec 2026): it is what crawlers and the first paint read.
+const paidHtml = renderUnitStatic(shell, unit, project, [sibling], { payment: {
+  base: [{ method: "installments", years: 12, discount_pct: 0, down_payment_pct: 1.5, text: "المقدم 1.5%، وبعد شهر 1.5%، والباقي على 12 سنة" }],
+  offers: [{ method: "installments", years: 13, discount_pct: 0, down_payment_pct: 1.5, valid_until: "2099-12-31", text: "عرض لحد 31 ديسمبر (13 سنة بدل 12 سنة): المقدم 1.5%، والباقي على 13 سنة" }],
+} });
+assert.match(paidHtml, /id="payment-now"/);
+assert.match(paidHtml, /عرض لحد 31 ديسمبر \(13 سنة بدل 12 سنة\)<\/strong>/);
+assert.equal((paidHtml.match(/إيه خطة السداد المتاحة؟/g) || []).length, 2, "one payment question, on the page and in its schema");
+assert.match(paidHtml, /"text":"المقدم 1\.5%، وبعد شهر 1\.5%، والباقي على 12 سنة\. وفيه عرض/);
+assert.doesNotMatch(unitHtml, /payment-now/);
+
 const unitHtmlNoSiblings = renderUnitStatic(shell, unit, project, []);
 assert.doesNotMatch(unitHtmlNoSiblings, /بدائل قريبة/);
 assert.notEqual(unitHtml.match(/<p class="mt-5 leading-loose[^>]*>([^<]*)<\/p>/)?.[1], unitHtmlNoSiblings.match(/<p class="mt-5 leading-loose[^>]*>([^<]*)<\/p>/)?.[1]);

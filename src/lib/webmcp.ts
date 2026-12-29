@@ -2,6 +2,7 @@ import {
   inventoryStats,
   inventoryUnitId,
   loadInventory,
+  loadMcpInventory,
   type InventoryUnit,
 } from "@/lib/inventory";
 import { searchInventory } from "@/lib/propertySearch";
@@ -60,7 +61,9 @@ function publicUnit(unit: InventoryUnit) {
 }
 
 async function unitById(id: string): Promise<InventoryUnit> {
-  const unit = (await loadInventory()).find((item) => inventoryUnitId(item) === id);
+  const { byId, ambiguous } = await loadMcpInventory();
+  if (ambiguous.has(id)) throw new Error(ambiguous.get(id));
+  const unit = byId.get(id);
   if (!unit) throw new Error("Unknown or outdated unit_id. Run search_properties again.");
   return unit;
 }
@@ -231,7 +234,7 @@ const tools: ToolDefinition[] = [
       const limit = Math.min(8, Math.max(1, Number(input.limit) || 5));
       if (query.length < 2) throw new Error("query must contain at least 2 characters");
 
-      const units = await loadInventory();
+      const { units } = await loadMcpInventory();
       const result = searchInventory(units, query);
       const matches = [
         ...result.exact.map((item) => ({
