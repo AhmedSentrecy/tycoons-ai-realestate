@@ -1,0 +1,572 @@
+[
+  {
+    "identity": "editor",
+    "request": {
+      "action": "dashboard"
+    },
+    "status": 403,
+    "response": {
+      "error": "forbidden"
+    }
+  },
+  {
+    "identity": "editor",
+    "request": {
+      "action": "lesson"
+    },
+    "status": 403,
+    "response": {
+      "error": "forbidden"
+    }
+  },
+  {
+    "identity": "editor",
+    "request": {
+      "action": "publish"
+    },
+    "status": 403,
+    "response": {
+      "error": "forbidden"
+    }
+  },
+  {
+    "identity": "editor",
+    "request": {
+      "action": "rollback"
+    },
+    "status": 403,
+    "response": {
+      "error": "forbidden"
+    }
+  },
+  {
+    "identity": "admin link",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "tools/list",
+      "params": {}
+    },
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "result": {
+        "tools": [
+          "whatsapp_updates_list",
+          "whatsapp_update_apply",
+          "whatsapp_updates_ignore",
+          "whatsapp_units_list",
+          "whatsapp_units_approve",
+          "whatsapp_units_import_readings",
+          "whatsapp_units_reject",
+          "offers_list",
+          "offer_save",
+          "offers_status",
+          "project_details_list",
+          "project_details_get",
+          "project_details_save",
+          "developer_info_list",
+          "developer_info_save",
+          "payment_plan_list",
+          "payment_plan_save",
+          "phase_links_list",
+          "phase_link_decide",
+          "project_names_list",
+          "whatsapp_messages_search",
+          "project_find",
+          "project_name_decide",
+          "change_requests_list",
+          "change_request_decide",
+          "project_media_get",
+          "project_image_upload",
+          "project_video_upload",
+          "project_image_remove",
+          "project_create",
+          "proposals_list",
+          "proposal_decide",
+          "rebuild_site"
+        ]
+      }
+    }
+  },
+  {
+    "identity": "admin link",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "tools/call",
+      "params": {
+        "name": "brain_rules_list",
+        "arguments": {}
+      }
+    },
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Unknown tool: brain_rules_list"
+          }
+        ],
+        "isError": true
+      }
+    }
+  },
+  {
+    "identity": "brain owner",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "tools/list",
+      "params": {}
+    },
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "result": {
+        "tools": [
+          "brain_rules_list",
+          "brain_rule_get",
+          "brain_releases_list",
+          "brain_live_status",
+          "brain_lesson_add",
+          "brain_rule_propose"
+        ]
+      }
+    }
+  },
+  {
+    "identity": "brain owner",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "method": "tools/call",
+      "params": {
+        "name": "brain_publish",
+        "arguments": {}
+      }
+    },
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Unknown tool: brain_publish"
+          }
+        ],
+        "isError": true
+      }
+    }
+  },
+  {
+    "identity": "brain owner",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "tools/call",
+      "params": {
+        "name": "brain_rollback",
+        "arguments": {}
+      }
+    },
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Unknown tool: brain_rollback"
+          }
+        ],
+        "isError": true
+      }
+    }
+  },
+  {
+    "identity": "brain owner",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "method": "tools/call",
+      "params": {
+        "name": "publish",
+        "arguments": {}
+      }
+    },
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Unknown tool: publish"
+          }
+        ],
+        "isError": true
+      }
+    }
+  },
+  {
+    "identity": "brain owner",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "method": "tools/call",
+      "params": {
+        "name": "rollback",
+        "arguments": {}
+      }
+    },
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Unknown tool: rollback"
+          }
+        ],
+        "isError": true
+      }
+    }
+  },
+  {
+    "identity": "brain owner",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "method": "tools/call",
+      "params": {
+        "name": "brain_rules_list",
+        "arguments": {
+          "channel": "orb",
+          "status": "draft"
+        }
+      }
+    },
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "[redacted duplicate]"
+          }
+        ],
+        "structuredContent": {
+          "rules": [
+            {
+              "code": "orb.01",
+              "alias": "orb.01",
+              "status": "draft",
+              "channel": "orb",
+              "readers": [
+                "orb"
+              ],
+              "section": "جمل الـ orb",
+              "text_ar": "[private]",
+              "position": 10
+            },
+            {
+              "code": "orb.02",
+              "alias": "orb.02",
+              "status": "draft",
+              "channel": "orb",
+              "readers": [
+                "orb"
+              ],
+              "section": "جمل الـ orb",
+              "text_ar": "[private]",
+              "position": 20
+            },
+            {
+              "code": "orb.03",
+              "alias": "orb.03",
+              "status": "draft",
+              "channel": "orb",
+              "readers": [
+                "orb"
+              ],
+              "section": "جمل الـ orb",
+              "text_ar": "[private]",
+              "position": 30
+            }
+          ]
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "identity": "brain owner",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "method": "tools/call",
+      "params": {
+        "name": "brain_rule_get",
+        "arguments": {
+          "code": "ش20"
+        }
+      }
+    },
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "[redacted duplicate]"
+          }
+        ],
+        "structuredContent": {
+          "rule": {
+            "code": "shared.20",
+            "alias": "ش20",
+            "status": "draft",
+            "channel": "shared",
+            "readers": [
+              "call",
+              "website",
+              "whatsapp"
+            ],
+            "section": "عرض الوحدة",
+            "text_ar": "[private]",
+            "position": 220
+          }
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "identity": "brain owner",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "method": "tools/call",
+      "params": {
+        "name": "brain_releases_list",
+        "arguments": {}
+      }
+    },
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"releases\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "releases": []
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "identity": "brain owner",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 15,
+      "method": "tools/call",
+      "params": {
+        "name": "brain_live_status",
+        "arguments": {}
+      }
+    },
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 15,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"live\":[{\"channel\":\"call\",\"version\":null,\"release_id\":null,\"previous_id\":null,\"last_pull_at\":null},{\"channel\":\"filter\",\"version\":null,\"release_id\":null,\"previous_id\":null,\"last_pull_at\":null},{\"channel\":\"orb\",\"version\":null,\"release_id\":null,\"previous_id\":null,\"last_pull_at\":null},{\"channel\":\"website\",\"version\":null,\"release_id\":null,\"previous_id\":null,\"last_pull_at\":null},{\"channel\":\"whatsapp\",\"version\":null,\"release_id\":null,\"previous_id\":null,\"last_pull_at\":null}]}"
+          }
+        ],
+        "structuredContent": {
+          "live": [
+            {
+              "channel": "call",
+              "version": null,
+              "release_id": null,
+              "previous_id": null,
+              "last_pull_at": null
+            },
+            {
+              "channel": "filter",
+              "version": null,
+              "release_id": null,
+              "previous_id": null,
+              "last_pull_at": null
+            },
+            {
+              "channel": "orb",
+              "version": null,
+              "release_id": null,
+              "previous_id": null,
+              "last_pull_at": null
+            },
+            {
+              "channel": "website",
+              "version": null,
+              "release_id": null,
+              "previous_id": null,
+              "last_pull_at": null
+            },
+            {
+              "channel": "whatsapp",
+              "version": null,
+              "release_id": null,
+              "previous_id": null,
+              "last_pull_at": null
+            }
+          ]
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "identity": "brain owner",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 16,
+      "method": "tools/call",
+      "params": {
+        "name": "brain_rule_propose",
+        "arguments": {
+          "text": "Task F preview only",
+          "channel": "website"
+        }
+      }
+    },
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 16,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"preview\": {\"channel\": \"website\", \"text\": \"Task F preview only\", \"proposed\": \"Task F preview only\", \"conflicts\": [], \"kind\": \"brain_rule_propose\"}, \"saved\": false, \"question\": \"أحفظ المسودة دي؟\", \"ticket\": \"[redacted]\"}"
+          }
+        ],
+        "structuredContent": {
+          "preview": {
+            "channel": "website",
+            "text": "Task F preview only",
+            "proposed": "Task F preview only",
+            "conflicts": [],
+            "kind": "brain_rule_propose"
+          },
+          "saved": false,
+          "question": "أحفظ المسودة دي؟",
+          "ticket": "[redacted]"
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "identity": "brain owner",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 17,
+      "method": "tools/call",
+      "params": {
+        "name": "brain_lesson_add",
+        "arguments": {
+          "text": "Task F temporary test 27d9bc1a",
+          "channel": "shared"
+        }
+      }
+    },
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 17,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"preview\": {\"channel\": \"shared\", \"text\": \"Task F temporary test 27d9bc1a\", \"proposed\": \"عند التعامل مع العميل، Task F temporary test 27d9bc1a\", \"conflicts\": [], \"kind\": \"brain_lesson_add\"}, \"saved\": false, \"question\": \"أحفظ المسودة دي؟\", \"ticket\": \"[redacted]\"}"
+          }
+        ],
+        "structuredContent": {
+          "preview": {
+            "channel": "shared",
+            "text": "Task F temporary test 27d9bc1a",
+            "proposed": "عند التعامل مع العميل، Task F temporary test 27d9bc1a",
+            "conflicts": [],
+            "kind": "brain_lesson_add"
+          },
+          "saved": false,
+          "question": "أحفظ المسودة دي؟",
+          "ticket": "[redacted]"
+        },
+        "isError": false
+      }
+    }
+  },
+  {
+    "identity": "brain owner",
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 18,
+      "method": "tools/call",
+      "params": {
+        "name": "brain_lesson_add",
+        "arguments": {
+          "text": "Task F temporary test 27d9bc1a",
+          "channel": "shared",
+          "ticket": "[redacted]",
+          "yes": true
+        }
+      }
+    },
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 18,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"id\":2,\"status\":\"proposed\",\"saved\":true}"
+          }
+        ],
+        "structuredContent": {
+          "id": 2,
+          "status": "proposed",
+          "saved": true
+        },
+        "isError": false
+      }
+    }
+  }
+]

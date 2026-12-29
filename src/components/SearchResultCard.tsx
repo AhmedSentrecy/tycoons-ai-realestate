@@ -1,3 +1,4 @@
+import { publicText } from "../../netlify/functions/_cash-discount.cjs";
 import { sizedImageProps } from "@/lib/images";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -229,7 +230,7 @@ export default function SearchResultCard({ result, query, expanded, onToggle }: 
             <div><strong className="text-[#233129]">التقسيط:</strong> {detail(unit.installments_text)}</div>
             <div><strong className="text-[#233129]">التشطيب:</strong> {detail(unit.finishing)}</div>
             <div><strong className="text-[#233129]">آخر تحديث:</strong> {detail(unit.last_updated_at)}</div>
-            {unit.description && <p className="sm:col-span-2">{unit.description}</p>}
+            {publicText(unit.description) && <p className="sm:col-span-2">{publicText(unit.description)}</p>}
             {unit.brochure_url && (
               <a
                 href={unit.brochure_url}

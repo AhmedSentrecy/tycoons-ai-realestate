@@ -51,6 +51,7 @@ const types = schemas.flatMap((schema) => [].concat(schema["@type"]));
 check(types.includes("Report") && types.includes("Dataset") && types.includes("BreadcrumbList"), "Report, Dataset and breadcrumb schema");
 check(types.filter((type) => type === "FAQPage").length === 1, "one FAQPage");
 const dataset = schemas.find((schema) => schema["@type"] === "Dataset");
+check(dataset.license === "https://creativecommons.org/licenses/by/4.0/", "Dataset carries the reuse licence (Search Console, 29 Dec 2026)");
 check(dataset.description.length >= 50, "Dataset description is long enough for Google");
 check(dataset.distribution[0].contentUrl === "https://tycoons-inv.com/reports/new-cairo-prices-2026.pdf", "Dataset points to the PDF");
 

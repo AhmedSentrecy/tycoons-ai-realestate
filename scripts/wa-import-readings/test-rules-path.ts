@@ -381,5 +381,35 @@ queue = await admin({ action: "list", status: "pending" });
 assert(why(rowOf(beforeHand.message_id)).includes("older_source"));
 assert(why(rowOf(otherDev.message_id)).includes("dev_mismatch"));
 
+// ---------- The newest message wins, whatever was approved last; an old one alone still goes (Ahmed, 17 Dec 2026) ----------
+const story = async (area: number, approvedDays: number[], waitingDays: number) => {
+  const id = `u-story-${area}`;
+  const decided = (n: number) => new Date(now - (approvedDays.length - n) * 3_600_000).toISOString();
+  db.tables.units.push(card({ id, unit_type: "Duplex", bedrooms_text: "4", area_sqm: area, starting_price: 20_000_000, last_updated_at: approvedDays.length ? decided(approvedDays.length - 1) : daysAgo(40) }));
+  approvedDays.forEach((days, n) => {
+    const messageId = `${id}-m${n}`;
+    (db.tables.wa_message_log as Row[]).push({ id: 900_000 + area * 10 + n, message_id: messageId, status: "stored", created_at: daysAgo(days) });
+    inbox().push({ ...rowOf(noPhase.message_id), id: 900_000 + area * 10 + n, message_id: messageId, dedupe_key: messageId, area_sqm: area, status: "approved", result_unit_id: id, decided_at: decided(n) });
+  });
+  const sent = await message("g-mm@g.us", [taj({ area_sqm: area, starting_price: 20_000_000 })], 24 * waitingDays);
+  waits(sent);
+  queue = await admin({ action: "list", status: "pending" });
+  return sent;
+};
+// Approved: a message 23 days old, then (later) one 37 days old. A 29-day-old message is older than the newest: it leaves.
+const between = await story(401, [23, 37], 29);
+assertEquals([rowOf(between.message_id).status, String(rowOf(between.message_id).note).startsWith("older_than_site_unit:")], ["expired", true]);
+// Nothing newer about the unit: the old message is the newest there is, and it is approved normally.
+const alone = await story(411, [37], 29);
+assertEquals([rowOf(alone.message_id).status, why(rowOf(alone.message_id)).filter((reason) => ["older_source", "source_conflict"].includes(reason))], ["pending", []]);
+const went = await admin({ action: "approve", id: rowOf(alone.message_id).id, values: {}, replace_unit_id: "u-story-411" });
+assertEquals([went.status, went.body.action], [200, "update"]);
+// A newer message about a near area that once replaced the card is about another unit: it hides nothing.
+const near = await story(421, [37], 29);
+inbox().push({ ...rowOf(near.message_id), id: 999_001, message_id: "u-story-421-m0", dedupe_key: "near", area_sqm: 425, status: "approved", result_unit_id: "u-story-421", decided_at: daysAgo(30) });
+(db.tables.wa_message_log as Row[]).find((row) => row.message_id === "u-story-421-m0")!.created_at = daysAgo(37);
+await admin({ action: "list", status: "pending" });
+assertEquals(rowOf(near.message_id).status, "pending");
+
 console.log("WhatsApp rules of 13 Dec 2026, reader path end to end (test data only): all checks passed");
 Deno.exit(0);

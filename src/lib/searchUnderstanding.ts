@@ -53,7 +53,7 @@ export function detectBedrooms(query: string): number | null {
 }
 
 type RentSegment = { bedrooms: number; furnished: boolean; low_egp: number; average_egp: number; high_egp: number };
-type Phase = { phase: string; down_payment: string; years: number; cash_discount?: string };
+type Phase = { phase: string; down_payment: string; years: number };
 
 const egp = (value: number) => value.toLocaleString("en-US");
 
@@ -189,7 +189,7 @@ export function expertAnswer(
     return {
       project,
       title: `أنظمة السداد في ${project}`,
-      lines: phases.map((phase) => `${phase.phase}: مقدم ${phase.down_payment} على ${yearsAr(phase.years)}${phase.cash_discount ? `، وخصم الكاش ${phase.cash_discount}` : ""}`),
+      lines: phases.map((phase) => `${phase.phase}: مقدم ${phase.down_payment} على ${yearsAr(phase.years)}`),
       note: plans?.source ? `المصدر: ${plans.source}. اتأكد من المستشار قبل الحجز.` : "اتأكد من المستشار قبل الحجز.",
     };
   }

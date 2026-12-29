@@ -4,10 +4,12 @@ import {
   inventoryUnitId,
   inventoryStats,
   loadInventory,
+  loadMcpInventory,
 } from "../../src/lib/inventory.ts";
 import { searchInventory } from "../../src/lib/propertySearch.ts";
 import { agentResultCount, recordAgentToolCall } from "../../src/lib/agentUsage.ts";
-import { paymentDetailsFor, projectExpertFor, withConfirmedPayment, withPaymentDetails } from "./_payment-details.js";
+import { askedArea, askedType, brokenLimits, priceAnswer, priceList } from "../../src/lib/priceList.ts";
+import { paymentDetailsFor, projectExpertFor, withMonthlyDetails, withPaymentDetails } from "./_payment-details.js";
 
 const SITE_URL = "https://tycoons-inv.com";
 const WHATSAPP_NUMBER = "201110100025";
@@ -76,7 +78,7 @@ const TOOL_DEFINITIONS = [
     name: "get_property_details",
     title: "Get property details",
     description:
-      "Get the current public details for one Tycoons inventory unit using the stable unit_id returned by search_properties, including payment_details (confirmed_payment = the confirmed base plan and running offer of this very unit, which beats every other payment text, and then older offers and plans of the project are left out; otherwise live developer offer, project payment plan, reviewed updates) and the full project_expert card (payment plans, available units, rent ranges, yield on amount paid until handover, resale, developer facts) when available.",
+      "Get the current public details for one Tycoons inventory unit using a current unit_id from search_properties. If the ID is ambiguous, follow the clarification notice and never quote terms. Includes payment_details.rough_monthly (quote spoken only when status is ok) and payment_details (confirmed_payment = the confirmed base plan and running offer of this very unit, which beats every other payment text, and then older offers and plans of the project are left out; otherwise live developer offer, project payment plan, reviewed updates) and the full project_expert card (payment plans, available units, rent ranges, yield on amount paid until handover, resale, developer facts) when available.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -237,6 +239,45 @@ const TOOL_DEFINITIONS = [
   },
 ];
 
+// «قايمة الأسعار»: off until it passes the simulator. BRAIN_PRICE_LIST=on in Netlify lists the tool and answers it.
+const priceListOn = () => process.env.BRAIN_PRICE_LIST === "on";
+const PRICE_TOOL = {
+  name: "get_area_prices",
+  title: "Get area prices",
+  description:
+    "Lowest and highest current price of one unit type in one area, counted over every available unit (search_properties returns only a few). Use it for \"how much is a villa in the Tagamo\", \"what is the cheapest\", and to check whether a budget fits an area. Say spoken as written. Name low_project only when the client asks where the lowest price is.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      area: { type: "string", minLength: 2, maxLength: 80, description: "The area in the client's words, e.g. التجمع, مستقبل سيتي, Sheikh Zayed." },
+      unit_type: { type: "string", minLength: 2, maxLength: 80, description: "The unit type in the client's words, e.g. شقة, تاون هاوس, فيلا, مكتب." },
+      budget_egp: { type: "number", minimum: 100000, maximum: 10000000000, description: "The client's total budget, when he gave one." },
+    },
+    required: ["area", "unit_type"],
+  },
+  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+};
+const toolDefinitions = () => (priceListOn() ? [...TOOL_DEFINITIONS, PRICE_TOOL] : TOOL_DEFINITIONS);
+
+let priceRows = null;
+
+async function getAreaPrices(args) {
+  const input = requireObject(args);
+  const area = askedArea(cleanText(input.area, 80));
+  const type = askedType(cleanText(input.unit_type, 80));
+  if (!area) throw new ToolInputError("area is not one of the areas we sell in");
+  if (!type) throw new ToolInputError("unit_type is not a known unit type");
+  const units = await loadInventory();
+  if (priceRows?.units !== units) priceRows = { units, rows: priceList(units) };
+  const budget = finiteNumber(input.budget_egp) || 0;
+  return {
+    ...priceAnswer(priceRows.rows, area, type, budget),
+    row: priceRows.rows.find((row) => row.area === area.slug && row.type === type) || null,
+    notice: "Counted from the available units on the website now. Prices are reconfirmed at booking.",
+  };
+}
+
 function cleanText(value, maxLength = 300) {
   return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
 }
@@ -292,14 +333,6 @@ function publicUnit(unit, includeMedia = false) {
   return output;
 }
 
-async function inventoryWithIds() {
-  const units = await loadInventory();
-  return {
-    units,
-    byId: new Map(units.map((unit) => [unitId(unit), unit])),
-  };
-}
-
 function requireObject(value, label = "arguments") {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new ToolInputError(`${label} must be an object`);
@@ -322,7 +355,11 @@ function requireUnitIds(value, minimum, maximum) {
   return ids;
 }
 
-function resolveUnits(ids, byId) {
+async function resolveUnits(ids) {
+  const { byId, ambiguous } = await loadMcpInventory();
+  for (const id of ids) {
+    if (ambiguous.has(id)) throw new ToolInputError(ambiguous.get(id));
+  }
   const missing = ids.filter((id) => !byId.has(id));
   if (missing.length) {
     throw new ToolInputError(
@@ -338,7 +375,7 @@ async function searchProperties(args) {
   if (query.length < 2) throw new ToolInputError("query must contain at least 2 characters");
 
   const limit = boundedInteger(input.limit, 5, 1, MAX_TOOL_RESULTS);
-  const { units, byId } = await inventoryWithIds();
+  const { units, byId } = await loadMcpInventory();
   const result = searchInventory(units, query);
   const matches = [
     ...result.exact.map((item) => ({
@@ -354,13 +391,31 @@ async function searchProperties(args) {
       differences: item.differences,
     })),
   ].slice(0, limit);
-  const withPayments = await withPaymentDetails(matches, byId);
+  if (priceListOn()) {
+    // Each option says whether it is within the distance Ahmed allows from what the client asked for.
+    const monthly = new Map([...result.exact, ...result.alternatives].map((item) => [unitId(item.unit), item.paymentEstimate?.monthlyInstallment ?? null]));
+    for (const row of matches) {
+      const broken = brokenLimits(byId.get(row.unit_id), result.criteria, monthly.get(row.unit_id));
+      row.offer_limits = { may_offer: !broken.length, broken };
+    }
+  }
+  const { installmentsYearsMin, downPaymentMax, downPaymentCashMax } = result.criteria;
+  const checked = [installmentsYearsMin, downPaymentMax, downPaymentCashMax].some(v => v != null);
+  const withPayments = await withPaymentDetails(matches, byId, result.criteria);
+  // Account for both relabelled and withheld rows on the returned page.
+  const exactDelta = withPayments.filter(row => row.match === "exact").length
+    - matches.filter(row => row.match === "exact").length;
+  const alternativeDelta = withPayments.length - matches.length - exactDelta;
+  if (checked) {
+    withPayments.sort((a, b) => Number(b.match === "exact") - Number(a.match === "exact"));
+  }
 
   return {
     query,
     interpreted: result.interpreted,
-    exact_count: result.totalExact,
-    alternative_count: result.totalAlternatives,
+    exact_count: Math.max(0, result.totalExact + exactDelta),
+    alternative_count: Math.max(0, result.totalAlternatives + alternativeDelta),
+    ...(checked ? { payment_note: "Payment labels were verified on the returned results only." } : {}),
     returned_count: withPayments.length,
     results: withPayments,
     notice:
@@ -375,7 +430,20 @@ async function getPropertyDetails(args) {
     throw new ToolInputError("unit_id is invalid");
   }
 
-  const { byId } = await inventoryWithIds();
+  const { byId, ambiguous } = await loadMcpInventory();
+  if (ambiguous.has(id)) {
+    // The CRM maps a generic tool error to a network failure. Keep the reason
+    // and the clarification, without exposing either candidate or any offer.
+    return {
+      property: {
+        unit_id: id,
+        payment_details: {
+          rough_monthly: { status: "no_estimate", reason: "ambiguous_unit_id", monthly_egp: null, spoken: null },
+        },
+      },
+      notice: ambiguous.get(id),
+    };
+  }
   const unit = byId.get(id);
   if (!unit) {
     throw new ToolInputError("Unknown or outdated unit_id. Run search_properties again.");
@@ -383,12 +451,20 @@ async function getPropertyDetails(args) {
 
   const paymentDetails = await paymentDetailsFor(unit);
   const projectExpert = projectExpertFor(unit);
+  const property = await withMonthlyDetails({
+    ...publicUnit(unit, true),
+    ...(paymentDetails ? { payment_details: paymentDetails } : {}),
+    ...(projectExpert ? { project_expert: projectExpert } : {}),
+  }, unit);
+  const reason = property.payment_details.rough_monthly.reason;
+  if (reason === "inventory_changed" || reason === "unit_unavailable") {
+    return {
+      property: { unit_id: id, payment_details: { rough_monthly: property.payment_details.rough_monthly } },
+      notice: "This listing changed or is unavailable. Do not quote it. Run search_properties again after inventory refresh.",
+    };
+  }
   return {
-    property: await withConfirmedPayment({
-      ...publicUnit(unit, true),
-      ...(paymentDetails ? { payment_details: paymentDetails } : {}),
-      ...(projectExpert ? { project_expert: projectExpert } : {}),
-    }, unit),
+    property,
     notice:
       "This is the latest public inventory record. Reconfirm availability and all commercial terms before making a decision.",
   };
@@ -411,8 +487,7 @@ async function getInventorySummary() {
 async function compareProperties(args) {
   const input = requireObject(args);
   const ids = requireUnitIds(input.unit_ids, 2, 5);
-  const { byId } = await inventoryWithIds();
-  const units = resolveUnits(ids, byId);
+  const units = await resolveUnits(ids);
   const rows = units.map((unit) => ({
     ...publicUnit(unit),
     price_per_sqm_egp:
@@ -458,11 +533,7 @@ async function calculatePaymentPlan(args) {
     if (!/^unit_[a-f0-9]{16}$/.test(suppliedId)) {
       throw new ToolInputError("unit_id is invalid");
     }
-    const { byId } = await inventoryWithIds();
-    unit = byId.get(suppliedId);
-    if (!unit) {
-      throw new ToolInputError("Unknown or outdated unit_id. Run search_properties again.");
-    }
+    [unit] = await resolveUnits([suppliedId]);
     price = unit.starting_price;
   }
 
@@ -582,11 +653,7 @@ async function createWhatsAppInquiry(args) {
     throw new ToolInputError("Provide at least one unit_id or a request");
   }
 
-  let selected = [];
-  if (ids.length) {
-    const { byId } = await inventoryWithIds();
-    selected = resolveUnits(ids, byId);
-  }
+  const selected = ids.length ? await resolveUnits(ids) : [];
 
   const trackingId = `wa_mcp_${randomBytes(5).toString("hex")}`;
   const lines =
@@ -817,14 +884,14 @@ async function handleRpc(request, body) {
   if (body.method === "tools/list") {
     return {
       status: 200,
-      body: jsonRpcResult(body.id, { tools: TOOL_DEFINITIONS }),
+      body: jsonRpcResult(body.id, { tools: toolDefinitions() }),
       protocolVersion,
     };
   }
 
   if (body.method === "tools/call") {
     const name = cleanText(body.params?.name, 100);
-    const handler = TOOL_HANDLERS[name];
+    const handler = name === PRICE_TOOL.name ? (priceListOn() ? getAreaPrices : undefined) : TOOL_HANDLERS[name];
     if (!handler) {
       return {
         status: 200,

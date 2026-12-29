@@ -120,7 +120,7 @@ function renderMarketReport(lang = "ar") {
     list([
       "<strong>سعر المطور جواه تمن التقسيط.</strong> لما تدفع على 10 سنين، السعر بيبقى أعلى من الكاش. فمتقارنش رقم بالتقسيط برقم كاش.",
       "<strong>إعادة البيع ممكن تبقى أرخص في المتر.</strong> بس غالبًا هتدفع مبلغ أكبر في الأول، ولازم تراجع العقد والأقساط اللي فاضلة.",
-      "<strong>الخصم المعلن محتاج حساب.</strong> في عروض آخر السنة عند 6 مطورين كبار، فيه خصم كاش وصل 50% في مشروع واحد، ومقدم من صفر عند مطور، حسب The Board Consulting. قارن السعر بعد الخصم بسعر المتر حواليه، مش بالسعر القديم.",
+      "<strong>الخصم المعلن محتاج حساب.</strong> في عروض آخر السنة عند 6 مطورين كبار، فيه خصم كاش وصل 50%، ومقدم بيبدأ من صفر، حسب The Board Consulting. قارن السعر بعد الخصم بسعر المتر حواليه، مش بالسعر القديم.",
     ]),
     h2("payment", "المقدم وسنين التقسيط في مشاريعنا"),
     p(`الجزء ده من مشاريعنا، وعددها ${d.homeProjects}. التقسيط الطويل هو العادي دلوقتي. ${pct(easyDown)}% من المشاريع فيها مقدم 5% أو أقل، و${pct(longPlans)}% فيها تقسيط 10 سنين أو أكتر. كل مشروع محسوب بأقل مقدم وأطول تقسيط فيه، وممكن الاتنين ما يبقوش في نفس الخطة.`),
@@ -170,7 +170,7 @@ function renderMarketReport(lang = "ar") {
     list([
       "<strong>A developer price includes the cost of installments.</strong> Paying over 10 years makes the price higher than cash, so do not compare an installment price with a cash price.",
       "<strong>Resale can be cheaper per m².</strong> It usually needs more money up front, and you must check the contract and the installments still owed.",
-      "<strong>Work out an advertised discount yourself.</strong> In year-end offers from six large developers, one project reached a 50% cash discount and one developer asked for no down payment, according to The Board Consulting. Compare the price after the discount with prices nearby, not with the old price.",
+      "<strong>Work out an advertised discount yourself.</strong> In year-end offers from six large developers, cash discounts reached 50% and down payments started from zero, according to The Board Consulting. Compare the price after the discount with prices nearby, not with the old price.",
     ]),
     h2("payment", "Down payments and installments in our projects"),
     p(`This part covers our own ${d.homeProjects} projects. Long installments are now the norm. ${pct(easyDown)}% of projects offer a down payment of 5% or less, and ${pct(longPlans)}% offer 10 years or more. Each project is counted by its lowest down payment and its longest plan, which may not be the same plan.`),
@@ -224,7 +224,7 @@ function renderMarketReport(lang = "ar") {
     updated: d.snapshotDate, updatedLabel: ar ? "الأسعار بتاريخ:" : "Prices as of:",
     schema: [
       { "@context": "https://schema.org", "@type": "Report", headline: title, description, inLanguage: ar ? "ar-EG" : "en", datePublished: d.published, dateModified: d.updated, author: { "@id": `${SITE_URL}/#organization` }, publisher: { "@id": `${SITE_URL}/#organization` }, mainEntityOfPage: { "@type": "WebPage", "@id": url } },
-      { "@context": "https://schema.org", "@type": "Dataset", name: title, description, url, inLanguage: ar ? "ar-EG" : "en", creator: { "@id": `${SITE_URL}/#organization` }, temporalCoverage: d.snapshotDate, spatialCoverage: { "@type": "Place", name: "Egypt" }, isAccessibleForFree: true, license: "https://creativecommons.org/licenses/by/4.0/" },
+      // No Dataset here: the page mixes outside figures, which we cannot license for reuse.
     ],
   });
 }

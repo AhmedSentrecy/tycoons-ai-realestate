@@ -14,6 +14,7 @@
 //
 // Reading files is done by the chat itself: for a payment plan, the chat reads the image / PDF / Excel the
 // user gives it and calls payment_plan_save with the schedule. No OpenAI credit is used for that.
+import { brainTools, ownerKey } from "../../server/brain/service.js";
 import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
@@ -944,7 +945,7 @@ function headers(protocolVersion = LATEST_PROTOCOL_VERSION, origin = null) {
     "X-Robots-Tag": "noindex, nofollow",
     "MCP-Protocol-Version": protocolVersion,
     ...(origin
-      ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept, MCP-Protocol-Version, MCP-Session-Id" }
+      ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, MCP-Protocol-Version, MCP-Session-Id" }
       : {}),
   };
 }
@@ -976,9 +977,9 @@ export async function handleRpc(body, key, protocolHeader, run = (tool, args) =>
     };
   }
   if (body.method === "ping") return { status: 200, protocolVersion, body: jsonRpcResult(body.id, {}) };
-  if (body.method === "tools/list") return { status: 200, protocolVersion, body: jsonRpcResult(body.id, { tools: TOOL_DEFINITIONS }) };
+  if (body.method === "tools/list") return { status: 200, protocolVersion, body: jsonRpcResult(body.id, { tools: options.brain ? brainTools.map(({ run, ...definition }) => definition) : TOOL_DEFINITIONS }) };
   if (body.method === "tools/call") {
-    const tool = TOOL_BY_NAME.get(clean(body.params?.name, 100));
+    const tool = options.brain ? brainTools.find(t => t.name === body.params?.name) : TOOL_BY_NAME.get(clean(body.params?.name, 100));
     if (!tool) return { status: 200, protocolVersion, body: jsonRpcResult(body.id, toolError(new ToolInputError(`Unknown tool: ${clean(body.params?.name, 100) || "missing"}`))) };
     const args = body.params?.arguments && typeof body.params.arguments === "object" ? body.params.arguments : {};
     try {
@@ -1018,7 +1019,10 @@ export default async function adminMcp(request, context) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: headers(undefined, corsOrigin) });
 
   const key = context?.params?.key || new URL(request.url).pathname.split("/").filter(Boolean).pop();
-  if (!(await linkIsLive(key))) return new Response(JSON.stringify({ error: "not_found" }), { status: 404, headers: headers(undefined, corsOrigin) });
+  const header = request.headers.get("authorization");
+  const bearer = /^Bearer ([^ ]+)$/i.exec(header || "")?.[1];
+  const brain = key === "brain" ? ownerKey(bearer) : !header && ownerKey(key);
+  if (!brain && !(await linkIsLive(key))) return new Response(JSON.stringify({ error: "not_found" }), { status: 404, headers: headers(undefined, corsOrigin) });
   if (request.method !== "POST") {
     return new Response(JSON.stringify(jsonRpcError(null, -32600, "Only POST is supported")), { status: 405, headers: { ...headers(undefined, corsOrigin), Allow: "POST, OPTIONS" } });
   }
@@ -1037,7 +1041,7 @@ export default async function adminMcp(request, context) {
   }
   // The link's role decides what tools/call does (proposer → proposals) and which instructions the chat gets.
   let role = null;
-  const needsRole = body?.method === "initialize" || body?.method === "tools/call";
+  const needsRole = !brain && (body?.method === "initialize" || body?.method === "tools/call");
   if (needsRole) {
     try {
       role = await roleOf(key);
@@ -1049,7 +1053,7 @@ export default async function adminMcp(request, context) {
     return new Response(JSON.stringify(jsonRpcError(body?.id, -32603, "Could not check the MCP link. Try again.")), { status: 503, headers: headers(undefined, corsOrigin) });
   }
   const run = role === "proposer" ? (tool, args) => proposerRun(tool, args, key) : (tool, args) => tool.run(args, key);
-  const result = await handleRpc(body, key, request.headers.get("mcp-protocol-version"), run, { instructions: role === "proposer" ? PROPOSER_INSTRUCTIONS : INSTRUCTIONS });
+  const result = await handleRpc(body, key, request.headers.get("mcp-protocol-version"), run, { brain, instructions: brain ? "Show draft previews and wait for explicit user approval before saving. Never publish or roll back." : role === "proposer" ? PROPOSER_INSTRUCTIONS : INSTRUCTIONS });
   return new Response(result.body === null ? null : JSON.stringify(result.body), { status: result.status, headers: headers(result.protocolVersion, corsOrigin) });
 }
 

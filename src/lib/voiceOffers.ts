@@ -7,6 +7,7 @@ import { projectExpertForVoice, type ProjectExpertVoice } from "./projectExperts
 type Plan = { tag?: string; title?: string; big?: string; big_label?: string; items?: string[] };
 type Offer = {
   hide_after?: string;
+  valid_until?: string;
   title?: string;
   years?: number;
   down_payment_parts?: Array<[string, number]>;
@@ -33,9 +34,8 @@ function spokenText(text: string): string {
 
 function offerIsLive(offer: Offer | undefined, now: number): offer is Offer {
   if (!offer || !Array.isArray(offer.plans) || !offer.plans.length) return false;
-  if (!offer.hide_after) return true;
-  const end = Date.parse(`${offer.hide_after}T23:59:59+02:00`);
-  return !Number.isFinite(end) || now <= end;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(now);
+  return [offer.hide_after, offer.valid_until].every(day => !day || day >= today);
 }
 
 function planLine(plan: Plan): string {

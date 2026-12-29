@@ -5,6 +5,7 @@
 // ...»). The static and React pages run every stored paragraph through this before showing it (14 Dec 2026), so the
 // values read like the rest of the page (_display-text.cjs) and internal lines never reach a buyer.
 const { arabicDisplay } = require("./_display-text.cjs");
+const { publicPayment } = require("./_cash-discount.cjs");
 
 const ARABIC = /[؀-ۿ]/g;
 const count = (text, re) => (String(text).match(re) || []).length;
@@ -55,7 +56,11 @@ function articleParagraphAr(paragraph) {
   }
   text = text.replace(/^\s*(?:User confirmed|Confirmed WhatsApp inventory)[^.]*\.\s*/i, "");
   // 2. «المقدم المسجل: X، ونظام السداد: Y. السعر النهائي …»
-  text = text.replace(/(المقدم المسجل:\s*)(.+?)(،\s*ونظام السداد:\s*)(.+?)(\.\s+السعر النهائي)/, (_, a, down, b, plan, c) => `${a}${valueAr(down)}${b}${valueAr(plan)}${c}`);
+  text = text.replace(/(المقدم المسجل:\s*)(.+?)(،\s*ونظام السداد:\s*)(.+?)(\.\s+السعر النهائي)/, (_, a, down, b, plan, c) => {
+    // A "down payment" that is only a cash discount is not said on a page (_cash-discount.cjs): the instalments stay.
+    const shown = publicPayment(down);
+    return shown ? `${a}${valueAr(shown)}${b}${valueAr(plan)}${c}` : `نظام السداد: ${valueAr(plan)}${c}`;
+  });
   // 3. «… وموعد الاستلام المسجل: V هي نقاط أساسية في التقييم.»
   text = text.replace(/(موعد الاستلام المسجل:\s*)(.+?)(\s+هي نقاط أساسية)/, (_, a, value, b) => `${a}${deliveryValueAr(value)}${b}`);
   return text;

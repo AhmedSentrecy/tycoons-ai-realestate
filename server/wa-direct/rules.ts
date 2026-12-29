@@ -467,7 +467,7 @@ export const HOT_RESERVE = 0.15;
 export const isHotMessage = (body: unknown) =>
   /launch|new release|\beoi\b|offer|price (increase|change)|لانش|طرح|إطلاق|اطلاق|حجز مبدئي|أولوية حجز|اولوية حجز|عرض|زيادة (ال)?(أ|ا)سعار/i.test(str(body));
 
-const capOf = (capUsd: unknown) => (Number(capUsd) > 0 ? Number(capUsd) : DAILY_CAP_USD);
+export const capOf = (capUsd: unknown) => (Number(capUsd) > 0 ? Number(capUsd) : DAILY_CAP_USD);
 
 /** Reading and research stop for the day once the cap is spent. */
 export function withinDailyCap(spentTodayUsd: unknown, capUsd: unknown = DAILY_CAP_USD): boolean {

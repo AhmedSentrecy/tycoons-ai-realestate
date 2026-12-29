@@ -16,6 +16,7 @@ const { buildProjectSchemas } = require("../../netlify/functions/_project-schema
 const { projectFacts, projectFactsHtml, lastPriceUpdate } = require("../../netlify/functions/_project-facts.cjs");
 const { projectAnswer, projectAnswerHtml } = require("../../netlify/functions/_project-answer.cjs");
 const { unitPath } = require("../../netlify/functions/_unit-url.cjs");
+const { publicText } = require("../../netlify/functions/_cash-discount.cjs");
 const { windowHtml, windowSentence } = require("../../netlify/functions/_payment-window.cjs");
 const { offersSectionHtml, offerKeywords, launchFaqItems, liveOffers } = require("../../netlify/functions/_project-offers.cjs");
 const { numbersFaq, numbersFaqHtml, numbersFaqUpdated } = require("../../netlify/functions/_numbers-faq.cjs");
@@ -454,7 +455,7 @@ function renderProjectStatic(shell, project, projectUnits, guides = [], faqConte
     : text(project.seo_title) || `${project.name} | الأسعار والوحدات المتاحة`;
   const legacyDescription = isIcityOctober && !hasWrittenTitle && prices.length
     ? `${project.name} من ${project.developer} في أكتوبر: أسعار من ${formatPrice(minPrice)} إلى ${formatPrice(highPrice)} جنيه في ${totalOptionCount} خيار، والموقع والـmaster plan.`
-    : text(project.seo_description) || text(project.description) ||
+    : text(project.seo_description) || publicText(project.description) ||
       `اعرف أسعار ومساحات ${project.name} وخطط السداد والوحدات المتاحة.`;
   // Land area in feddan only on every published text (meta included), never acres.
   const title = feddanOnly(localized?.seo_title || arabicName?.title || legacyTitle);
@@ -723,7 +724,7 @@ function renderUnitStatic(shell, unit, project, siblings = [], { indexable = tru
     { q: "إيه التشطيب؟", a: finishingAnswerAr(faqName, text(unit.finishing) ? arabicField(unit.finishing, "") : "") });
   // The confirmed plan and running offer (the one window) answer the payment question when there is one.
   const confirmedText = windowSentence(payment);
-  if (confirmedText) faqItems[1] = { q: "إيه خطة السداد المتاحة؟", a: confirmedText };
+  if (confirmedText) faqItems[1] = { q: "إيه خطة السداد المتاحة؟", a: payment.base.length ? confirmedText : [faqItems[1] && faqItems[1].a, confirmedText].filter(Boolean).join(" ") };
   const alternates = siblings
     .slice()
     .sort((a, b) => Math.abs(numberValue(a.starting_price) - numberValue(unit.starting_price)) - Math.abs(numberValue(b.starting_price) - numberValue(unit.starting_price)))

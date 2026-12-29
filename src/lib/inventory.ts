@@ -28,6 +28,7 @@ export interface InventoryUnit {
   id: string;
   project_id: string;
   project_slug: string;
+  phase?: string;
   project_name: string;
   developer: string;
   location: string;
@@ -61,6 +62,7 @@ export interface InventoryStats {
 
 interface InventoryCache {
   units: InventoryUnit[];
+  mcp?: McpInventory;
   fetchedAt: number;
   expiresAt: number;
   revision: string;
@@ -104,6 +106,7 @@ function normalizeUnit(row: Record<string, unknown>): InventoryUnit | null {
     id: text(row.id),
     project_id: text(row.project_id),
     project_slug: "",
+    phase: text(row.phase),
     project_name: projectName,
     developer: text(row.developer),
     location: text(row.location),
@@ -154,6 +157,56 @@ export function inventoryUnitId(unit: InventoryUnit): string {
     .padStart(8, "0")}`;
 }
 
+interface McpInventory {
+  units: InventoryUnit[];
+  byId: ReadonlyMap<string, InventoryUnit>;
+  ambiguous: ReadonlyMap<string, string>;
+}
+
+// Do not echo row text in tool instructions. Ask only about a field that
+// actually distinguishes every candidate, and never resolve by row order.
+function ambiguityNotice(rows: InventoryUnit[]): string {
+  const distinguishes = (field: "delivery_text" | "phase") => {
+    const values = rows.map(row => row[field]?.trim().toLowerCase());
+    return rows.length > 1 && values.every(Boolean) && new Set(values).size === rows.length;
+  };
+  const hint = distinguishes("delivery_text") ? "Ask once for the delivery date if unknown. "
+    : distinguishes("phase") ? "Ask once for the project phase if unknown. " : "";
+  return "Ambiguous unit_id. Do not quote or calculate. " + hint +
+    "Run search_properties again. Require a unique ID before using any terms.";
+}
+
+// Build this once per full inventory snapshot, before search groups the
+// cheapest units. Never rejoin a search result to a different source row.
+export async function loadMcpInventory(): Promise<McpInventory> {
+  const all = await loadInventory();
+  const current = cache?.units === all ? cache : null;
+  if (current?.mcp) return current.mcp;
+
+  const byId = new Map<string, InventoryUnit>();
+  const conflicts = new Map<string, InventoryUnit[]>();
+  for (const row of all) {
+    const key = inventoryUnitId(row);
+    const group = conflicts.get(key);
+    if (group) {
+      if (!row.id || !group.some(other => other.id === row.id)) group.push(row);
+      continue;
+    }
+    const first = byId.get(key);
+    if (!row.id || (first && first.id !== row.id)) {
+      byId.delete(key);
+      conflicts.set(key, first ? [first, row] : [row]);
+    } else if (!first) {
+      byId.set(key, row);
+    }
+  }
+  const ambiguous = new Map<string, string>();
+  for (const [key, rows] of conflicts) ambiguous.set(key, ambiguityNotice(rows));
+  const index = { units: byId.size === all.length ? all : [...byId.values()], byId, ambiguous };
+  if (current) current.mcp = index;
+  return index;
+}
+
 export function fallbackImageFor(unit: InventoryUnit): string {
   const type = `${unit.unit_type} ${unit.location}`.toLowerCase();
   if (/chalet|cabin|شاليه|north coast|sahel|sokhna/.test(type)) return "/images/project-chalet.webp";
@@ -176,12 +229,14 @@ export function inventoryStats(units: InventoryUnit[]): InventoryStats {
 interface InventoryPage {
   units: InventoryUnit[];
   rawCount: number;
+  lastId: string;
 }
 
 async function fetchPage(offset: number): Promise<InventoryPage> {
   const columns = [
     "id",
     "project_id",
+    "phase",
     "project_name",
     "developer",
     "location",
@@ -225,6 +280,7 @@ async function fetchPage(offset: number): Promise<InventoryPage> {
   return {
     units: rows.map(publicUnit).map(normalizeUnit).filter((unit): unit is InventoryUnit => Boolean(unit)),
     rawCount: rows.length,
+    lastId: text(rows.at(-1)?.id),
   };
 }
 
@@ -269,12 +325,17 @@ export async function loadInventory(force = false): Promise<InventoryUnit[]> {
   const promise = (async () => {
     const slugsPromise = fetchProjectSlugs();
     const units: InventoryUnit[] = [];
-    for (let offset = 0; offset < 5000; offset += PAGE_SIZE) {
+    // A fixed row cutoff can split a set of equal-price units with the same
+    // public ID. Never index a partial page sequence as a unique inventory.
+    let previousEnd = "";
+    for (let offset = 0; ; offset += PAGE_SIZE) {
       const page = await fetchPage(offset);
       units.push(...page.units);
       // Pagination is determined by the raw server page, not by rows rejected
       // during normalization. Otherwise one malformed row can hide later pages.
       if (inventoryPageIsComplete(page.rawCount)) break;
+      if (!page.lastId || page.lastId === previousEnd) throw new Error("Inventory pagination stalled");
+      previousEnd = page.lastId;
     }
     const slugMap = await slugsPromise;
     for (const unit of units) {
@@ -297,7 +358,7 @@ export async function loadInventory(force = false): Promise<InventoryUnit[]> {
 }
 
 export function inventoryFreshness(units: InventoryUnit[] = cache?.units ?? []) {
-  const current = cache?.units === units ? cache : null;
+  const current = cache?.units === units || cache?.mcp?.units === units ? cache : null;
   const now = Date.now();
   return {
     fetched_at: current ? new Date(current.fetchedAt).toISOString() : null,

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { publicWindow, windowLines, withoutConfirmed, windowSentence, windowSpoken, windowHtml } = require("../netlify/functions/_payment-window.cjs");
+const { publicWindow, windowLines, withoutConfirmed, windowSentence, windowSpoken, offersSpoken, windowHtml } = require("../netlify/functions/_payment-window.cjs");
 const { fetchPaymentWindow, fetchPaymentWindows } = require("../netlify/functions/_payment-window-fetch.cjs");
 const { groupProjects, renderUnit } = require("../netlify/functions/_seo-utils.cjs");
 
@@ -83,9 +83,23 @@ assert.deepEqual(noOffer.payment_details.latest_updates.map((u: { type: string }
 assert.ok(!JSON.stringify(noOffer).includes("9 years") && !JSON.stringify(noOffer).includes("13 years") && !noOffer.payment_details.current_offer);
 assert.deepEqual(noOffer.payment_details.confirmed_payment.offers, []);
 assert.match(noOffer.payment_details.confirmed_payment.no_offer, /belong to other phases/);
-assert.equal(noOffer.payment_details.confirmed_payment.spoken, "المقدم 1.5%، وبعد شهر 1.5%، والباقي على 12 سنة.");
-assert.equal(windowSpoken(win, during), "المقدم 1.5%، وبعد شهر 1.5%، والباقي على 12 سنة. وفيه عرض لحد 31 ديسمبر (13 سنة بدل 12 سنة): نفس المقدم، والباقي على 13 سنة، وكاش باك 100 ألف.");
+assert.equal(noOffer.payment_details.confirmed_payment.spoken, "المقدم 1.5%، يعني حوالي 76 ألف جنيه، وبعد شهر 1.5%، والباقي على 12 سنة.");
+assert.equal("offer_spoken" in noOffer.payment_details.confirmed_payment, false);
+assert.match(details.confirmed_payment.offer_spoken, /^عرض لحد 31 ديسمبر .*نفس المقدم/);
+assert.equal(windowSpoken(win, during), "المقدم 1.5%، يعني حوالي 76 ألف جنيه، وبعد شهر 1.5%، والباقي على 12 سنة. وفيه عرض لحد 31 ديسمبر (13 سنة بدل 12 سنة): نفس المقدم، والباقي على 13 سنة، وكاش باك 100 ألف.");
 assert.equal(windowSpoken({ ...win, offers: [{ ...win.offers[0], text: "عرض لحد 31 ديسمبر: المقدم 5%، والباقي على 13 سنة" }] }, during).endsWith("وفيه عرض لحد 31 ديسمبر: المقدم 5%، والباقي على 13 سنة."), true, "another down payment is said in full");
+// a plan in stages, as the database returned it for a Club Views flat (5,034,081): the instalments in full, then only what the offer changes
+const stages = "والقسط الشهري من حوالي 7300 جنيه لـ 16 ألف، ومعاه دفعة كبيرة كل سنة من حوالي 210 ألف لـ 342 ألف";
+const staged = (offerBig: number[], offerText = "210 ألف لـ 342 ألف") => publicWindow({ ...raw,
+  base: [{ ...raw.base[0], spoken: `${raw.base[0].spoken}، ${stages}`, stages: { big_payments: 12, big_from: 210455, big_to: 342368 } }],
+  offers: [{ ...raw.offers[0], stages: { big_payments: 13, big_from: offerBig[0], big_to: offerBig[1] }, spoken: `عرض لحد 31 ديسمبر (13 سنة بدل 12 سنة): المقدم 1.5%، وبعد شهر 1.5%، والباقي على 13 سنة، والقسط الشهري من حوالي 7200 جنيه لـ 12 ألف، ومعاه دفعة كبيرة كل سنة من حوالي ${offerText}، وكاش باك 100 ألف` }] });
+assert.equal(windowSpoken(staged([210425, 342318]), during), `المقدم 1.5%، يعني حوالي 76 ألف جنيه، وبعد شهر 1.5%، والباقي على 12 سنة، ${stages}. وفيه عرض لحد 31 ديسمبر (13 سنة بدل 12 سنة): نفس المقدم ونفس الدفعة السنوية، والباقي على 13 سنة، والقسط الشهري من حوالي 7200 جنيه لـ 12 ألف، وكاش باك 100 ألف.`);
+assert.ok(offersSpoken(staged([180000, 300000], "180 ألف لـ 300 ألف"), during).includes("ومعاه دفعة كبيرة كل سنة من حوالي 180 ألف لـ 300 ألف"), "another yearly payment is said in full");
+assert.equal(offersSpoken(staged([210425, 342318]), after), "");
+const garage = staged([210425, 342318]);
+garage!.offers[0].text = garage!.offers[0].text.replace("وكاش باك 100 ألف", "وجراج مجاني");
+assert.ok(offersSpoken(garage, during).endsWith("لـ 12 ألف، وجراج مجاني."), "any extra of the offer stays");
+assert.ok(windowHtml(staged([210425, 342318]), during).split("دفعة كبيرة كل سنة").length === 3, "the page still writes both in full");
 globalThis.fetch = (async () => new Response("{}", { status: 500 })) as typeof fetch;
 assert.equal(await withConfirmedPayment(entry, unit), entry, "window down: the answer is what it was");
 // one failed call is asked again; two = null
@@ -105,4 +119,25 @@ const windows = await fetchPaymentWindows([{ id: unit.id, project_id: "p1" }, { 
 assert.deepEqual([[...windows.keys()], asked], [[unit.id], [unit.id]]);
 globalThis.fetch = realFetch;
 process.env = env;
+
+// 26 Dec 2026: an offer stands by itself, an offer without a last day never says one, and choices never pose as the plan.
+const alone = publicWindow({ on: "2026-12-26", price_settled: true, phase_unknown: false, launches: [], base: [], offers: [{ kind: "offer", method: "installments", years: 7, discount_pct: 0, down_payment_pct: 10, valid_until: "2026-12-31", open_end: true, spoken: "عرض لفترة محدودة: المقدم 10%، والباقي على 7 سنين" }] });
+assert.equal(windowSentence(alone, during), "فيه عرض لفترة محدودة: المقدم 10%، والباقي على 7 سنين.");
+assert.equal(windowHtml(alone, after), "", "it leaves by itself");
+const offerPage = renderUnit(projects, unit.id, "ar", [], { ...alone!, offers: [{ ...alone!.offers[0], valid_until: "2099-12-31" }] });
+assert.ok(offerPage.includes('id="payment-now"') && /12 سنة[^<]*فيه عرض لفترة محدودة/.test(offerPage), "the unit's own plan is said before the offer");
+const choice = (years: number, spoken: string, more = {}) => ({ plan_id: years, kind: "base", method: "installments", years, discount_pct: 15, down_payment_pct: 10, spoken, ...more });
+const mixed = publicWindow({ ...raw, base: [...raw.base, choice(7, "a"), choice(6, "b"), choice(5, "c"), choice(4, "d"), choice(3, "e", { discount_pct: 0, extras_ar: "ده على وحدات الاستلام الفوري" })] })!;
+assert.deepEqual(mixed.base.map((plan: { beside?: boolean }) => Boolean(plan.beside)), [false, true, true, true, true, true]);
+assert.ok(windowSpoken(mixed, after).endsWith("وفيه اختيار تاني: c. وفيه اختيارات سداد تانية بخصم."), "a voice never reads the whole list");
+process.env.SUPABASE_SERVICE_ROLE_KEY = "test";
+const answer = async (window: object) => { globalThis.fetch = (async () => new Response(JSON.stringify(window))) as typeof fetch; return (await withConfirmedPayment(entry, unit)).payment_details; };
+const onlyOffer = await answer({ ...raw, base: [], offers: [{ ...raw.offers[0], valid_until: "2099-12-31", open_end: true, spoken: "عرض لفترة محدودة: x" }] });
+assert.ok(!onlyOffer.confirmed_payment && onlyOffer.project_plan.installments === "16 years", "without a confirmed plan the older texts stay");
+assert.deepEqual(onlyOffer.latest_updates.at(-1), { type: "offer", date: onlyOffer.latest_updates.at(-1).date, details: "عرض لفترة محدودة: x" }, "and the day it leaves is not told");
+const said2 = await answer({ ...raw, offers: [{ ...raw.offers[0], valid_until: "2099-12-31", open_end: true }] });
+assert.deepEqual(Object.keys(said2.confirmed_payment.offers[0]), ["text", "limited_time"]);
+globalThis.fetch = realFetch;
+delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+
 console.log("payment window: all checks passed");

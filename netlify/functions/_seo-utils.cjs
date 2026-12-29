@@ -3,7 +3,7 @@ const { fillPriceTokens } = require("./_price-tokens.cjs");
 const { unitPlan } = require("./_project-showcase.cjs");
 const { publicUnit, hasInstallmentPrice, mean, uniqueUnits, unitInquiry, canonicalProjectSlug } = require("./_inventory-facts.cjs");
 const { plansHtml, plansSentence, hasDiscountedPlan, projectPlanText } = require("./_payment-plans.cjs");
-const { windowHtml, windowSentence, windowLines, withoutConfirmed } = require("./_payment-window.cjs");
+const { windowHtml, windowSentence, pageLines, withoutConfirmed } = require("./_payment-window.cjs");
 const { deliveryYear } = require("./_page-consistency.cjs");
 const averageReport = require("../../content/new-cairo-prices-2026-11-23.json");
 const { PRICE_REPORTS } = require("./_price-reports.cjs");
@@ -1659,7 +1659,7 @@ function deliveryAnswerAr(name, delivery) {
     : `${name}: ميعاد الاستلام لسه بيتأكد مع المطور. اطلبه مكتوب في العقد قبل أي دفع.`;
 }
 
-function renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updatedText, plansText = "") {
+function renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updatedText, plansText = "", offersText = "") {
   const seed = unit.id || `${unit.project_name}-${unit.unit_type}-${unit.area_sqm}`;
   const faq = [
     [
@@ -1675,7 +1675,7 @@ function renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updated
     [
       "إيه خطة السداد المتاحة؟",
       // Every plan the developer announced for this unit, when the unit has its list; else the two old fields.
-      planAnswerAr(`${unitTypeAr} في ${project.name}`, plansText || `${payText(unit.down_payment_text, "ar", "المقدم يُحدَّد حسب المشروع.")} ${payText(unit.installments_text, "ar", "الأقساط تُحدَّد حسب المشروع وموعد الاستلام.")}`),
+      planAnswerAr(`${unitTypeAr} في ${project.name}`, plansText || `${payText(unit.down_payment_text, "ar", "المقدم يُحدَّد حسب المشروع.")} ${payText(unit.installments_text, "ar", "الأقساط تُحدَّد حسب المشروع وموعد الاستلام.")}`) + (offersText ? ` ${offersText}` : ""),
     ],
     ["إيه التشطيب؟", finishingAnswerAr(`${unitTypeAr} في ${project.name}`, clean(unit.finishing, "") ? payText(unit.finishing, "ar", "") : "")],
     ["امتى الاستلام؟", deliveryAnswerAr(`${unitTypeAr} في ${project.name}`, clean(unit.delivery_text, "") ? payText(unit.delivery_text, "ar", "") : "")],
@@ -1736,7 +1736,7 @@ function renderUnit(projects, unitId, lang = "ar", plans = null, payment = null)
   const priceFmt = formatPrice(unit.starting_price, lang);
   // The unit's price is the original price; every plan the developer announced is listed with its own discount.
   const priced = { starting_price: unit.starting_price, payment_plans: withoutConfirmed(Array.isArray(plans) ? plans : unit.payment_plans, payment) };
-  const confirmed = windowLines(payment).base.length > 0;
+  const confirmed = pageLines(payment).base.length > 0;
   const windowBlock = windowHtml(payment);
   const plansBlock = plansHtml(priced, lang, (value) => payText(value, lang, ""));
   const discounted = hasDiscountedPlan(priced);
@@ -1779,7 +1779,7 @@ function renderUnit(projects, unitId, lang = "ar", plans = null, payment = null)
     .slice(0, 4);
 
   const gVilla = gVillaExplainer(unit, project);
-  const faq = [...(gVilla.faq ? [gVilla.faq] : []), ...renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updatedText, [windowSentence(payment), plansSentence(priced, "ar")].filter(Boolean).join(" ") || projectPlan)];
+  const faq = [...(gVilla.faq ? [gVilla.faq] : []), ...renderUnitFaq(unit, project, stats, area, unitTypeAr, priceFmt, updatedText, [confirmed ? windowSentence(payment) : "", plansSentence(priced, "ar")].filter(Boolean).join(" ") || projectPlan, confirmed ? "" : windowSentence(payment))];
 
   const inquiry = unitInquiry(unit, project.slug, lang);
 
@@ -2961,6 +2961,7 @@ function renderPriceReport(slug, lang = "ar") {
         description: `سعر المتر لكل مشروع ونوع وحدة، وأنظمة السداد ومواعيد التسليم، من ${report.totals.listings} نموذج وحدة سكنية في ${report.totals.projects} مشروع في التجمع الخامس والقاهرة الجديدة.`,
         url: pageUrl,
         creator: { "@id": `${SITE_URL}/#organization` },
+        license: "https://creativecommons.org/licenses/by/4.0/",
         temporalCoverage: report.snapshotDate,
         spatialCoverage: { "@type": "Place", name: "New Cairo, Egypt" },
         isAccessibleForFree: true,
@@ -3326,6 +3327,7 @@ function renderEditorialArticle(article, translation = null, extras = {}) {
 // payment, booking deposit, area, with a link to the full block on the project page), then «عروض المطورين».
 // The interest button is a WhatsApp link that wa-track.js turns into the name + mobile form (lead → 8X CRM with
 // the card's project, data-project-name / data-project-slug).
+const { publicOffer } = require("./_cash-discount.cjs");
 const { launchDetails, launchStart, launchPlans, moneyAr, dateAr: offerDateAr, yearsAr: offerYearsAr } = require("./_project-offers.cjs");
 const LAUNCH_LABELS = { launch: "طرح جديد", offer: "عرض", price_change: "تحديث أسعار", other: "تحديث" };
 
@@ -3368,6 +3370,7 @@ const LAUNCHES_FAQ = [
 function renderLaunches(projects, offerRows = [], today = new Date().toISOString().slice(0, 10)) {
   const byId = new Map(projects.map((project) => [String(project.id || ""), project]));
   const live = (Array.isArray(offerRows) ? offerRows : [])
+    .map(publicOffer)
     .filter((row) => row && clean(row.title_ar, "") && row.active !== false && (!row.valid_until || String(row.valid_until).slice(0, 10) >= today))
     .map((row) => ({ row, project: byId.get(String(row.project_id || "")) || null }))
     .filter((item) => item.project)

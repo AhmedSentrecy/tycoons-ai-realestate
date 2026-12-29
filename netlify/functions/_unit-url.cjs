@@ -55,8 +55,13 @@ function findUnitByParam(units, param) {
 // still names the project, e.g. /units/5931ef9b-g-villa-gardens-r8. Returns the listed project whose
 // name words all appear in the URL (the most specific one wins), or null. Used to 301 removed units
 // to their project page instead of a 404, so the page Google knew passes its value on (Dec 2026).
+// Old /units/<uuid> URLs carry no project words. Google picked the first one as the canonical of its
+// project page (Search Console, 20 Dec 2026). Projects confirmed in admin_change_requests.
+const REMOVED_UNIT_PROJECT = { "75f38058-118e-4298-bced-53ad6f76516c": "mountain-view-icity-new-cairo--mountain-view" };
+
 function projectForRemovedUnit(projects, param) {
   const value = decodeURIComponent(String(param || "")).trim().toLowerCase().replace(/\/+$/, "");
+  if (REMOVED_UNIT_PROJECT[value]) return (projects || []).find((project) => project?.slug === REMOVED_UNIT_PROJECT[value]) || null;
   const match = value.match(/^[0-9a-f]{8}-([a-z0-9-]+)$/);
   if (!match) return null;
   const words = match[1].split("-").filter(Boolean);

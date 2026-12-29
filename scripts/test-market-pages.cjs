@@ -72,8 +72,16 @@ check(!/\d,\d{4,}/.test(m.renderMarketReport("ar").replace(/<[^>]+>/g, "")), "fi
 const forecast = visible(f27.renderForecast2027("ar"));
 check(f27.FORECASTS.every((row) => forecast.includes(row[0]) && /^2026-1[12]-\d\d$/.test(row[4])), "every forecast has a name and a date");
 check(forecast.includes("مش بنوعد بعائد") && !/عائد مضمون|هتكسب|الحق/.test(forecast), "no promised return and no pressure");
+check(!/JLL|HC |The Board|عقارماب|Aqarmap/.test(forecast + visible(f27.renderForecast2027("en"))), "only the 2026 report names outside sources");
+check(!/"@type":"Dataset"/.test(m.renderMarketReport("ar")), "outside figures are not offered as our licensed dataset");
 check(Math.round(f27.example(10).price) === 5500000 && Math.round(f27.example(0).monthly) === 46875, "worked example adds up");
 check(text.includes("17 ديسمبر 2026") && text.includes("28 يناير 2027") && !/اللي بعده يوم 17 ديسمبر/.test(text), "year report carries the December decision");
+
+// A removed unit whose old URL has no project words, picked by Google as its project's canonical.
+const { projectForRemovedUnit } = require("../netlify/functions/_unit-url.cjs");
+const icity = { slug: "mountain-view-icity-new-cairo--mountain-view" };
+check(projectForRemovedUnit([icity], "75f38058-118e-4298-bced-53ad6f76516c") === icity, "removed iCity unit goes to its project");
+check(projectForRemovedUnit([icity], "00000000-0000-4000-8000-000000000001") === null && projectForRemovedUnit([], "75f38058-118e-4298-bced-53ad6f76516c") === null, "any other removed unit stays 410");
 
 // 4. Routing and sitemap.
 const toml = fs.readFileSync(path.join(__dirname, "..", "netlify.toml"), "utf8");
