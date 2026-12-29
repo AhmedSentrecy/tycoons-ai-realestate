@@ -50,6 +50,16 @@ check(html.includes('href="/ar/price-index"'), "footer links the price index");
 check(u.renderPriceIndex(u.groupProjects(units.slice(0, 5), projects), "ar") === null, "fewer than 2 areas: no page");
 check(/<link rel="canonical" href="https:\/\/tycoons-inv\.com\/en\/price-index">/.test(u.renderPriceIndex(grouped, "en")), "English page");
 
+// 2b. What buyers type (Search Console, Dec 2026): the price of an apartment, not of a metre.
+check(html.includes("كم سعر الشقة في مصر 2026؟"), "buyer question is on the page");
+const twoBeds = units.filter((x) => x.unit_type === "Apartment" && x.bedrooms_text.startsWith("2") && ["a", "b"].includes(x.project_id[0])).map((x) => x.starting_price).sort((x, y) => x - y);
+const typicalTwo = (twoBeds[Math.floor((twoBeds.length - 1) / 2)] + twoBeds[Math.ceil((twoBeds.length - 1) / 2)]) / 2;
+check(html.includes(`شقة غرفتين سعرها الشائع حوالي ${new Intl.NumberFormat("en-US").format(Math.round(typicalTwo / 10000) * 10000)} جنيه وبتبدأ من ${new Intl.NumberFormat("en-US").format(twoBeds[0])}`), "2-bedroom typical and starting price come from the listed apartments");
+check(html.includes("مش الإسكان الاجتماعي"), "the answer says which apartments it covers");
+check(html.includes("كم سعر شقة 100 متر؟") && html.includes("ده تقدير"), "the 100 m² answer is labelled an estimate");
+check(html.includes("مش بسعر مليون جنيه كامل: أقل سعر شقة عندنا 7,000,000 جنيه"), "honest answer to «شقق بمليون جنيه»");
+check(html.includes("أسعار الشقق في مصر حسب عدد الغرف") && html.includes('href="/ar/reports/egypt-property-prices-2027"'), "bedrooms table and the 2027 link");
+
 // 3. Apartments pages of more areas, linked only when live.
 const zayed = u.renderApartments(grouped, "sheikh-zayed", "ar");
 check(zayed && /<title>شقق للبيع في الشيخ زايد 2026/.test(zayed), "Sheikh Zayed apartments page renders with its own title");

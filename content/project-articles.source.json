@@ -151250,6 +151250,28 @@
       ]
      },
      {
+      "key": "compare",
+      "heading": "هايد بارك ولا ماونتن فيو هايد بارك؟ الفرق في الاسم والمطور",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ناس كتير بتلخبط بين الاتنين. «هايد بارك» اللي في الصفحة دي من شركة هايد بارك للتطوير العقاري. و«ماونتن فيو هايد بارك» كمبوند تاني من شركة ماونتن فيو في التجمع الخامس."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "الفرق ده بينعكس على حاجات عملية: مين هتمضي معاه العقد، ومين مسؤول عن الصيانة، ومين هيوافق على التنازل لو بتشتري ريسيل. فأول سطر تقراه في العقد هو اسم الشركة المالكة."
+         }
+        ]
+       }
+      ]
+     },
+     {
       "key": "drawbacks",
       "heading": "عيوب هايد بارك: نقط لازم تعرفها قبل الشراء",
       "blocks": [
@@ -151399,8 +151421,8 @@
       "answer": "الشركة بتقول أكتر من 6 ملايين متر مربع، يعني أكتر من 1400 فدان، وفيه حديقة مركزية على 141 فدان."
      },
      {
-      "question": "إيه عيوب هايد بارك؟",
-      "answer": "الأسعار العالية، وكتر المراحل والبنا حوالين السكان، وزحمة التسعين، وبعد تسليم المراحل الجديدة."
+      "question": "إيه عيوب ومشاكل هايد بارك التجمع الخامس؟",
+      "answer": "الأسعار العالية، وكتر المراحل والبنا حوالين السكان، وزحمة التسعين، وبعد تسليم المراحل الجديدة. ولو بتشتري في مرحلة مسكونة، اسأل السكان عن الصيانة."
      },
      {
       "question": "إيه الفرق بين هايد بارك سنترال وهايد بارك التجمع؟",
@@ -151409,6 +151431,22 @@
      {
       "question": "هل في وحدات استلام فوري في هايد بارك؟",
       "answer": "فيه مراحل مسلّمة ووحداتها بتتباع ريسيل. شوف جدول الوحدات تحت واسألنا على المتاح دلوقتي."
+     },
+     {
+      "question": "أسعار شقق هايد بارك التجمع الخامس بتبدأ من كام؟",
+      "answer": "أسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه. سعر كل شقة وتاون هاوس وفيلا ومقدمها وتقسيطها في جدول الوحدات في الصفحة."
+     },
+     {
+      "question": "ماونتن فيو هايد بارك هو نفسه كمبوند هايد بارك؟",
+      "answer": "لأ. ماونتن فيو هايد بارك كمبوند لوحده من شركة ماونتن فيو، وهايد بارك التجمع من شركة هايد بارك للتطوير. الاسم متشابه بس المطور والصيانة والعقد مختلفين."
+     },
+     {
+      "question": "هل فيه تاون هاوس في هايد بارك التجمع الخامس؟",
+      "answer": "أيوه، فيه تاون هاوس وتوين هاوس وفيلات مستقلة، والأسعار في جدول الوحدات. قارن الكورنر بالوسط، لأن الجنينة بتفرق في السعر."
+     },
+     {
+      "question": "هل تاوني هايد بارك في التجمع؟",
+      "answer": "لأ، تاوني في 6 أكتوبر، من نفس الشركة. لو الإعلان مكتوب فيه «هايد بارك» بس، اسأل المشروع اسمه إيه بالكامل وفين."
      }
     ]
    },
@@ -151690,12 +151728,20 @@
       "answer": "More than 1400 feddan according to the developer's official figures, with a central park of 141 feddan."
      },
      {
-      "question": "What are the drawbacks of Hyde Park?",
+      "question": "What are the drawbacks and problems of Hyde Park New Cairo?",
       "answer": "High prices, many phases with ongoing building, Road 90 traffic and later handover for new phases."
      },
      {
       "question": "What is the difference between Hyde Park Central and Hyde Park New Cairo?",
       "answer": "Central is a newer phase by the same developer with its own page here; this page covers the whole community."
+     },
+     {
+      "question": "How much are apartments in Hyde Park New Cairo?",
+      "answer": "Units we have available start from EGP {{min_price}}. The table on this page lists each type with its payment plan."
+     },
+     {
+      "question": "Is Mountain View Hyde Park the same as Hyde Park New Cairo?",
+      "answer": "No. Mountain View Hyde Park is a separate compound by Mountain View. Hyde Park New Cairo is by Hyde Park Developments, with its own contract and maintenance."
      }
     ]
    },
@@ -153007,12 +153053,28 @@
       "answer": "أيوه، في مرحلة كيندا فيه فيلات وتاون هاوس وتوين هاوس، ومنها وحدات استلامها خلال سنة."
      },
      {
-      "question": "إيه عيوب تاج سيتي؟",
-      "answer": "مش في قلب التجمع، وقريب من المطار والدائري فممكن تبقى فيه دوشة، وأغلب الشقق من غير تشطيب."
+      "question": "إيه عيوب ومشاكل كمبوند تاج سيتي؟",
+      "answer": "مش في قلب التجمع، وقريب من المطار والدائري فممكن تبقى فيه دوشة، وأغلب الشقق من غير تشطيب، والمراحل بتتسلم على فترات. اسأل سكان المراحل المتسلّمة عن الصيانة قبل ما تشتري."
      },
      {
-      "question": "هل تاج سيتي في التجمع الخامس؟",
-      "answer": "هو في القاهرة الجديدة على طريق السويس، أقرب لمصر الجديدة ومدينة نصر من قلب التجمع الخامس."
+      "question": "هل تاج سيتي في التجمع الخامس ولا مدينة نصر؟",
+      "answer": "في القاهرة الجديدة على طريق السويس، وقريب من المطار، يعني أقرب لمدينة نصر ومصر الجديدة من قلب التجمع الخامس."
+     },
+     {
+      "question": "أسعار الشقق في كمبوند تاج سيتي بتبدأ من كام؟",
+      "answer": "أسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه. وسعر كل شقة ومساحتها ومرحلتها وتقسيطها في جدول الوحدات في الصفحة."
+     },
+     {
+      "question": "هل كمبوند تاج سيتي قدام مطار القاهرة؟",
+      "answer": "قريب جدًا منه، على بعد دقايق بالعربية وقدام فندق جي دبليو ماريوت. ده ميزة لو بتسافر كتير، وسبب إنك تسمع الصوت من جوه الوحدة قبل ما تشتري."
+     },
+     {
+      "question": "هل فيه شقق للبيع في تاج سيتي دلوقتي؟",
+      "answer": "أيوه، شقق واستوديوهات وشقق بجنينة ولوفت في مراحل زي أوريجامي وإيتاج، وفيلات وتاون هاوس في كيندا. المتاح النهارده في الجدول."
+     },
+     {
+      "question": "إيه مميزات كمبوند تاج سيتي؟",
+      "answer": "قربه من المطار ومصر الجديدة ومدينة نصر، ومدخله على الدائري وطريق السويس، ومراحله الكتير اللي بتدّيك اختيارات في السعر وميعاد الاستلام."
      }
     ]
    },
@@ -153287,8 +153349,16 @@
       "answer": "Yes, Kinda has villas, townhouses and twin houses, some delivering within a year."
      },
      {
-      "question": "What are the drawbacks of Taj City?",
+      "question": "What are the drawbacks and problems of Taj City?",
       "answer": "It is outside the heart of the Fifth Settlement, may be noisy near the airport and Ring Road, and most apartments are unfinished."
+     },
+     {
+      "question": "How much are apartments in Taj City?",
+      "answer": "Units we have available start from EGP {{min_price}}. The table on this page lists each unit with its phase and payment plan."
+     },
+     {
+      "question": "Is Taj City near Cairo Airport?",
+      "answer": "Yes, it is minutes away by car, opposite the JW Marriott. Visit at different times to hear the noise level yourself."
      }
     ]
    },
@@ -153417,6 +153487,14 @@
           "text": "، فلو بتقارن، قارن على الاستلام والتشطيب ونظام السداد."
          }
         ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "وخد بالك من الاسم: «إيست تاون» مشروع تاني من سوديك في التجمع الخامس. لو الإعلان بيقول «سوديك التجمع»، اسأل المشروع بالاسم الكامل."
+         }
+        ]
        }
       ]
      },
@@ -153466,6 +153544,14 @@
         "content": [
          {
           "text": "لما المطور يكون مسلّم مشاريع كبيرة قبل كده، ده بيدّي ثقة. بس اسأل سلّم إيه في سوديك ايست نفسه، وفي المرحلة اللي بتشتري فيها."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "وعن الملكية: أغلبية أسهم سوديك مع تحالف من أبوظبي بين الدار العقارية والقابضة ADQ. ده معناه إن وراها مساهم كبير، بس مش بديل عن إنك تقرا ميعاد الاستلام وشروط التأخير في عقدك."
          }
         ]
        }
@@ -153768,12 +153854,28 @@
       "answer": "فيلات وتوين هاوس وتاون هاوس وشقق."
      },
      {
-      "question": "إيه عيوب سوديك ايست؟",
+      "question": "إيه عيوب ومشاكل سوديك ايست؟",
       "answer": "بعيد عن قلب التجمع، والمنطقة حواليه لسه بتتبني، وجزء من الوحدات من غير تشطيب."
      },
      {
       "question": "هل سوديك ايست مناسب للسكن العائلي؟",
       "answer": "مناسب لو عايز هدوء ومساحة خضرا، وشغلك مش في التجمع كل يوم."
+     },
+     {
+      "question": "أسعار سوديك ايست بتبدأ من كام؟",
+      "answer": "أسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه، وسعر كل شقة وتاون هاوس وفيلا في جدول الوحدات في الصفحة."
+     },
+     {
+      "question": "مين مالك شركة سوديك؟",
+      "answer": "أغلبية أسهم سوديك مملوكة لتحالف من أبوظبي بين الدار العقارية والقابضة ADQ. والشركة لسه بتشتغل باسمها."
+     },
+     {
+      "question": "هل سوديك ايست هو إيست تاون؟",
+      "answer": "لأ. إيست تاون مشروع تاني من سوديك في التجمع الخامس، وسوديك ايست في هليوبوليس الجديدة جنب الشروق."
+     },
+     {
+      "question": "سوديك ايست قريب من التجمع الخامس؟",
+      "answer": "قريب من القاهرة الجديدة بالعربية، بس مش جواها. لو بتنزل التسعين كل يوم، جرّب المشوار في مواعيد شغلك قبل ما تحجز."
      }
     ]
    },
@@ -154076,8 +154178,20 @@
       "answer": "Villas, twin houses, townhouses and apartments."
      },
      {
-      "question": "What are its drawbacks?",
+      "question": "What are the drawbacks and problems of SODIC East?",
       "answer": "Distance from central New Cairo, an area still developing, and some unfinished units."
+     },
+     {
+      "question": "How much are units in SODIC East?",
+      "answer": "Units we have available start from EGP {{min_price}}. The table on this page lists each type with its payment plan."
+     },
+     {
+      "question": "Who owns SODIC?",
+      "answer": "A majority of SODIC is owned by an Abu Dhabi consortium of Aldar Properties and ADQ."
+     },
+     {
+      "question": "Is SODIC East the same as Eastown?",
+      "answer": "No. Eastown is a separate SODIC project in the Fifth Settlement. SODIC East is in New Heliopolis, next to El Shorouk."
      }
     ]
    },
@@ -165291,6 +165405,2005 @@
       "https://pioneerproperty.net/project/%D9%83%D8%A7%D8%B2%D9%88%D9%85%D9%8A-%D8%B1%D8%A7%D8%B3-%D8%B3%D8%AF%D8%B1/",
       "https://www.elbadrrealestate.com/kazumi-ras-sedr/",
       "https://askpropertieseg.com/kazumi/"
+     ]
+    }
+   ]
+  },
+  "at-east--al-ahly-sabbour": {
+   "ar": {
+    "h1": "كمبوند ات ايست المستقبل سيتي من الأهلي صبور — At East",
+    "seo_title": "كمبوند ات ايست المستقبل سيتي 2026 | At East Mostakbal City",
+    "seo_description": "كمبوند ات ايست المستقبل سيتي من الأهلي صبور على 181 فدان قدام الجامعة الكندية، شقق وتاون هاوس وفيلات. اعرف الموقع والأسعار والعيوب قبل الحجز.",
+    "article_sections": [
+     {
+      "key": "overview",
+      "heading": "",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "كمبوند ات ايست المستقبل سيتي (At East) مشروع سكني من الأهلي صبور في المرحلة الأولى من مدينة المستقبل، على الدائري الأوسطي وقدام الجامعة الكندية. مساحته حوالي 181 فدان، وفيه شقق وتاون هاوس وتوين هاوس وفيلات، وأسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه. باختصار: مناسب لو عايز تسكن في جزء من مستقبل سيتي قريب من مدينتي وطريق السويس وتقدر تستنى الاستلام، ومش أحسن اختيار لو عايز شقة متشطبة تسكنها السنة دي."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "اللي بيدوّر على «ات ايست» أو «آت إيست» أو «الأهلي صبور المستقبل سيتي» أو «At East Mostakbal City» بيقصد المشروع ده. واسم «روف سكيب» (Roofscape) مرحلة الشقق جوه نفس الكمبوند، مش مشروع تاني."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "تعالى أقولك فين بالظبط، وإيه اللي متاح، وإيه اللي لازم تاخد بالك منه قبل ما تدفع."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "location",
+      "heading": "موقع كمبوند ات ايست وإزاي توصله",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ات ايست في "
+         },
+         {
+          "text": "مدينة المستقبل",
+          "href": "/ar/areas/mostakbal-city"
+         },
+         {
+          "text": "، في آخر قطعة أرض في المرحلة الأولى. الجامعة الكندية قدامه، والدائري الأوسطي جنبه على طول."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المسافات اللي الشركة معلناها بالعربية:"
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "بوابة 5 مدينتي وطريق السويس: حوالي 6 دقايق."
+          }
+         ],
+         [
+          {
+           "text": "العاصمة الإدارية: حوالي 10 دقايق."
+          }
+         ],
+         [
+          {
+           "text": "الجامعة الأمريكية في التجمع: حوالي 33 دقيقة."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "لما المشروع يبقى قريب من طريق السويس، ده بينعكس على مشوارك لو شغلك في مصر الجديدة أو مدينة نصر أو الشروق. لكن لو شغلك على التسعين في التجمع الخامس، نص ساعة رايح ونص ساعة جاي رقم لازم تحسبه. جرّب الطريق في مواعيد شغلك، مش يوم الجمعة."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "وميزة المرحلة الأولى إنها أقدم جزء في المدينة، وفيها مشاريع ساكنة فعلًا. يعني فيه حياة وخدمات بتكبر حواليك، بدل ما تبقى أول واحد يسكن في منطقة فاضية."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "developer",
+      "heading": "المطور: الأهلي صبور",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المطور هو "
+         },
+         {
+          "text": "الأهلي صبور",
+          "href": "/ar/developers/al-ahly-sabbour"
+         },
+         {
+          "text": "، من شركات التطوير القديمة في مصر، ومؤسسها المهندس حسين صبور. من مشاريعها في القاهرة الجديدة ذا سكوير وقطامية ريزيدنس."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ومن مشاريعها المتاحة عندنا "
+         },
+         {
+          "text": "ذا مورنينجز",
+          "href": "/projects/the-mornings--al-ahly-sabbour"
+         },
+         {
+          "text": " في التجمع الخامس، و"
+         },
+         {
+          "text": "كيفا",
+          "href": "/projects/keeva--al-ahly-sabbour"
+         },
+         {
+          "text": " في 6 أكتوبر، و"
+         },
+         {
+          "text": "يود",
+          "href": "/projects/youd--al-ahly-sabbour"
+         },
+         {
+          "text": " على الساحل الشمالي."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "أهم سؤال: سلّمت إيه قبل كده؟ انزل مشروع قديم ليها فيه ناس ساكنة، وبص على الصيانة والجناين والمداخل. وبعدها اسأل عن وضع البناء في ات ايست نفسه، في المرحلة اللي هتشتري فيها."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "masterplan",
+      "heading": "المخطط العام والتصميم",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "الجزء الأكبر من الـ181 فدان مخصص للمساحات الخضرا والمية، والمباني على جزء صغير من الأرض. في النص حديقة مركزية كبيرة، حواليها الكلوب هاوس والممشى التجاري. والتصميم للمهندس ياسر البلتاجي."
+         }
+        ]
+       },
+       {
+        "type": "subheading",
+        "text": "مراحل ات ايست"
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المشروع اتطرح على جزئين:"
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "مرحلة الفيلات: تاون هاوس وتوين هاوس وفيلات مستقلة، ومنها فيلات دور واحد."
+          }
+         ],
+         [
+          {
+           "text": "مرحلة روف سكيب: شقق وبنتهاوس ودوبلكس بجنينة أو بروف، والأسطح فيها معمولة كمساحات يستخدمها السكان."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "الفرق ده مهم. المرحلتين مختلفين في السعر وميعاد الاستلام، فقبل ما تقارن أي رقمين اتأكد إنهم من نفس المرحلة."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "لما الشقق والفيلات يبقوا في كمبوند واحد، ده بينعكس عليك بحاجتين: خدمات أكتر من كمبوند شقق بس، وزحمة أكتر من كمبوند فيلات بس."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "amenities",
+      "heading": "الخدمات والمرافق في ات ايست",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "الخدمات المعلنة من الشركة:"
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "كلوب هاوس على الحديقة المركزية."
+          }
+         ],
+         [
+          {
+           "text": "منطقة تجارية ومطاعم وكافيهات."
+          }
+         ],
+         [
+          {
+           "text": "ممشى للجري ومسطحات مية."
+          }
+         ],
+         [
+          {
+           "text": "منطقة أطفال ومسجد."
+          }
+         ],
+         [
+          {
+           "text": "مساحة عمل مشتركة."
+          }
+         ],
+         [
+          {
+           "text": "منطقة تجمع لكل جزء من الكمبوند."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "دي الخطة على الورق. اسأل أنهي خدمة هتبقى شغالة يوم ما تستلم، وأنهي هتستنى المراحل اللي بعدك، وخلّي الإجابة مكتوبة."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "وعلشان الجامعة الكندية قدام الكمبوند، هيبقى فيه حركة طلبة وعربيات في مواعيد الدراسة. لو الهدوء أولوية عندك، اختار وحدة بعيدة عن الواجهة."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "units",
+      "heading": "أنواع الوحدات في ات ايست",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المتاح عندنا فيه شقق غرفة وغرفتين، وبنتهاوس ودوبلكس، وتاون هاوس وتوين هاوس، وفيلات مستقلة. اختار حسب هدفك:"
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "أول شقة ليك أو لسه متجوز: شقة غرفة أو غرفتين في روف سكيب هي أقل سعر دخول."
+          }
+         ],
+         [
+          {
+           "text": "عيلة ومحتاجة مساحة من غير سعر الفيلا: الدوبلكس بجنينة أو البنتهاوس."
+          }
+         ],
+         [
+          {
+           "text": "عايز باب لوحدك وجنينة: التاون هاوس، وبعده التوين هاوس."
+          }
+         ],
+         [
+          {
+           "text": "عايز خصوصية كاملة: الفيلا المستقلة، وفيه منها دور واحد لو مش عايز سلالم."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "كل الوحدات المتاحة عندنا حاليًا بتتسلم من غير تشطيب. يعني السعر اللي في الجدول مش آخر فلوس هتدفعها، وتكلفة التشطيب لازم تدخل في الحسبة من الأول."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "جدول الوحدات في الصفحة دي فيه السعر والمساحة والمقدم والتقسيط وميعاد الاستلام لكل نوع."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "compare",
+      "heading": "ات ايست ولا المشاريع اللي حواليه في مستقبل سيتي؟",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "لو محتار بينه وبين مشاريع تانية في المدينة، دي نقط المقارنة:"
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "بلوم فيلدز",
+           "href": "/projects/bloomfields--tatweer-misr"
+          },
+          {
+           "text": " من تطوير مصر: في نفس المدينة، قارن معاه المساحة ومدة التقسيط."
+          }
+         ],
+         [
+          {
+           "text": "ذا بترفلاي",
+           "href": "/projects/the-butterfly--madinet-masr"
+          },
+          {
+           "text": " من مدينة مصر: قارن معاه ميعاد الاستلام وسعر المتر."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "متقارنش السعر الإجمالي لوحده. قسّم السعر على المساحة، وزوّد التشطيب لو الوحدة من غير تشطيب، وبص على ميعاد الاستلام. ساعات الوحدة الأغلى بتطلع أوفر بعد الحسبة دي."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "drawbacks",
+      "heading": "عيوب كمبوند ات ايست: نقط لازم تعرفها قبل الشراء",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "الاستلام لسه قدامه وقت، وبيختلف من مرحلة للتانية. لو بتدفع إيجار دلوقتي، احسب السنين دي."
+          }
+         ],
+         [
+          {
+           "text": "الوحدات المتاحة من غير تشطيب، فمحتاج فلوس ووقت بعد الاستلام."
+          }
+         ],
+         [
+          {
+           "text": "بعيد عن قلب التجمع الخامس والجامعة الأمريكية."
+          }
+         ],
+         [
+          {
+           "text": "الجامعة الكندية قدامه، والحركة هتزيد في مواعيد الدراسة."
+          }
+         ],
+         [
+          {
+           "text": "الفيلات والشقق مع بعض، فلو عايز كمبوند فيلات بس مش هتلاقي ده هنا."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "واحسبها على أسوأ الظروف: لو الاستلام اتأخر سنة، هتقدر تكمل أقساطك وإيجارك مع بعض؟ لو الإجابة لأ، شوف مشروع استلامه أقرب."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "audience",
+      "heading": "ات ايست مناسب لمين؟",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "بتشتري للسكن وشغلك في مصر الجديدة أو مدينتي أو العاصمة؟ مناسب."
+          }
+         ],
+         [
+          {
+           "text": "بتشتري للسكن وشغلك على التسعين؟ جرّب المشوار الأول، وبعدها قرر."
+          }
+         ],
+         [
+          {
+           "text": "بتشتري للإيجار؟ قرب الجامعة الكندية بيجيب طلب من الطلبة، بس إنت مش هتأجر قبل الاستلام والتشطيب."
+          }
+         ],
+         [
+          {
+           "text": "ناوي تبيع بعد فترة؟ وحدة على الحديقة المركزية أسهل في البيع من وحدة على طريق داخلي."
+          }
+         ],
+         [
+          {
+           "text": "عايز تسكن قريب؟ مش مناسب. كلّمنا نشوف معاك وحدات استلامها أقرب."
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "before_booking",
+      "heading": "قبل ما تحجز في ات ايست",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "اعرف الوحدة في مرحلة الفيلات ولا روف سكيب، واطلب مكانها على المخطط."
+          }
+         ],
+         [
+          {
+           "text": "انزل الموقع وشوف البناء وصل لفين في المرحلة بتاعتك."
+          }
+         ],
+         [
+          {
+           "text": "اسأل عن ميعاد الاستلام المكتوب في العقد وتعويض التأخير."
+          }
+         ],
+         [
+          {
+           "text": "اعرف وديعة الصيانة ومكان الجراج كام، وهل داخلين في السعر."
+          }
+         ],
+         [
+          {
+           "text": "احسب التشطيب قبل ما تقارن السعر بشقة متشطبة."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ولو محتار، ابعتلنا ميزانيتك ومكان شغلك ونقارنلك ات ايست بمشروعين تانيين في نفس المنطقة. وهنقولك لو طلع مش مناسب."
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "faq": [
+     {
+      "question": "كمبوند ات ايست فين بالظبط؟",
+      "answer": "في المرحلة الأولى من مدينة المستقبل، على الدائري الأوسطي وقدام الجامعة الكندية، وعلى حوالي 6 دقايق من بوابة 5 مدينتي وطريق السويس."
+     },
+     {
+      "question": "أسعار ات ايست المستقبل سيتي 2026 بتبدأ من كام؟",
+      "answer": "أسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه. جدول الوحدات في الصفحة فيه سعر كل نوع ومقدمه وتقسيطه."
+     },
+     {
+      "question": "مين المطور بتاع ات ايست؟",
+      "answer": "شركة الأهلي صبور، والتصميم للمهندس ياسر البلتاجي."
+     },
+     {
+      "question": "مساحة كمبوند ات ايست كام فدان؟",
+      "answer": "حوالي 181 فدان، الجزء الأكبر منها مساحات خضرا ومية."
+     },
+     {
+      "question": "يعني إيه مرحلة روف سكيب في ات ايست؟",
+      "answer": "مرحلة الشقق والبنتهاوس والدوبلكس جوه نفس الكمبوند، وأسطح العمارات فيها مساحات مشتركة للسكان. مرحلة الفيلات منفصلة عنها."
+     },
+     {
+      "question": "شقق ات ايست متشطبة ولا لأ؟",
+      "answer": "الوحدات المتاحة عندنا حاليًا من غير تشطيب، فاحسب تكلفة التشطيب فوق سعر الوحدة."
+     },
+     {
+      "question": "إيه عيوب ومشاكل كمبوند ات ايست؟",
+      "answer": "الاستلام لسه قدامه وقت، والوحدات من غير تشطيب، والمشوار لقلب التجمع الخامس طويل، والجامعة قدامه بتزود الحركة."
+     },
+     {
+      "question": "هل ات ايست قريب من مدينتي؟",
+      "answer": "أيوه، بوابة 5 مدينتي على حوالي 6 دقايق بالعربية حسب الشركة."
+     }
+    ]
+   },
+   "en": {
+    "h1": "At East Mostakbal City by Al Ahly Sabbour — Location, Units and Drawbacks",
+    "seo_title": "At East Mostakbal City 2026 | Prices & Units | Sabbour",
+    "seo_description": "At East is Al Ahly Sabbour's 181-feddan compound in Mostakbal City, opposite the Canadian University. Location, unit types, phases and drawbacks.",
+    "article_sections": [
+     {
+      "key": "overview",
+      "heading": "",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "At East is a residential compound by Al Ahly Sabbour in Phase One of Mostakbal City, on the Middle Ring Road and opposite the Canadian University. It covers about 181 feddan with apartments, townhouses, twin houses and villas, and prices of the units we have available start from EGP {{min_price}}. In short: it suits you if you want the side of Mostakbal City closest to Madinaty and the Suez Road and can wait for handover, and it is not the best choice if you want a finished home this year."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "If you searched for \"At East Sabbour\", \"At East compound\" or \"At East New Cairo\", this is the project. Roofscape is its apartment phase, not a separate development."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "location",
+      "heading": "Where is At East and how to get there",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "At East sits on the last plot of Phase One in "
+         },
+         {
+          "text": "Mostakbal City",
+          "href": "/en/areas/mostakbal-city"
+         },
+         {
+          "text": ". The Canadian University is across the road and the Middle Ring Road runs beside it."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Driving times announced by the developer:"
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Madinaty Gate 5 and the Suez Road: about 6 minutes."
+          }
+         ],
+         [
+          {
+           "text": "New Administrative Capital: about 10 minutes."
+          }
+         ],
+         [
+          {
+           "text": "The American University in Cairo: about 33 minutes."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "That works well if you commute to Heliopolis, Nasr City or El Shorouk. If your office is on Road 90, half an hour each way needs to go into your decision. Try the drive at your real commuting hours."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Phase One is the oldest part of the city and already has occupied projects, so you would not be the first person living in an empty area."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "developer",
+      "heading": "The developer: Al Ahly Sabbour",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The compound is by "
+         },
+         {
+          "text": "Al Ahly Sabbour",
+          "href": "/en/developers/al-ahly-sabbour"
+         },
+         {
+          "text": ", one of Egypt's long-standing developers, founded by the engineer Hussein Sabbour. Its New Cairo projects include The Square and Katameya Residence."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Other Sabbour projects we list are "
+         },
+         {
+          "text": "The Mornings",
+          "href": "/en/projects/the-mornings--al-ahly-sabbour"
+         },
+         {
+          "text": " in the Fifth Settlement, "
+         },
+         {
+          "text": "Keeva",
+          "href": "/en/projects/keeva--al-ahly-sabbour"
+         },
+         {
+          "text": " in 6th of October and "
+         },
+         {
+          "text": "Youd",
+          "href": "/en/projects/youd--al-ahly-sabbour"
+         },
+         {
+          "text": " on the North Coast."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Visit one of its older compounds where people already live and look at the upkeep. Then ask how far construction has reached in the exact phase you are buying."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "masterplan",
+      "heading": "Master plan, phases and design",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Most of the land is planned as greenery and water, with buildings on a small share of it. A large central park sits in the middle, with the clubhouse and the commercial area around it. The architect is Yasser El Beltagy."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The project was released in two parts:"
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "The villa phase: townhouses, twin houses and standalone villas, including single-storey ones."
+          }
+         ],
+         [
+          {
+           "text": "Roofscape: apartments, penthouses and duplexes with a garden or roof, with rooftops designed as shared space for residents."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The two parts differ in price and handover date, so compare figures only within the same phase."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "amenities",
+      "heading": "Facilities and amenities",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Clubhouse overlooking the central park."
+          }
+         ],
+         [
+          {
+           "text": "Commercial area with shops and restaurants."
+          }
+         ],
+         [
+          {
+           "text": "Jogging track and water features."
+          }
+         ],
+         [
+          {
+           "text": "Kids area and mosque."
+          }
+         ],
+         [
+          {
+           "text": "Co-working space."
+          }
+         ],
+         [
+          {
+           "text": "A social hub for each parcel."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "This is the announced plan. Ask which of these will be open on your handover date and get the answer in writing. The university across the road also means more traffic in term time, so choose a unit away from the main frontage if quiet matters to you."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "units",
+      "heading": "Unit types in At East",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "We currently list one and two-bedroom apartments, penthouses, duplexes, townhouses, twin houses and standalone villas."
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "First home or a couple: a one or two-bedroom Roofscape apartment is the lowest entry price."
+          }
+         ],
+         [
+          {
+           "text": "A family that needs space without a villa price: a garden duplex or a penthouse."
+          }
+         ],
+         [
+          {
+           "text": "Your own door and garden: a townhouse, then a twin house."
+          }
+         ],
+         [
+          {
+           "text": "Full privacy: a standalone villa, with single-storey options."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The units we list are handed over unfinished, so add the finishing cost before you compare. The table on this page shows size, price, down payment, installments and handover for each type."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "compare",
+      "heading": "At East or its neighbours in Mostakbal City?",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Compare it with "
+         },
+         {
+          "text": "Bloomfields",
+          "href": "/en/projects/bloomfields--tatweer-misr"
+         },
+         {
+          "text": " by Tatweer Misr and "
+         },
+         {
+          "text": "The Butterfly",
+          "href": "/en/projects/the-butterfly--madinet-masr"
+         },
+         {
+          "text": " by Madinet Masr. Divide each price by the size, add finishing where it is missing, then look at the handover date. The dearer unit sometimes works out cheaper after that sum."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "drawbacks",
+      "heading": "Drawbacks of At East: what to know before buying",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Handover is still some time away and varies by phase."
+          }
+         ],
+         [
+          {
+           "text": "The available units are unfinished."
+          }
+         ],
+         [
+          {
+           "text": "It is far from central New Cairo and the American University."
+          }
+         ],
+         [
+          {
+           "text": "The university opposite will add traffic in term time."
+          }
+         ],
+         [
+          {
+           "text": "Villas and apartments share one compound, so it is not a villas-only community."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Plan for the worst case: if handover slips by a year, can you carry the installments and your rent together?"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "audience",
+      "heading": "Who is At East for?",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Working in Heliopolis, Madinaty or the New Capital: a good fit."
+          }
+         ],
+         [
+          {
+           "text": "Working on Road 90: try the commute first."
+          }
+         ],
+         [
+          {
+           "text": "Buying to let: students are a natural market, but only after handover and finishing."
+          }
+         ],
+         [
+          {
+           "text": "Moving soon: not a fit. Ask us for units with an earlier handover."
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "before_booking",
+      "heading": "Before you book",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Confirm whether the unit is in the villa phase or Roofscape, and see it on the master plan."
+          }
+         ],
+         [
+          {
+           "text": "Visit the site and check progress in that phase."
+          }
+         ],
+         [
+          {
+           "text": "Read the handover date and the delay clause in the contract."
+          }
+         ],
+         [
+          {
+           "text": "Ask about the maintenance deposit and parking."
+          }
+         ],
+         [
+          {
+           "text": "Add finishing before comparing with a finished apartment."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "If you are unsure, send us your budget and where you work, and we will compare At East with two other projects nearby."
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "faq": [
+     {
+      "question": "Where is At East compound?",
+      "answer": "In Phase One of Mostakbal City, on the Middle Ring Road opposite the Canadian University, about 6 minutes from Madinaty Gate 5."
+     },
+     {
+      "question": "How much are units in At East in 2026?",
+      "answer": "Units we have available start from EGP {{min_price}}. The table on this page lists each type with its payment plan."
+     },
+     {
+      "question": "Who is the developer of At East?",
+      "answer": "Al Ahly Sabbour. The architect is Yasser El Beltagy."
+     },
+     {
+      "question": "How big is At East?",
+      "answer": "About 181 feddan, most of it greenery and water."
+     },
+     {
+      "question": "What is Roofscape in At East?",
+      "answer": "It is the phase with apartments, penthouses and duplexes, inside the same compound as the villas."
+     },
+     {
+      "question": "Are At East units finished?",
+      "answer": "The units we currently list are unfinished, so budget for finishing."
+     },
+     {
+      "question": "What are the drawbacks of At East?",
+      "answer": "Handover is still some time away, units are unfinished, and central New Cairo is a long drive."
+     }
+    ]
+   },
+   "sources": [
+    "https://alahlysabbour.com/en/project/at-east",
+    "https://mostakbal-city.com/en/at-east/",
+    "https://realestate-capsule.com/mostakbal/",
+    "https://flatandvilla.com/",
+    "https://www.nawy.com/ar/compound/1155-ات-ايست"
+   ],
+   "facts": [
+    {
+     "fact": "Land area",
+     "value": "181 feddan",
+     "sources": [
+      "https://mostakbal-city.com/en/at-east/",
+      "https://realestate-capsule.com/mostakbal/",
+      "https://www.nawy.com/ar/compound/1155-ات-ايست"
+     ]
+    },
+    {
+     "fact": "Driving times",
+     "value": "6 min Madinaty Gate 5 / Suez Road, 10 min New Capital, 33 min AUC",
+     "sources": [
+      "https://alahlysabbour.com/en/project/at-east"
+     ]
+    },
+    {
+     "fact": "Architect",
+     "value": "Yasser El Beltagy",
+     "sources": [
+      "https://mostakbal-city.com/en/at-east/",
+      "https://realestate-capsule.com/mostakbal/",
+      "https://luxurycompoundsegypt.com/projects/at-east/"
+     ]
+    },
+    {
+     "fact": "Left out",
+     "value": "Built-up share (15% vs 15-20%) and Roofscape handover year (2028 vs 2030): sources differ",
+     "sources": [
+      "https://mostakbal-city.com/en/at-east/",
+      "https://realestate-capsule.com/mostakbal/"
+     ]
+    }
+   ]
+  },
+  "bungalows-north-coast--arabia-holding": {
+   "ar": {
+    "h1": "قرية بانجلوز الساحل الشمالي من أرابيا هولدينج — Bungalows North Coast",
+    "seo_title": "قرية بانجلوز الساحل الشمالي 2026 | Bungalows North Coast",
+    "seo_description": "قرية بانجلوز الساحل الشمالي من أرابيا هولدينج عند الكيلو 73، على حوالي 45 فدان وشاطئ رملي. اعرف الموقع والأسعار والمشاكل اللي تسأل عنها قبل الحجز.",
+    "article_sections": [
+     {
+      "key": "overview",
+      "heading": "",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "قرية بانجلوز الساحل الشمالي (Bungalows North Coast) قرية من أرابيا هولدينج عند الكيلو 73 على طريق الإسكندرية مطروح. مساحتها حوالي 45 فدان، وشاطئها رملي بعرض حوالي 200 متر، ووحداتها استوديوهات وشاليهات متشطبة بالكامل، وأسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه. باختصار: مناسبة لو عايز شاليه صغير قريب من إسكندرية ومن مارينا، ومش أحسن اختيار لو بتدوّر على سهر العلمين ورأس الحكمة أو على بحر قدام باب الوحدة."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "اللي بيدوّر على «قرية بانجلوز» أو «بنجلوز الساحل» أو «بانجلوز الكيلو 73» أو «قرية bungalows» بيقصد المشروع ده. واسم «روبي» (Ruby) مرحلة جوه القرية، مش قرية تانية."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "القرية على مراحل، ومنها اللي اتسلّم ومنها اللي لسه بيتبني. وده أهم حاجة تفهمها قبل ما تقارن أي سعرين."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "location",
+      "heading": "موقع قرية بانجلوز وإزاي توصله",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "القرية عند الكيلو 73 في "
+         },
+         {
+          "text": "الساحل الشمالي",
+          "href": "/ar/areas/north-coast"
+         },
+         {
+          "text": " القديم، بعد مارسيليا بيتش 2 وقبل وايت ساند. إسكندرية على حوالي ساعة بالعربية، ومارينا على حوالي 20 دقيقة."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "لما القرية تبقى في الجزء القديم من الساحل، ده بينعكس عليك بحاجتين. المشوار أقصر من رأس الحكمة بكتير، والمنطقة حواليك فيها قرى شغالة من سنين. بس في المقابل، المطاعم والسهر الجديد كله ناحية العلمين والساحل الجديد."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ولو جاي من القاهرة، جرّب الطريق يوم خميس في الصيف. ولو جاي بالطيارة، أقرب مطار هو برج العرب، على أقل من ساعة."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "developer",
+      "heading": "المطور: أرابيا هولدينج",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "القرية من تطوير "
+         },
+         {
+          "text": "أرابيا هولدينج",
+          "href": "/ar/developers/arabia-holding"
+         },
+         {
+          "text": "، والناس بتكتبها كمان «عربية القابضة» و«أرابيا للتطوير». من مشاريعها "
+         },
+         {
+          "text": "جاليريا ريزيدنس",
+          "href": "/projects/galleria-residence--arabia-holding"
+         },
+         {
+          "text": " في القاهرة الجديدة، و"
+         },
+         {
+          "text": "صن كابيتال",
+          "href": "/projects/sun-capital--arabia-holding-arabia-holding-for-real-estate-development-ar"
+         },
+         {
+          "text": " في 6 أكتوبر، و"
+         },
+         {
+          "text": "كازومي رأس سدر",
+          "href": "/projects/kazumi--arabia-holding"
+         },
+         {
+          "text": "."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "هنا عندك ميزة مش موجودة في كل قرية جديدة: فيه مراحل اتسلّمت. يعني مش محتاج تصدّق صور. انزل القرية، ادخل وحدة متسلّمة، وشوف التشطيب والشبابيك بعد ما عدّى عليها شتا وملوحة."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "masterplan",
+      "heading": "المخطط العام والتصميم",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "القرية طويلة من الطريق للبحر: عمقها حوالي 750 متر، وواجهتها على الشاطئ حوالي 200 متر. ومتقسمة على 7 مراحل. المباني قليلة الارتفاع، والأرض متدرجة علشان الصفوف اللي ورا تشوف أكتر."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "لما القرية تبقى طويلة وواجهتها صغيرة، ده بينعكس على حاجة واحدة: مش كل الوحدات قريبة من البحر. وحدة في مرحلة ورا ممكن تمشي منها حوالي عشر دقايق لحد الرمل."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "اسأل على رقم المبنى ومكانه على المخطط، وقيس المشي بنفسك. ومع أطفال وشماسي في عز الضهر، المسافة دي أهم من شكل الواجهة."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "amenities",
+      "heading": "الخدمات والمرافق في بانجلوز",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "شاطئ رملي لسكان القرية."
+          }
+         ],
+         [
+          {
+           "text": "حمامات سباحة للكبار والأطفال."
+          }
+         ],
+         [
+          {
+           "text": "منطقة ألعاب للأطفال."
+          }
+         ],
+         [
+          {
+           "text": "كلوب هاوس ومطاعم وكافيهات."
+          }
+         ],
+         [
+          {
+           "text": "ممشى ومساحات خضرا."
+          }
+         ],
+         [
+          {
+           "text": "أمن على مدار اليوم."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "وفيه اتفاقية معلنة بين أرابيا ومجموعة راديسون لإدارة فندق جوه القرية، فيه حوالي 250 غرفة. اسأل الفندق وصل لفين، وهل هياخد جزء من الشاطئ، وهل الملاك هيستخدموا خدماته."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "وفي المراحل المتسلّمة، اسأل السكان نفسهم أنهي حمام سباحة ومطعم كان شغال الصيف اللي فات. إجابتهم أصدق من أي كتيّب."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "units",
+      "heading": "أنواع الوحدات والشاليهات في بانجلوز",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "المتاح عندنا استوديوهات وشاليهات غرفة وغرفتين، وكلها متشطبة بالكامل. وفيه وحدات معاها روف أو جنينة."
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "لوحدك أو اتنين: الاستوديو كفاية، ولو معاه روف هتكسب مساحة قعدة بالليل."
+          }
+         ],
+         [
+          {
+           "text": "عيلة صغيرة: شاليه غرفة واحدة بيمشي في الويك إند، ولو هتقعد شهر خد غرفتين."
+          }
+         ],
+         [
+          {
+           "text": "عيلة كبيرة: شاليه غرفتين هو أقل حاجة مريحة."
+          }
+         ],
+         [
+          {
+           "text": "للإيجار: القرب من الشاطئ بيفرق أكتر من المساحة."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "خد بالك من مساحة الروف. لما تلاقي استوديو مساحته صغيرة ومعاه روف أكبر منه، السعر فيه جزء من الروف. اسأل المساحة الداخلية لوحدها كام."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "وجدول الوحدات في الصفحة فيه السعر والمقدم والتقسيط وميعاد الاستلام."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "drawbacks",
+      "heading": "عيوب قرية بانجلوز: نقط لازم تعرفها قبل الشراء",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "المراحل الجديدة لسه بتتبني، فمش هتصيّف فيها الصيف الجاي."
+          }
+         ],
+         [
+          {
+           "text": "القرية عميقة، والوحدات اللي ورا بعيدة عن البحر."
+          }
+         ],
+         [
+          {
+           "text": "ممكن يبقى جنبك شغل ومعدات وإنت بتصيّف لحد ما المراحل تخلص."
+          }
+         ],
+         [
+          {
+           "text": "الوحدات الصغيرة كتير، يعني زحمة على حمامات السباحة والشاطئ في أغسطس."
+          }
+         ],
+         [
+          {
+           "text": "المستشفيات والمحلات الكبيرة محتاجة مشوار بالعربية."
+          }
+         ],
+         [
+          {
+           "text": "الساحل موسمه الصيف، والإيجار بيقف تقريبًا في الشتا."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "مفيش عيب من دول بيلغي القرية. بس كل واحد فيهم سؤال تسأله وتاخد إجابته قبل ما تمضي."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "compare",
+      "heading": "وحدة متسلّمة ولا وحدة من مرحلة جديدة؟",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ده السؤال اللي بيحيّر أغلب الناس هنا، علشان الاختيارين موجودين في نفس القرية:"
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "المتسلّمة (ريسيل): بتشوفها بعينك وتصيّف على طول، بس غالبًا هتدفع كاش أو مبلغ كبير مرة واحدة."
+          }
+         ],
+         [
+          {
+           "text": "الجديدة من الشركة: مقدم صغير وتقسيط على سنين، بس بتستنى البناء."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "لو معاك المبلغ وعايز مصيف السنة الجاية، دوّر في المتسلّم. ولو بتجمع المبلغ على مهلك، الجديدة أنسب. وفي الريسيل، اتأكد من التنازل ومصاريفه ومن إن مفيش أقساط أو صيانة متأخرة."
+         }
+        ]
+       },
+       {
+        "type": "subheading",
+        "text": "بانجلوز ولا قرية في الساحل الجديد؟"
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "لو بتقارنها بقرى رأس الحكمة زي "
+         },
+         {
+          "text": "سولت",
+          "href": "/projects/salt--tatweer-misr"
+         },
+         {
+          "text": " أو "
+         },
+         {
+          "text": "فوكا باي",
+          "href": "/projects/fouka-bay--tatweer-misr"
+         },
+         {
+          "text": "، الفرق الأساسي في المشوار والسعر. بانجلوز أقرب لإسكندرية ودخولها أقل. وقرى رأس الحكمة أبعد، بس خدماتها أكبر ومعظمها أحدث. اختار على حسب هتنزل كام مرة في السنة: كل ويك إند، القرب يكسب. مرة واحدة أسبوعين، المشوار مش هيفرق كتير."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "audience",
+      "heading": "بانجلوز مناسبة لمين؟",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "من إسكندرية وعايز تنزل كل ويك إند؟ مناسبة، المشوار حوالي ساعة."
+          }
+         ],
+         [
+          {
+           "text": "أول شاليه وميزانيتك محدودة؟ مناسبة، بشرط تقبل مساحة صغيرة."
+          }
+         ],
+         [
+          {
+           "text": "عايز سهر وحفلات كل يوم؟ بص على قرى أقرب للعلمين."
+          }
+         ],
+         [
+          {
+           "text": "معتمد على الإيجار يدفع القسط؟ بلاش. الإيجار موسمي ومحدش يضمنه."
+          }
+         ],
+         [
+          {
+           "text": "محتار بين الساحل ورأس سدر؟ نفس الشركة عندها كازومي، قارن المشوار من بيتك للاتنين."
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "before_booking",
+      "heading": "قبل ما تحجز في بانجلوز",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "اعرف اسم المرحلة ورقم المبنى، وقيس المسافة للبحر على المخطط."
+          }
+         ],
+         [
+          {
+           "text": "انزل القرية وزور وحدة متسلّمة وكلّم سكان."
+          }
+         ],
+         [
+          {
+           "text": "اسأل يعني إيه «متشطبة بالكامل»: التكييف والمطبخ وسخان المية داخلين ولا لأ."
+          }
+         ],
+         [
+          {
+           "text": "اعرف وديعة الصيانة وإمتى بتتدفع."
+          }
+         ],
+         [
+          {
+           "text": "خلّي ميعاد الاستلام وتعويض التأخير مكتوبين في العقد."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "ولو عايز تقارنها بقرية تانية بنفس الميزانية، كلّمنا نحسبها معاك ونقولك العيوب الأول."
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "faq": [
+     {
+      "question": "قرية بانجلوز الساحل الشمالي في الكيلو كام؟",
+      "answer": "عند الكيلو 73 على طريق الإسكندرية مطروح، بعد مارسيليا بيتش 2، وعلى حوالي ساعة من إسكندرية."
+     },
+     {
+      "question": "أسعار قرية بانجلوز الساحل الشمالي 2026 بتبدأ من كام؟",
+      "answer": "أسعار الوحدات المتاحة عندنا بتبدأ من {{min_price}} جنيه، والجدول في الصفحة فيه مقدم وتقسيط كل وحدة."
+     },
+     {
+      "question": "إيه مشاكل وعيوب قرية بانجلوز؟",
+      "answer": "فيه مراحل لسه بتتبني جنب المتسلّم، والوحدات اللي ورا بعيدة عن البحر، والقرية فيها وحدات صغيرة كتير فالزحمة واردة في عز الموسم."
+     },
+     {
+      "question": "مين صاحب قرية بانجلوز؟",
+      "answer": "أرابيا هولدينج، صاحبة جاليريا ريزيدنس في القاهرة الجديدة وصن كابيتال في 6 أكتوبر وكازومي رأس سدر."
+     },
+     {
+      "question": "مساحة قرية بانجلوز كام فدان؟",
+      "answer": "حوالي 45 فدان، بواجهة على الشاطئ حوالي 200 متر."
+     },
+     {
+      "question": "هل قرية بانجلوز اتسلّمت؟",
+      "answer": "فيه مراحل اتسلّمت ووحداتها بتتباع ريسيل، ومراحل أحدث لسه بتتبني. اسأل على مرحلة وحدتك بالاسم."
+     },
+     {
+      "question": "يعني إيه روبي في بانجلوز؟",
+      "answer": "روبي مرحلة جديدة جوه نفس القرية، وحداتها استوديوهات وشاليهات صغيرة متشطبة."
+     },
+     {
+      "question": "هل فيه فندق في قرية بانجلوز؟",
+      "answer": "فيه اتفاقية معلنة مع مجموعة راديسون لإدارة فندق جوه القرية. اسأل الشركة عن ميعاد افتتاحه قبل ما تعتمد عليه."
+     },
+     {
+      "question": "هل فيه إيجار شاليهات في قرية بانجلوز؟",
+      "answer": "الإيجار بيبقى من ملاك المراحل المتسلّمة وفي الصيف أساسًا. لو بتشتري علشان تأجر، احسبها على موسم قصير."
+     }
+    ]
+   },
+   "en": {
+    "h1": "Bungalows North Coast by Arabia Holding — Location, Chalets and Drawbacks",
+    "seo_title": "Bungalows North Coast 2026 | Prices & Chalets | Arabia",
+    "seo_description": "Bungalows North Coast is an Arabia Holding resort at km 73 on about 45 feddan, with a sandy beach. Location, chalet types, delivered phases and drawbacks.",
+    "article_sections": [
+     {
+      "key": "overview",
+      "heading": "",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Bungalows North Coast is an Arabia Holding resort at km 73 on the Alexandria–Matrouh road. It covers about 45 feddan with a sandy beach about 200 metres wide, and its units are fully finished studios and chalets. Prices of the units we have available start from EGP {{min_price}}. In short: it suits you if you want a small chalet close to Alexandria and Marina, and it is not the best choice if you want Alamein nightlife or the sea outside your door."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "If you searched for \"Bungalow North Coast\", \"Bungalows village\" or \"Bungalows km 73\", this is the resort. Ruby is a phase inside it, not another village. Some phases are delivered and others are still being built, and that is the first thing to check when you compare two prices."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "location",
+      "heading": "Where is Bungalows North Coast and how to get there",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The resort is at km 73 on the older stretch of the "
+         },
+         {
+          "text": "North Coast",
+          "href": "/en/areas/north-coast"
+         },
+         {
+          "text": ", after Marseilia Beach 2 and before White Sand. Alexandria is about an hour away by car and Marina about 20 minutes."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The drive is much shorter than Ras El Hekma, and the resorts around you have been running for years. The newer restaurants and nightlife are further west, around Alamein. From Cairo, test the road on a summer Thursday. The nearest airport is Borg El Arab, less than an hour away."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "developer",
+      "heading": "The developer: Arabia Holding",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The resort is by "
+         },
+         {
+          "text": "Arabia Holding",
+          "href": "/en/developers/arabia-holding"
+         },
+         {
+          "text": ", also known as Arabia Developments. Its other projects include "
+         },
+         {
+          "text": "Galleria Residence",
+          "href": "/en/projects/galleria-residence--arabia-holding"
+         },
+         {
+          "text": " in New Cairo, "
+         },
+         {
+          "text": "Sun Capital",
+          "href": "/en/projects/sun-capital--arabia-holding-arabia-holding-for-real-estate-development-ar"
+         },
+         {
+          "text": " in 6th of October and "
+         },
+         {
+          "text": "Kazumi Ras Sudr",
+          "href": "/en/projects/kazumi--arabia-holding"
+         },
+         {
+          "text": "."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "You have one advantage here: delivered phases. Visit one, go inside a finished unit, and see how the windows and paint have held up against salt and winter."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "masterplan",
+      "heading": "Master plan and design",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "The resort is long and narrow: about 750 metres deep from road to sea, with a beachfront of about 200 metres, split into 7 phases. Buildings are low and the land is stepped to open up views for the rows behind."
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "That shape means not every unit is near the water. From a rear phase the walk to the sand can take around ten minutes. Ask for the building number on the master plan and walk it yourself before you book."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "amenities",
+      "heading": "Facilities and amenities",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Sandy beach for residents."
+          }
+         ],
+         [
+          {
+           "text": "Swimming pools for adults and children."
+          }
+         ],
+         [
+          {
+           "text": "Kids area."
+          }
+         ],
+         [
+          {
+           "text": "Clubhouse, restaurants and cafes."
+          }
+         ],
+         [
+          {
+           "text": "Walking paths and green areas."
+          }
+         ],
+         [
+          {
+           "text": "Round-the-clock security."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Arabia has announced an agreement with Radisson Hotel Group to manage a hotel of about 250 rooms inside the resort. Ask how far it has got, whether it will take part of the beach, and whether owners can use its facilities."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "units",
+      "heading": "Unit types in Bungalows",
+      "blocks": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "We currently list studios and one and two-bedroom chalets, all fully finished, some with a roof or a garden."
+         }
+        ]
+       },
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "One or two people: a studio is enough, and a roof adds evening space."
+          }
+         ],
+         [
+          {
+           "text": "A small family: a one-bedroom works for weekends; take two bedrooms for a month."
+          }
+         ],
+         [
+          {
+           "text": "Buying to let: distance to the beach matters more than size."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "Check the roof area. When a small studio comes with a roof larger than itself, part of the price is the roof, so ask for the indoor size alone. The table on this page shows price, down payment, installments and handover."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "drawbacks",
+      "heading": "Drawbacks of Bungalows North Coast: what to know before buying",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "The newer phases are still under construction, so you will not use them next summer."
+          }
+         ],
+         [
+          {
+           "text": "The resort is deep, and rear units are a walk from the sea."
+          }
+         ],
+         [
+          {
+           "text": "You may have building work nearby until all phases finish."
+          }
+         ],
+         [
+          {
+           "text": "There are many small units, so pools and beach get busy in August."
+          }
+         ],
+         [
+          {
+           "text": "Hospitals and large shops need a drive."
+          }
+         ],
+         [
+          {
+           "text": "Rental demand is seasonal."
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "compare",
+      "heading": "A delivered unit or a new phase?",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Delivered (resale): you see exactly what you buy and use it straight away, but usually pay cash or a large sum at once."
+          }
+         ],
+         [
+          {
+           "text": "New from the developer: a small down payment and years of installments, but you wait for construction."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "If you have the money and want next summer, look at delivered units. If you are saving as you go, a new phase fits better. On resale, check the transfer fees and that no installments or maintenance are overdue."
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "audience",
+      "heading": "Who is Bungalows for?",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Living in Alexandria and going every weekend: a good fit."
+          }
+         ],
+         [
+          {
+           "text": "A first chalet on a limited budget: a good fit if a small unit is fine."
+          }
+         ],
+         [
+          {
+           "text": "After nightlife: look closer to Alamein."
+          }
+         ],
+         [
+          {
+           "text": "Relying on rent to pay installments: avoid it, as the season is short."
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "before_booking",
+      "heading": "Before you book",
+      "blocks": [
+       {
+        "type": "ordered_list",
+        "items": [
+         [
+          {
+           "text": "Get the phase name and building number, and measure the distance to the sea."
+          }
+         ],
+         [
+          {
+           "text": "Visit the resort and talk to owners."
+          }
+         ],
+         [
+          {
+           "text": "Ask whether air conditioning, kitchen and water heater are part of the finishing."
+          }
+         ],
+         [
+          {
+           "text": "Ask about the maintenance deposit and when it is due."
+          }
+         ],
+         [
+          {
+           "text": "Have the handover date and the delay clause in the contract."
+          }
+         ]
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "text": "To compare it with another resort on the same budget, send us a message and we will start with the drawbacks."
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "faq": [
+     {
+      "question": "Where is Bungalows North Coast?",
+      "answer": "At km 73 on the Alexandria–Matrouh road, after Marseilia Beach 2 and about an hour from Alexandria."
+     },
+     {
+      "question": "How much are chalets in Bungalows North Coast in 2026?",
+      "answer": "Units we have available start from EGP {{min_price}}. The table on this page lists each unit with its payment plan."
+     },
+     {
+      "question": "Who is the developer of Bungalows North Coast?",
+      "answer": "Arabia Holding, the developer of Galleria Residence, Sun Capital and Kazumi Ras Sudr."
+     },
+     {
+      "question": "How big is Bungalows North Coast?",
+      "answer": "About 45 feddan, with a beachfront of about 200 metres."
+     },
+     {
+      "question": "Is Bungalows North Coast delivered?",
+      "answer": "Some phases are delivered and sold as resale, while newer phases are still under construction."
+     },
+     {
+      "question": "What is Ruby in Bungalows?",
+      "answer": "Ruby is a newer phase of small, finished studios and chalets inside the same resort."
+     },
+     {
+      "question": "What are the problems with Bungalows North Coast?",
+      "answer": "Newer phases are still being built, rear units are a walk from the sea, and it can get crowded in August."
+     }
+    ]
+   },
+   "sources": [
+    "https://arabia-holding.com/en/communities/coastal/13-bungalows",
+    "https://invest-gate.me/news/arabia-developments-announces-strategic-partnership-with-radisson-hotel-group-to-operate-luxury-hotel-in-bungalows-north-coast-project",
+    "https://followict.news/en/arabia-group-partners-with-radisson-to-launch-luxury-hotel-on-egypts-north-coast",
+    "https://www.nawy.com/ar/compound/1231-بنجلوز",
+    "https://newstart-eg.com/",
+    "https://realestate-capsule.com/en/north-coast/bungalows-village/"
+   ],
+   "facts": [
+    {
+     "fact": "Land area",
+     "value": "about 45 feddan: developer sales sheet (Dec 2026) and 188,164 m² ÷ 4,200; the developer site says 46 acres and a press release says 50 feddan",
+     "sources": [
+      "https://arabia-holding.com/en/communities/coastal/13-bungalows",
+      "https://www.nawy.com/ar/compound/1231-بنجلوز",
+      "https://newstart-eg.com/"
+     ]
+    },
+    {
+     "fact": "Beach",
+     "value": "about 200 m (sales sheet 220 m)",
+     "sources": [
+      "https://newstart-eg.com/",
+      "https://realestate-capsule.com/en/north-coast/bungalows-village/"
+     ]
+    },
+    {
+     "fact": "Depth",
+     "value": "about 750 m (sales sheet); sites say 800 m and 1 km",
+     "sources": [
+      "https://realestate-capsule.com/en/north-coast/bungalows-village/"
+     ]
+    },
+    {
+     "fact": "Hotel",
+     "value": "Radisson agreement, 250 rooms",
+     "sources": [
+      "https://invest-gate.me/",
+      "https://followict.news/"
+     ]
+    },
+    {
+     "fact": "Phases",
+     "value": "7",
+     "sources": [
+      "https://invest-gate.me/",
+      "https://newstart-eg.com/",
+      "https://realestate-capsule.com/en/north-coast/bungalows-village/"
      ]
     }
    ]
