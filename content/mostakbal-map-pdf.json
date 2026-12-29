@@ -1,0 +1,4 @@
+{
+  "note": "Hash of the plots inside the PDFs; scripts/build-mostakbal-map-pdf.cjs rewrites it.",
+  "plots": "c552f0ee22fc37fe"
+}

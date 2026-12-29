@@ -291,7 +291,7 @@ const AREA_SEARCH_CONTENT = {
         ],
         [
           "فين ألاقي خريطة المستقبل سيتي بالمشاريع PDF؟",
-          "الخريطة الرسمية في بروشور مدار، وفيها 24 قطعة مرقّمة: بلوم فيلدز رقم 9، وهاب تاون 12، وأليفا 16، وبارك سنترال 20، وذا بترفلاي 22. المفتاح كامل في الصفحة دي، وبنبعتلك الخريطة PDF على واتساب مع مكان مشروعك وأقرب مدخل ليه."
+          "الخريطة الرسمية في بروشور مدار، وفيها 24 قطعة مرقّمة: بلوم فيلدز رقم 9، وهاب تاون 12، وأليفا 16، وبارك سنترال 20، وذا بترفلاي 22. تقدر تحمّل دليل الخريطة PDF من الصفحة دي، وفيه كل القطع والمشاريع والمطورين. وصورة الماستر بلان الرسمية بنبعتهالك على واتساب مع مكان مشروعك وأقرب مدخل ليه."
         ]
       ],
     },
@@ -352,7 +352,7 @@ const AREA_SEARCH_CONTENT = {
         ],
         [
           "Where can I get a Mostakbal City map with projects (PDF)?",
-          "MIDAR's official brochure map numbers 24 plots; for example Bloomfields is 9, HAPTown 12, Aliva 16, Park Central 20 and The Butterfly 22. The full key is on this page, and we send the map as a PDF on WhatsApp with your project's position and nearest gate."
+          "MIDAR's official brochure map numbers 24 plots; for example Bloomfields is 9, HAPTown 12, Aliva 16, Park Central 20 and The Butterfly 22. Download the map key as a PDF from this page, with every plot, project and developer. We send the official master plan image on WhatsApp with your project's position and nearest entrance."
         ]
       ],
     },

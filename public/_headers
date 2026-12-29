@@ -10,6 +10,14 @@
   Link: <https://tycoons-inv.com/ar/reports/new-cairo-prices-2026>; rel="canonical"
   Cache-Control: public, max-age=86400
 
+/reports/mostakbal-city-map-2026-ar.pdf
+  Link: <https://tycoons-inv.com/ar/areas/mostakbal-city>; rel="canonical"
+  Cache-Control: public, max-age=86400
+
+/reports/mostakbal-city-map-2026-en.pdf
+  Link: <https://tycoons-inv.com/en/areas/mostakbal-city>; rel="canonical"
+  Cache-Control: public, max-age=86400
+
 /tycoons-crm*
   X-Robots-Tag: noindex, nofollow, noarchive
   Cache-Control: private, no-store

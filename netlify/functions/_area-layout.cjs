@@ -62,7 +62,10 @@ const AREA_LAYOUTS = {
         lead: "خريطة مدار الرسمية (طبعة 2026) فيها 24 قطعة مرقّمة في المرحلة الأولى والتالتة والرابعة. ده مفتاح الأرقام، ومعاه سعر البداية للمشاريع المتاحة عندنا.",
         keyHeading: "خريطة مشاريع المستقبل سيتي والمطورين",
         keyNote: "المشروع الواحد ممكن ياخد أكتر من قطعة، زي أليفا وأوديسيا. حدود كل مشروع بتتأكد من الماستر بلان الرسمي للمطور.",
-        pdf: "ابعتلي الخريطة PDF على واتساب",
+        file: "/reports/mostakbal-city-map-2026-ar.pdf",
+        fileLabel: "حمّل دليل الخريطة PDF",
+        fileNote: "دليل من صفحتين فيه الـ24 قطعة بأسامي المشاريع والمطورين، والطرق اللي حوالين المدينة. وصورة الماستر بلان الرسمية بنبعتهالك على واتساب.",
+        pdf: "ابعتلي الخريطة الرسمية على واتساب",
         pdfMessage: "عايز خريطة مستقبل سيتي بالمشاريع PDF",
         unnumberedHeading: "مشاريع معروفة مالهاش رقم على الخريطة",
       },
@@ -132,7 +135,10 @@ const AREA_LAYOUTS = {
         lead: "MIDAR's official 2026 map numbers 24 plots across phases one, three and four. This is the key, with the starting price of every project we list.",
         keyHeading: "Mostakbal City projects and developers map",
         keyNote: "One project can cover several plots, as Aliva and Odyssia do. Confirm each project's boundaries on the developer's official master plan.",
-        pdf: "Send me the map as a PDF on WhatsApp",
+        file: "/reports/mostakbal-city-map-2026-en.pdf",
+        fileLabel: "Download the map key (PDF)",
+        fileNote: "Two pages with all 24 plots, their projects and developers, and the roads around the city. We send the official master plan image on WhatsApp.",
+        pdf: "Send me the official map on WhatsApp",
         pdfMessage: "I would like the Mostakbal City map with projects as a PDF",
         unnumberedHeading: "Well-known projects without a number on the map",
       },
@@ -266,10 +272,10 @@ function layoutRenderer(slug, lang, helpers) {
       const cell = nameCell(nameAr, nameEn, projectSlug);
       return `<tr><td class="plot">${number}</td><th scope="row">${cell.label}</th><td>${esc((ar ? devAr : devEn) || "—")}</td><td>${cell.price}</td></tr>`;
     });
-    return `<section class="gs" id="map"><h2>${esc(m.heading)}</h2><p>${esc(m.lead)}</p><iframe title="${esc(m.heading)}" src="https://www.google.com/maps?q=${encodeURIComponent(query)}&amp;hl=${lang}&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><div class="maplinks"><a class="w" href="https://wa.me/${whatsapp}?text=${encodeURIComponent(m.pdfMessage)}" rel="noopener">${esc(m.pdf)}</a><a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(query)}" target="_blank" rel="noopener">${ar ? "افتح الخريطة على Google Maps" : "Open in Google Maps"}</a></div><h3>${esc(m.keyHeading)}</h3><div class="keys">${[rows.slice(0, 12), rows.slice(12)].map((part) => tableHtml([ar ? "رقم" : "No.", ...heads], part)).join("")}</div><p class="note">${esc(m.keyNote)}</p></section>`;
+    return `<section class="gs" id="map"><h2>${esc(m.heading)}</h2><p>${esc(m.lead)}</p><iframe title="${esc(m.heading)}" src="https://www.google.com/maps?q=${encodeURIComponent(query)}&amp;hl=${lang}&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><div class="maplinks">${m.file ? `<a class="w" href="${m.file}" download>${esc(m.fileLabel)}</a>` : ""}<a class="w" href="https://wa.me/${whatsapp}?text=${encodeURIComponent(m.pdfMessage)}" rel="noopener">${esc(m.pdf)}</a><a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(query)}" target="_blank" rel="noopener">${ar ? "افتح الخريطة على Google Maps" : "Open in Google Maps"}</a></div>${m.fileNote ? `<p class="note">${esc(m.fileNote)}</p>` : ""}<h3>${esc(m.keyHeading)}</h3><div class="keys">${[rows.slice(0, 12), rows.slice(12)].map((part) => tableHtml([ar ? "رقم" : "No.", ...heads], part)).join("")}</div><p class="note">${esc(m.keyNote)}</p></section>`;
   };
   const guideHtml = copy.sections.map((section, index) => `<section class="gs"><h2>${t(section.heading)}</h2>${section.blocks.map(block).join("")}${index ? "" : intro.map((line) => `<p>${esc(line)}</p>`).join("")}</section>`).join("");
   return { mapHtml: copy.map ? mapHtml : null, guideHtml };
 }
 
-module.exports = { AREA_LAYOUTS, LAYOUT_CSS, layoutRenderer };
+module.exports = { AREA_LAYOUTS, LAYOUT_CSS, PLOTS, UNNUMBERED, layoutRenderer };
