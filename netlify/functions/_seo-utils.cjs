@@ -2033,8 +2033,41 @@ function priceIndexRows(projects) {
       from: Math.min(...entry.apartments.map((unit) => numberValue(unit.starting_price))),
       twoBedFrom: twoBed.length ? Math.min(...twoBed) : 0,
       updated: entry.updated,
+      apartments: entry.apartments,
     };
   }).filter(Boolean).sort((a, b) => b.median - a.median);
+}
+
+// Whole-apartment prices behind «كم سعر الشقة في مصر» (Dec 2026): Search Console shows people ask
+// for the price of an apartment, not of a metre. Same apartments as the index table, live.
+function apartmentPriceSummary(rows) {
+  const all = rows.flatMap((row) => row.apartments.map((unit) => ({ unit, row, price: numberValue(unit.starting_price) })));
+  if (!all.length) return null;
+  const middle = (values) => {
+    const sorted = [...values].sort((a, b) => a - b);
+    const mid = sorted.length >> 1;
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  };
+  const rooms = [1, 2, 3].map((beds) => {
+    const list = all.filter((item) => bedroomsOf(item.unit) === beds);
+    if (list.length < 5) return null;
+    return {
+      beds,
+      from: Math.min(...list.map((item) => item.price)),
+      typical: Math.round(middle(list.map((item) => item.price)) / 10000) * 10000,
+      size: Math.round(middle(list.map((item) => numberValue(item.unit.area_sqm)).filter((value) => value > 0))) || 0,
+      projects: new Set(list.map((item) => item.unit.project_id)).size,
+    };
+  }).filter(Boolean);
+  const cheapest = all.reduce((best, item) => (item.price < best.price ? item : best));
+  // Down payment in pounds, only when the unit states a plain percentage.
+  const entry = all.map((item) => {
+    const match = /^\s*(\d+(?:\.\d+)?)\s*%/.exec(String(item.unit.down_payment_text || ""));
+    const pct = match ? Number(match[1]) : 0;
+    return { ...item, pct, down: pct > 0 && pct < 100 ? Math.round((item.price * pct) / 100) : 0 };
+  }).filter((item) => item.down > 0);
+  const underMillion = entry.filter((item) => item.down <= 1000000);
+  return { rooms, cheapest, atMillion: all.some((item) => item.price <= 1000000), underMillionProjects: new Set(underMillion.map((item) => item.unit.project_id)).size };
 }
 
 function renderPriceIndex(projects, lang = "ar") {
@@ -2068,7 +2101,26 @@ function renderPriceIndex(projects, lang = "ar") {
     return `<tr><td>${index + 1}</td><td>${areaLink}${small}${apartments}</td><td><b>${fmt(row.median)}</b></td><td>${fmt(row.low)} – ${fmt(row.high)}</td><td>${row.twoBedFrom ? fmt(row.twoBedFrom) : "—"}</td><td>${row.projects}</td></tr>`;
   }).join("");
   const table = `<div class="table"><table><thead><tr><th>#</th><th>${ar ? "المنطقة" : "Area"}</th><th>${ar ? "متوسط سعر المتر بالجنيه" : "Median EGP/m²"}</th><th>${ar ? "النطاق الشائع للمتر" : "Typical range EGP/m²"}</th><th>${ar ? "شقة غرفتين من" : "2-bed from (EGP)"}</th><th>${ar ? "المشاريع" : "Projects"}</th></tr></thead><tbody>${tableRows}</tbody></table></div>`;
+  const prices = apartmentPriceSummary(rows);
+  const room = (beds) => prices && prices.rooms.find((item) => item.beds === beds);
+  const roomName = (beds) => (ar ? { 1: "غرفة واحدة", 2: "غرفتين", 3: "3 غرف" }[beds] : `${beds}-bedroom`);
+  const cairoRows = rows.filter((row) => ["new-cairo", "mostakbal-city", "new-capital", "new-heliopolis", "el-shorouk"].includes(row.area.slug));
+  const scopeAr = "الأسعار دي لشقق المشاريع الجديدة والكمبوندات بالتقسيط، مش الإسكان الاجتماعي ولا الشقق القديمة.";
+  const scopeEn = "These are new-project and compound apartments sold on installments, not social housing or older buildings.";
+  const roomsHtml = prices && prices.rooms.length ? `<div class="sh" id="by-rooms"><div><h2>${ar ? "أسعار الشقق في مصر حسب عدد الغرف" : "Apartment prices in Egypt by bedrooms"}</h2><p>${ar ? "سعر الشقة كلها، مش سعر المتر. السعر الشائع هو اللي في النص بعد ترتيب الأسعار" : "Full apartment price, not per m². The typical price is the median"}</p></div></div><div class="table"><table><thead><tr><th>${ar ? "الشقة" : "Apartment"}</th><th>${ar ? "بتبدأ من (جنيه)" : "From (EGP)"}</th><th>${ar ? "السعر الشائع (جنيه)" : "Typical (EGP)"}</th><th>${ar ? "المساحة الشائعة" : "Typical size"}</th><th>${ar ? "المشاريع" : "Projects"}</th></tr></thead><tbody>${prices.rooms.map((item) => `<tr><td>${ar ? `شقة ${roomName(item.beds)}` : roomName(item.beds)}</td><td>${fmt(item.from)}</td><td><b>${fmt(item.typical)}</b></td><td>${item.size ? `${item.size} ${ar ? "متر" : "m²"}` : "—"}</td><td>${item.projects}</td></tr>`).join("")}</tbody></table></div><p class="note">${ar ? scopeAr : scopeEn}</p>` : "";
+  const buyerFaq = !prices ? [] : ar ? [
+    ...(room(2) ? [["كم سعر الشقة في مصر 2026؟", `شقة غرفتين سعرها الشائع حوالي ${fmt(room(2).typical)} جنيه وبتبدأ من ${fmt(room(2).from)}${room(3) ? `، وشقة 3 غرف حوالي ${fmt(room(3).typical)} جنيه وبتبدأ من ${fmt(room(3).from)}` : ""}. السعر الشائع هو اللي في النص بعد ترتيب الأسعار. ${scopeAr}`]] : []),
+    ["كم سعر شقة 100 متر؟", `حوالي ${fmt(low.median * 100)} جنيه في ${name(low)}، وحوالي ${fmt(top.median * 100)} جنيه في ${name(top)}. ده تقدير: متوسط سعر المتر في المنطقة × 100 متر.`],
+    ...(cairoRows.length >= 2 ? [["أسعار الشقق في القاهرة كام؟", `متوسط سعر المتر في المدن الجديدة شرق القاهرة: ${cairoRows.map((row) => `${name(row)} ${fmt(row.median)} جنيه${row.twoBedFrom ? ` (شقة غرفتين من ${fmt(row.twoBedFrom)})` : ""}`).join("، ")}.`]] : []),
+    ["أرخص شقة عندنا دلوقتي بكام؟", `${fmt(prices.cheapest.price)} جنيه${numberValue(prices.cheapest.unit.area_sqm) ? ` لشقة ${fmt(numberValue(prices.cheapest.unit.area_sqm))} متر` : ""} في ${name(prices.cheapest.row)}. ${scopeAr}`],
+    ...(!prices.atMillion ? [["فيه شقق للبيع بمليون جنيه؟", `مش بسعر مليون جنيه كامل: أقل سعر شقة عندنا ${fmt(prices.cheapest.price)} جنيه.${prices.underMillionProjects ? ` بس مليون جنيه بيكفي مقدم شقة بالتقسيط في ${projectsAr(prices.underMillionProjects)}.` : ""}`]] : []),
+  ] : [
+    ...(room(2) ? [["How much is an apartment in Egypt in 2026?", `A 2-bedroom apartment is typically about EGP ${fmt(room(2).typical)}, starting from EGP ${fmt(room(2).from)}${room(3) ? `; a 3-bedroom is about EGP ${fmt(room(3).typical)}, starting from EGP ${fmt(room(3).from)}` : ""}. Typical means the median. ${scopeEn}`]] : []),
+    ["How much is a 100 m² apartment?", `About EGP ${fmt(low.median * 100)} in ${name(low)} and about EGP ${fmt(top.median * 100)} in ${name(top)}. This is an estimate: the area's median price per m² × 100.`],
+    ["What is the cheapest apartment you list right now?", `EGP ${fmt(prices.cheapest.price)}${numberValue(prices.cheapest.unit.area_sqm) ? ` for ${fmt(numberValue(prices.cheapest.unit.area_sqm))} m²` : ""} in ${name(prices.cheapest.row)}. ${scopeEn}`],
+  ];
   const faq = ar ? [
+    ...buyerFaq,
     ["أغلى منطقة في سعر متر الشقة في مصر 2026؟", `${name(top)}: متوسط سعر المتر ${fmt(top.median)} جنيه (السعر اللي في النص بعد الترتيب)، والنطاق الشائع من ${fmt(top.low)} لـ ${fmt(top.high)} جنيه، في ${projectsAr(top.projects)}.`],
     ["أرخص منطقة في سعر متر الشقة؟", `${name(low)}: متوسط سعر المتر ${fmt(low.median)} جنيه (السعر اللي في النص بعد الترتيب)${low.twoBedFrom ? `، وشقة غرفتين بتبدأ من ${fmt(low.twoBedFrom)} جنيه` : ""}.`],
     ...rows.filter((row) => ["new-cairo", "mostakbal-city", "sheikh-zayed", "new-capital"].includes(row.area.slug)).map((row) => [
@@ -2077,6 +2129,7 @@ function renderPriceIndex(projects, lang = "ar") {
     ]),
     ["الأرقام دي جاية منين؟", "من الشقق المتاحة للبيع عندنا من المطورين، بسعر البداية بالتقسيط. سعر المتر = السعر ÷ المساحة، والمتوسط المعروض هو السعر اللي في النص بعد ترتيب الأسعار، مش المتوسط الحسابي، علشان شقة غالية واحدة متشدّش الرقم لفوق."],
   ] : [
+    ...buyerFaq,
     ["Which area has the highest apartment price per m² in Egypt in 2026?", `${name(top)}: median EGP ${fmt(top.median)}/m², typical range EGP ${fmt(top.low)}–${fmt(top.high)}, across ${top.projects} projects.`],
     ["Which area is the cheapest per m²?", `${name(low)}: median EGP ${fmt(low.median)}/m².`],
   ];
@@ -2096,9 +2149,10 @@ function renderPriceIndex(projects, lang = "ar") {
 ${lastUpdated ? `<p class="updated">${ar ? "آخر تحديث:" : "Last updated:"} <time datetime="${escapeHtml(lastUpdated.slice(0, 10))}">${escapeHtml(formatDate(lastUpdated, lang))}</time></p>` : ""}</div></section>
 <main class="dmain"><div class="prose"><p class="pi-ans"><strong>${escapeHtml(answer)}</strong></p></div>
 <div class="sh" id="ladder"><div><h2>${ar ? "سعر متر الشقة لكل منطقة، من الأغلى للأرخص" : "Price per m² by area, highest first"}</h2><p>${ar ? "المتوسط والنطاق الشائع وأقل سعر لشقة غرفتين" : "Median, typical range and the lowest 2-bedroom price"}</p></div></div>${table}
+${roomsHtml}
 <p class="note">${license}</p>
 <div class="prose"><h2 id="method">${ar ? "الأرقام دي جاية منين؟" : "Where the numbers come from"}</h2><p>${escapeHtml(method)}</p><p><a href="/methodology">${ar ? "منهجية البيانات كاملة" : "Full methodology"}</a></p>
-<p><a href="/${lang}/reports/egypt-real-estate-2026">${ar ? "سوق العقارات في 2026 بالأرقام" : "Egypt’s property market in 2026, in numbers"}</a> · <a href="/${lang}/delivery-2027">${ar ? "مشاريع استلام 2027" : "Projects delivering in 2027"}</a></p>
+<p><a href="/${lang}/reports/egypt-real-estate-2026">${ar ? "سوق العقارات في 2026 بالأرقام" : "Egypt’s property market in 2026, in numbers"}</a> · <a href="/${lang}/reports/egypt-property-prices-2027">${ar ? "هل أسعار العقارات هتزيد في 2027؟" : "Will Egypt property prices rise in 2027?"}</a> · <a href="/${lang}/delivery-2027">${ar ? "مشاريع استلام 2027" : "Projects delivering in 2027"}</a></p>
 <h2 id="faq">${ar ? "أسئلة شائعة عن أسعار الشقق" : "Frequently asked questions"}</h2>${faq.map(([q, a]) => `<section><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></section>`).join("")}</div></main>
 <div class="band"><div class="dwrap"><div><h2>${ar ? "عايز سعر النهارده لوحدة معينة؟" : "Want today's price for a specific unit?"}</h2><p>${ar ? "ابعتلنا المنطقة والمساحة والميزانية، ونبعتلك أحدث الأسعار." : "Send us the area, size and budget and we'll send the latest prices."}</p></div><a class="wa" href="https://wa.me/${WHATSAPP_NUMBER}" rel="noopener">${WA_ICON}<span>${ar ? "كلمنا على واتساب" : "Chat on WhatsApp"}</span></a></div></div>`;
   return renderPage({
