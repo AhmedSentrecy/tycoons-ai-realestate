@@ -153872,10 +153872,6 @@
      {
       "question": "هل سوديك ايست هو إيست تاون؟",
       "answer": "لأ. إيست تاون مشروع تاني من سوديك في التجمع الخامس، وسوديك ايست في هليوبوليس الجديدة جنب الشروق."
-     },
-     {
-      "question": "سوديك ايست قريب من التجمع الخامس؟",
-      "answer": "قريب من القاهرة الجديدة بالعربية، بس مش جواها. لو بتنزل التسعين كل يوم، جرّب المشوار في مواعيد شغلك قبل ما تحجز."
      }
     ]
    },
@@ -165739,7 +165735,7 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "جدول الوحدات في الصفحة دي فيه السعر والمساحة والمقدم والتقسيط وميعاد الاستلام لكل نوع."
+          "text": "جدول الوحدات في الصفحة دي فيه السعر والمساحة والمقدم والتقسيط لكل نوع، وميعاد الاستلام للوحدات اللي ميعادها معلن. لو الخانة فاضية، اسألنا عليها قبل ما تحجز."
          }
         ]
        }
@@ -166202,7 +166198,7 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "We currently list one and two-bedroom apartments, penthouses, duplexes, townhouses, twin houses and standalone villas."
+          "text": "We currently list one and two-bedroom apartments, three-bedroom penthouses and duplexes, townhouses, twin houses and standalone villas."
          }
         ]
        },
@@ -166235,7 +166231,7 @@
         "type": "paragraph",
         "content": [
          {
-          "text": "The units we list are handed over unfinished, so add the finishing cost before you compare. The table on this page shows size, price, down payment, installments and handover for each type."
+          "text": "The units we list are handed over unfinished, so add the finishing cost before you compare. The table on this page shows size, price, down payment and installments for each type, and the handover date where it has been announced."
          }
         ]
        }
