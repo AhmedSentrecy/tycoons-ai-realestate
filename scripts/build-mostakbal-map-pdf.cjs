@@ -59,7 +59,7 @@ function pageHtml(lang) {
   const ar = lang === "ar";
   const row = ([number, nameAr, nameEn, devAr, devEn]) => `<tr><td class="n">${number}</td><td><b>${esc(ar ? nameAr : nameEn)}</b>${ar && nameEn !== "Unnamed plot" ? ` <small dir="ltr">${esc(nameEn)}</small>` : ""}</td><td>${esc((ar ? devAr : devEn) || "—")}</td></tr>`;
   const table = (rows) => `<table><thead><tr><th>${t.no}</th><th>${t.project}</th><th>${t.dev}</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table>`;
-  const foot = `<footer><span>${esc(t.live)}: <a href="https://${t.url}">${t.url}</a></span><span dir="ltr">Tycoons Investments · +20 120 070 4344</span></footer>`;
+  const foot = `<footer><span>${esc(t.live)}: <a href="https://${t.url}">${t.url}</a></span><span dir="ltr">Tycoons Investments · +20 111 010 0025</span></footer>`;
   return `<!doctype html><html lang="${lang}" dir="${t.dir}"><head><meta charset="utf-8"><title>${esc(t.title)}</title><style>
 @font-face{font-family:Alx;src:${font("alexandria-arabic-wght-normal.woff2")};font-weight:100 900;unicode-range:U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF}
 @font-face{font-family:Alx;src:${font("alexandria-latin-wght-normal.woff2")};font-weight:100 900;unicode-range:U+0000-00FF,U+2000-206F}
