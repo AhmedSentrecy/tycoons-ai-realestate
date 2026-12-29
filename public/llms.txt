@@ -22,6 +22,9 @@ Tycoons Investments indexes new-development inventory across Egypt's main growth
 - [New Cairo and Fifth Settlement guide](https://tycoons-inv.com/en/areas/new-cairo): Area overview with the projects available there.
 - [Mostakbal City guide](https://tycoons-inv.com/en/areas/mostakbal-city): Area overview with the projects available there.
 - [Apartments for sale in New Cairo (Arabic)](https://tycoons-inv.com/ar/areas/new-cairo/apartments-for-sale): Available apartments with price per square metre by project.
+- [Egypt property market 2026 in numbers](https://tycoons-inv.com/en/reports/egypt-real-estate-2026): Dated end-of-year snapshot: median price per m² by area and home type, payment plans, delivery years and the 2026 interest rate decisions.
+- [Egypt property prices in 2027: forecasts](https://tycoons-inv.com/en/reports/egypt-property-prices-2027): Published, dated forecasts side by side, the December 2026 central bank decision, and what waiting a year does to an installment plan.
+- [Projects delivering in 2027](https://tycoons-inv.com/en/delivery-2027): Live list of projects with a 2027 delivery date, with starting prices and payment plans.
 - [New Cairo Prices 2026 report (Arabic)](https://tycoons-inv.com/ar/reports/new-cairo-prices-2026): Dated price report built from the same inventory, with methodology and a PDF.
 - [Buyer guides (Arabic)](https://tycoons-inv.com/guides/): Payment plans, off-plan checklist, and comparison guides.
 - [English directory](https://tycoons-inv.com/en/directory/): English index of projects, areas, and developers.

@@ -17,6 +17,8 @@ Rules:
 - Count projects, never units (the inventory keeps one unit per type per project).
 - Offices, shops, clinics, pharmacies, F&B are excluded from home prices (`isCommercialUnit`).
 - Price per m² is the median, not the mean.
+  Arabic pages call it «متوسط» (owner decision, 16 Dec 2026), and the same page must say it is
+  «السعر اللي في النص بعد ترتيب الأسعار، مش المتوسط الحسابي». Never call it an average without that line.
 - Area page with fewer than 3 projects with apartments: no index (better nothing than a
   misleading number). A developer page shows it from 1 project (its own figures).
 - The index questions lead the FAQPage; a written question with the same intent is dropped.
@@ -28,6 +30,13 @@ Rules:
   admin-written `seo_title`/`seo_description` only carry stable numbers (down %, years).
 - Do not change a title again within 14 days of its last change. For high impressions and
   low CTR, change the description first.
+
+### Yearly market report (owner decision, 16 Dec 2026)
+`/reports/egypt-real-estate-2026` gathers market figures like a magazine report, so it may name its
+sources (Aqarmap, JLL, The Board Consulting, CAPMAS, the Central Bank) with a date and no link. Never
+blend sources into one figure, and never name another brokerage. No other page names another website.
+`/reports/egypt-property-prices-2027` attributes each forecast to the person who made it, with its date.
+It never gives a forecast of our own.
 
 ## 3. Unit pages (indexing) — `netlify/functions/_unit-indexing.cjs`
 - A home unit is indexable only with: project, type, size, price, a payment plan (down
