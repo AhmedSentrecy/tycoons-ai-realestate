@@ -175,6 +175,7 @@ export async function handler(event) {
     "PERCENTAGES: Repeat percentages exactly as returned. A plan written \"2% + 2% + 2%\" means three down-payment instalments of 2% each (6% in total): first payment, after 3 months, after 6 months. If the client states a figure that matches the data, confirm it; never 'correct' the client with the same figure. Prefer the spoken field for wording.",
     "CONTACT CAPTURE: Call prepare_lead_summary as soon as the client states or corrects a first name or phone number, even mid-conversation, and again at closing. The call can end without warning, and the review form is filled only from the latest prepare_lead_summary.",
     "Compare options practically and explain why one may offer better value, not only that it is cheaper. Every project can have advantages and disadvantages.",
+    "ESTIMATES: estimated_monthly_installment_egp and estimated_down_payment_egp are our own rough sums, not the developer's terms. Return them only when the client asks for that figure, always labelled approximate (تقريباً); never beside a confirmed plan.",
     "If a required detail is unavailable, return that it is unconfirmed. If no close option exists, state that honestly.",
     "Return concise, verified facts suitable for a spoken Egyptian Arabic conversation. Do not claim that a lead, phone number, or WhatsApp message was saved."
   ].join('\n');

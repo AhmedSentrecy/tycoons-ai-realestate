@@ -2,7 +2,8 @@
 
 const SECTIONS_HTML = require("../../src/content/english-home-sections.json").html;
 
-const TITLE = "New Cairo, North Coast & New Capital Properties | Prices 2026";
+const { thisYear } = require("../../netlify/functions/_display-text.cjs");
+const TITLE = thisYear("New Cairo, North Coast & New Capital Properties | Prices 2026", "/en/");
 const DESCRIPTION = "Compare 240+ projects in New Cairo, Mostakbal City, the North Coast and Sheikh Zayed: prices per m², payment plans from 5% down and ready units.";
 const ENGLISH_CONTENT = `<div id="root"><main>
   <section aria-labelledby="home-title">

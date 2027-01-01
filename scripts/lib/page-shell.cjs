@@ -1,6 +1,6 @@
 "use strict";
 const { escapeHtml } = require("../../netlify/functions/_article-render.cjs");
-const { fitTitle } = require("../../netlify/functions/_display-text.cjs");
+const { fitTitle, pageOfThisYear } = require("../../netlify/functions/_display-text.cjs");
 
 function removeTag(html, expression) {
   return html.replace(expression, "");
@@ -8,7 +8,9 @@ function removeTag(html, expression) {
 
 function pageShell(shell, { title: rawTitle, description, canonical, image, keywords, schemas, body, robots = "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1", alternates = [], lang = "ar" }) {
   // Google shows about 60 characters of a title; fit it without cutting a word.
-  const title = fitTitle(rawTitle);
+  let title;
+  ({ title, description, body, schemas } = pageOfThisYear({ title: rawTitle, description, body, schemas }, decodeURI(new URL(canonical, "https://tycoons-inv.com").pathname)));
+  title = fitTitle(title);
   const language = lang === "en" ? "en" : "ar";
   let html = shell.replace(/<html\b[^>]*>/i, `<html lang="${language}" dir="${language === "en" ? "ltr" : "rtl"}">`);
   const defaultUrl = alternates.find((item) => item.hreflang === "ar-EG")?.href || canonical;

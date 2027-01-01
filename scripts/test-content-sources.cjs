@@ -67,14 +67,19 @@ for (const article of developers) {
 // Each repo guide renders on its project page: H1/title from the file, the price token filled from
 // the units, its FAQ visible (the FAQPage schema must match visible questions), no raw tokens.
 const { renderProjectStatic } = require("./lib/data-pages.cjs");
+// The page shows the year we are in where the file says 2026.
+const { thisYear } = require("../netlify/functions/_display-text.cjs");
 const shell = `<!doctype html><html lang="ar" dir="rtl"><head><title>x</title><meta name="description" content="x"><link rel="canonical" href="https://tycoons-inv.com/"></head><body><div id="root"></div></body></html>`;
 for (const [slug, locales] of Object.entries(projects)) {
   const html = renderProjectStatic(shell, { id: slug, name: slug, slug, developer: "Dev", location: "New Cairo", status: "available" },
     [{ id: "00000000-0000-4000-8000-000000000001", project_id: slug, unit_type: "Apartment", area_sqm: 100, starting_price: 7654321, delivery_text: "Ready to move" }], []);
-  ok(html.includes(`<h1 class="mt-5 max-w-4xl text-4xl font-extrabold leading-tight sm:text-5xl">${locales.ar.h1.replace(/&/g, "&amp;")}</h1>`), `${slug}: H1 from the repo guide`);
+  ok(html.includes(`<h1 class="mt-5 max-w-4xl text-4xl font-extrabold leading-tight sm:text-5xl">${thisYear(locales.ar.h1, `/projects/${slug}`).replace(/&/g, "&amp;")}</h1>`), `${slug}: H1 from the repo guide`);
   ok(html.includes("7,654,321"), `${slug}: price token filled from the units`);
   ok(!html.includes("{{"), `${slug}: no raw tokens`);
-  ok(locales.ar.faq.every((item) => html.includes(item.question.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"))), `${slug}: FAQ visible`);
+  ok(locales.ar.faq.every((item) => html.includes(thisYear(item.question, `/projects/${slug}`).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"))), `${slug}: FAQ visible`);
+  const title = html.match(/<title>([^<]*)/)[1], asked = html.match(/"@type":"Question","name":"([^"]*)"/g) || [];
+  const year = thisYear("2026", "/");
+  ok(year === "2026" || (!/(?<!\d)2026/.test(title) && !asked.some((one) => /في 2026؟/.test(one))), `${slug}: title and schema questions say this year`);
 }
 
 assert.deepEqual(problems, [], `Content source problems:\n- ${problems.join("\n- ")}`);

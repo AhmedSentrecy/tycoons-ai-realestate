@@ -38,6 +38,7 @@ function browser({ pathname = "/projects/sodic-east--sodic", search = "", referr
   if (lead) local.set("tycoons_lead", JSON.stringify(lead));
   if (queued) local.set("tycoons_lead_queue", JSON.stringify(queued));
   let clickListener = null;
+  let back = null;
   const body = element({ tag: "body" });
   const window = {
     addEventListener() {},
@@ -49,9 +50,10 @@ function browser({ pathname = "/projects/sodic-east--sodic", search = "", referr
     document: {
       referrer,
       body,
+      visibilityState: "visible",
       documentElement: { lang },
       activeElement: null,
-      addEventListener: (type, listener, capture) => { if (type === "click" && capture) clickListener = listener; },
+      addEventListener: (type, listener, capture) => { if (type === "click" && capture) clickListener = listener; if (type === "visibilitychange") back = listener; },
       querySelector: (selector) => (selector === "h1" && h1 ? { textContent: h1 } : null),
     },
     navigator: { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Mobile" },
@@ -75,6 +77,7 @@ function browser({ pathname = "/projects/sodic-east--sodic", search = "", referr
     requests,
     opened,
     local,
+    comeBack() { back(); },
     window,
     document: context.document,
     body,
@@ -301,6 +304,17 @@ const held = (at = Date.now()) => [{ at, payload: { name: "Mona", phone: "010123
     assert.deepEqual(waiting(page).map((item) => item.payload.page_path), ["/projects/b"]);
     // Just tried: another tab or a quick reload does not send it twice.
     assert.equal(leads(browser({ queued: waiting(page) })).length, 0);
+  }
+  // 16c. Back from WhatsApp to the same page (no page load): a lead that failed a while ago is sent again.
+  {
+    const page = browser({ queued: held(), answer: () => Promise.reject(new Error("offline")) });
+    await settle();
+    const late = waiting(page).map((item) => ({ ...item, tried: Date.now() - 30000 }));
+    page.local.set("tycoons_lead_queue", JSON.stringify(late));
+    page.comeBack();
+    assert.equal(leads(page).length, 2);
+    page.comeBack();
+    assert.equal(leads(page).length, 2, "not twice in 20 seconds");
   }
   // 17. Nothing is sent from the internal tools, and a broken storage never stops the click.
   {

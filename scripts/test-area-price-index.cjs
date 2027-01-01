@@ -36,7 +36,7 @@ for (const lang of ["ar", "en"]) {
 }
 const en = u.renderCollection(projects, "area", "sheikh-zayed", "en", []);
 assert.match(en, new RegExp(`<title>Sheikh Zayed Compounds &amp; Prices ${YEAR} \\| Tycoons</title>`));
-assert.match(en, /name="description" content="Sheikh Zayed apartment prices 2026: median EGP [\d,]+\/m²/);
+assert.match(en, new RegExp(`name="description" content="Sheikh Zayed apartment prices ${YEAR}: median EGP [\\d,]+/m²`));
 // Too few projects with apartments: no index rather than a misleading one.
 assert.equal(u.renderCollection(u.groupProjects(units.filter((x) => x.project_id === "p1"), []), "area", "sheikh-zayed", "ar", []).includes('id="price-index"'), false);
 console.log("area price index tests passed");

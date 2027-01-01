@@ -176,12 +176,27 @@ function isCommercialUnit(unit) {
 
 // Pages with live prices carry the year people search for. The written titles say 2026; from the first of January
 // (Cairo) they say the year we are in. Left alone: a year that belongs to a date, a delivery or a report.
-const LIVE_PRICE_PAGE = /^\/(?:(?:ar|en)\/?)?$|^\/(?:en\/)?projects\/|^\/(?:ar|en)\/(?:areas|developers|apartments)(?:\/|$)/;
-const DATED = /(?:يناير|فبراير|مارس|[أا]بريل|مايو|يوني[وه]|يولي[وه]|[أا]غسطس|سبتمبر|[أا]كتوبر\s+سنة|نوفمبر|ديسمبر|استلام|تسليم|تقرير|سنة|جاهز|January|February|March|April|May|June|July|August|September|November|December|deliver\w*(?:\s+in)?|handover|report|ready(?:\s+in)?|by|since|Q[1-4])\s*$/i;
+const LIVE_PRICE_PAGE = /^\/(?:(?:ar|en)\/?)?$|^\/(?:en\/)?projects\/|^\/(?:ar|en)\/(?:areas|developers|apartments)(?:\/|$)|^\/en\/directory(?:\/|$)/;
+const MONTH = "يناير|فبراير|مارس|[أا]بريل|مايو|يوني[وه]|يولي[وه]|[أا]غسطس|سبتمبر|\\d\\s+[أا]كتوبر|نوفمبر|ديسمبر|Jan(?:uary)?|Feb(?:ruary)?|March|April|May|June|July|Aug(?:ust)?|Sept?(?:ember)?|\\d\\s+Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?|October\\s+\\d{1,2},";
+const DATED = new RegExp(`(?<![\\u0621-\\u064Aa-z])(?:(?:${MONTH})(?:\\s+\\d{1,2},?)?|(?:استلام|تسليم|تقرير|نتائج|جاهز|نهاية|[آا]خر|[أا]ول|منتصف|بداية|من|قبل|بعد|لحد|اتطرح|deliver\\w*|handover|report|ready|launch\\w*|end|start|by|since|until|from|before|after|Q[1-4])(?:\\s+(?:فوري|سنة|عام|في|from|in|of|by))*|سنة|عام)\\s*$`, "i");
 function thisYear(text, path, now = new Date()) {
-  const year = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric" }).format(now);
   if (!LIVE_PRICE_PAGE.test(String(path || "")) || !/20\d\d/.test(String(text || ""))) return text;
+  const year = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric" }).format(now);
   return String(text).replace(/(?<![\d/–-])20(2[6-9]|[3-9]\d)(?![\d/–-])/g, (old, _, at, all) => (old < year && !DATED.test(all.slice(0, at)) ? year : old));
+}
+// The whole page says one year: title, description, headings, the questions, and their names in the schema.
+// Running text and answers are never touched: a year there is a fact.
+function pageOfThisYear({ title, description, body, schemas }, path, now) {
+  const fix = (text) => thisYear(text, path, now);
+  const named = (value) => (Array.isArray(value) ? value.map(named)
+    : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, typeof one === "string" ? (/^(?:name|headline|description)$/.test(key) ? fix(one) : one) : named(one)]))
+      : value);
+  return {
+    title: fix(title),
+    description: fix(description),
+    body: LIVE_PRICE_PAGE.test(String(path || "")) ? String(body).replace(/<(h[1-4]|summary)\b[^>]*>[\s\S]*?<\/\1>/g, (part) => part.replace(/(^|>)([^<]+)/g, (_, open, text) => open + fix(text))) : body,
+    schemas: LIVE_PRICE_PAGE.test(String(path || "")) ? named(schemas) : schemas,
+  };
 }
 
 // Keep <title> within what Google shows (~60 characters) without cutting a word.
@@ -216,4 +231,4 @@ function priceShortAr(value) {
   return `${Math.round(price / 1000)} ألف`;
 }
 
-module.exports = { thisYear, availableAr, deliveryInAr, fitTitle, priceShortAr, stripInternalNotes, arabicDisplay, arabicProse, countAr, unitsAr, projectsAr, yearsAr, isCommercialUnit };
+module.exports = { thisYear, pageOfThisYear, availableAr, deliveryInAr, fitTitle, priceShortAr, stripInternalNotes, arabicDisplay, arabicProse, countAr, unitsAr, projectsAr, yearsAr, isCommercialUnit };
