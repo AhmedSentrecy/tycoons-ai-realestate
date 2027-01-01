@@ -2,6 +2,9 @@
 //
 // POST { name, phone, ...page context }  -> stores the lead in public.website_leads, then
 //                                          pushes it to 8X CRM (Web Form Routing "tycoons-website").
+// 8X IS STOPPED since 22 Dec 2026 (Ahmed: "وقف اي synch مع 8x"): nothing is sent to 8X unless the
+// secret EIGHTX_SYNC is "on". The lead reaches Tycoons CRM by itself (trigger website_lead_to_crm
+// on public.website_leads, and tycoons_crm.website_leads_sync every 15 minutes).
 // POST { action: "retry", secret }        -> pg_cron (every 15 min) re-sends leads the CRM missed.
 //
 // Secrets (Supabase → Edge Functions → Secrets):
@@ -15,6 +18,7 @@ import { crmPhone } from "./phone.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CRM_URL = Deno.env.get("EIGHTX_CRM_URL") || "https://tycoons.8xcrm.com/api/v1/lead_generation/web_form_routings/storeLead";
+const SEND_TO_8X = Deno.env.get("EIGHTX_SYNC") === "on";
 const CRM_FORM_ID = Deno.env.get("EIGHTX_CRM_FORM_ID") || "tycoons-website";
 const ALLOWED_ORIGINS = /^https:\/\/(?:www\.)?tycoons-inv\.(?:com|de)$|^https:\/\/[a-z0-9-]+--tycoons-ai-realestate\.netlify\.app$/i;
 
@@ -118,6 +122,12 @@ async function pushToCrm(lead: Lead) {
 }
 
 async function deliver(lead: Lead) {
+  if (!SEND_TO_8X) {
+    await db.from("website_leads").update({
+      crm_status: "sent", crm_last_error: "8x_stopped: Tycoons CRM only", crm_sent_at: new Date().toISOString(),
+    }).eq("id", lead.id);
+    return true;
+  }
   const result = await pushToCrm(lead);
   await db.from("website_leads").update({
     crm_status: result.ok ? "sent" : result.error === "crm_token_missing" ? "pending" : "failed",
