@@ -8,7 +8,7 @@ const now = new Date("2027-01-02T09:00:00Z");
 let id = 0;
 const news = (values: Partial<NewsRow>): NewsRow => ({ id: ++id, message_log_id: id, message_date: "2026-12-30T10:00:00Z", project_id: "p1", project_name: "Kazumi", developer: "Arabia", update_type: "offer", headline_ar: "", summary_ar: "", details: "", valid_until: "", ...values });
 const fine = { state: "filed", held: [] as string[] };
-const context = (row: NewsRow, more: Partial<Context> = {}): Context => ({ now, live: [], reads: new Map([[row.message_log_id, fine]]), priced: new Map(), ...more });
+const context = (row: NewsRow, more: Partial<Context> = {}): Context => ({ now, live: [], reads: new Map([[row.message_log_id, fine]]), priced: new Map(), undone: [], ...more });
 const verdict = (values: Partial<NewsRow>, more: Partial<Context> = {}) => { const row = news(values); return judge(row, context(row, more)) as Json; };
 const why = (values: Partial<NewsRow>, more: Partial<Context> = {}) => { const v = verdict(values, more); return v.why ? `${v.do}:${v.why}` : v.do; };
 
@@ -31,6 +31,13 @@ assert.equal(start("أسعار البورج هتزيد ابتداءً من ين�
 assert.equal(start("أسعار The Pylon هتزيد أول السنة"), "2027-01-01");
 assert.equal(start("prices increase effective Monday December 28th"), "2026-12-28");
 assert.equal(start("زيادة أسعار قريبة"), "");
+
+// Found by the review of 1 Jan 2027.
+assert.equal(end("عرض لحد 15 يناير بعد تمديد العرض اللي كان لحد 31 ديسمبر", "2026-12-28"), "2027-01-15");
+assert.equal(end("عرض نوفمبر: خصم 5%", "2026-11-10"), "2026-11-30");
+assert.equal(end("valid until January 10, 2027"), "2027-01-10");
+assert.equal(end("عرض لحد 30 يونيو"), "2027-06-30");
+for (const plan of ["تقسيط حتى 8-10 سنوات", "خصم حتى 5-10 %", "خصم 5% على وحدات استلام آخر السنة", "خصم 5% والاستلام قبل 1/7"]) assert.equal(end(plan), "", plan);
 
 // ---------- the words a visitor may read ----------
 assert.equal(clean("عرض خصم 5% على Windora. المدة غير محددة في الرسالة.", 200), "عرض خصم 5% على Windora.");
@@ -69,6 +76,19 @@ assert.equal(why({ update_type: "launch", headline_ar: "إنهاء خصم 5% ع�
 assert.equal(why({ update_type: "other", headline_ar: "مشروع تلالا متوقف حالياً", details: "Talala is currently on hold." }), "ask:stopped");
 assert.equal(why({ ...launch, message_date: "2026-12-15T10:00:00Z" }), "close:old", "a launch of three weeks ago is not new");
 
+// A condition, a cash number, a broker's share, a phone or a day that could not be read: he is asked.
+assert.equal(verdict({ headline_ar: "خصم يصل إلى 30% على وحدات D.O.S.E لفترة محدودة", summary_ar: "خصم يصل إلى 30% على خطة الـ5 سنين مع مقدم 10% ومفيش تاريخ انتهاء مذكور." }).body, "خصم يصل إلى 30% على خطة الـ5 سنين مع مقدم 10%.");
+assert.equal(why({ headline_ar: "خصم 35% على وحدات كازومي", summary_ar: "خصم 35% لمن يدفع كاش فقط." }), "ask:cash_words");
+assert.equal(why({ headline_ar: "خصومات تصل لـ45% على خطط كازومي", summary_ar: "خصم 20% على 7 سنين. الدفع كاش بخصم يصل لـ45%." }), "ask:cash_words");
+assert.equal(why({ headline_ar: "خصم 35% على وحدات كازومي", summary_ar: "بشرط سداد كامل المبلغ." }), "ask:cash_words");
+assert.equal(why({ headline_ar: "خصم 10% للعميل وعمولة 5% للبروكر" }), "ask:words");
+assert.equal(verdict({ headline_ar: "خصم 10% على كازومي", summary_ar: "العرض على كل المراحل. للحجز كلم محمد 01001234567." }).body, "العرض على كل المراحل.");
+assert.equal(why({ update_type: "launch", headline_ar: "طرح كازومي Sold Out خلال ساعتين" }), "ask:sold");
+for (const day of ["وآخر يوم بكرة", "لحد يوم الخميس", "لمدة 48 ساعة", "ينتهي غداً"]) assert.equal(why({ headline_ar: `خصم 10% على كل الوحدات ${day}` }), "ask:last_day", day);
+assert.equal(why({ headline_ar: "خصم 10% على كل الوحدات", message_date: "" }), "ask:no_date");
+
+assert.equal(why({ headline_ar: "خصم 10% على الفيلات بمقدم 5%" }), "publish", "villas are not thousands");
+
 // ---------- beside what is on the page ----------
 const live = (title_ar: string, more: Json = {}) => ({ id: 9, project_id: "p1", kind: "offer", title_ar, body_ar: "", valid_until: "", at: "2026-12-10T10:00:00Z", manual: false, ...more });
 assert.deepEqual(verdict({ headline_ar: "خصم 10% على كل الوحدات" }, { live: [live("خصم 5% على كل الوحدات")] }).replaces, [9], "the newest wins");
@@ -77,6 +97,11 @@ assert.equal(why({ headline_ar: "خصم 5% على وحدات كازومي" }, { 
 assert.equal(why({ headline_ar: "خصم 10% على كل الوحدات" }, { live: [live("خصم 5%", { at: "2027-01-01T10:00:00Z" })] }), "close:older");
 assert.equal(why({ headline_ar: "خصم 10% على كل الوحدات" }, { live: [live("خصم 5%", { manual: true })] }), "ask:by_hand");
 assert.equal(why({ headline_ar: "خصم 10% على كل الوحدات" }, { live: [live("خصم 5%", { project_id: "p2", manual: true })] }), "publish");
+
+assert.equal(verdict({ headline_ar: "خصم 5% على كل الوحدات لحد 20 يناير" }, { live: [live("خصم 5% على كل الوحدات لحد 20 يناير", { valid_until: "2027-01-10" })] }).until, "2027-01-20", "a new last day reaches the page");
+assert.equal(why({ headline_ar: "كلوب هاوس مجاني" }, { live: [live("جراج مجاني لكل وحدة")] }), "publish", "two gifts are two offers");
+assert.equal(why({ update_type: "launch", headline_ar: "إنهاء خصم 5% على كازومي", valid_until: "2026-12-28" }, { live: [live("خصم 5% على كل الوحدات")] }), "ask:stopped", "the end of an offer that is still on the page");
+assert.equal(why({ headline_ar: "خصم 5% على كل الوحدات" }, { undone: [{ project_id: "p1", line: "عرض: خصم 5% على كل الوحدات" }] }), "ask:taken_back");
 
 // ---------- prices went up ----------
 const raise = { update_type: "price_change", headline_ar: "زيادة أسعار من 1 يناير 2027" };
@@ -149,15 +174,16 @@ const waiting = (values: Partial<NewsRow>) => ({ ...news(values), status: "pendi
   assert.deepEqual(await sortNews({ desk, mode: "off" }), {}, "off = nothing is touched");
   assert.ok(tables.wa_project_updates.every((row: Json) => row.status === "pending"));
   const did = await sortNews({ desk, mode: "on" });
-  assert.deepEqual(did, { published: 2, closed: 2, asked: 2 });
+  assert.deepEqual(did, { published: 2, closed: 1, asked: 2 });
   assert.deepEqual(tables.project_offers.filter((row: Json) => row.active).map((row: Json) => row.title_ar).sort(), ["إطلاق جديد لمشروع كازومي راس سدر", "خصم 10% على كل الوحدات"].sort());
   assert.equal(tables.sales_facts.find((row: Json) => row.update_id === 77).status, "expired", "Sara stops saying what was replaced");
   assert.deepEqual(tables.wa_review_items.map((row: Json) => row.kind), ["ask", "ask"]);
   assert.ok(!tables.wa_review_items[0].args._text.includes("{project}") && tables.wa_review_items[0].args._group === "g1@g.us");
   assert.ok(tables.wa_review_items[1].args._text.includes("Aljar"));
   assert.equal(sent.length, 0, "nothing goes to a developer by itself");
+  assert.deepEqual(await sortNews({ desk, mode: "on" }), { closed: 1 }, "the older 8% goes only once the 10% is really there");
   assert.equal(tables.wa_project_updates.filter((row: Json) => row.status === "pending").length, 1, "only the cash discount waits, for its own drawer");
-  assert.deepEqual(await sortNews({ desk, mode: "on" }), {}, "a second run does nothing");
+  assert.deepEqual(await sortNews({ desk, mode: "on" }), {}, "a third run does nothing");
 
   // The morning message tells him, and "رجّعها" takes it back.
   const mine = tables.wa_news_log.find((row: Json) => row.project_id === "p2");
@@ -169,6 +195,11 @@ const waiting = (values: Partial<NewsRow>) => ({ ...news(values), status: "pendi
   assert.equal(tables.project_offers.find((row: Json) => row.id === mine.offer_id).active, false);
   assert.equal(tables.sales_facts.find((row: Json) => row.update_id === 77).status, "active");
   assert.match(await undoNews(db, mine.id, "Sarai"), /اترجع قبل كده/);
+
+  // The developer sends the same offer again: he took it back, so he is asked.
+  tables.wa_project_updates.push(waiting({ project_id: "p2", headline_ar: "خصم 10% على كل الوحدات", message_log_id: 500, message_date: "2027-01-02T08:00:00Z" }));
+  assert.deepEqual(await sortNews({ desk, mode: "on" }), {});
+  assert.equal(tables.wa_project_updates.at(-1).status, "pending");
 
   // A month later nobody said it again: the launch leaves the site.
   assert.deepEqual(await sortNews({ desk: { ...desk, now: new Date("2027-02-05T09:00:00Z") }, mode: "on" }).then((done) => ({ retired: done.retired })), { retired: 1 });
