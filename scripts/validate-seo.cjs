@@ -109,9 +109,16 @@ const icity = renderProject(icityProjects, "mountain-view-icity-october--mountai
   const icityEn = renderProject(withPhotos, "mountain-view-icity-october--mountain-view", "en");
   if (process.env.SHOWCASE_EN_OUT) fs.writeFileSync(process.env.SHOWCASE_EN_OUT, icityEn);
   assert.match(icityEn, /<div class="tsc" dir="ltr" lang="en" data-showcase>/, "The English project page carries the showcase block");
-  assert.match(icityEn, /Mountain View iCity October payment plans in the current offer/, "English page: the offer's payment plans are a heading in the page");
-  assert.match(icityEn, /How much is the down payment at Mountain View iCity October\?/, "English page: the down-payment question is a heading in the page");
-  assert.equal((icityEn.match(/<article class="tsc-plan/g) || []).length, 3, "English page: three payment plans");
+  // The page is rendered with today's date: these hold while the offer runs, and the opposite holds from the day after.
+  // (1 Jan 2027: the offer ended on 31 Dec, this check still wanted it, and no build could go live.)
+  const { offerIsLive, showcaseConfig } = require("../netlify/functions/_project-showcase.cjs");
+  if (offerIsLive(showcaseConfig("mountain-view-icity-october--mountain-view").offer)) {
+    assert.match(icityEn, /Mountain View iCity October payment plans in the current offer/, "English page: the offer's payment plans are a heading in the page");
+    assert.match(icityEn, /How much is the down payment at Mountain View iCity October\?/, "English page: the down-payment question is a heading in the page");
+    assert.equal((icityEn.match(/<article class="tsc-plan/g) || []).length, 3, "English page: three payment plans");
+  } else {
+    assert.doesNotMatch(icityEn, /payment plans in the current offer/, "English page: an ended offer is not shown");
+  }
   assert.match(icityEn, /<script src="\/showcase\.js" defer><\/script>/, "English page loads the walk-through script from the site itself");
   const block = icityEn.slice(icityEn.indexOf('data-showcase>'), icityEn.indexOf('id="down-payment"') + 3000);
   assert.doesNotMatch(block, /[؀-ۿ]/, "No Arabic text is left inside the English block");
