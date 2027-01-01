@@ -61,7 +61,7 @@ const yearFor = (month: number, said: string) => {
   return ahead <= 6 ? (month >= now ? year : year + 1) : (month <= now ? year : year - 1);
 };
 /** Words that say there is a last day. When they are there and no day could be read, he is asked. */
-const ENDS = /لحد|لغاية|حتى|تنتهي|ينتهي|بتنتهي|بينتهي|تخلص|[أآا]خر\s+(?:يوم|أيام|ايام|فرصة)|\bends?\b|\buntil\b|\btill\b|last\s+(?:day|chance)|ساع[ةه]|أسبوع|اسبوع|النهارد[ةه]|بكر[ةه]|غد[اًا]?(?!\p{L})|\btoday\b|\btomorrow\b/iu;
+const ENDS = /لحد|لغاية|حتى|تنتهي|ينتهي|بتنتهي|بينتهي|تخلص|[أآا]خر\s+(?:يوم|أيام|ايام|فرصة)|\bends?\b|\buntil\b|\btill\b|last\s+(?:day|chance)|ساع[ةه]|أسبوع|اسبوع|النهارد[ةه]|بكر[ةه]|غد(?:اً|ا|ًا)?(?!\p{L})|\btoday\b|\btomorrow\b/iu;
 const NOT_A_DAY = String.raw`(?!\s*(?:سن|%|شهر|شهور|قسط|year|month))`;
 const UNTIL = String.raw`(?:لحد|لغاية|حتى|قبل|تنتهي|ينتهي|بتنتهي|بينتهي|تخلص|بتخلص|آخر\s+يوم|ends?(?:\s+on)?|until|till|before|valid\s+(?:to|until)|extended\s+until)`;
 
