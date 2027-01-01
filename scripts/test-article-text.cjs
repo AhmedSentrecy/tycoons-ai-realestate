@@ -22,7 +22,7 @@ assert.match(articleParagraphAr(PAY("2847500", "10 سنوات")), /المقدم 
 const arabic = PAY("10%", "تقسيط الباقي على 4 سنوات");
 assert.equal(articleParagraphAr(arabic), arabic);
 
-for (const [value, shown] of [["2027-02-28", "فبراير 2027"], ["الاستلام: January 2030", "يناير 2030"], ["December 2027", "ديسمبر 2027"],
+for (const [value, shown] of [["2049-02-28", "فبراير 2049"], ["الاستلام: January 2049", "يناير 2049"], ["December 2049", "ديسمبر 2049"],
   ["Ready to Move", "استلام فوري"], ["2 سنوات", "2 سنوات"], ["يختلف حسب المرحلة", "يختلف حسب المرحلة"]]) {
   assert.equal(articleParagraphAr(DEL(value)), DEL(shown), value);
 }

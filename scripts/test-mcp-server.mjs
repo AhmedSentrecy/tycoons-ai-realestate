@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import showcase from "../netlify/functions/_project-showcase.cjs";
 
 import mcpHealth, {
   config as healthConfig,
@@ -146,8 +147,14 @@ async function run() {
   // payment details: the live developer offer reaches the MCP (not only "2%" / "14 years")
   const aliva = searchData.results.find((unit) => /aliva/i.test(unit.project));
   assert.ok(aliva.payment_details, "Aliva result should carry payment_details");
-  assert.ok(Array.isArray(aliva.payment_details.current_offer?.plans) && aliva.payment_details.current_offer.plans.length > 0);
-  assert.match(aliva.payment_details.notice, /do not convert it into equal installments/);
+  // Live data and today's date: an offer that ended (Aliva's, 31 Dec 2026) must be gone, not still there.
+  const { offerIsLive, showcaseConfig } = showcase;
+  if (offerIsLive(showcaseConfig("mountain-view-aliva--mountain-view").offer)) {
+    assert.ok(Array.isArray(aliva.payment_details.current_offer?.plans) && aliva.payment_details.current_offer.plans.length > 0);
+    assert.match(aliva.payment_details.notice, /do not convert it into equal installments/);
+  } else {
+    assert.equal(aliva.payment_details.current_offer, undefined, "an ended offer never reaches the MCP");
+  }
 
   // project_expert: Aliva has a reviewed card now; the MCP copy never says how a figure was collected
   assert.ok(aliva.project_expert, "Aliva result should carry project_expert");
