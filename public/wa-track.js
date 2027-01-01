@@ -13,9 +13,12 @@
  *      the WhatsApp link.
  *
  * Before WhatsApp opens, a short form asks for the visitor's name and mobile number (29 Oct 2026).
- * The lead goes to the website-lead edge function, which stores it and pushes it to 8X CRM; the
+ * The lead goes to the website-lead edge function, which stores it and puts it in Tycoons CRM; the
  * name is added to the WhatsApp message. A visitor who already filled it in is not asked again
- * (remembered in this browser for 60 days).
+ * (remembered in this browser for 60 days), but a request about another project is still sent.
+ *
+ * A lead waits in this browser until the server says it has it (1 Jan 2027): a slow or failed send is
+ * tried again on the next page, for 7 days. Before that it was lost without a trace.
  *
  * Internal tools (/admin, /sales-war-room) are never touched: their WhatsApp links go to
  * clients from the sales team and must stay exactly as written.
@@ -34,6 +37,8 @@
   var LEAD_URL = SUPABASE_URL + "/functions/v1/website-lead";
   var LEAD_KEY = "tycoons_lead";
   var LEAD_DAYS = 60;
+  var QUEUE_KEY = "tycoons_lead_queue";
+  var QUEUE_DAYS = 7;
   var originalOpen = window.open;
 
   function internalPage() {
@@ -227,8 +232,70 @@
     return null;
   }
 
-  function saveLead(name, phone) {
-    try { localStorage.setItem(LEAD_KEY, JSON.stringify({ name: name, phone: phone, at: Date.now() })); } catch (error) { /* optional */ }
+  function saveLead(name, phone, element) {
+    var about = element && element.getAttribute && element.getAttribute("data-unit-path") || projectSlug(element) || location.pathname;
+    try { localStorage.setItem(LEAD_KEY, JSON.stringify({ name: name, phone: phone, at: Date.now(), asked: [about] })); } catch (error) { /* optional */ }
+  }
+
+  // Leads the server has not confirmed yet.
+  function queue(change) {
+    try {
+      var all = JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]");
+      if (!Array.isArray(all)) all = [];
+      all = all.filter(function (item) { return item && item.payload && Date.now() - item.at < QUEUE_DAYS * 86400000; });
+      if (change) {
+        all = change(all).slice(-5);
+        localStorage.setItem(QUEUE_KEY, JSON.stringify(all));
+      }
+      return all;
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function unqueue(code) {
+    queue(function (all) { return all.filter(function (item) { return item.payload.tracking_id !== code; }); });
+  }
+
+  // Sends one lead. It leaves the queue when the server has it, or says the name or number can never be taken.
+  function post(payload, ms) {
+    var controller = typeof AbortController === "function" ? new AbortController() : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, ms) : null;
+    function done() { if (timer) clearTimeout(timer); }
+    try {
+      return fetch(LEAD_URL, {
+        method: "POST",
+        keepalive: true,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: controller ? controller.signal : undefined
+      }).then(function (response) {
+        if (response.ok) return unqueue(payload.tracking_id);
+        return response.json().then(function (answer) {
+          if (/^invalid_/.test(answer && answer.error || "")) unqueue(payload.tracking_id);
+        });
+      }).then(done, done);
+    } catch (error) {
+      done();
+      return Promise.resolve();
+    }
+  }
+
+  function flushLeads() {
+    queue().forEach(function (item) { post(item.payload, 15000); });
+  }
+
+  // A visitor who is not asked again still asks about other projects: each one is sent once.
+  function askedAgain(lead, code, element) {
+    var about = element && element.getAttribute && element.getAttribute("data-unit-path") || projectSlug(element) ||
+      (/^\/(?:en\/)?units\//i.test(location.pathname) ? location.pathname : null);
+    if (!about) return;
+    var asked = Array.isArray(lead.asked) ? lead.asked : [];
+    if (asked.indexOf(about) !== -1) return;
+    try {
+      localStorage.setItem(LEAD_KEY, JSON.stringify({ name: lead.name, phone: lead.phone, at: lead.at, asked: asked.concat(about).slice(-30) }));
+    } catch (error) { return; }
+    sendLead(lead.name, lead.phone, code, element);
   }
 
   function phoneDigits(value) {
@@ -278,19 +345,8 @@
       utm_medium: origin.utm_medium || null,
       utm_campaign: origin.utm_campaign || null
     };
-    try {
-      var controller = typeof AbortController === "function" ? new AbortController() : null;
-      var timer = controller ? setTimeout(function () { controller.abort(); }, 4000) : null;
-      return fetch(LEAD_URL, {
-        method: "POST",
-        keepalive: true,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-        signal: controller ? controller.signal : undefined
-      }).then(function () { if (timer) clearTimeout(timer); }, function () { if (timer) clearTimeout(timer); });
-    } catch (error) {
-      return Promise.resolve();
-    }
+    queue(function (all) { return all.concat({ at: Date.now(), payload: payload }); });
+    return post(payload, 4000);
   }
 
   function injectStyles() {
@@ -367,7 +423,7 @@
       var result = withCode(withName(href, name));
       lastClick = { href: result.href, at: Date.now() };
       record(result.href, result.code, element);
-      saveLead(name, phone);
+      saveLead(name, phone, element);
       sendLead(name, phone, result.code, element).then(function () {
         close();
         if (tab && !tab.closed) { try { tab.location.href = result.href; return; } catch (e) { /* fall through */ } }
@@ -390,6 +446,7 @@
     var result = withCode(lead ? withName(href, lead.name) : href);
     lastClick = { href: result.href, at: now };
     record(result.href, result.code, element);
+    if (lead) askedAgain(lead, result.code, element);
     return result.href;
   }
 
@@ -427,5 +484,8 @@
   }
 
   // Remember where this visit started even if the first click happens pages later.
-  if (!internalPage()) landing();
+  if (!internalPage()) {
+    landing();
+    flushLeads();
+  }
 })();
