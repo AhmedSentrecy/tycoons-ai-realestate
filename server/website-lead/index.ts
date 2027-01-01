@@ -145,6 +145,13 @@ async function createLead(body: Json) {
   if (!name || name.length < 2) return { ok: false, error: "invalid_name" };
   if (!phone) return { ok: false, error: "invalid_phone" };
 
+  // The browser sends a lead again when it never heard back: the same request is kept once.
+  const ref = text(body.tracking_id, 40);
+  if (ref) {
+    const { data: known } = await db.from("website_leads").select("id").eq("phone", phone).eq("tracking_id", ref).limit(1);
+    if (known?.length) return { ok: true };
+  }
+
   // The same number again within 30 minutes (double tap, second button): keep one CRM lead.
   const since = new Date(Date.now() - 30 * 60 * 1000).toISOString();
   const { data: recent } = await db.from("website_leads").select("id").eq("phone", phone).gte("created_at", since).limit(1);
@@ -198,5 +205,5 @@ Deno.serve(async (req: Request) => {
     return reply(result, result.ok ? 200 : 403, origin);
   }
   const result = await createLead(body);
-  return reply(result, result.ok ? 200 : 400, origin);
+  return reply(result, result.ok ? 200 : result.error === "store_failed" ? 503 : 400, origin);
 });
