@@ -171,6 +171,29 @@
     return clip(element.getAttribute && element.getAttribute("aria-label") || element.textContent || element.title, 120);
   }
 
+  // whatsapp_clicks counts a visitor only after he filled the form in. This counts who saw it, so that we
+  // know how many leave at the form (1 Jan 2027). No name, number or message: the page and the button only.
+  function recordOpened(element) {
+    var origin = landing();
+    try {
+      fetch(SUPABASE_URL + "/rest/v1/whatsapp_form_opens", {
+        method: "POST",
+        keepalive: true,
+        headers: { apikey: PUBLIC_KEY, "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify({
+          placement: placement(element),
+          button_label: label(element),
+          page_path: clip(location.pathname, 300),
+          project_slug: projectSlug(element),
+          traffic_source: clip(origin.source, 40),
+          device: device()
+        })
+      }).catch(function () {});
+    } catch (error) {
+      /* counting must never break the form */
+    }
+  }
+
   function record(href, code, element) {
     var origin = landing();
     var row = {
@@ -401,6 +424,7 @@
       '<div class="tyc-err" role="alert"></div>' +
       '<button type="submit">' + t.send + '</button><small>' + t.use + '</small></form>';
     document.body.appendChild(overlay);
+    recordOpened(element);
     var form = overlay.querySelector("form");
     var nameInput = form.querySelector('input[name="name"]');
     var phoneInput = form.querySelector('input[name="phone"]');
