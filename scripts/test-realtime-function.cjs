@@ -21,11 +21,9 @@ async function run() {
   const health = await handler({ httpMethod: 'GET', headers: {}, body: '' });
   assert.equal(health.statusCode, 200);
   const healthBody = JSON.parse(health.body);
+  assert.deepEqual(Object.keys(healthBody).sort(), ['ok', 'service'], 'nothing about our setup is public');
   assert.equal(healthBody.ok, true);
   assert.equal(healthBody.service, 'openai-live-connect');
-  assert.equal(healthBody.model, 'gpt-live-1');
-  assert.equal(healthBody.backend_model, 'gpt-5.6-terra');
-  assert.equal(healthBody.api_key_configured, false);
 
   const options = await handler({ httpMethod: 'OPTIONS', headers: {}, body: '' });
   assert.equal(options.statusCode, 204);

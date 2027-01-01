@@ -1,6 +1,7 @@
 // Voice: Arabic project names find the project, and confirmed offers reach the assistant.
 import assert from "node:assert/strict";
 import { searchInventory } from "../src/lib/propertySearch";
+import { spokenPrice } from "../src/lib/spokenPrice";
 import { withVoiceOffers, voiceOfferFor } from "../src/lib/voiceOffers";
 
 const base = { developer: "Mountain View", location: "Mostakbal City", unit_type: "Apartment", bedrooms_text: "3", area_sqm: 150, starting_price: 10_510_474, down_payment_text: "3%", installments_text: "12 years", delivery_text: "", finishing: "", availability_status: "available", description: "", image_url: "", gallery_urls: "", brochure_url: "", video_url: "", last_updated_at: "", images: [], project_id: "1" } as any;
@@ -52,4 +53,5 @@ assert.equal(searchInventory(icityUnits, "آي سيتي التجمع").exact[0]?
 for (const query of ["الايجار فى اى سيتى التجمع كام", "العائد في آي سيتي التجمع كام", "اسعار اي سيتي التجمع بكام"]) {
   assert.equal(searchInventory(icityUnits, query).exact[0]?.unit.project_name, "Mountain View iCity New Cairo", `${query} should find iCity New Cairo`);
 }
+for (const [price, said] of [[7_961_000, "تبدأ من 7 مليون و950"], [7_990_000, "تبدأ من 8 مليون"], [850_000, "تبدأ من 850 ألف"], [0, null]] as const) assert.equal(spokenPrice(price), said);
 console.log("Voice offers and Arabic project names checks passed");
