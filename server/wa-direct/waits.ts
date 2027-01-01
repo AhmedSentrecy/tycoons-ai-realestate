@@ -17,6 +17,13 @@ const MINUTE = 60_000, HOUR = 60 * MINUTE;
 const QUIET = 4 * MINUTE;
 /** Sara handed the chat over without an answer. Told once a day at most for one chat. */
 const HANDED = "handoff";
+/** Nobody answered him at all: the AI failed (no credit, an error). Told once a day at most for one chat (31 Dec 2026: a client waited a day in silence). */
+const SILENT = "unanswered";
+/** Sara answers in under a minute: after this long nothing is coming. */
+const SILENT_AFTER = 10 * MINUTE;
+/** After a day WhatsApp takes no free reply: an older silence is not news. */
+const SILENT_WINDOW = 24 * HOUR;
+const daily = (item: string) => item.startsWith(HANDED) || item.startsWith(SILENT);
 /** An older open promise is not news. */
 const WINDOW = 3 * 24 * HOUR;
 
@@ -64,8 +71,9 @@ export const windowClosed = (lastInbound: string, now: Date) => !Date.parse(last
 /** The one message he gets. ask = the draft for a developer's group, with its number. */
 export function sayWait(wait: Wait, read: Read | null, now: Date, ask?: { group: string; body: string; n: number }, already = false): string {
   const lines = [`🔴 *${wait.name || "عميل"} مستني ردك*${read?.project || wait.project ? ` (${read?.project || wait.project})` : ""}`];
-  const missing = read ? read.missing : wait.items.filter((item) => item !== HANDED).map(asked);
+  const missing = read ? read.missing : wait.items.filter((item) => !daily(item)).map(asked);
   if (!read && wait.items.includes(HANDED)) lines.push("سارة سابت المحادثة من غير رد، ومحتاجة حد يكمل.");
+  if (wait.items.includes(SILENT)) lines.push("كتب على الواتساب ومفيش رد على آخر رسالة منه. رد عليه إنت من الـ CRM.");
   if (missing.length) lines.push(`محتاج: ${missing.join("، ")}`);
   if (read?.fromAhmed.length) lines.push(`محتاج منك إنت: ${read.fromAhmed.join("، ")}`);
   if (read?.have) lines.push(`عندنا فعلاً: ${read.have}`);
@@ -97,14 +105,26 @@ export interface WaitDeps {
 async function waiting(desk: DeskDeps, now: Date): Promise<Wait[]> {
   const crm = (desk.db as unknown as { schema: (name: string) => DeskDeps["db"] }).schema("tycoons_crm");
   const since = new Date(now.getTime() - WINDOW).toISOString(), quiet = new Date(now.getTime() - QUIET).toISOString();
-  const [tasks, handed] = await Promise.all([
+  const silentBefore = new Date(now.getTime() - SILENT_AFTER).toISOString();
+  const [tasks, handed, open] = await Promise.all([
     crm.from("lead_tasks").select("id,ai_ref,ai_data,lead_id").is("done_at", null).like("ai_ref", "promise:%").gte("updated_at", since).lte("updated_at", quiet).order("updated_at", { ascending: false }).limit(100),
     crm.from("conversations").select("id,contact_id,last_inbound_at").eq("ai_autoreply_disabled", true).ilike("ai_handoff_summary", "%handed off%").gte("last_inbound_at", since).lte("last_inbound_at", quiet).order("last_inbound_at", { ascending: false }).limit(100),
+    crm.from("conversations").select("id,last_inbound_at,last_reply_at,ai_autoreply_disabled").gte("last_inbound_at", new Date(now.getTime() - SILENT_WINDOW).toISOString()).lte("last_inbound_at", silentBefore).order("last_inbound_at", { ascending: false }).limit(100),
   ]);
-  if (tasks.error || handed.error) throw new Error(`crm_${text((tasks.error ?? handed.error).message)}`);
+  if (tasks.error || handed.error || open.error) throw new Error(`crm_${text((tasks.error ?? handed.error ?? open.error).message)}`);
+  const silent: Json[] = [];
+  for (const row of (open.data ?? []) as Json[]) {
+    // A chat he switched the AI off for is his own.
+    if (row.ai_autoreply_disabled === true || Date.parse(text(row.last_reply_at)) >= Date.parse(text(row.last_inbound_at))) continue;
+    // An answer typed on the phone is in the messages too: the last word must be the client's.
+    const { data: last, error } = await crm.from("messages").select("sender_type").eq("conversation_id", row.id).order("created_at", { ascending: false }).limit(1);
+    if (error) throw new Error(`crm_${text(error.message)}`);
+    if (text((last as Json[] | null)?.[0]?.sender_type) === "customer") silent.push(row);
+  }
   const found = [
     ...((tasks.data ?? []) as Json[]).map((row) => ({ conversation: text(row.ai_ref).slice(8), lead: text(row.lead_id), items: ((row.ai_data as Json | null)?.items as unknown[] ?? []).map(text).filter(Boolean) })),
     ...((handed.data ?? []) as Json[]).map((row) => ({ conversation: text(row.id), lead: "", items: [HANDED] })),
+    ...silent.map((row) => ({ conversation: text(row.id), lead: "", items: [SILENT] })),
   ];
   // One chat is one message: a promise and a hand-over in it are told together.
   const waits = [...new Map(found.map((wait) => [wait.conversation, wait])).values()].map((wait) => {
@@ -118,14 +138,14 @@ async function waiting(desk: DeskDeps, now: Date): Promise<Wait[]> {
     if (error) throw new Error(error.message);
     const told = new Set(((known ?? []) as Json[]).map((row) => text(row.item)));
     const day = cairoNow(now).toISOString().slice(0, 10);
-    const items = [...new Set(wait.items.map((item) => (item === HANDED ? `${HANDED} ${day}` : item.slice(0, 500))))].filter((item) => !told.has(item));
+    const items = [...new Set(wait.items.map((item) => (daily(item) ? `${item} ${day}` : item.slice(0, 500))))].filter((item) => !told.has(item));
     if (!items.length) continue;
     const { data: chat } = await crm.from("conversations").select("contact_id,last_inbound_at,last_reply_at").eq("id", wait.conversation).maybeSingle();
     // A person or Sara answered after his last message: a hand-over is settled. A promise stays one until its task is closed.
-    const left = Date.parse(text(chat?.last_reply_at)) > Date.parse(text(chat?.last_inbound_at)) ? items.filter((item) => !item.startsWith(HANDED)) : items;
+    const left = Date.parse(text(chat?.last_reply_at)) > Date.parse(text(chat?.last_inbound_at)) ? items.filter((item) => !daily(item)) : items;
     if (!left.length) continue;
     // The first message comes at any hour. The same hand-over again waits for working hours.
-    if (left.every((item) => item.startsWith(HANDED)) && told.size && !inWorkHours(now)) continue;
+    if (left.every(daily) && told.size && !inWorkHours(now)) continue;
     const { data: contact } = chat ? await crm.from("contacts").select("name,phone").eq("id", chat.contact_id).maybeSingle() : { data: null };
     const { data: lead } = wait.lead ? await crm.from("leads").select("name,phone,project_interest").eq("id", wait.lead).maybeSingle() : { data: null };
     out.push({ ref, items: left, conversation: wait.conversation, name: cut(lead?.name || contact?.name, 60), phone: text(lead?.phone || contact?.phone), project: cut(lead?.project_interest, 80), lastInbound: text(chat?.last_inbound_at) });
@@ -152,7 +172,7 @@ export async function tellWaits(deps: WaitDeps): Promise<number> {
     if (error) throw new Error(error.message);
     if (!mine?.length) continue;
     const claimed = (mine as Json[]).map((row) => text(row.item));
-    wait.items = claimed.map((item) => (item.startsWith(HANDED) ? HANDED : item));
+    wait.items = claimed.map((item) => (item.startsWith(HANDED) ? HANDED : item.startsWith(SILENT) ? SILENT : item));
     let ask: { group: string; body: string; n: number } | undefined;
     try {
       const crm = (desk.db as unknown as { schema: (name: string) => DeskDeps["db"] }).schema("tycoons_crm");

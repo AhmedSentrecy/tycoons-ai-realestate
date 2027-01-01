@@ -33,7 +33,7 @@ function world() {
   const rows: Record<string, Json[]> = {
     "crm.lead_tasks": [{ id: "t1", ai_ref: "promise:c1", lead_id: "l1", done_at: null, updated_at: "2026-12-27T01:37:45Z", ai_data: { items: ["وعد للعميل: «البروشور هأكده» (سأل: ممكن البروشور)", "وعد للعميل: «عنوان المقر هأكده» (سأل: مقر الشركه فين)"] } }],
     "crm.conversations": [
-      { id: "c1", contact_id: "k1", last_inbound_at: "2026-12-27T01:37:31Z", ai_autoreply_disabled: false, ai_handoff_summary: null },
+      { id: "c1", contact_id: "k1", last_inbound_at: "2026-12-27T01:37:31Z", last_reply_at: "2026-12-27T01:37:44Z", ai_autoreply_disabled: false, ai_handoff_summary: null },
       { id: "c2", contact_id: "k2", last_inbound_at: "2026-12-28T09:13:50Z", ai_autoreply_disabled: true, ai_handoff_summary: "AI agent handed off without replying" },
     ],
     "crm.contacts": [{ id: "k1", name: "محمد جبر", phone: "201001112233" }, { id: "k2", name: "trading", phone: "201009998877" }],
@@ -105,6 +105,30 @@ const read = (prompt: string) => Promise.resolve(prompt.includes("بعرض لح�
   assert.equal(await tellWaits({ desk, read }), 1);
   assert.equal(rows.wa_review_items.filter((row) => row.kind === "ask").length, drafts, "no second question while the first is with the developer");
   assert.ok(sent.at(-1)!.body.includes("من قبل كده"));
+}
+// ---------- nobody answered him: the AI had no credit (31 Dec 2026) ----------
+{
+  const { rows, sent, desk } = world();
+  rows["crm.lead_tasks"] = []; rows["crm.conversations"].length = 0;
+  rows["crm.conversations"].push(
+    { id: "c5", contact_id: "k1", last_inbound_at: "2026-12-28T13:30:00Z", last_reply_at: null, ai_autoreply_disabled: false, ai_handoff_summary: null },
+    { id: "c6", contact_id: "k2", last_inbound_at: "2026-12-28T13:30:00Z", last_reply_at: "2026-12-28T13:30:20Z", ai_autoreply_disabled: false, ai_handoff_summary: null },
+    { id: "c7", contact_id: "k2", last_inbound_at: "2026-12-28T13:45:00Z", last_reply_at: null, ai_autoreply_disabled: false, ai_handoff_summary: null },
+    { id: "c8", contact_id: "k2", last_inbound_at: "2026-12-28T13:00:00Z", last_reply_at: null, ai_autoreply_disabled: null, ai_handoff_summary: null },
+    { id: "c9", contact_id: "k2", last_inbound_at: "2026-12-27T10:00:00Z", last_reply_at: null, ai_autoreply_disabled: false, ai_handoff_summary: null },
+    { id: "c10", contact_id: "k2", last_inbound_at: "2026-12-28T13:00:00Z", last_reply_at: null, ai_autoreply_disabled: true, ai_handoff_summary: null },
+  );
+  const say = (conversation_id: string, sender_type: string, created_at: string) => rows["crm.messages"].push({ conversation_id, sender_type, content_type: "text", content_text: "ممكن تفاصيل", created_at });
+  for (const id of ["c5", "c7", "c8", "c9", "c10"]) say(id, "customer", "2026-12-28T12:59:00Z");
+  say("c8", "agent", "2026-12-28T13:05:00Z"); // answered from the phone: last_reply_at never knew
+  const down = () => Promise.reject(new Error("claude_400:credit balance"));
+  assert.equal(await tellWaits({ desk, read: down }), 1, "told even when Claude is down; an answered chat and a five-minute-old one are not");
+  assert.ok(sent[0].body.includes("محمد جبر") && sent[0].body.includes("مفيش رد على آخر رسالة منه") && !sent[0].body.includes("unanswered"));
+  assert.equal(await tellWaits({ desk, read: down }), 0, "once a day for one chat");
+  // Somebody answers a promise-free chat: settled, and nothing more the next day.
+  rows["crm.conversations"][0].last_reply_at = "2026-12-28T13:52:00Z";
+  rows["crm.conversations"][2].last_reply_at = "2026-12-28T13:52:00Z";
+  assert.equal(await tellWaits({ desk: { ...desk, now: new Date("2026-12-29T11:00:00Z") }, read: down }), 0);
 }
 // ---------- the group that sells the project comes before the one with its developer's name ----------
 {
