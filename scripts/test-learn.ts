@@ -50,4 +50,14 @@ const chat = [{ conversation_id: "a", sender_type: "customer", content_text: "ا
 { const { deps, prompts } = world("off", chat); assert.deepEqual(await learn(deps), { lessons: 0, read: false }); assert.equal(prompts.length, 0); }
 assert.deepEqual(checkUnderstood({ kind: "actions", sure: true, confirms_plan: false, reply: "", actions: [{ n: 4, do: "publish", value: "" }] }, [{ n: 4, kind: "lesson", label: "درس" }]).answers, [{ n: 4, do: "run" }]);
 assert.equal(parseAnswers("نفذ الكل", [{ n: 1, kind: "offer" }, { n: 2, kind: "lesson" }])?.length, 1, "نفذ الكل never approves a lesson");
+{
+  // The website's voice is the third: a day with only its calls is read, without the visitor's name or number.
+  const { deps, prompts } = world("ask", []);
+  const db = deps.desk.db as unknown as { from: (name: string) => unknown; schema: unknown }, old = db.from, q = (rows: Json[]) => { const one: Json = {}; for (const f of ["select", "gte", "in", "order", "eq"]) one[f] = () => one; one.limit = () => Promise.resolve({ data: rows, error: null }); return one; };
+  db.schema = () => ({ from: () => q([]) });
+  db.from = (name: string) => name === "voice_inquiries" ? q([{ name: "كريم فؤاد", transcript: [{ speaker: "assistant", text: "مع حضرتك سارة" }, { speaker: "client", text: "أنا كريم ورقمي 01001112233 وعايز شقة" }] }]) : old(name);
+  assert.equal((await learn(deps)).read, true);
+  assert.ok(prompts[0].includes("WEBSITE VOICE CALL 1") && prompts[0].includes("عايز شقة") && !/كريم|0100/.test(prompts[0]));
+}
+assert.equal(checkLessons([{ ...good, channel: "website" }]).length, 1);
 console.log("lessons: ok");

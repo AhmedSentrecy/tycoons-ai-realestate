@@ -64,6 +64,33 @@ function tooMany(visitor, now = Date.now()) {
   return false;
 }
 
+// What Sara learned on WhatsApp, on the phone and here, each lesson approved by Ahmed (brain.lessons, 1 Jan 2027).
+// A lesson is about how to talk, never about a price or a project. No answer in a second and a half = the call starts without them.
+const LESSONS_MS = 1500, LESSONS_TTL = 10 * 60_000, MAX_LESSONS = 20;
+let lessons = { at: 0, text: '' };
+
+async function lessonsBlock(now = Date.now()) {
+  if (now - lessons.at < LESSONS_TTL) return lessons.text;
+  const url = process.env.SUPABASE_URL || 'https://coqnjymekrkoausiiytm.supabase.co', key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!key) return '';
+  try {
+    const response = await fetch(`${url}/rest/v1/rpc/brain_lessons`, {
+      method: 'POST', signal: AbortSignal.timeout(LESSONS_MS),
+      headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p: { op: 'list', status: ['approved'], channels: ['shared', 'website'] } })
+    });
+    if (!response.ok) throw new Error(String(response.status));
+    const rows = await response.json();
+    const lines = (Array.isArray(rows) ? rows : []).map((row) => String(row?.lesson || '').replace(/\s+/g, ' ').trim()).filter((line) => line && line.length <= 400).slice(0, MAX_LESSONS);
+    lessons = { at: now, text: lines.length ? ['دروس من مكالمات وشاتات حقيقية (طريقة كلام بس، والقواعد اللي فوق تكسب لو اتعارضوا):', ...lines.map((line) => `- ${line}`)].join('\n') : '' };
+  } catch (error) {
+    // Asked again in a minute; the last good list stays.
+    console.error('[Tycoons] lessons not read:', String(error?.message || error).slice(0, 80));
+    lessons = { at: now - LESSONS_TTL + 60_000, text: lessons.text };
+  }
+  return lessons.text;
+}
+
 export async function handler(event) {
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 204, headers: corsHeaders('text/plain; charset=utf-8'), body: '' };
@@ -200,7 +227,7 @@ export async function handler(event) {
 
   const session = {
     model: liveModel(),
-    instructions: conversationInstructions,
+    instructions: [conversationInstructions, await lessonsBlock()].filter(Boolean).join('\n'),
     store: false,
     audio: {
       output: { voice: process.env.OPENAI_LIVE_VOICE || 'marin' }

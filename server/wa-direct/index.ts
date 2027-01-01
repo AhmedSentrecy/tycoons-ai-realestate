@@ -39,6 +39,7 @@ import { answerHead, fromDeveloper, nudge, onDelivery, sentQuestions, type DeskD
 import { TALK_MODEL } from "./understand.ts";
 import { fileMessage, filePayments, type PaymentDeps } from "./payments.ts";
 import { answerPrivate, isPrivate, senderPhone } from "./private.ts";
+import { planNews, sortNews } from "./news.ts";
 import { addLessons, learn, lessonsDoor, LEARN_SCHEMA, LEARN_SYSTEM, type LearnDeps } from "./learn.ts";
 import { tellWaits, WAIT_SCHEMA, WAIT_SYSTEM } from "./waits.ts";
 
@@ -486,6 +487,10 @@ async function readAs(prompt: string, how: { system: string; schema: unknown; so
 }
 
 const readWait = (prompt: string) => readAs(prompt, { system: WAIT_SYSTEM, schema: WAIT_SCHEMA, source: "wa_client_wait", effort: "low", timeoutMs: 45_000 });
+/** After the payment drawer, which reads the offers first (news.ts). */
+const tidyNews = async () => {
+  try { return await sortNews({ desk: await deskDeps(), mode: await freshSetting("wa_news_auto") }); } catch (error) { console.error("admin news", text((error as Error)?.message)); return { error: 1 }; }
+};
 const learnDeps = async (): Promise<LearnDeps> => ({ desk: await deskDeps(), mode: await freshSetting("wa_learn"), read: (prompt) => readAs(prompt, { system: LEARN_SYSTEM, schema: LEARN_SCHEMA, source: "wa_learn", effort: "medium", timeoutMs: 100_000 }) });
 
 /** What the Admin's desk needs (desk.ts). Off while «وقّف كل الأتمتة» is on, or without Ahmed's group. */
@@ -923,6 +928,11 @@ Deno.serve(async (req: Request) => {
       }));
       return reply({ out });
     }
+    if (text(event.action) === "news_dry") {
+      // What the sorter (news.ts) would do with the news that waits. Nothing is written.
+      const { plan, names } = await planNews(db, new Date());
+      return reply({ out: plan.map(({ row, verdict }) => ({ id: row.id, project: names.get(row.project_id) || row.project_name, type: row.update_type, day: row.message_date.slice(0, 10), headline: row.headline_ar, ...verdict })) });
+    }
     if (text(event.action) === "lessons") {
       // The laptop asks every morning: what the phone Sara learned, from her calls and from WhatsApp. Approved lessons only.
       return reply({ lessons: (await lessonsDoor(db, { op: "list", status: ["approved"], channels: ["shared", "call"] })).slice(0, 40).map((row) => ({ id: row.id, channel: row.channel, lesson: row.lesson })) });
@@ -941,7 +951,7 @@ Deno.serve(async (req: Request) => {
       const reminders = deskDeps().then(nudge).catch((error) => { console.error("admin nudge", text((error as Error)?.message)); return 0; });
       const waits = deskDeps().then((desk) => tellWaits({ desk, read: readWait })).catch((error) => { console.error("client waits", text((error as Error)?.message)); return 0; });
       const startedAt = Date.now();
-      const job = Promise.all([drainWaiting().then(async (drained) => "paused" in drained ? drained : ({ ...drained, payments: await filePayments(paymentDeps(startedAt)).catch((error) => { console.error("admin payments", error); return { error: true }; }) })), reminders, waits]).then(([drained]) => drained).catch((error) => { console.error("wa-direct drain", error); return { error: true }; });
+      const job = Promise.all([drainWaiting().then(async (drained) => "paused" in drained ? drained : ({ ...drained, payments: await filePayments(paymentDeps(startedAt)).catch((error) => { console.error("admin payments", error); return { error: true }; }), news: await tidyNews() })), reminders, waits]).then(([drained]) => drained).catch((error) => { console.error("wa-direct drain", error); return { error: true }; });
       if (background?.waitUntil) {
         background.waitUntil(job);
         return reply({ accepted: true, action: "drain" });

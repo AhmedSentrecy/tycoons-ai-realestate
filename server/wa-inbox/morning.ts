@@ -31,7 +31,9 @@ export type MorningInput = {
   prices: PriceChange[];
   /** Clients who left their number on the site and have not reached the CRM for over an hour. */
   leadsStuck: number;
-  /** What the payment drawer wrote by itself since the last message (wa-direct/payments.ts). */
+  /** The sorter (wa-direct/news.ts) is on: of the offers and launches only these still need him. */
+  needs?: Set<number>;
+  /** What the payment drawer (wa-direct/payments.ts) and the sorter wrote by themselves since the last message. */
   filed?: { read: number; kind: string; project: string; name: string; line: string }[];
   /** The number of the first new question (desk.ts nextNumber); numbers still in use are jumped over. */
   from?: number;
@@ -148,6 +150,7 @@ export function buildMorning(input: MorningInput): { message: string; items: Num
     const site = siteName(row);
     if (site) {
       if (!["offer", "launch"].includes(row.update_type)) continue;
+      if (input.needs && !input.needs.has(row.id)) continue;
       const item = offerItem(row, site);
       if (!item) continue; // only a cash discount: never on the site
       const key = `${row.project_id}|${row.update_type}`;
@@ -193,7 +196,7 @@ export function buildMorning(input: MorningInput): { message: string; items: Num
 
   // ---------- what changed: one line per project, the most important news of the newest messages ----------
   const since = Date.parse(input.since);
-  const filed = (input.filed ?? []).slice(0, MAX_FILED), told = new Set((input.filed ?? []).map((row) => row.project));
+  const filed = (input.filed ?? []).slice(0, MAX_FILED), told = new Set((input.filed ?? []).filter((row) => row.kind !== "news").map((row) => row.project));
   const best = new Map<string, News>();
   for (const row of rows) {
     if (!(Date.parse(text(row.arrived) || row.message_date) > since)) continue;

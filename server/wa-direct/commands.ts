@@ -8,6 +8,7 @@
 import { isGeneral, isNew, looksLikeAnswer, numbersAsked, parseAnswers, projectsNamed, type Answer, type Project } from "./answers.ts";
 import { compose, draftMeeting, fillDelivery, propose, redraft, regroup, remind, sendQuestion, sentQuestions, undoDelivery, wantsAsk, type DeskDeps } from "./desk.ts";
 import { groupList, groupsFor } from "./groups.ts";
+import { undoNews } from "./news.ts";
 import { undoFiled, type Filed } from "./payments.ts";
 import { lessonsDoor } from "./learn.ts";
 import { checkUnderstood, PLACE_SCHEMA, PLACE_SYSTEM, placeValue, TALK_MAX, TALK_MODEL, TALK_SCHEMA, TALK_SYSTEM, talkPrompt, type Open, type Understood } from "./understand.ts";
@@ -336,7 +337,8 @@ async function carryOut(deps: CommandDeps, input: Said, items: Json[], answers: 
       if (text(row.kind) === "filed") {
         // Written by itself from a developer's message (payments.ts): "رجعها" is the one thing to do with it.
         if (answer.do !== "skip") { waits = true; lines.push("ده مكتوب خلاص. لو مش مظبوط قولي أرجعه."); continue; }
-        lines.push(await undoFiled(db, (row.args as Json).filed as Filed));
+        const filed = (row.args as Json).filed as Json;
+        lines.push(text(filed?.kind) === "news" ? await undoNews(db, Number((row.args as Json).read), text(filed.name)) : await undoFiled(db, filed as unknown as Filed));
         await close(row, "done", "undone");
         continue;
       }
