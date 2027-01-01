@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { inventoryFreshness, useInventory } from "@/lib/inventory";
 import { searchInventory, type RankedInventoryUnit, type SearchOutput } from "@/lib/propertySearch";
+import { spokenPrice } from "@/lib/spokenPrice";
 
 const EMPTY_RESULTS: SearchOutput = {
   query: "",
@@ -61,6 +62,7 @@ export function optionPayload(item: RankedInventoryUnit) {
     bedrooms: item.unit.bedrooms_text,
     area_sqm: item.unit.area_sqm,
     starting_price_egp: item.unit.starting_price,
+    price_spoken: spokenPrice(item.unit.starting_price),
     down_payment: item.unit.down_payment_text,
     installments: item.unit.installments_text,
     delivery: item.unit.delivery_text,
