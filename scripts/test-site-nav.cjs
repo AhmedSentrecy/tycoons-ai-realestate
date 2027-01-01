@@ -2,6 +2,8 @@
 
 // One menu and footer on every page, and the /ar/areas and /ar/developers index pages (Dec 2026).
 const assert = require("node:assert/strict");
+// Live price titles carry the year we are in (Cairo).
+const YEAR = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric" }).format(new Date());
 const NAV = require("../content/site-nav.json");
 const nav = require("../netlify/functions/_site-nav.cjs");
 const u = require("../netlify/functions/_seo-utils.cjs");
@@ -63,7 +65,7 @@ check(!/<footer[\s\S]*<h2/.test(area), "footer group titles are not headings (pa
 // 4. Index pages.
 const areas = u.renderAreasIndex(grouped, "ar");
 check(/<link rel="canonical" href="https:\/\/tycoons-inv\.com\/ar\/areas">/.test(areas), "areas index: own canonical (not /ar/)");
-check(/<title>[^<]*2026[^<]*<\/title>/.test(areas) && (areas.match(/<title>([^<]*)<\/title>/)[1].length <= 60), "areas index: title has 2026 and fits 60 characters");
+check(new RegExp(`<title>[^<]*${YEAR}[^<]*</title>`).test(areas) && (areas.match(/<title>([^<]*)<\/title>/)[1].length <= 60), "areas index: title has the year and fits 60 characters");
 check(areas.includes('href="/ar/areas/new-cairo"') && areas.includes('href="/ar/areas/sheikh-zayed"') && areas.includes('href="/ar/areas/mostakbal-city"'), "areas index: links every area page");
 check(areas.includes('"@type":"BreadcrumbList"') && areas.includes('"@type":"ItemList"') && areas.includes('"@type":"FAQPage"'), "areas index: breadcrumb, list and FAQ schema");
 check(!/\d+ وحد[ةا]/.test(areas.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<style[\s\S]*?<\/style>/g, "")), "areas index: counts projects, never units");

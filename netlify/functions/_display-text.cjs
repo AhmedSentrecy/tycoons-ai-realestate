@@ -174,6 +174,16 @@ function isCommercialUnit(unit) {
   return COMMERCIAL_UNIT.test(String(unit?.unit_type || ""));
 }
 
+// Pages with live prices carry the year people search for. The written titles say 2026; from the first of January
+// (Cairo) they say the year we are in. Left alone: a year that belongs to a date, a delivery or a report.
+const LIVE_PRICE_PAGE = /^\/(?:(?:ar|en)\/?)?$|^\/(?:en\/)?projects\/|^\/(?:ar|en)\/(?:areas|developers|apartments)(?:\/|$)/;
+const DATED = /(?:يناير|فبراير|مارس|[أا]بريل|مايو|يوني[وه]|يولي[وه]|[أا]غسطس|سبتمبر|[أا]كتوبر\s+سنة|نوفمبر|ديسمبر|استلام|تسليم|تقرير|سنة|جاهز|January|February|March|April|May|June|July|August|September|November|December|deliver\w*(?:\s+in)?|handover|report|ready(?:\s+in)?|by|since|Q[1-4])\s*$/i;
+function thisYear(text, path, now = new Date()) {
+  const year = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric" }).format(now);
+  if (!LIVE_PRICE_PAGE.test(String(path || "")) || !/20\d\d/.test(String(text || ""))) return text;
+  return String(text).replace(/(?<![\d/–-])20(2[6-9]|[3-9]\d)(?![\d/–-])/g, (old, _, at, all) => (old < year && !DATED.test(all.slice(0, at)) ? year : old));
+}
+
 // Keep <title> within what Google shows (~60 characters) without cutting a word.
 // Same as src/lib/fitTitle.ts (tested together in scripts/test-display-text.cjs).
 function fitTitle(value, max = 60) {
@@ -206,4 +216,4 @@ function priceShortAr(value) {
   return `${Math.round(price / 1000)} ألف`;
 }
 
-module.exports = { availableAr, deliveryInAr, fitTitle, priceShortAr, stripInternalNotes, arabicDisplay, arabicProse, countAr, unitsAr, projectsAr, yearsAr, isCommercialUnit };
+module.exports = { thisYear, availableAr, deliveryInAr, fitTitle, priceShortAr, stripInternalNotes, arabicDisplay, arabicProse, countAr, unitsAr, projectsAr, yearsAr, isCommercialUnit };

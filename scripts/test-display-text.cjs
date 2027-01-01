@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { stripInternalNotes, arabicDisplay, arabicProse, unitsAr, projectsAr, isCommercialUnit } = require("../netlify/functions/_display-text.cjs");
+const { stripInternalNotes, arabicDisplay, arabicProse, unitsAr, projectsAr, isCommercialUnit, thisYear } = require("../netlify/functions/_display-text.cjs");
 
 let checks = 0;
 const check = (condition, message) => { assert.ok(condition, message); checks += 1; };
@@ -46,5 +46,13 @@ check(projectsAr(1) === "مشروع واحد" && projectsAr(2) === "مشروعي
 
 // Commercial units are kept out of home price ranges.
 check(isCommercialUnit({ unit_type: "Vast Building" }) && isCommercialUnit({ unit_type: "Admin Office" }) && !isCommercialUnit({ unit_type: "Villa" }), "commercial detection");
+
+// The year in a live price title follows the Cairo calendar; a dated year does not.
+const y27 = new Date("2026-12-31T22:30:00Z"), y26 = new Date("2026-12-31T21:30:00Z");
+check(thisYear("كمبوند ديستريكت 5 مراكز 2026 | District 5", "/projects/x", y27) === "كمبوند ديستريكت 5 مراكز 2027 | District 5", "new year in Cairo");
+check(thisYear("كمبوند س 2026", "/projects/x", y26) === "كمبوند س 2026", "still the old year half an hour before midnight");
+check(thisYear("Mountain View iCity October 2026: Prices", "/en/projects/x", y27) === "Mountain View iCity October 2027: Prices", "October the city");
+for (const [text, path] of [["مشاريع استلام 2026", "/ar/areas/x"], ["Prices since December 2026", "/en/projects/x"], ["سوق العقارات 2026", "/ar/reports/x"], ["Plan 2026-2030", "/en/projects/x"], ["استلام 2030", "/projects/x"]])
+  check(thisYear(text, path, y27) === text, `${text} keeps its year`);
 
 console.log(`Display text tests passed (${checks} checks).`);
