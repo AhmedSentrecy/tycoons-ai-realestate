@@ -608,7 +608,8 @@ async function processMessage(event: Json, kind: Kind) {
     await readMessage({ logId, messageId, groupId, groupName, sender, kind, body, mediaUrl, fileName, mime: text(media.mimetype).toLowerCase() });
   } catch (error) {
     console.error("wa-direct", messageId, error);
-    await logUpdate(logId, { status: "error", error: text((error as Error)?.message || error).slice(0, 1000) });
+    // No credit or no answer from the API is not the message's fault: it waits, and drainWaiting reads it later.
+    await logUpdate(logId, { status: apiUnavailable(error) ? "waiting_budget" : "error", error: text((error as Error)?.message || error).slice(0, 1000) });
   }
 }
 
@@ -785,7 +786,9 @@ async function drainWaiting() {
       read++;
     } catch (error) {
       console.error("wa-direct drain", row.id, error);
-      await logUpdate(Number(row.id), { status: "error", error: text((error as Error)?.message || error).slice(0, 1000) });
+      const down = apiUnavailable(error);
+      await logUpdate(Number(row.id), { status: down ? "waiting_budget" : "error", error: text((error as Error)?.message || error).slice(0, 1000) });
+      if (down) break; // the next one would fail the same way: the next run tries again
     }
   }
   const backlog = waiting.length === read && Date.now() - started < DRAIN_MS / 2 ? await drainBacklog(started) : 0;
