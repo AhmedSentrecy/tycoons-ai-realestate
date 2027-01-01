@@ -38,6 +38,11 @@ function offerIsLive(offer: Offer | undefined, now: number): offer is Offer {
   return [offer.hide_after, offer.valid_until].every(day => !day || day >= today);
 }
 
+/** The offer's last day. Said as a fact when the client needs it (Ahmed, 16 Dec 2026). */
+function endOf(offer: Offer): string | undefined {
+  return [offer.hide_after, offer.valid_until].filter((day): day is string => Boolean(day)).sort()[0];
+}
+
 function planLine(plan: Plan): string {
   const head = [plan.title, plan.big && plan.big_label ? `${plan.big_label} ${plan.big}` : ""].filter(Boolean).join(": ");
   return [head, ...(plan.items || [])].filter(Boolean).join("، ");
@@ -47,6 +52,7 @@ export type VoiceOffer = {
   kind: "confirmed_offer" | "fixed_plan";
   project: string;
   title: string;
+  valid_until?: string;
   plans: string[];
   down_payment_breakdown?: string;
   spoken: string;
@@ -72,10 +78,11 @@ export function voiceOfferFor(slug: string | null | undefined, now = Date.now())
       kind: "confirmed_offer",
       project,
       title: offer.title || `عرض ${project}`,
+      ...(endOf(offer) ? { valid_until: endOf(offer) } : {}),
       plans,
       down_payment_breakdown: breakdown,
       spoken: [spokenBreakdown, ...plans.map(spokenText)].filter(Boolean).join(". "),
-      note: "عرض المطور الساري دلوقتي ومؤكد. ده بيكسب على نص المقدم والتقسيط المكتوب على الوحدة. متذكرش تاريخ انتهاء العرض. الأرقام النهائية بتتأكد وقت الحجز.",
+      note: "عرض المطور الساري دلوقتي ومؤكد. ده بيكسب على نص المقدم والتقسيط المكتوب على الوحدة. تاريخ انتهائه في valid_until، يتقال كمعلومة ومن غير استعجال. الأرقام النهائية بتتأكد وقت الحجز.",
     };
   }
   if (config.plan?.down_payment && config.plan?.years) {

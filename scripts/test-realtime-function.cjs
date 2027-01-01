@@ -33,7 +33,7 @@ async function run() {
   const method = await handler({ httpMethod: 'PUT', headers: {}, body: '' });
   assert.equal(method.statusCode, 405);
 
-  const missingKey = await handler({ httpMethod: 'POST', headers: {}, body: 'v=0\r\n' });
+  const missingKey = await handler({ httpMethod: 'POST', headers: { origin: 'https://tycoons-inv.com' }, body: 'v=0\r\n' });
   assert.equal(missingKey.statusCode, 500);
 
   process.env.OPENAI_API_KEY = 'test-key';
@@ -41,7 +41,7 @@ async function run() {
 
   const invalidSdp = await handler({
     httpMethod: 'POST',
-    headers: { 'content-type': 'application/sdp' },
+    headers: { origin: 'https://tycoons-inv.com', 'content-type': 'application/sdp' },
     body: 'not-an-sdp'
   });
   assert.equal(invalidSdp.statusCode, 400);
@@ -81,7 +81,7 @@ async function run() {
 
   const connected = await handler({
     httpMethod: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { origin: 'https://tycoons-inv.com', 'content-type': 'application/json' },
     body: JSON.stringify({ sdp: validSdp })
   });
 
@@ -98,7 +98,10 @@ async function run() {
   // Configuration regression checks, not a substitute for spoken conversation evals.
   const livePrompt = request.session.instructions;
   const backendPrompt = request.session.delegation.responses.instructions;
-  assert.match(livePrompt, /بالذكاء الاصطناعي/);
+  assert.match(livePrompt, /سارة من Tycoons Investments/);
+  assert.match(livePrompt, /أنا سارة، مساعدة ذكاء اصطناعي/, 'asked, she says at once that she is an AI');
+  assert.match(livePrompt, /عمرك ما تدّعي إنك إنسانة/);
+  assert.doesNotMatch(livePrompt + backendPrompt, /متذكرش تاريخ انتهاء|Never mention an offer end date|one or two relevant/);
   assert.match(livePrompt, /Backchannel policy:/);
   assert.match(livePrompt, /Interruption policy:/);
   assert.match(livePrompt, /Delegation policy:/);
@@ -114,6 +117,20 @@ async function run() {
     request.session.delegation.responses.tools.some((tool) => tool.name === 'search_properties'),
     true
   );
+
+  // A call costs money: other sites and scripts are refused before OpenAI is asked, and one visitor opens six in ten minutes.
+  let asked = 0;
+  const answerLive = global.fetch;
+  global.fetch = (...args) => { asked += 1; return answerLive(...args); };
+  for (const origin of [undefined, 'https://evil.example', 'https://tycoons-inv.com.evil.example']) {
+    const refused = await handler({ httpMethod: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ sdp: validSdp }) });
+    assert.equal(refused.statusCode, 403, String(origin));
+  }
+  assert.equal(asked, 0);
+  const call = (ip) => handler({ httpMethod: 'POST', headers: { Origin: 'https://tycoons-inv.com', 'x-nf-client-connection-ip': ip, 'content-type': 'application/json' }, body: JSON.stringify({ sdp: validSdp }) });
+  for (let i = 0; i < 6; i++) assert.equal((await call('1.1.1.1')).statusCode, 201);
+  assert.equal((await call('1.1.1.1')).statusCode, 429);
+  assert.equal((await call('2.2.2.2')).statusCode, 201, 'another visitor still can');
 
   console.log('Realtime function tests passed');
 }
