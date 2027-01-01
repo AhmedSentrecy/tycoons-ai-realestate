@@ -770,6 +770,7 @@ async function drainWaiting() {
   const waiting = ((data ?? []) as Json[]).sort((a, b) => Number(isHotMessage(b.body)) - Number(isHotMessage(a.body)) || Number(b.id) - Number(a.id));
   const cap = await freshSetting("wa_reader_daily_cap");
   let read = 0;
+  const refused: { id: number; error: string }[] = [];
   for (const row of waiting) {
     if (Date.now() - started > DRAIN_MS) break;
     // The list is launches first: when this one does not fit in what is left of the day, none after it does.
@@ -784,11 +785,14 @@ async function drainWaiting() {
         sender: text(row.sender), kind, body: text(row.body), mediaUrl: text(row.media_url) || text(row.media_temp_url), fileName: text(row.file_name), mime: "",
       });
       read++;
+      // The API answered this one, so the refusal before it was about that message alone: it does not block the line again.
+      for (const one of refused.splice(0)) await logUpdate(one.id, { status: "error", error: one.error });
     } catch (error) {
       console.error("wa-direct drain", row.id, error);
       const down = apiUnavailable(error);
       await logUpdate(Number(row.id), { status: down ? "waiting_budget" : "error", error: text((error as Error)?.message || error).slice(0, 1000) });
-      if (down) break; // the next one would fail the same way: the next run tries again
+      if (down) refused.push({ id: Number(row.id), error: text((error as Error)?.message || error).slice(0, 1000) });
+      if (refused.length >= 2) break; // two in a row: the API is down, the next run tries again
     }
   }
   const backlog = waiting.length === read && Date.now() - started < DRAIN_MS / 2 ? await drainBacklog(started) : 0;

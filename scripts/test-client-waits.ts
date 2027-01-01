@@ -114,10 +114,16 @@ const read = (prompt: string) => Promise.resolve(prompt.includes("بعرض لح�
     { id: "c5", contact_id: "k1", last_inbound_at: "2026-12-28T13:30:00Z", last_reply_at: null, ai_autoreply_disabled: false, ai_handoff_summary: null },
     { id: "c6", contact_id: "k2", last_inbound_at: "2026-12-28T13:30:00Z", last_reply_at: "2026-12-28T13:30:20Z", ai_autoreply_disabled: false, ai_handoff_summary: null },
     { id: "c7", contact_id: "k2", last_inbound_at: "2026-12-28T13:45:00Z", last_reply_at: null, ai_autoreply_disabled: false, ai_handoff_summary: null },
+    { id: "c8", contact_id: "k2", last_inbound_at: "2026-12-28T13:00:00Z", last_reply_at: null, ai_autoreply_disabled: null, ai_handoff_summary: null },
+    { id: "c9", contact_id: "k2", last_inbound_at: "2026-12-27T10:00:00Z", last_reply_at: null, ai_autoreply_disabled: false, ai_handoff_summary: null },
+    { id: "c10", contact_id: "k2", last_inbound_at: "2026-12-28T13:00:00Z", last_reply_at: null, ai_autoreply_disabled: true, ai_handoff_summary: null },
   );
+  const say = (conversation_id: string, sender_type: string, created_at: string) => rows["crm.messages"].push({ conversation_id, sender_type, content_type: "text", content_text: "ممكن تفاصيل", created_at });
+  for (const id of ["c5", "c7", "c8", "c9", "c10"]) say(id, "customer", "2026-12-28T12:59:00Z");
+  say("c8", "agent", "2026-12-28T13:05:00Z"); // answered from the phone: last_reply_at never knew
   const down = () => Promise.reject(new Error("claude_400:credit balance"));
   assert.equal(await tellWaits({ desk, read: down }), 1, "told even when Claude is down; an answered chat and a five-minute-old one are not");
-  assert.ok(sent[0].body.includes("محمد جبر") && sent[0].body.includes("مردتش عليه خالص") && !sent[0].body.includes("unanswered"));
+  assert.ok(sent[0].body.includes("محمد جبر") && sent[0].body.includes("مفيش رد على آخر رسالة منه") && !sent[0].body.includes("unanswered"));
   assert.equal(await tellWaits({ desk, read: down }), 0, "once a day for one chat");
   // Somebody answers a promise-free chat: settled, and nothing more the next day.
   rows["crm.conversations"][0].last_reply_at = "2026-12-28T13:52:00Z";

@@ -179,12 +179,24 @@ const m8b = await send("g-mar@g.us", "Crescent Walk garden 79 sqm total 8,300,00
 assertEquals([logOf(m8).status, logOf(m8b).status], ["waiting_budget", "waiting_budget"], "the API refused us: both wait");
 const callsDown = claude.length;
 const downDrain = await (await handler(new Request("http://fake.invalid/", { method: "POST", headers: { "x-intake-key": KEY }, body: JSON.stringify({ action: "drain" }) }))).json();
-assertEquals([downDrain.read, claude.length - callsDown], [0, 1], "still refused: one try, then it stops");
+assertEquals([downDrain.read, claude.length - callsDown], [0, 2], "still refused: two tries, then it stops");
 assertEquals([logOf(m8).status, logOf(m8b).status], ["waiting_budget", "waiting_budget"]);
 apiDown = 0;
 const upDrain = await (await handler(new Request("http://fake.invalid/", { method: "POST", headers: { "x-intake-key": KEY }, body: JSON.stringify({ action: "drain" }) }))).json();
 assertEquals(upDrain.read, 2);
 assertEquals([logOf(m8).status, logOf(m8b).status], ["stored", "stored"], "read after the credit came back");
+
+// One message refused by itself: it is an error once, and the ones behind it are read.
+apiDown = 403;
+const m8c = await send("g-mar@g.us", "Crescent Walk loft 81 sqm total 8,500,000 EGP over 9 years");
+const m8d = await send("g-mar@g.us", "Crescent Walk NEW LAUNCH bad one 83 sqm total 8,700,000 EGP over 9 years");
+apiDown = 0;
+const keep = globalThis.fetch;
+globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => String(init?.body ?? "").includes("bad one")
+  ? Promise.resolve(new Response(JSON.stringify({ error: { message: "refused" } }), { status: 403 })) : keep(input, init)) as typeof fetch;
+await handler(new Request("http://fake.invalid/", { method: "POST", headers: { "x-intake-key": KEY }, body: JSON.stringify({ action: "drain" }) }));
+globalThis.fetch = keep;
+assertEquals([logOf(m8d).status, logOf(m8c).status], ["error", "stored"]);
 
 // ---------- 9) A message that waited more than 3 days is given up, not read ----------
 logs().push({ id: 9001, message_id: "fixture.old", group_id: "g-mar@g.us", group_name: "Marakez / Tai Tycoons", kind: "text", body: TEXT + " again", status: "waiting_budget", created_at: new Date(Date.now() - 4 * 86_400_000).toISOString() });
