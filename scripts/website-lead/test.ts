@@ -101,6 +101,16 @@ assertEquals(lead("+999123456789").crm_last_error, "phone_country_unknown");
 assertEquals(sentTo8x.length, before);
 console.log("ok: a number of unknown country is kept with a clear reason and never guessed");
 
+// The browser sends again when it heard nothing: one row for each request, and another page is another request.
+const again = (page_path: string) => post({ name: "Again Person", phone: "01009998887", tracking_id: "T-AGAIN", page_path });
+const kept = () => fake.tables.website_leads.filter((row) => row.phone === "01009998887").length;
+assertEquals((await again("/projects/a")).status, 200);
+assertEquals((await again("/projects/a")).status, 200);
+assertEquals(kept(), 1);
+await again("/projects/b");
+assertEquals(kept(), 2);
+console.log("ok: a resend is kept once, and the same code on another project is kept too");
+
 // The stuck leads: at 8 attempts the retry skips them; set back to 0, it sends them once and only once.
 fake.tables.website_leads.push({ id: "stuck", full_name: "Stuck Person", phone: "+971509876543", crm_status: "failed", crm_attempts: 8, created_at: "2026-12-08T10:00:00Z" });
 await post({ action: "retry", secret: "test-secret" });

@@ -148,8 +148,9 @@ async function createLead(body: Json) {
   // The browser sends a lead again when it never heard back: the same request is kept once.
   const ref = text(body.tracking_id, 40);
   if (ref) {
-    const { data: known } = await db.from("website_leads").select("id").eq("phone", phone).eq("tracking_id", ref).limit(1);
-    if (known?.length) return { ok: true };
+    const { data: known } = await db.from("website_leads").select("id,page_path").eq("phone", phone).eq("tracking_id", ref).limit(20);
+    // The same code from another page is another project: a menu link keeps its code.
+    if (known?.some((row: Json) => (row.page_path || null) === text(body.page_path, 300))) return { ok: true };
   }
 
   // The same number again within 30 minutes (double tap, second button): keep one CRM lead.
