@@ -32,6 +32,8 @@ console.log(`ok: ${cases.length} numbers (Egypt, Gulf, Turkey, others, unknown)`
 const PORT = 8770, CRM_PORT = 8771;
 Deno.env.set("SUPABASE_URL", "http://fake.invalid");
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "fake");
+const ON = Deno.args[0] !== "off"; // "off" = the live state since 22 Dec 2026: nothing goes to 8X
+if (ON) Deno.env.set("EIGHTX_SYNC", "on");
 Deno.env.set("EIGHTX_CRM_TOKEN", "test-token");
 Deno.env.set("EIGHTX_CRM_URL", `http://127.0.0.1:${CRM_PORT}/storeLead`);
 // deno-lint-ignore no-explicit-any
@@ -67,6 +69,17 @@ const post = async (body: unknown) => {
 };
 const lead = (phone: string) => fake.tables.website_leads.find((row) => row.phone === phone)!;
 
+if (!ON) {
+  assertEquals((await post({ name: "Test Person", phone: "01001234567", project_name: "Test Project" })).status, 200);
+  assertEquals(lead("01001234567").crm_status, "sent");
+  assertEquals(lead("01001234567").crm_last_error, "8x_stopped: Tycoons CRM only");
+  fake.tables.website_leads.push({ id: "old", full_name: "Old Person", phone: "01001234568", crm_status: "failed", crm_attempts: 0, created_at: "2026-12-08T10:00:00Z" });
+  await post({ action: "retry", secret: "test-secret" });
+  assertEquals(sentTo8x.length, 0);
+  console.log("ok: 8X stopped, the lead is stored and no request goes to 8X (form and retry)");
+  Deno.exit(0);
+}
+
 for (const [typed, stored, country] of [
   ["0100 123 4567", "01001234567", "EG"], ["+20 111 234 5678", "01112345678", "EG"],
   ["+971 50 123 4567", "+971501234567", "AE"], ["00966512345678", "+966512345678", "SA"],
@@ -87,6 +100,16 @@ assertEquals(lead("+999123456789").crm_status, "failed");
 assertEquals(lead("+999123456789").crm_last_error, "phone_country_unknown");
 assertEquals(sentTo8x.length, before);
 console.log("ok: a number of unknown country is kept with a clear reason and never guessed");
+
+// The browser sends again when it heard nothing: one row for each request, and another page is another request.
+const again = (page_path: string) => post({ name: "Again Person", phone: "01009998887", tracking_id: "T-AGAIN", page_path });
+const kept = () => fake.tables.website_leads.filter((row) => row.phone === "01009998887").length;
+assertEquals((await again("/projects/a")).status, 200);
+assertEquals((await again("/projects/a")).status, 200);
+assertEquals(kept(), 1);
+await again("/projects/b");
+assertEquals(kept(), 2);
+console.log("ok: a resend is kept once, and the same code on another project is kept too");
 
 // The stuck leads: at 8 attempts the retry skips them; set back to 0, it sends them once and only once.
 fake.tables.website_leads.push({ id: "stuck", full_name: "Stuck Person", phone: "+971509876543", crm_status: "failed", crm_attempts: 8, created_at: "2026-12-08T10:00:00Z" });

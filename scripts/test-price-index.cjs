@@ -2,6 +2,8 @@
 
 // /ar/price-index and the apartments pages of more areas (Dec 2026), on fixture inventory.
 const assert = require("node:assert/strict");
+// Live price titles carry the year we are in (Cairo).
+const YEAR = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric" }).format(new Date());
 const u = require("../netlify/functions/_seo-utils.cjs");
 
 let checks = 0;
@@ -62,7 +64,7 @@ check(html.includes("أسعار الشقق في مصر حسب عدد الغرف"
 
 // 3. Apartments pages of more areas, linked only when live.
 const zayed = u.renderApartments(grouped, "sheikh-zayed", "ar");
-check(zayed && /<title>شقق للبيع في الشيخ زايد 2026/.test(zayed), "Sheikh Zayed apartments page renders with its own title");
+check(zayed && zayed.includes(`<title>شقق للبيع في الشيخ زايد ${YEAR}`), "Sheikh Zayed apartments page renders with its own title");
 check(zayed.includes("<h1>شقق للبيع في الشيخ زايد</h1>") && !zayed.replace(/<footer[\s\S]*<\/footer>/, "").includes("التجمع الخامس الآن"), "no New Cairo wording on the Zayed page");
 check(u.renderApartments(grouped, "mostakbal-city", "ar") === null, "an area with fewer than 5 apartments has no page");
 check(u.apartmentsPageLinkAr("sheikh-zayed") === "", "before the inventory is loaded only New Cairo is linked");

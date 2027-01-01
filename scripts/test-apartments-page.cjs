@@ -32,12 +32,14 @@ const units = [
 ];
 const grouped = u.groupProjects(units, projects);
 const assert = require("node:assert/strict");
+// Live price titles carry the year we are in (Cairo).
+const YEAR = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric" }).format(new Date());
 const html = u.renderApartments(grouped, "new-cairo", "ar");
 const text = html.replace(/<script[^]*?<\/script>|<style[^]*?<\/style>/g, "").replace(/<[^>]+>/g, " ");
 const schemas = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
 let checks = 0;
 const check = (ok, message) => { assert.ok(ok, message); checks += 1; };
-check(/<title>شقق للبيع في التجمع الخامس 2026/.test(html), "title starts with the target keyword");
+check(html.includes(`<title>شقق للبيع في التجمع الخامس ${YEAR}`), "title starts with the target keyword");
 check(html.includes("<h1>شقق للبيع في التجمع الخامس والقاهرة الجديدة</h1>"), "H1 has the keyword");
 check(html.includes('<link rel="canonical" href="https://tycoons-inv.com/ar/areas/new-cairo/apartments-for-sale">'), "self canonical");
 check(schemas.some((s) => s["@type"] === "FAQPage" && s.mainEntity.length >= 8), "FAQPage with the written questions");
@@ -54,7 +56,7 @@ check(u.renderApartments(grouped, "new-cairo", "en").includes("Average price per
 check(u.renderApartments(grouped, "north-coast", "ar") === null, "areas without a written guide 404");
 check(u.renderApartments(u.groupProjects(units.slice(0, 3), projects), "new-cairo", "ar") === null, "fewer than 5 apartments 404s");
 const area = u.renderCollection(grouped, "area", "new-cairo", "ar", []);
-check(area.includes("<h1>مشاريع التجمع الخامس والقاهرة الجديدة 2026</h1>"), "area page H1 has the keyword");
+check(area.includes(`<h1>مشاريع التجمع الخامس والقاهرة الجديدة ${YEAR}</h1>`), "area page H1 has the keyword");
 check(area.includes('href="/ar/areas/new-cairo/apartments-for-sale"'), "area page links to the apartments page");
 check(/آخر تحديث للأسعار: <time datetime="2026-10-27">/.test(area), "area page shows the last price update");
 check(u.isApartmentUnit({ unit_type: "Creek View - Millennial" }) && u.isApartmentUnit({ unit_type: "CLEO 2B Garden" }) && u.isApartmentUnit({ unit_type: "Penthouse Open Roof" }), "apartment types recognised");

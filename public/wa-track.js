@@ -13,9 +13,12 @@
  *      the WhatsApp link.
  *
  * Before WhatsApp opens, a short form asks for the visitor's name and mobile number (29 Oct 2026).
- * The lead goes to the website-lead edge function, which stores it and pushes it to 8X CRM; the
+ * The lead goes to the website-lead edge function, which stores it and puts it in Tycoons CRM; the
  * name is added to the WhatsApp message. A visitor who already filled it in is not asked again
- * (remembered in this browser for 60 days).
+ * (remembered in this browser for 60 days), but a request about another project is still sent.
+ *
+ * A lead waits in this browser until the server says it has it (1 Jan 2027): a slow or failed send is
+ * tried again on the next page, for 7 days. Before that it was lost without a trace.
  *
  * Internal tools (/admin, /sales-war-room) are never touched: their WhatsApp links go to
  * clients from the sales team and must stay exactly as written.
@@ -34,6 +37,8 @@
   var LEAD_URL = SUPABASE_URL + "/functions/v1/website-lead";
   var LEAD_KEY = "tycoons_lead";
   var LEAD_DAYS = 60;
+  var QUEUE_KEY = "tycoons_lead_queue";
+  var QUEUE_DAYS = 7;
   var originalOpen = window.open;
 
   function internalPage() {
@@ -166,6 +171,29 @@
     return clip(element.getAttribute && element.getAttribute("aria-label") || element.textContent || element.title, 120);
   }
 
+  // whatsapp_clicks counts a visitor only after he filled the form in. This counts who saw it, so that we
+  // know how many leave at the form (1 Jan 2027). No name, number or message: the page and the button only.
+  function recordOpened(element) {
+    var origin = landing();
+    try {
+      fetch(SUPABASE_URL + "/rest/v1/whatsapp_form_opens", {
+        method: "POST",
+        keepalive: true,
+        headers: { apikey: PUBLIC_KEY, "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify({
+          placement: placement(element),
+          button_label: label(element),
+          page_path: clip(location.pathname, 300),
+          project_slug: projectSlug(element),
+          traffic_source: clip(origin.source, 40),
+          device: device()
+        })
+      }).catch(function () {});
+    } catch (error) {
+      /* counting must never break the form */
+    }
+  }
+
   function record(href, code, element) {
     var origin = landing();
     var row = {
@@ -227,8 +255,78 @@
     return null;
   }
 
-  function saveLead(name, phone) {
-    try { localStorage.setItem(LEAD_KEY, JSON.stringify({ name: name, phone: phone, at: Date.now() })); } catch (error) { /* optional */ }
+  function saveLead(name, phone, element) {
+    var about = projectSlug(element) || element && element.getAttribute && element.getAttribute("data-unit-path") || location.pathname;
+    try { localStorage.setItem(LEAD_KEY, JSON.stringify({ name: name, phone: phone, at: Date.now(), asked: [about] })); } catch (error) { /* optional */ }
+  }
+
+  // Leads the server has not confirmed yet.
+  function queue(change) {
+    try {
+      var all = JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]");
+      if (!Array.isArray(all)) all = [];
+      all = all.filter(function (item) { return item && item.payload && Date.now() - item.at < QUEUE_DAYS * 86400000; });
+      if (change) {
+        all = change(all).slice(-5);
+        localStorage.setItem(QUEUE_KEY, JSON.stringify(all));
+      }
+      return all;
+    } catch (error) {
+      return [];
+    }
+  }
+
+  // One request = its code on its page: a menu link keeps the same code from page to page.
+  function same(a, b) { return a.tracking_id === b.tracking_id && a.page_path === b.page_path; }
+
+  function unqueue(payload) {
+    queue(function (all) { return all.filter(function (item) { return !same(item.payload, payload); }); });
+  }
+
+  // Sends one lead. It leaves the queue when the server has it, or says the name or number can never be taken.
+  function post(payload) {
+    try {
+      return fetch(LEAD_URL, {
+        method: "POST",
+        keepalive: true,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      }).then(function (response) {
+        if (response.ok) return unqueue(payload);
+        return response.json().then(function (answer) {
+          if (/^invalid_/.test(answer && answer.error || "")) unqueue(payload);
+        });
+      }).then(null, function () { /* stays in the queue */ });
+    } catch (error) {
+      return Promise.resolve();
+    }
+  }
+
+  // A lead tried in the last 20 seconds (here or in another tab) may still be on its way.
+  function flushLeads() {
+    var due = [];
+    queue(function (all) {
+      all.forEach(function (item) {
+        if (Date.now() - (item.tried || 0) < 20000) return;
+        item.tried = Date.now();
+        due.push(item.payload);
+      });
+      return all;
+    });
+    due.forEach(post);
+  }
+
+  // A visitor who is not asked again still asks about other projects: each one is sent once.
+  function askedAgain(lead, code, element) {
+    var about = projectSlug(element) || element && element.getAttribute && element.getAttribute("data-unit-path") ||
+      (/^\/(?:en\/)?units\//i.test(location.pathname) ? location.pathname : null);
+    if (!about) return;
+    var asked = Array.isArray(lead.asked) ? lead.asked : [];
+    if (asked.indexOf(about) !== -1) return;
+    try {
+      localStorage.setItem(LEAD_KEY, JSON.stringify({ name: lead.name, phone: lead.phone, at: lead.at, asked: asked.concat(about).slice(-30) }));
+    } catch (error) { return; }
+    sendLead(lead.name, lead.phone, code, element);
   }
 
   function phoneDigits(value) {
@@ -278,19 +376,9 @@
       utm_medium: origin.utm_medium || null,
       utm_campaign: origin.utm_campaign || null
     };
-    try {
-      var controller = typeof AbortController === "function" ? new AbortController() : null;
-      var timer = controller ? setTimeout(function () { controller.abort(); }, 4000) : null;
-      return fetch(LEAD_URL, {
-        method: "POST",
-        keepalive: true,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-        signal: controller ? controller.signal : undefined
-      }).then(function () { if (timer) clearTimeout(timer); }, function () { if (timer) clearTimeout(timer); });
-    } catch (error) {
-      return Promise.resolve();
-    }
+    queue(function (all) { return all.concat({ at: Date.now(), tried: Date.now(), payload: payload }); });
+    // WhatsApp opens after four seconds at most; the request itself goes on.
+    return Promise.race([post(payload), new Promise(function (resolve) { setTimeout(resolve, 4000); })]);
   }
 
   function injectStyles() {
@@ -321,8 +409,8 @@
     injectStyles();
     var ar = arabicPage();
     var t = ar
-      ? { title: "كمل على الواتساب", name: "الاسم", phone: "رقم الموبايل", send: "كمل على واتساب", wait: "لحظة…", close: "إغلاق", errName: "اكتب اسمك", errPhone: "اكتب رقم موبايل صحيح، زي 01012345678" }
-      : { title: "Continue on WhatsApp", name: "Name", phone: "Mobile number", send: "Continue to WhatsApp", wait: "One moment…", close: "Close", errName: "Please enter your name", errPhone: "Please enter a valid mobile number, e.g. 01012345678" };
+      ? { title: "كمل على الواتساب", name: "الاسم", phone: "رقم الموبايل", send: "كمل على واتساب", wait: "لحظة…", close: "إغلاق", errName: "اكتب اسمك", errPhone: "اكتب رقم موبايل صحيح، زي 01012345678", use: "هنستخدم اسمك ورقمك علشان نرد على طلباتك من الموقع." }
+      : { title: "Continue on WhatsApp", name: "Name", phone: "Mobile number", send: "Continue to WhatsApp", wait: "One moment…", close: "Close", errName: "Please enter your name", errPhone: "Please enter a valid mobile number, e.g. 01012345678", use: "We use your name and number to answer your requests on this site." };
     var overlay = document.createElement("div");
     overlay.className = "tyc-lead";
     overlay.setAttribute("dir", ar ? "rtl" : "ltr");
@@ -334,8 +422,9 @@
       '<label>' + t.phone + '<input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" dir="ltr" required></label>' +
       '<input class="tyc-hp" name="company_website" tabindex="-1" autocomplete="off" aria-hidden="true">' +
       '<div class="tyc-err" role="alert"></div>' +
-      '<button type="submit">' + t.send + '</button></form>';
+      '<button type="submit">' + t.send + '</button><small>' + t.use + '</small></form>';
     document.body.appendChild(overlay);
+    recordOpened(element);
     var form = overlay.querySelector("form");
     var nameInput = form.querySelector('input[name="name"]');
     var phoneInput = form.querySelector('input[name="phone"]');
@@ -367,7 +456,7 @@
       var result = withCode(withName(href, name));
       lastClick = { href: result.href, at: Date.now() };
       record(result.href, result.code, element);
-      saveLead(name, phone);
+      saveLead(name, phone, element);
       sendLead(name, phone, result.code, element).then(function () {
         close();
         if (tab && !tab.closed) { try { tab.location.href = result.href; return; } catch (e) { /* fall through */ } }
@@ -390,6 +479,7 @@
     var result = withCode(lead ? withName(href, lead.name) : href);
     lastClick = { href: result.href, at: now };
     record(result.href, result.code, element);
+    if (lead) askedAgain(lead, result.code, element);
     return result.href;
   }
 
@@ -427,5 +517,11 @@
   }
 
   // Remember where this visit started even if the first click happens pages later.
-  if (!internalPage()) landing();
+  if (!internalPage()) {
+    landing();
+    flushLeads();
+    // Back from WhatsApp to the same page: no new page load happens.
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") flushLeads(); });
+    window.addEventListener("pageshow", flushLeads);
+  }
 })();

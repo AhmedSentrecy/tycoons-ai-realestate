@@ -1,6 +1,8 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+// Live price titles carry the year we are in (Cairo).
+const YEAR = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric" }).format(new Date());
 const fs = require("node:fs");
 const path = require("node:path");
 const {
@@ -186,7 +188,7 @@ assert.match(project, new RegExp(`https://tycoons-inv\\.com/units/${rows[0].id.s
 assert.match(project, new RegExp(`href="/units/${rows[0].id.slice(0, 8)}-[a-z0-9-]+"`), "project unit card must point to the readable unit URL");
 assert.doesNotMatch(project, new RegExp(`/units/${rows[0].id}`), "no UUID unit links remain");
 assert.doesNotMatch(project, /aggregateRating|"review"|"@type":"Product"/);
-assert.match(directory, /دليل الكمبوندات والمشاريع العقارية في مصر 2026/);
+assert.match(directory, new RegExp(`دليل الكمبوندات والمشاريع العقارية في مصر ${YEAR}`));
 assert.match(directory, /id="areas"/, "directory must expose the #areas anchor used by the header");
 assert.match(directory, /id="developers"/, "directory must expose the #developers anchor used by the header");
 assert.match(directory, /<header class="site">/, "every SSR page uses the shared site header");
@@ -213,7 +215,7 @@ assert.match(area, /هل الاستثمار العقاري في مستقبل س�
 assert.match(area, /الماستر بلان ومراحل مستقبل سيتي/, "Mostakbal City must cover the master-plan intent seen in Search Console");
 assert.match(area, /google\.com\/maps\?q=Mostakbal%20City/, "Mostakbal City must embed a real map for the map intent");
 assert.match(area, /"@type":"Place"/, "Mostakbal City must describe the city as a Place");
-assert.match(area, /كمبوندات المستقبل سيتي 2026: الخريطة والأسعار/, "Mostakbal title must reflect the strongest Search Console intents (compounds + map)");
+assert.match(area, new RegExp(`كمبوندات المستقبل سيتي ${YEAR}: الخريطة والأسعار`), "Mostakbal title must reflect the strongest Search Console intents (compounds + map)");
 assert.match(guide, /آخر مراجعة: 30 أكتوبر 2026/);
 assert.match(guide, /"@type":"FAQPage"/, "Buyer guides carry their FAQ as FAQPage");
 assert.equal(renderGuide("new-cairo-property-prices"), null, "The merged New Cairo price guide must not render");
@@ -222,12 +224,12 @@ assert.match(englishPaymentGuide, /<html lang="en" dir="ltr" data-sky="on">/);
 assert.match(englishPaymentGuide, /canonical" href="https:\/\/tycoons-inv\.com\/en\/guides\/payment-plan-comparison\//);
 assert.match(englishPaymentGuide, /hreflang="ar-EG" href="https:\/\/tycoons-inv\.com\/guides\/payment-plan-comparison\//);
 assert.match(englishPaymentGuide, /Cash needed in the first two years/);
-assert.match(newCairoArea, /<title>New Cairo Projects 2026 — Prices &amp; /);
+assert.match(newCairoArea, new RegExp(String.raw`<title>New Cairo Projects ${YEAR} — Prices &amp; `));
 assert.match(newCairoArea, /How to compare New Cairo property prices/);
 assert.match(newCairoArea, /New Cairo projects by developer/);
 const areaGuide = (slug, location, lang) => renderCollection(groupProjects(rows.map((row) => ({ ...row, location }))), "area", slug, lang);
 const newCairoAr = areaGuide("new-cairo", "New Cairo", "ar");
-assert.match(newCairoAr, /<title>كمبوندات التجمع الخامس وأسعارها 2026 \| New Cairo/);
+assert.match(newCairoAr, new RegExp(String.raw`<title>كمبوندات التجمع الخامس وأسعارها ${YEAR} \| New Cairo`));
 assert.match(newCairoAr, /مونوريل شرق النيل/, "New Cairo guide must cover the monorail");
 assert.match(newCairoAr, /google\.com\/maps\?q=New%20Cairo/);
 // Every area with a written guide uses the structured layout, in both languages (Dec 2026).
@@ -240,16 +242,16 @@ for (const [slug, location] of [["new-cairo", "New Cairo"], ["north-coast", "Nor
   for (const [, text] of main.slice(0, main.indexOf('class="faqs"')).matchAll(/<p(?:\s[^>]*)?>([\s\S]*?)<\/p>/g)) assert.ok(text.replace(/<[^>]+>/g, "").split(/\s+/).length <= 70, `${slug} ${lang}: no long paragraphs: ${text.slice(0, 60)}`);
 }
 const northCoastAr = areaGuide("north-coast", "North Coast", "ar");
-assert.match(northCoastAr, /<title>قرى الساحل الشمالي وأسعارها 2026 \| North Coast/);
+assert.match(northCoastAr, new RegExp(String.raw`<title>قرى الساحل الشمالي وأسعارها ${YEAR} \| North Coast`));
 assert.match(northCoastAr, /رأس الحكمة/);
 assert.match(areaGuide("north-coast", "North Coast", "en"), /Ras El Hekma city project/);
 const zayedAr = areaGuide("sheikh-zayed", "Sheikh Zayed", "ar");
-assert.match(zayedAr, /<title>كمبوندات الشيخ زايد وأسعارها 2026 \| Sheikh Zayed/);
+assert.match(zayedAr, new RegExp(String.raw`<title>كمبوندات الشيخ زايد وأسعارها ${YEAR} \| Sheikh Zayed`));
 assert.match(zayedAr, /زايد الجديدة/);
 assert.match(areaGuide("sheikh-zayed", "Sheikh Zayed", "en"), /Old Sheikh Zayed vs New Zayed/);
 for (const html of [newCairoAr, northCoastAr, zayedAr]) assert.match(html, /"@type":"FAQPage"/);
 // The repo guide (content/project-articles.source.json) now owns this page: its title and H1 win.
-assert.match(icity, /<title>ماونتن فيو آي سيتي أكتوبر 2026/);
+assert.match(icity, new RegExp(String.raw`<title>ماونتن فيو آي سيتي أكتوبر ${YEAR}`));
 assert.match(icity, /<h1[^>]*>[^<]*آي سيتي أكتوبر/);
 assert.doesNotMatch(icity, /\{\{min_price\}\}/);
 assert.doesNotMatch(icity, /October أكتوبر/);
@@ -594,7 +596,7 @@ async function validateRouteRecovery() {
       rawUrl: "https://tycoons-inv.com/projects/aliva-old-name--mountain-view",
       queryStringParameters: { lang: "ar", type: "project", slug: "aliva-old-name--mountain-view" },
     });
-    assert.match(projectResponse.body, /<title>Mountain View Aliva(: الأسعار وأنظمة السداد| Prices &amp; Payment Plans) 2026/);
+    assert.match(projectResponse.body, new RegExp(String.raw`<title>Mountain View Aliva(: الأسعار وأنظمة السداد| Prices &amp; Payment Plans) ${YEAR}`));
     assert.match(projectResponse.body, /hreflang="ar-EG" href="https:\/\/tycoons-inv\.com\/projects\//);
     assert.match(guideResponse.body, /دليل شراء عقار تحت الإنشاء \(Off-plan\) في مصر/);
     assert.equal(englishGuideResponse.statusCode, 200);

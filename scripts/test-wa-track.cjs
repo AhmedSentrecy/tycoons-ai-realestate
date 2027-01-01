@@ -30,13 +30,18 @@ function element({ tag = "a", href = "", text = "", attrs = {}, parent = null, f
   return node;
 }
 
-function browser({ pathname = "/projects/sodic-east--sodic", search = "", referrer = "", lang = "ar", h1 = "SODIC East", lead = null } = {}) {
+function browser({ pathname = "/projects/sodic-east--sodic", search = "", referrer = "", lang = "ar", h1 = "SODIC East", lead = null, queued = null, answer = null } = {}) {
   const requests = [];
   const opened = [];
   const store = new Map();
+  const local = new Map();
+  if (lead) local.set("tycoons_lead", JSON.stringify(lead));
+  if (queued) local.set("tycoons_lead_queue", JSON.stringify(queued));
   let clickListener = null;
+  let back = null;
   const body = element({ tag: "body" });
   const window = {
+    addEventListener() {},
     open: (url) => { opened.push(url); return null; },
   };
   const context = {
@@ -45,16 +50,17 @@ function browser({ pathname = "/projects/sodic-east--sodic", search = "", referr
     document: {
       referrer,
       body,
+      visibilityState: "visible",
       documentElement: { lang },
       activeElement: null,
-      addEventListener: (type, listener, capture) => { if (type === "click" && capture) clickListener = listener; },
+      addEventListener: (type, listener, capture) => { if (type === "click" && capture) clickListener = listener; if (type === "visibilitychange") back = listener; },
       querySelector: (selector) => (selector === "h1" && h1 ? { textContent: h1 } : null),
     },
     navigator: { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Mobile" },
     sessionStorage: { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)) },
-    localStorage: { getItem: (key) => (key === "tycoons_lead" && lead ? JSON.stringify(lead) : null), setItem: () => {} },
+    localStorage: { getItem: (key) => local.get(key) ?? null, setItem: (key, value) => local.set(key, String(value)) },
     getComputedStyle: (node) => ({ position: node.fixed ? "fixed" : "static" }),
-    fetch: (url, options) => { requests.push({ url, options, row: JSON.parse(options.body) }); return Promise.resolve({ ok: true }); },
+    fetch: (url, options) => { requests.push({ url, options, row: JSON.parse(options.body) }); return answer && /website-lead/.test(url) ? answer() : Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) }); },
     URL,
     URLSearchParams,
     Date,
@@ -62,11 +68,16 @@ function browser({ pathname = "/projects/sodic-east--sodic", search = "", referr
     JSON,
     String,
     Array,
+    Promise,
+    setTimeout,
+    clearTimeout,
   };
   vm.runInNewContext(source, context);
   return {
     requests,
     opened,
+    local,
+    comeBack() { back(); },
     window,
     document: context.document,
     body,
@@ -248,4 +259,70 @@ for (const pathname of ["/sales-war-room/lead/12", "/admin", "/media-admin/x"]) 
   assert.doesNotMatch(source, /8xcrm/i, "the CRM endpoint and token stay on the server");
 }
 
-console.log("WhatsApp click tracking validation passed (13 scenarios).");
+// 14-17: a lead leaves the browser only when the server has it (1 Jan 2027).
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+const waiting = (page) => JSON.parse(page.local.get("tycoons_lead_queue") || "[]");
+const leads = (page) => page.requests.filter((r) => /website-lead/.test(r.url));
+const held = (at = Date.now()) => [{ at, payload: { name: "Mona", phone: "01012345678", tracking_id: "T-AAAAA" } }];
+(async () => {
+  // 14. A lead that never got through is sent again on the next page, then forgotten.
+  {
+    const page = browser({ queued: held() });
+    assert.equal(leads(page).length, 1);
+    assert.equal(leads(page)[0].row.tracking_id, "T-AAAAA");
+    await settle();
+    assert.deepEqual(waiting(page), []);
+  }
+  // 15. Server down, no network, or "could not store": it stays. A number that can never be taken, or a week old: it goes.
+  for (const answer of [() => Promise.reject(new Error("offline")), () => Promise.resolve({ ok: false, json: () => Promise.resolve({ error: "store_failed" }) }), () => Promise.resolve({ ok: false, json: () => Promise.reject(new Error("html")) })]) {
+    const page = browser({ queued: held(), answer });
+    await settle();
+    assert.equal(waiting(page).length, 1, "still waiting");
+  }
+  {
+    const page = browser({ queued: held(), answer: () => Promise.resolve({ ok: false, json: () => Promise.resolve({ error: "invalid_phone" }) }) });
+    await settle();
+    assert.equal(waiting(page).length, 0);
+    assert.equal(leads(browser({ queued: held(Date.now() - 8 * 86400000) })).length, 0);
+  }
+  // 16. A visitor we know asks about another project: sent once for each project, with no form.
+  {
+    const page = browser({ lead: { name: "Mona Adel", phone: "01012345678", at: Date.now() } });
+    page.click(element({ href: "https://wa.me/201110100025?text=a", parent: page.body }));
+    page.click(element({ href: "https://wa.me/201110100025?text=b", parent: page.body }));
+    assert.equal(leads(page).length, 1);
+    assert.deepEqual([leads(page)[0].row.phone, leads(page)[0].row.project_slug], ["01012345678", "sodic-east--sodic"]);
+    await settle();
+    assert.deepEqual(waiting(page), []);
+  }
+  // 16b. The same menu link on the next project (its href already has a code) is a second request, and one confirmation does not remove the other.
+  {
+    const two = [{ at: Date.now(), payload: { phone: "1", tracking_id: "T-MENU2", page_path: "/projects/a" } }, { at: Date.now(), payload: { phone: "1", tracking_id: "T-MENU2", page_path: "/projects/b" } }];
+    let n = 0;
+    const page = browser({ queued: two, answer: () => (n++ ? Promise.reject(new Error("offline")) : Promise.resolve({ ok: true })) });
+    await settle();
+    assert.deepEqual(waiting(page).map((item) => item.payload.page_path), ["/projects/b"]);
+    // Just tried: another tab or a quick reload does not send it twice.
+    assert.equal(leads(browser({ queued: waiting(page) })).length, 0);
+  }
+  // 16c. Back from WhatsApp to the same page (no page load): a lead that failed a while ago is sent again.
+  {
+    const page = browser({ queued: held(), answer: () => Promise.reject(new Error("offline")) });
+    await settle();
+    const late = waiting(page).map((item) => ({ ...item, tried: Date.now() - 30000 }));
+    page.local.set("tycoons_lead_queue", JSON.stringify(late));
+    page.comeBack();
+    assert.equal(leads(page).length, 2);
+    page.comeBack();
+    assert.equal(leads(page).length, 2, "not twice in 20 seconds");
+  }
+  // 17. Nothing is sent from the internal tools, and a broken storage never stops the click.
+  {
+    assert.equal(leads(browser({ pathname: "/admin", queued: held() })).length, 0);
+    const page = browser();
+    page.local.set("tycoons_lead_queue", "not json");
+    const link = page.click(element({ href: "https://wa.me/201110100025", parent: page.body }));
+    assert.match(link.href, /T-[A-Z0-9]{5}/);
+  }
+  console.log("WhatsApp click tracking validation passed (17 scenarios).");
+})().catch((error) => { console.error(error); process.exit(1); });

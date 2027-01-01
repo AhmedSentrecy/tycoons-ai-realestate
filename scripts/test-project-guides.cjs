@@ -107,7 +107,7 @@ ok(hasIndexableContent({ ...projects[0], slug: "brand-new" }, "ar"), "a full pub
   attachPublishedGuides([page], [{ ...article, project_id: "p9" }], new Set(["p9"]));
   const html = renderProjectStatic(shell, page, [{ id: "00000000-0000-4000-8000-000000000009", project_id: "p9", unit_type: "Apartment", area_sqm: 100, starting_price: 7654321, delivery_text: "Ready to move" }], [{ ...article, project_id: "p9" }]);
   ok(html.includes(">ماونتن فيو آي سيتي في التجمع الخامس من ماونتن فيو — Mountain View iCity</h1>"), "H1 from the published guide");
-  ok(html.includes("<title>ماونتن فيو التجمع 2026 | Mountain View iCity"), "title from the published guide");
+  ok(html.includes(`<title>${require("../netlify/functions/_display-text.cjs").thisYear("ماونتن فيو التجمع 2026", "/projects/x")} | Mountain View iCity`), "title from the published guide");
   ok(html.includes("7,654,321") && !html.includes("{{"), "starting price filled from the units");
   ok(html.includes("ماونتن فيو التجمع فين؟"), "FAQ visible");
   ok(html.includes('في <a href="/ar/areas/new-cairo">التجمع الخامس</a> على'), "a link keeps the spaces before and after it");

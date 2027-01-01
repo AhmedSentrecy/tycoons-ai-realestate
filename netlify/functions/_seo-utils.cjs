@@ -9,7 +9,7 @@ const averageReport = require("../../content/new-cairo-prices-2026-11-23.json");
 const { PRICE_REPORTS } = require("./_price-reports.cjs");
 
 const { computeLive, fillLive, fillSections, fillAreaTokens, liveDate } = require("./_live-stats.cjs");
-const { stripInternalNotes, arabicDisplay, arabicProse, unitsAr, projectsAr, countAr, isCommercialUnit, fitTitle, priceShortAr, yearsAr, availableAr, deliveryInAr } = require("./_display-text.cjs");
+const { pageOfThisYear, stripInternalNotes, arabicDisplay, arabicProse, unitsAr, projectsAr, countAr, isCommercialUnit, fitTitle, priceShortAr, yearsAr, availableAr, deliveryInAr } = require("./_display-text.cjs");
 const { imgSrcAttrs, heroSrcAttrs } = require("./_images.cjs");
 const { localizedProjectContent, renderSections: renderLocalizedSections, hasIndexableContent, hasOwnWrittenGuide, isProjectGuideArticle } = require("./_localized-project-content.cjs");
 const { showcaseHtml } = require("./_project-showcase.cjs");
@@ -896,6 +896,7 @@ function renderPage({
   robots = "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1",
   canonicalPath = "",
 }) {
+  ({ title, description, body, schemas } = pageOfThisYear({ title, description, body, schemas }, path));
   title = fitTitle(title); // Google shows about 60 characters of a title
   const ar = lang === "ar";
   const canonical = `${SITE_URL}${canonicalPath || path}`;

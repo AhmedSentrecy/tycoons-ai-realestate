@@ -24,7 +24,8 @@ Rules:
 - The index questions lead the FAQPage; a written question with the same intent is dropped.
 
 ## 2. Titles and descriptions
-- Title ≤ 60 characters, the search phrase + 2026.
+- Title ≤ 60 characters, the search phrase + the year. Written titles may say 2026: on pages with live prices
+  `thisYear` (`_display-text.cjs`) shows the year we are in, in the title and the H1. Never in reports or dated text.
 - The first 120 characters of the description carry a live number (price per m², "from",
   down payment) and the update date. Numbers that change come from data at build time;
   admin-written `seo_title`/`seo_description` only carry stable numbers (down %, years).

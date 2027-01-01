@@ -2,6 +2,8 @@
 // Area price index (Dec 2026): apartment prices by bedrooms, median price per m², easiest
 // payment plans, counted by project; offices and shops left out; FAQ keeps one question per intent.
 const assert = require("node:assert/strict");
+// Live price titles carry the year we are in (Cairo).
+const YEAR = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric" }).format(new Date());
 const u = require("../netlify/functions/_seo-utils.cjs");
 
 const unit = (project, type, beds, area, price, down, years) => ({
@@ -33,8 +35,8 @@ for (const lang of ["ar", "en"]) {
   assert.ok(/سعر متر|price per m²/i.test(names[0]), `${lang}: price-per-m² question first`);
 }
 const en = u.renderCollection(projects, "area", "sheikh-zayed", "en", []);
-assert.match(en, /<title>Sheikh Zayed Compounds &amp; Prices 2026 \| Tycoons<\/title>/);
-assert.match(en, /name="description" content="Sheikh Zayed apartment prices 2026: median EGP [\d,]+\/m²/);
+assert.match(en, new RegExp(`<title>Sheikh Zayed Compounds &amp; Prices ${YEAR} \\| Tycoons</title>`));
+assert.match(en, new RegExp(`name="description" content="Sheikh Zayed apartment prices ${YEAR}: median EGP [\\d,]+/m²`));
 // Too few projects with apartments: no index rather than a misleading one.
 assert.equal(u.renderCollection(u.groupProjects(units.filter((x) => x.project_id === "p1"), []), "area", "sheikh-zayed", "ar", []).includes('id="price-index"'), false);
 console.log("area price index tests passed");
