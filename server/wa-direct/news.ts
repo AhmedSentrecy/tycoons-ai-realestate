@@ -1,16 +1,18 @@
 // The news of the developers' groups sorts itself (Ahmed, 1 Jan 2027: "اخبار الجروبات ... بيفضلوا واقفين و بيعطلوا").
 // Until now every offer and launch waited for his "أنزّله"; a question he did not answer closed, and its news waited for ever.
 // His rules (plan/BRAIN_MAP.md section 4): what is new goes in at once, the newest wins and the old one is kept, what is not
-// clear is asked, and he is told in the morning. This file does that with plain rules. No AI reads anything here: the payment
+// clear is asked, and he is told in the morning. This file does that with plain rules. No AI in these rules: the payment
 // drawer (payments.ts) has already read every offer twice, and what it was not sure of is never published.
 //   publish  an offer or a launch goes on the project's page (project_offers), one per subject: cashback never hides a discount.
 //   fact     construction progress or a ministerial decision becomes a sales fact (the table's own trigger writes it).
 //   close    what has ended, what is on the site already, and what nobody answered for three weeks.
 //   prices   prices went up and no new list came: one question to that developer is drafted. It goes out only by Ahmed's yes.
-//   ask      everything else stays where it is, for the morning message.
+//   ask      what these rules cannot settle gets a second look (look.ts): Claude reads the message, its group and his earlier
+//            decisions. Only what is still not clear stays for the morning message.
 // Payment plans and cash discounts belong to payments.ts. Nothing here touches a unit, its price, or a developer's group.
 // Setting wa_news_auto: "on"; anything else = off. What was done is one row in wa_news_log, and "رجّعها" takes it back.
 import { askAhmed, fill, type DeskDeps } from "./desk.ts";
+import { checkLook, LOOK_SCHEMA, LOOK_SYSTEM, lookPrompt, phaseOf, type Candidate } from "./look.ts";
 
 type Json = Record<string, unknown>;
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim());
@@ -38,12 +40,12 @@ export type NewsRow = {
 export type Live = { id: number; project_id: string; kind: string; title_ar: string; body_ar: string; valid_until: string; at: string; manual: boolean };
 /** What the payment drawer made of the same message. */
 export type Read = { state: string; held: string[] };
-export type Context = { now: Date; live: Live[]; reads: Map<number, Read>; /** Last time a price of the project was written, by project. */ priced: Map<string, string>; /** What he took back in the last month: never published again without him. */ undone: { project_id: string; line: string }[] };
+export type Context = { now: Date; live: Live[]; reads: Map<number, Read>; /** Last time a price of the project was written, by project. */ priced: Map<string, string>; /** What he took back in the last month: never published again without him. */ undone: { project_id: string; line: string }[]; /** What the second look said, by news. */ looked: Map<number, { said: "publish" | "drop" | "ask" | "new" | "looking"; reason: string; /** When it was read. */ at: string; /** The first reader's own words, before Claude's took their place. */ was: string }> };
 export type Verdict =
   | { do: "publish"; title: string; body: string; until: string; shelf: string; replaces: number[] }
   | { do: "fact" }
   | { do: "prices"; from: string }
-  | { do: "close"; why: "ended" | "old" | "same" | "older"; /** The live offer that says it already, and the day it now stays until. */ offer?: number; shelf?: string }
+  | { do: "close"; why: "ended" | "old" | "same" | "older" | "not_for_site"; /** The live offer that says it already, and the day it now stays until. */ offer?: number; shelf?: string }
   | { do: "wait"; why: string }
   | { do: "ask"; why: string };
 
@@ -117,7 +119,7 @@ export function startOf(row: Pick<NewsRow, "headline_ar" | "summary_ar" | "detai
 // A cash discount is never published (22 Dec 2026). Same words as _cash-discount.cjs; here a part that says cash simply goes.
 const CASH = /كاش(?!\s*باك)|\bcash\b(?![\s-]*back)|نقد(?:ي|ً|ا)|(?:الدفع|السداد|دفع|سداد)\s+(?:ال)?(?:فوري|كامل|100)|full payment/i;
 /** Never for a client: what brokers get, and somebody's number. */
-const PRIVATE = /عمول|كومي?شن|commission|بروكر|\bbroker|حافز|حوافز|incentive|\bbonus|بونص|سماسر|(?:\+?\d[\s-]?){9,}/i;
+const PRIVATE = /عمول|كومي?شن|commission|بروكر|\bbroker|حافز|حوافز|incentive|\bbonus|بونص|سماسر|وسيط|(?:\+?\d[\s.-]?){9,}/i;
 const SOLD = /sold\s*out|نفاد|نفد|نفذت|(?:تم|اتباع|اتباعت)\s*(?:بيع)?\s*كل|كامل العدد/i;
 /** A part of a sentence that limits an offer. Lost, the offer says more than the developer did. */
 const CONDITION = /خطة|خطط|مقدم|تقسيط|سنين|سنة|سنوات|بشرط|شرط|لمن|عند|فقط|بس(?!\p{L})|مرحلة|على (?:ال)?(?:شقق|فيلات|فلل|تاون|توين|محلات|مكاتب|عيادات|شاليهات)/u;
@@ -163,8 +165,12 @@ function alike(a: string, b: string): boolean {
   return numbersOf(a) === numbersOf(b) && both / Math.max(1, Math.min(x.size, y.size)) >= 0.6;
 }
 
+/** What makes a plan more than a plan: nothing down, more years at the same price, rent. */
+const GAIN = /(?:بدون|من غير|بلا) (?:أي )?(?:مقدم|زيادة|فوائد)|(?<!\d)0\s*%|نفس (?:ال)?سعر|بسعر (?:خطة )?(?:ال)?ـ?\s*\d+ سنين|[إا]يجار|عائد/;
 /** One unit, or some units that are not said on the page: true for them, wrong for the project. */
 const ONE_UNIT = /على (?:الوحدة|وحدة|شقة|فيلا|محل|شاليه)(?!\p{L})|(?:الوحدات?|الفيلات?) المذكور|وحدات مؤهلة|\bunit\s+[A-Z]?-?\d|بدل\s+\d[\d.,]*\s*(?:مليون|ألف)/u;
+/** "Selected units", and nobody says which. */
+const SOME_UNITS = /(?:وحدات|شقق|مساحات) (?:مختارة|محددة|معينة)|selected units/i;
 const DOUBT = /second reading|not sure|one unit|would show|is not in the words|how much the discount/i;
 const STOPPED = /(?:إنهاء|انهاء|إلغاء|الغاء|إيقاف|ايقاف|وقف)\s|متوقف|موقوف|\bon hold\b|\bends? the\b|\bcancel/i;
 const OPENS = /إطلاق|اطلاق|طرح|فتح|إصدار|اصدار|بدء البيع|بدأ|launch|release/i, RAISE = /زياد|هتزيد|هيزيد|ارتفاع|increase|raise|will rise/i;
@@ -174,6 +180,7 @@ const PROGRESS = /إنشاء|انشاء|التنفيذ|تنفيذ|أعمال|ق�
 export function judge(row: NewsRow, context: Context): Verdict {
   if (!Number.isFinite(Date.parse(row.message_date))) return { do: "ask", why: "no_date" };
   const today = cairoDay(context.now), said = cairoDay(new Date(row.message_date)), type = row.update_type;
+  const second = context.looked.get(row.id), look = second?.said, clear = look === "publish";
   const age = (Date.parse(today) - Date.parse(said)) / DAY, until = endOf(row, said);
   const all = `${row.headline_ar} ${row.summary_ar} ${row.details}`;
   if (type === "price_change") {
@@ -189,44 +196,48 @@ export function judge(row: NewsRow, context: Context): Verdict {
   // "The discount is over" matters while something like it is on the page.
   if (STOPPED.test(all) && (type !== "launch" && type !== "offer" || context.live.some((offer) => offer.project_id === row.project_id && offer.kind === "offer" && (!offer.valid_until || offer.valid_until >= today)))) return row.project_id ? { do: "ask", why: "stopped" } : { do: "ask", why: "project" };
   if (until && until < today) return { do: "close", why: "ended" };
+  if (look === "drop") return { do: "close", why: "not_for_site" };
   if (!row.project_id) return { do: "ask", why: "project" };
   if (STOPPED.test(all)) return { do: "ask", why: "stopped" };
   if (type === "other") return PROGRESS.test(all) && ARABIC.test(row.headline_ar) ? { do: "fact" } : { do: "ask", why: "other" };
   if (type !== "offer" && type !== "launch") return { do: "wait", why: "not_ours" };
 
   const read = context.reads.get(row.message_log_id);
-  if (type === "offer") {
+  if (type === "offer" && read?.held.some((why) => /^(?:plan|cash): ended/.test(why)) && !read.held.some((why) => DOUBT.test(why))) return { do: "close", why: "ended" };
+  if (type === "offer" && !clear) {
     // The drawer reads inside the day's budget: its turn comes, or the news grows old.
     if (!read || read.state === "reading") return { do: "wait", why: "not_read_yet" };
     if (read.state === "error" || read.held.some((why) => DOUBT.test(why))) return { do: "ask", why: "payment_doubt" };
-    if (read.held.some((why) => /^(?:plan|cash): ended/.test(why))) return { do: "close", why: "ended" };
   }
   if (CASH.test(row.headline_ar)) return { do: "wait", why: "cash" };
   if (SOLD.test(all)) return { do: "ask", why: "sold" };
   if (PRIVATE.test(latin(row.headline_ar))) return { do: "ask", why: "words" };
   const title = clean(row.headline_ar, 200), body = withoutMoney(clean(row.summary_ar, 600), type);
   // What is new today is not new three weeks later, and a limited offer is soon over.
-  const limited = LIMITED.test(latin(all)), stays = plus(said, type === "offer" && !limited ? SHELF_DAYS : type === "launch" ? SHELF_DAYS : LIMITED_DAYS);
+  const limited = LIMITED.test(latin(all)), stays = plus(said, type === "offer" && !limited ? SHELF_DAYS : type === "launch" && !MONEY.test(latin(title)) ? SHELF_DAYS : LIMITED_DAYS);
   if (type === "launch" ? age > LIMITED_DAYS : !until && stays < today) return { do: "close", why: "old" };
   if (type === "offer") {
     // Its number may be the cash number, said in the lines below.
-    if (CASH.test(`${row.summary_ar} ${row.details}`) && !/كاش\s*باك/.test(row.headline_ar)) {
-      const cash = new Set(latin(`${row.summary_ar} . ${row.details}`).split(/[.،,؛]\s|\s(?=و(?:خصم|مقدم))/).filter((part) => CASH.test(part)).flatMap((part) => part.match(/\d+(?:\.\d+)?(?=\s*%)/g) ?? []));
-      const mine = latin(title).match(/\d+(?:\.\d+)?(?=\s*%)/g) ?? [];
-      if (!mine.length || !cash.size || mine.some((number) => cash.has(number))) return { do: "ask", why: "cash_words" };
+    // After the second look the words are Claude's, so they are held to what the first reader wrote.
+    const source = clear ? `${second!.was} . ${row.details}` : `${row.summary_ar} . ${row.details}`;
+    if (CASH.test(source) && !/كاش\s*باك/.test(row.headline_ar)) {
+      const cash = new Set(latin(source).split(/[.،,؛]\s|\s(?=و(?:خصم|مقدم))/).filter((part) => CASH.test(part)).flatMap((part) => part.match(/\d+(?:\.\d+)?(?=\s*%)/g) ?? []));
+      const mine = latin(clear ? `${title} ${body}` : title).match(/\d+(?:\.\d+)?(?=\s*%)/g) ?? [];
+      if (!clear && (!mine.length || !cash.size) || mine.some((number) => cash.has(number))) return { do: "ask", why: "cash_words" };
     }
     // A condition that the clean words no longer say.
     const shown = `${title} ${body}`, lost = oneLine(row.summary_ar).split(/(?<=[.؟!])\s+/).filter((part) => CONDITION.test(part) && !CASH.test(part) && !shown.includes(withoutRemark(part).slice(0, 40)));
-    if (lost.length && !body) return { do: "ask", why: "condition" };
-    if (!until && ENDS.test(latin(all).replace(/(?:حتى|لحد|لغاية)\s+(?:\d+(?:\.\d+)?\s*(?:%|سن|قسط)|\d+(?:\s*-\s*\d+)?\s*(?:سن|%))/g, " ").replace(/(?:مفيش|غير|لم)[^.]{0,30}انتهاء[^.]*/g, " ").replace(/\bends?(?:ing)? (?:date|with no)[^.]*|no end date[^.]*/gi, " "))) return { do: "ask", why: "last_day" };
+    if (!body && (lost.length || clear && CONDITION.test(row.summary_ar) && !CONDITION.test(title))) return { do: "ask", why: "condition" };
+    if (!until && !clear && ENDS.test(latin(all).replace(/(?:حتى|لحد|لغاية)\s+(?:\d+(?:\.\d+)?\s*(?:%|سن|قسط)|\d+(?:\s*-\s*\d+)?\s*(?:سن|%))/g, " ").replace(/(?:مفيش|غير|لم)[^.]{0,30}انتهاء[^.]*/g, " ").replace(/\bends?(?:ing)? (?:date|with no)[^.]*|no end date[^.]*/gi, " "))) return { do: "ask", why: "last_day" };
   }
-  if (title.length < 8 || (type === "offer" && !TERMS.test(latin(title)))) return { do: "ask", why: "words" };
-  if (ONE_UNIT.test(latin(all))) return { do: "ask", why: "one_unit" };
+  if (title.length < 8 || (type === "offer" && !clear && !TERMS.test(latin(title)))) return { do: "ask", why: "words" };
+  if (!clear && (ONE_UNIT.test(latin(all)) || SOME_UNITS.test(all))) return { do: "ask", why: "one_unit" };
   const subject = subjectOf(type, title);
   // Only a down payment and years: that is a plan, and plans have one place.
-  if (subject === "terms") return { do: "wait", why: "plan" };
-  if (MONEY.test(latin(title)) && subject !== "cashback") return { do: "ask", why: "price_in_title" };
-  if (type === "launch" && (!OPENS.test(title) || /مقدم\s*\d|تقسيط/.test(latin(title)) || new RegExp(NAMES, "i").test(title))) return { do: "ask", why: "words" };
+  if (subject === "terms" && (!clear || PLAN.test(title) && !GAIN.test(title))) return { do: "wait", why: "plan" };
+  // He put every launch that named its starting price on the site (13 of 13), so that is no question; an offer's sum is read again.
+  if (type === "offer" && MONEY.test(latin(title).replace(/خصم\s+\d[\d.,]*\s*(?:ألف|الف|مليون)(?:\s+جنيه)?/g, " ")) && subject !== "cashback") return { do: "ask", why: "price_in_title" };
+  if (type === "launch" && !clear && (!OPENS.test(title) || /مقدم\s*\d|تقسيط/.test(latin(title)) || new RegExp(NAMES, "i").test(title))) return { do: "ask", why: "words" };
 
   const there = context.live.filter((offer) => offer.project_id === row.project_id && offer.kind === type && (!offer.valid_until || offer.valid_until >= today));
   const same = there.find((offer) => alike(offer.title_ar, title) && subjectOf(type, offer.title_ar) === subject);
@@ -241,7 +252,16 @@ export function judge(row: NewsRow, context: Context): Verdict {
 }
 
 // ---------- the run ----------
-export type NewsDeps = { desk: DeskDeps; /** wa_news_auto */ mode: string };
+export type NewsDeps = {
+  desk: DeskDeps; /** wa_news_auto */ mode: string;
+  /** The second look: Claude with the message and its picture (the payment drawer's way of asking). Missing = he is asked as before. */
+  look?: (message: Json, prompt: string, ask: { system: string; schema: unknown }) => Promise<Json>;
+  /** Is there room in the day's budget? */
+  room?: () => Promise<boolean>;
+};
+/** What a second look may settle. What is stopped, sold out, taken back or written by hand is his. */
+const LOOKS = ["project", "words", "condition", "last_day", "one_unit", "cash_words", "payment_doubt", "price_in_title"];
+const LOOKS_PER_RUN = 3, LOOKS_PER_DAY = 25, LOOK_DAYS = 14;
 export type Done = { id: number; project: string; verdict: Verdict };
 type Db = DeskDeps["db"];
 
@@ -262,16 +282,32 @@ async function pending(db: Db): Promise<NewsRow[]> {
   return out.map((row) => ({ ...Object.fromEntries(Object.entries(row).map(([name, value]) => [name, text(value)])), id: Number(row.id), message_log_id: Number(row.message_log_id) }) as unknown as NewsRow);
 }
 
+/** The news that really needs him, with what is not clear about it. What waits for its second look is not asked yet. */
+export function needsHim(plan: { row: NewsRow; verdict: Verdict }[], context: Context): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const { row, verdict } of plan) {
+    if (verdict.do !== "ask") continue;
+    const look = context.looked.get(row.id);
+    const since = (at: string) => context.now.getTime() - Date.parse(at);
+    // Its second look comes in minutes. Two days without one (no budget, a pause, no credit) and he is asked all the same.
+    if (!look && LOOKS.includes(verdict.why) && ["offer", "launch"].includes(row.update_type) && since(row.message_date) < 2 * DAY) continue;
+    if (look?.said === "looking" && since(look.at) < 10 * 60_000) continue;
+    out.set(row.id, look?.said === "ask" ? look.reason : verdict.why === "stopped" ? "المطور وقّف بيعه" : verdict.why === "sold" ? "مكتوب إنه خلص" : verdict.why === "taken_back" ? "رجّعته قبل كده" : "");
+  }
+  return out;
+}
+
 /** What would happen to everything that waits. Writes nothing. */
 export async function planNews(db: Db, now: Date): Promise<{ plan: { row: NewsRow; verdict: Verdict }[]; names: Map<string, string>; context: Context }> {
   const list = await pending(db), ids = [...new Set(list.map((row) => row.project_id).filter(Boolean))], logs = [...new Set(list.map((row) => row.message_log_id))];
   const raised = [...new Set(list.filter((row) => row.update_type === "price_change" && row.project_id).map((row) => row.project_id))];
-  const [projects, offers, reads, units, undone] = await Promise.all([
+  const [projects, offers, reads, units, undone, looks] = await Promise.all([
     Promise.all(chunks(ids, 100).map((part) => rows(db.from("projects").select("id,name").in("id", part)))).then((all) => all.flat()),
     Promise.all(chunks(ids, 100).map((part) => rows(db.from("project_offers").select("id,project_id,kind,title_ar,body_ar,valid_until,created_at,created_by,update_id,details").eq("active", true).in("project_id", part)))).then((all) => all.flat()),
     Promise.all(chunks(logs, 100).map((part) => rows(db.from("wa_payment_reads").select("message_log_id,state,held").in("message_log_id", part)))).then((all) => all.flat()),
     Promise.all(raised.map((id) => rows(db.from("units").select("project_id,last_updated_at").eq("project_id", id).not("last_updated_at", "is", null).order("last_updated_at", { ascending: false }).limit(1)))).then((all) => all.flat()),
     rows(db.from("wa_news_log").select("project_id,line").eq("action", "published").gte("undone_at", new Date(now.getTime() - SHELF_DAYS * DAY).toISOString()).limit(500)),
+    Promise.all(chunks(list.map((row) => row.id), 100).map((part) => rows(db.from("wa_news_log").select("update_id,line,reason,before,created_at").eq("action", "looked").in("update_id", part)))).then((all) => all.flat()),
   ]);
   // An offer is as new as the message it came from, not as the day it was put on the site.
   const sources = offers.map((row) => Number(row.update_id)).filter((id) => id > 0);
@@ -282,6 +318,7 @@ export async function planNews(db: Db, now: Date): Promise<{ plan: { row: NewsRo
     reads: new Map(reads.map((row) => [Number(row.message_log_id), { state: text(row.state), held: ((row.held as unknown[] | null) ?? []).map(text) }])),
     priced: new Map(units.map((row) => [text(row.project_id), text(row.last_updated_at)])),
     undone: undone.map((row) => ({ project_id: text(row.project_id), line: text(row.line) })),
+    looked: new Map(looks.map((row) => [Number(row.update_id), { said: text(row.line) as "publish", reason: text(row.reason), at: text(row.created_at), was: [(row.before as Json | null)?.headline_ar, (row.before as Json | null)?.summary_ar].map(text).join(" . ") }])),
   };
   const plan: { row: NewsRow; verdict: Verdict }[] = [];
   // Newest first: what an older message says about the same subject meets the newer one here already.
@@ -322,7 +359,8 @@ export async function sortNews(deps: NewsDeps): Promise<Record<string, number>> 
   const { desk } = deps, { db } = desk, now = desk.now ?? new Date(), count = (name: string) => { done[name] = (done[name] ?? 0) + 1; };
   // First, and on its own: what is past its day leaves the site whatever happens to the rest.
   await retire(db, now, count).catch((error) => { console.error("admin news retire", text((error as Error)?.message)); count("error"); });
-  const { plan, names } = await planNews(db, now);
+  const { plan, names, context } = await planNews(db, now);
+  if (deps.look) await lookAgain(deps, plan, context, count, now).catch((error) => { console.error("admin news look", text((error as Error)?.message)); count("error"); });
   let published = 0;
   const kept = new Set<string>();
   for (const { row, verdict } of plan) {
@@ -374,6 +412,70 @@ export async function sortNews(deps: NewsDeps): Promise<Record<string, number>> 
   }
   await askPrices(deps, plan, names, count, now).catch((error) => { console.error("admin news prices", text((error as Error)?.message)); count("error"); });
   return done;
+}
+
+/** The projects a group speaks about: those of its own news, and all of their developers. */
+async function candidatesOf(db: Db, groupId: string): Promise<Candidate[]> {
+  const since = await rows(db.from("wa_message_log").select("id").eq("group_id", groupId).in("status", ["stored", "project_update"]).order("id", { ascending: false }).limit(300));
+  const [news, units] = await Promise.all([
+    Promise.all(chunks(since.map((row) => Number(row.id)), 100).map((part) => rows(db.from("wa_project_updates").select("project_id").in("message_log_id", part).not("project_id", "is", null)))).then((all) => all.flat()),
+    rows(db.from("wa_unit_inbox").select("project_id").eq("source_group_id", groupId).eq("status", "approved").not("project_id", "is", null).order("id", { ascending: false }).limit(300)),
+  ]);
+  const ids = [...new Set([...news, ...units].map((row) => text(row.project_id)))].slice(0, 40);
+  if (!ids.length) return [];
+  const own = await rows(db.from("projects").select("id,name,developer").in("id", ids)), makers = [...new Set(own.map((row) => text(row.developer)).filter(Boolean))].slice(0, 5);
+  const more = makers.length ? await rows(db.from("projects").select("id,name,developer").in("developer", makers).is("merged_into", null).limit(60)) : [];
+  const all = [...new Map([...own, ...more].map((row) => [text(row.id), row])).values()].slice(0, 60);
+  const phases = (await Promise.all(chunks(all.map((row) => text(row.id)), 50).map((part) => rows(db.from("units").select("project_id,phase").in("project_id", part).not("phase", "is", null).limit(1000))))).flat();
+  return all.map((row) => ({ id: text(row.id), name: text(row.name), developer: text(row.developer), phases: [...new Set(phases.filter((one) => one.project_id === row.id).map((one) => text(one.phase)).filter(Boolean))] }));
+}
+
+/** What the rules could not settle is read once by Claude, with its group. The answer is used in the next run, by the same rules. */
+async function lookAgain(deps: NewsDeps, plan: { row: NewsRow; verdict: Verdict }[], context: Context, count: (name: string) => void, now: Date) {
+  const { db } = deps.desk, today = cairoDay(now);
+  const fresh = plan.filter(({ row, verdict }) => verdict.do === "ask" && LOOKS.includes(verdict.why) && ["offer", "launch"].includes(row.update_type) && !context.looked.has(row.id) && now.getTime() - Date.parse(row.message_date) < LOOK_DAYS * DAY);
+  if (!fresh.length) return;
+  const used = (await rows(db.from("wa_news_log").select("id").eq("action", "looked").gte("created_at", new Date(now.getTime() - DAY).toISOString()).limit(200))).length;
+  let left = Math.min(LOOKS_PER_RUN, LOOKS_PER_DAY - used);
+  for (const { row, verdict } of fresh) {
+    if (left <= 0) return;
+    const [message] = await rows(db.from("wa_message_log").select("id,created_at,group_id,group_name,kind,body,media_url,media_temp_url,file_name").eq("id", row.message_log_id));
+    const before = { project_id: row.project_id || null, headline_ar: row.headline_ar, summary_ar: row.summary_ar, valid_until: row.valid_until || null };
+    const marked = async (line: string) => (await log(db, { update_id: row.id, project_id: row.project_id || null, action: "looked", line, before, told_at: now.toISOString() }).catch((error) => { if (/duplicate|unique/i.test(text((error as Error)?.message))) return []; throw error; }))[0];
+    if (!message) { await marked("ask"); continue; }
+    const list = await candidatesOf(db, text(message.group_id)), why = (verdict as { why: string }).why;
+    // A phase we already have under one project needs no reading.
+    const phase = row.project_id ? "" : phaseOf(row.project_name, row.developer, list);
+    if (phase) {
+      const linked = await rows(db.from("wa_project_updates").update({ project_id: phase }).eq("id", row.id).eq("status", "pending").is("project_id", null).select("id"));
+      if (linked.length) { await log(db, { update_id: row.id, project_id: phase, action: "linked", line: row.project_name.slice(0, 200) }); count("linked"); }
+      continue;
+    }
+    if (deps.room && !(await deps.room())) return;
+    // The mark goes in first: a message that breaks the reading is not paid for every five minutes.
+    const mark = await marked("looking");
+    if (!mark) continue; // another run reads it in this moment
+    left--;
+    try {
+      const at = Date.parse(text(message.created_at)), body = text(message.body);
+      const near = (await rows(db.from("wa_message_log").select("id,created_at,sender,body,file_name").eq("group_id", message.group_id).gte("created_at", new Date(at - 2 * DAY).toISOString()).lt("created_at", new Date(at + DAY).toISOString()).order("created_at", { ascending: true }).limit(80)))
+        .filter((one) => Number(one.id) !== Number(message.id) && (text(one.body) || text(one.file_name))).sort((a, b) => Math.abs(Date.parse(text(a.created_at)) - at) - Math.abs(Date.parse(text(b.created_at)) - at)).slice(0, 8)
+        .map((one) => `[${Math.round((Date.parse(text(one.created_at)) - at) / 60_000)}] ${oneLine(one.body).replace(/\+?\d[\d\s-]{8,}\d/g, "[رقم]").slice(0, 400)}${text(one.file_name) ? ` (file: ${text(one.file_name)})` : ""}`);
+      const raw = await deps.look!(message, lookPrompt(row, why, cairoDay(new Date(row.message_date)), today, text(message.group_name), list, near, context.reads.get(row.message_log_id)?.held ?? []), { system: LOOK_SYSTEM, schema: LOOK_SCHEMA });
+      const look = checkLook(raw, row, body, list, cairoDay(new Date(row.message_date)));
+      if (look.decision === "publish") {
+        await rows(db.from("wa_project_updates").update({ project_id: look.project, headline_ar: look.title, summary_ar: look.summary || look.title, ...(look.until ? { valid_until: look.until } : {}) }).eq("id", row.id).eq("status", "pending").select("id"));
+        await rows(db.from("wa_news_log").update({ line: "publish", reason: look.reason }).eq("id", Number(mark.id)).select("id"));
+      } else await rows(db.from("wa_news_log").update({ line: look.decision, reason: look.reason }).eq("id", Number(mark.id)).select("id"));
+      count(`look_${look.decision}`);
+    } catch (error) {
+      const said = text((error as Error)?.message);
+      console.error("admin news look", row.id, said.slice(0, 200));
+      // Claude was not reachable: taken up again next time.
+      if (/^claude_(401|402|403|408|429|5\d\d|unreachable)|credit balance/i.test(said)) { await db.from("wa_news_log").delete().eq("id", Number(mark.id)); return; }
+      await db.from("wa_news_log").update({ line: "ask" }).eq("id", Number(mark.id));
+    }
+  }
 }
 
 /** One question for each developer whose prices went up without a new list, and at most one a fortnight. */
@@ -441,6 +543,9 @@ export async function undoNews(db: Db, logId: number, name: string): Promise<str
     }
   }
   await rows(db.from("sales_facts").update({ status: "expired", updated_at: now }).eq("update_id", Number(row.update_id)).eq("status", "active").select("id"));
-  await rows(db.from("wa_project_updates").update({ status: "ignored", decided_at: now }).eq("id", Number(row.update_id)).select("id"));
+  // The news goes back to the first reader's words and project.
+  const [look] = await rows(db.from("wa_news_log").select("before").eq("action", "looked").eq("line", "publish").eq("update_id", Number(row.update_id)).limit(1));
+  const [link] = await rows(db.from("wa_news_log").select("id").eq("action", "linked").eq("update_id", Number(row.update_id)).limit(1));
+  await rows(db.from("wa_project_updates").update({ ...((look?.before as Json | null) ?? {}), ...(link ? { project_id: null } : {}), status: "ignored", decided_at: now }).eq("id", Number(row.update_id)).select("id"));
   return `شلت خبر ${name}${((row.replaced as number[] | null) ?? []).length ? " ورجعت اللي كان قبله" : ""}.`;
 }

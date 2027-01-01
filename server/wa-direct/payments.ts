@@ -178,7 +178,7 @@ export type PaymentDeps = {
   /** Room in the day's reading budget. */
   room: () => Promise<boolean>;
   /** Asks Claude about the message (its text and file); strong = the checker. */
-  ask: (message: Json, extra: string, ask: { system: string; schema: unknown }, strong: boolean) => Promise<Json>;
+  ask: (message: Json, extra: string, ask: { system: string; schema: unknown }, strong: boolean, source?: string) => Promise<Json>;
   now?: Date;
   /** Milliseconds this run may still start new messages. */
   left: () => number;

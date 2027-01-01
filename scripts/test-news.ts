@@ -1,6 +1,7 @@
 // The sorter of the developers' news (server/wa-direct/news.ts). Run: node --import tsx scripts/test-news.ts
 import assert from "node:assert/strict";
-import { clean, endOf, judge, sortNews, startOf, undoNews, type Context, type NewsRow } from "../server/wa-direct/news.ts";
+import { checkLook, phaseOf } from "../server/wa-direct/look.ts";
+import { clean, endOf, judge, needsHim, planNews, sortNews, startOf, undoNews, type Context, type NewsRow } from "../server/wa-direct/news.ts";
 import { buildMorning } from "../server/wa-inbox/morning.ts";
 type Json = Record<string, any>;
 
@@ -8,7 +9,7 @@ const now = new Date("2027-01-02T09:00:00Z");
 let id = 0;
 const news = (values: Partial<NewsRow>): NewsRow => ({ id: ++id, message_log_id: id, message_date: "2026-12-30T10:00:00Z", project_id: "p1", project_name: "Kazumi", developer: "Arabia", update_type: "offer", headline_ar: "", summary_ar: "", details: "", valid_until: "", ...values });
 const fine = { state: "filed", held: [] as string[] };
-const context = (row: NewsRow, more: Partial<Context> = {}): Context => ({ now, live: [], reads: new Map([[row.message_log_id, fine]]), priced: new Map(), undone: [], ...more });
+const context = (row: NewsRow, more: Partial<Context> = {}): Context => ({ now, live: [], reads: new Map([[row.message_log_id, fine]]), priced: new Map(), undone: [], looked: new Map(), ...more });
 const verdict = (values: Partial<NewsRow>, more: Partial<Context> = {}) => { const row = news(values); return judge(row, context(row, more)) as Json; };
 const why = (values: Partial<NewsRow>, more: Partial<Context> = {}) => { const v = verdict(values, more); return v.why ? `${v.do}:${v.why}` : v.do; };
 
@@ -70,7 +71,7 @@ for (const held of ["second reading: Lost condition: offer is for unit G-38 only
 }
 { const row = news({ headline_ar: "خصم 5% على كل الوحدات" }); assert.equal((judge(row, context(row, { reads: new Map([[row.message_log_id, { state: "error", held: [] }]]) })) as Json).do, "ask"); }
 assert.equal(why({ headline_ar: "خصم 7% على الوحدات المذكورة فقط" }), "ask:one_unit");
-assert.equal(why({ update_type: "launch", headline_ar: "إصدار جديد في نول يبدأ من 4.031 مليون" }), "ask:price_in_title");
+assert.equal(why({ update_type: "launch", headline_ar: "إصدار جديد في نول يبدأ من 4.031 مليون" }), "publish", "he published all 13 launches that named a price");
 assert.equal(why({ update_type: "launch", headline_ar: "إطلاق فيلات One Storey بمقدم 5%" }), "ask:words");
 assert.equal(why({ update_type: "launch", headline_ar: "إنهاء خصم 5% على مشروع THE PYLON" }), "ask:stopped");
 assert.equal(why({ update_type: "other", headline_ar: "مشروع تلالا متوقف حالياً", details: "Talala is currently on hold." }), "ask:stopped");
@@ -187,7 +188,7 @@ const waiting = (values: Partial<NewsRow>) => ({ ...news(values), status: "pendi
 
   // The morning message tells him, and "رجّعها" takes it back.
   const mine = tables.wa_news_log.find((row: Json) => row.project_id === "p2");
-  const told = buildMorning({ now, since: "2027-01-01T08:00:00Z", news: [], projects: new Map([["p2", "Sarai"]]), asked: new Set(), prices: [], leadsStuck: 0, needs: new Set(), filed: [{ read: mine.id, kind: "news", project: "p2", name: "Sarai", line: mine.line }] });
+  const told = buildMorning({ now, since: "2027-01-01T08:00:00Z", news: [], projects: new Map([["p2", "Sarai"]]), asked: new Set(), prices: [], leadsStuck: 0, needs: new Map(), filed: [{ read: mine.id, kind: "news", project: "p2", name: "Sarai", line: mine.line }] });
   assert.match(told.message, /كتبته لوحدي من رسايل المطورين\*\n- مشروع Sarai: عرض: خصم 10% على كل الوحدات/);
   assert.equal(told.items[0].kind, "filed");
   assert.match(await undoNews(db, mine.id, "Sarai"), /رجعت اللي كان قبله/);
@@ -224,7 +225,79 @@ const waiting = (values: Partial<NewsRow>) => ({ ...news(values), status: "pendi
   const row = { ...news({ headline_ar: "خصم 5% على كل الوحدات" }), id: 1 };
   const base = { now, since: "2027-01-01T08:00:00Z", news: [row], projects: new Map([["p1", "Kazumi"]]), asked: new Set<string>(), prices: [], leadsStuck: 0 };
   assert.equal(buildMorning(base).items.length, 1);
-  assert.equal(buildMorning({ ...base, needs: new Set() }).items.length, 0);
-  assert.equal(buildMorning({ ...base, needs: new Set([1]) }).items.length, 1);
+  assert.equal(buildMorning({ ...base, needs: new Map() }).items.length, 0);
+  assert.equal(buildMorning({ ...base, needs: new Map([[1, "الخصم على أنهي مرحلة؟"]]) }).items.length, 1);
+  assert.match(buildMorning({ ...base, needs: new Map([[1, "الخصم على أنهي مرحلة؟"]]) }).message, /\(الخصم على أنهي مرحلة؟\)/);
+}
+const DAY_MS = 86_400_000;
+{
+  // After the second look the hard rules still stand.
+  const said = (row: NewsRow, was: string, more: Partial<Context> = {}) => { const v = judge(row, context(row, { looked: new Map([[row.id, { said: "publish", reason: "", at: now.toISOString(), was }]]), ...more })) as Json; return v.why ? `${v.do}:${v.why}` : v.do; };
+  const late = new Date(now.getTime() - DAY_MS).toISOString();
+  const offer = (values: Partial<NewsRow>) => news({ message_date: late, details: "", ...values });
+  assert.equal(said(offer({ headline_ar: "خصم 35% على كل وحدات Kazumi", summary_ar: "", details: "35% cash discount" }), "خصم 35% كاش"), "ask:cash_words");
+  assert.equal(said(offer({ headline_ar: "خصم 20% على تقسيط 5 سنين", summary_ar: "", details: "40% cash, 20% on 5 years" }), "خصم 40% كاش، وخصم 20% على 5 سنين"), "publish");
+  assert.equal(said(offer({ headline_ar: "مقدم 5% وتقسيط على 10 سنين", summary_ar: "" }), ""), "wait:plan");
+  assert.equal(said(offer({ headline_ar: "تقسيط 7 سنين بنفس سعر الـ 5 سنين", summary_ar: "" }), ""), "publish");
+  assert.equal(said(offer({ headline_ar: "خصم على شقة 3 غرف بسعر 5.6 مليون جنيه", summary_ar: "" }), ""), "ask:price_in_title");
+  const ended = offer({ headline_ar: "خصم 20% على تقسيط 5 سنين", summary_ar: "" });
+  assert.equal(said(ended, "", { reads: new Map([[ended.message_log_id, { state: "held", held: ["plan: ended 2026-12-31"] }]]) as any }), "close:ended");
+  assert.equal(said(offer({ headline_ar: "خصم 20% في Kazumi", summary_ar: "خصم 20% على الفيلات فقط عند دفع مقدم 50% بدل خصم الكاش." }), ""), "ask:condition");
+  // Nothing hides for ever: two days without a second look and he is asked.
+  const old = offer({ project_id: "", project_name: "Tower", message_date: new Date(now.getTime() - 3 * DAY_MS).toISOString() }), young = offer({ project_id: "", project_name: "Tower 2", message_date: late });
+  const plan = [old, young].map((row) => ({ row, verdict: judge(row, context(row)) }));
+  assert.deepEqual([...needsHim(plan, context(old)).keys()], [old.id]);
+  const open = (minutes: number) => context(old, { looked: new Map([[old.id, { said: "looking", reason: "", at: new Date(now.getTime() - minutes * 60_000).toISOString(), was: "" }]]) });
+  assert.equal(needsHim(plan.slice(0, 1), open(2)).size, 0); assert.equal(needsHim(plan.slice(0, 1), open(30)).size, 1);
+}
+// ---------- the second look (look.ts) ----------
+{
+  const list = [{ id: "a", name: "Hyde Park New Cairo", developer: "Hyde Park", phases: ["Greens", "Park Way"] }, { id: "b", name: "Queen Land", developer: "Euphoria", phases: [] }, { id: "c", name: "Solay", developer: "LY", phases: ["Solay House"] }];
+  assert.equal(phaseOf("Greens", "Hyde Park Developments", list), "a"); assert.equal(phaseOf("solay house", "LY", list), ""); assert.equal(phaseOf("Queen Park", "Euphoria", list), ""); assert.equal(phaseOf("The Residence", "Euphoria", list), "");
+  assert.equal(phaseOf("Greens", "Hyde Park", [...list, { id: "d", name: "X", developer: "Hyde Park", phases: ["Greens"] }]), "", "two projects with that phase: not by itself"); assert.equal(phaseOf("Greens", "Arabia", list), "", "another developer's Greens"); assert.equal(phaseOf("Greens", "", list), "", "nobody says whose");
+  const row = { update_type: "offer", project_name: "Greens", developer: "", headline_ar: "خصم 5%", summary_ar: "", details: "", valid_until: "", project_id: "" };
+  const body = "Greens offer: 5% discount on the 8-year plan, villas only. Call 01001234567. Incentive 2%";
+  const good = { decision: "publish", project: "a", quote: "5% discount on the 8-year plan, villas only", title_ar: "خصم 5% على فيلات Greens في Hyde Park New Cairo", summary_ar: "خصم 5% على خطة 8 سنين للفيلات بس.", valid_until: "", reason_ar: "خصم واضح" };
+  const check = (more: Json) => checkLook({ ...good, ...more }, row, body, list, "2026-12-28").decision;
+  assert.equal(check({}), "publish");
+  assert.equal(check({ project: "zzz" }), "ask"); assert.equal(check({ quote: "10% discount on everything" }), "ask"); assert.equal(check({ quote: "" }), "ask");
+  assert.equal(check({ summary_ar: "خصم 5% على خطة 10 سنين." }), "ask", "a number nobody wrote"); assert.equal(check({ valid_until: "soon" }), "ask");
+  for (const day of ["2027-02-30", "2029-01-01", "2026-12-01"]) assert.equal(check({ valid_until: day }), "ask", day);
+  assert.equal(check({ valid_until: "2027-01-31", summary_ar: "خصم 31% للفيلات." }), "ask", "the last day is not a discount"); assert.equal(check({ valid_until: "2027-01-31", summary_ar: "خصم 5% لحد 31 يناير." }), "publish");
+  assert.equal(check({ title_ar: "خصم خمسين في المية على كل الوحدات" }), "ask"); assert.equal(check({ title_ar: "خصم 8% على فيلات Greens" }), "ask", "8 years are not 8%");
+  assert.equal(checkLook(good, { ...row, project_id: "b" }, body, list, "2026-12-28").decision, "ask", "it never moves news to another project");
+  assert.equal(checkLook({ ...good, title_ar: "خصم 10% على فيلات Greens", summary_ar: "", quote: "10% DP over 8 years" }, { ...row, headline_ar: "" }, "Greens: 10% DP over 8 years, special offer for villas only", list, "2026-12-28").decision, "ask", "a down payment is not a discount");
+  assert.equal(check({ decision: "drop" }), "drop"); assert.equal(check({ decision: "new" }), "new"); assert.equal(check({ decision: "anything" }), "ask");
+}
+{
+  // The whole way: a headline the rules stop, read once, published on the next run; a phase linked free; a new project asked once.
+  const unclear = waiting({ headline_ar: "عرض خاص على وحدات مختارة", summary_ar: "خصم 5% على وحدات مختارة.", message_log_id: 900 });
+  const phase = waiting({ project_id: null as never, developer: "Arabia", project_name: "Greens", headline_ar: "خصم 7% على Greens", message_log_id: 901 }), fresh = waiting({ project_id: null as never, project_name: "Tycoon Tower", headline_ar: "خصم 9% على Tycoon Tower", message_log_id: 902 });
+  const tables: Json = {
+    projects: [{ id: "p1", name: "Kazumi", developer: "Arabia" }], wa_project_updates: [unclear, phase, fresh], wa_news_log: [], project_offers: [], wa_payment_reads: [900, 901, 902].map((n) => ({ message_log_id: n, state: "nothing", held: [] })), units: [{ project_id: "p1", phase: "Greens" }], wa_review_items: [],
+    wa_unit_inbox: [{ id: 1, source_group_id: "g@g.us", status: "approved", project_id: "p1" }],
+    wa_message_log: [[900, "Kazumi: 5% discount on all studios until 20 January, for new contracts"], [901, "Greens 7%"], [902, "Tycoon Tower new offer 9% discount for everybody"]].map(([n, body]) => ({ id: n, created_at: "2026-12-30T10:00:00Z", group_id: "g@g.us", group_name: "G", kind: "text", body })),
+  };
+  let asked = 0;
+  const look = async (message: Json) => { asked++; return message.id === 900 ? { decision: "publish", project: "p1", quote: "5% discount on all studios", title_ar: "خصم 5% على كل الاستوديوهات في Kazumi", summary_ar: "خصم 5% على الاستوديوهات للتعاقدات الجديدة.", valid_until: "2027-01-20", reason_ar: "واضح" } : { decision: "new", project: "", quote: "", title_ar: "", summary_ar: "", valid_until: "", reason_ar: "مشروع جديد" }; };
+  const db = world(tables) as any, deps = { desk: { db, mode: "on", home: "", now, send: async () => "" }, mode: "on", look };
+  assert.deepEqual(await sortNews(deps), { linked: 1, look_publish: 1, look_new: 1 });
+  const second = await planNews(db, now);
+  assert.deepEqual([...needsHim(second.plan, second.context).keys()], [fresh.id], "only the project we have no page for is his");
+  assert.deepEqual(await sortNews(deps), { published: 2 });
+  assert.equal(asked, 2, "each is read once");
+  assert.deepEqual(tables.project_offers.map((row: Json) => [row.project_id, row.valid_until]).sort(), [["p1", "2027-01-20"], ["p1", null]].sort());
+  assert.equal(tables.wa_news_log.find((row: Json) => row.line === "publish").before.headline_ar, "عرض خاص على وحدات مختارة", "what it was is kept");
+  // «رجّعها» brings back the words of the first reader, and the phase loses its link.
+  const entry = (id: number) => tables.wa_news_log.find((row: Json) => row.action === "published" && row.update_id === id).id;
+  await undoNews(db, entry(unclear.id), "Kazumi"); await undoNews(db, entry(phase.id), "Greens");
+  const back = (id: number) => tables.wa_project_updates.find((row: Json) => row.id === id);
+  assert.deepEqual([back(unclear.id).headline_ar, back(unclear.id).status, back(phase.id).project_id], ["عرض خاص على وحدات مختارة", "ignored", null]);
+  // No room, or Claude down: nothing is marked, he is not asked yet.
+  const t2: Json = { ...tables, wa_project_updates: [waiting({ headline_ar: "عرض خاص على وحدات مختارة", message_log_id: 900 })], wa_news_log: [], project_offers: [] };
+  const quiet = { ...deps, desk: { ...deps.desk, db: world(t2) as any } };
+  assert.deepEqual(await sortNews({ ...quiet, room: async () => false }), {});
+  assert.deepEqual(await sortNews({ ...quiet, look: async () => { throw new Error("claude_529:busy"); } }), {});
+  assert.equal(t2.wa_news_log.length, 0);
 }
 console.log("news: ok");

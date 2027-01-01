@@ -489,7 +489,12 @@ async function readAs(prompt: string, how: { system: string; schema: unknown; so
 const readWait = (prompt: string) => readAs(prompt, { system: WAIT_SYSTEM, schema: WAIT_SCHEMA, source: "wa_client_wait", effort: "low", timeoutMs: 45_000 });
 /** After the payment drawer, which reads the offers first (news.ts). */
 const tidyNews = async () => {
-  try { return await sortNews({ desk: await deskDeps(), mode: await freshSetting("wa_news_auto") }); } catch (error) { console.error("admin news", text((error as Error)?.message)); return { error: 1 }; }
+  try { const drawer = paymentDeps(Date.now());
+    return await sortNews({
+      desk: await deskDeps(), mode: await freshSetting("wa_news_auto"),
+      look: async (message, prompt, ask) => await drawer.ask(message, prompt, ask, true, "wa_news_look"),
+      room: async () => !(await automationPaused()) && mayReadNow(await waSpentToday(), await freshSetting("wa_reader_daily_cap"), true),
+    }); } catch (error) { console.error("admin news", text((error as Error)?.message)); return { error: 1 }; }
 };
 const learnDeps = async (): Promise<LearnDeps> => ({ desk: await deskDeps(), mode: await freshSetting("wa_learn"), read: (prompt) => readAs(prompt, { system: LEARN_SYSTEM, schema: LEARN_SCHEMA, source: "wa_learn", effort: "medium", timeoutMs: 100_000 }) });
 
@@ -863,7 +868,7 @@ function paymentDeps(started: number): PaymentDeps {
       return (data ?? []).length < capOf(cap) * 10;
     },
     left: () => PAYMENT_MS - (Date.now() - started),
-    ask: async (message, extra, ask, strong) => {
+    ask: async (message, extra, ask, strong, source) => {
       const kind = text(message.kind), url = text(message.media_temp_url).startsWith("http") ? text(message.media_temp_url) : text(message.media_url);
       const content: unknown[] = [];
       if (kind === "image" || kind === "pdf") {
@@ -874,7 +879,7 @@ function paymentDeps(started: number): PaymentDeps {
         else throw new Error("file_not_readable");
       }
       content.push({ type: "text", text: `${extra}\n\nWhatsApp group: ${text(message.group_name)}\nDate: ${text(message.created_at).slice(0, 10)}\nAttached file: ${text(message.file_name) || "none"}\nMessage text:\n${text(message.body).slice(0, 8000) || "(no text)"}` });
-      return await askClaude(content, false, strong ? CHECK_MODEL : STRONG_MODEL, strong ? "wa_payment_check" : "wa_payment_read", { ...ask, timeoutMs: 45_000 });
+      return await askClaude(content, false, strong ? CHECK_MODEL : STRONG_MODEL, source ?? (strong ? "wa_payment_check" : "wa_payment_read"), { ...ask, timeoutMs: 45_000 });
     },
   };
 }

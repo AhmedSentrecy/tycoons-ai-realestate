@@ -31,8 +31,8 @@ export type MorningInput = {
   prices: PriceChange[];
   /** Clients who left their number on the site and have not reached the CRM for over an hour. */
   leadsStuck: number;
-  /** The sorter (wa-direct/news.ts) is on: of the offers and launches only these still need him. */
-  needs?: Set<number>;
+  /** The sorter (wa-direct/news.ts) is on: only these still need him, each with what is not clear about it. */
+  needs?: Map<number, string>;
   /** What the payment drawer (wa-direct/payments.ts) and the sorter wrote by themselves since the last message. */
   filed?: { read: number; kind: string; project: string; name: string; line: string }[];
   /** The number of the first new question (desk.ts nextNumber); numbers still in use are jumped over. */
@@ -151,7 +151,8 @@ export function buildMorning(input: MorningInput): { message: string; items: Num
     if (site) {
       if (!["offer", "launch"].includes(row.update_type)) continue;
       if (input.needs && !input.needs.has(row.id)) continue;
-      const item = offerItem(row, site);
+      const item = offerItem(row, site), unsure = input.needs?.get(row.id);
+      if (item && unsure) item.label = `${item.label} (${cut(unsure, 120)})`;
       if (!item) continue; // only a cash discount: never on the site
       const key = `${row.project_id}|${row.update_type}`;
       if (seen.has(key)) continue;
@@ -159,6 +160,7 @@ export function buildMorning(input: MorningInput): { message: string; items: Num
       if (!input.asked.has(refOf(row))) publish.push({ row, item });
       continue;
     }
+    if (input.needs && !input.needs.has(row.id)) continue;
     if (hasName(row)) {
       // A project we have no page for: one question per name, whatever came about it.
       const key = `name|${nameKey(row.project_name)}`;

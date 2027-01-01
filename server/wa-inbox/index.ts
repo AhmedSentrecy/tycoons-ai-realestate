@@ -24,7 +24,7 @@ import { settleDuplicates } from "./duplicates.ts";
 import { buildMorning, type MorningInput, type Numbered } from "./morning.ts";
 import { cairoNow, isPast, sayTime } from "../wa-direct/when.ts";
 import { nextNumber } from "../wa-direct/desk.ts";
-import { planNews } from "../wa-direct/news.ts";
+import { needsHim, planNews } from "../wa-direct/news.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { canonicalDeveloper, cleanDeveloperName, developerKey, developersByProject, doubtsFor, findRaises, groupNameDeveloper, hotKind, HOT_UPDATE_TYPES, hasPlace, hasProjectName, isUnknownDeveloper, matchPhase, priceBand, priceDiff, projectKey, resolveDeveloper, type DeveloperRow, type Doubt, type PriceVerdict } from "./review.ts";
 import {
@@ -3505,16 +3505,16 @@ async function filedForMorning(now: Date): Promise<NonNullable<MorningInput["fil
 }
 
 /** What the sorter did by itself and he was not told yet (wa-direct/news.ts), and which news still needs him. */
-async function newsForMorning(now: Date): Promise<{ filed: NonNullable<MorningInput["filed"]>; needs?: Set<number> }> {
+async function newsForMorning(now: Date): Promise<{ filed: NonNullable<MorningInput["filed"]>; needs?: Map<number, string> }> {
   if ((await setting("wa_news_auto")) !== "on") return { filed: [] };
-  const [{ data, error }, { plan }] = await Promise.all([
+  const [{ data, error }, { plan, context }] = await Promise.all([
     db.from("wa_news_log").select("id,project_id,line,projects(name)").in("action", ["published", "fact"]).is("told_at", null).is("undone_at", null).order("id").limit(50),
     planNews(db, now),
   ]);
   fail(error);
   return {
     filed: ((data ?? []) as Json[]).map((row) => ({ read: Number(row.id), kind: "news", project: text(row.project_id), name: text((row.projects as Json | null)?.name), line: text(row.line) })),
-    needs: new Set(plan.filter(({ verdict }) => verdict.do === "ask").map(({ row }) => row.id)),
+    needs: needsHim(plan, context),
   };
 }
 
