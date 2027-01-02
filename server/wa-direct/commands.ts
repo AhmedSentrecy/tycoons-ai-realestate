@@ -128,18 +128,29 @@ async function callAdminTool(mcpKey: string, name: string, args: unknown) {
 
 /** What a run with Claude really did: every tool call with its own result. Her words are not proof. */
 export type Call = { name: string; input: Json; /** undefined = no result came back. */ ok?: boolean };
+/** "ok" for zero units approved is not a change. */
+function changedNothing(content: unknown): boolean {
+  const body = Array.isArray(content) ? text((content[0] as Json | undefined)?.text) : text(content);
+  try { const data = JSON.parse(body) as Json; return ["approved", "ignored", "changed", "rejected"].some((key) => data[key] === 0); } catch { return false; }
+}
 export function callsOf(content: Json[], calls: Map<string, Call> = new Map()): Map<string, Call> {
   for (const block of content) {
     if (block.type === "mcp_tool_use") calls.set(text(block.id) || `n${calls.size}`, { name: text(block.name), input: (block.input ?? {}) as Json });
-    if (block.type === "mcp_tool_result") { const call = calls.get(text(block.tool_use_id)); if (call) call.ok = block.is_error !== true; }
+    if (block.type === "mcp_tool_result") { const call = calls.get(text(block.tool_use_id)); if (call) call.ok = block.is_error !== true && !changedNothing(block.content); }
   }
   return calls;
 }
-const aim = (call: Call) => `${call.name}|${["id", "ids", "key", "project_id", "project", "slug", "name", "developer"].map((key) => JSON.stringify(call.input[key] ?? "")).join("|")}`;
+/** What a call is about. Nothing known about it = a later call is never taken for a second try of it. */
+const aim = (call: Call): string => {
+  const fact = (call.input.fact ?? {}) as Json, of = (from: Json, keys: string[]) => keys.filter((key) => from[key] != null && from[key] !== "").map((key) => `${key}=${JSON.stringify(from[key])}`);
+  const parts = [...of(call.input, ["id", "ids", "key", "project_id", "project", "slug", "phase", "name", "developer", "image_url", "video_url", "message_ids"]), ...of(fact, ["id", "project_id", "project_name", "kind", "category"])];
+  return parts.length ? `${call.name}|${parts.join("|")}` : "";
+};
 /** done = changes that came back as saved; open = changes that failed or never answered, and were not saved by a later try on the same thing. */
 export function proofOf(calls: Call[]): { done: Call[]; open: Call[] } {
-  const changes = calls.filter((call) => !READ_TOOLS.includes(call.name));
-  return { done: changes.filter((call) => call.ok === true), open: changes.filter((call, i) => call.ok !== true && !changes.slice(i + 1).some((later) => later.ok === true && aim(later) === aim(call))) };
+  // The rebuild only shows what is saved: it is no change of its own.
+  const changes = calls.filter((call) => !READ_TOOLS.includes(call.name) && call.name !== "rebuild_site");
+  return { done: changes.filter((call) => call.ok === true), open: changes.filter((call, i) => call.ok !== true && !changes.slice(i + 1).some((later) => later.ok === true && aim(call) !== "" && aim(later) === aim(call))) };
 }
 
 /** Plain words for a failed item (no codes). */
@@ -259,13 +270,18 @@ async function ofChat(db: CommandDeps["db"], rows: Json[], groupId: string): Pro
   return rows.filter((row) => here.has(Number(row.log_id)));
 }
 /** "claude نفذ ١ و٢": the yes of a message that starts with her name. Any other request after a plan is a new one. */
-const YES = /(?<!\p{L})(?:و?نف+ذي?ه?ا?|[اآأ]ه|[اأ]يو[اةه]|موافق[ةه]?|[اأ]عملي?(?:ها|ه|\s+كد[هةا])|ماشي|تمام|yes|ok|okay|go)(?!\p{L})/iu;
+const YES = /(?<!\p{L})(?:و?نفذ(?:ي|يه|يها|ه|ها|وا)?|[اآأ]ه|[اأ]يو[اةه]|موافق[ةه]?|[اأ]عملي?(?:ها|ه)?|كملي?|[اأ]عتمدي?(?:ها|ه)?|يل+ا|[اأ]وكي?ه?|ماشي|تمام|yes|ok|okay)(?!\p{L})/iu;
+const NO = /(?<!\p{L})(?:لا+|مش|بلاش|متعمليش|ماتعمليش|استني?|no|stop)(?!\p{L})/iu;
+export const saysYes = (body: string) => { const plain = body.replace(/^\s*claude\b/i, " ").replace(/[\u064B-\u0652\u0640]/g, ""); return YES.test(plain) && !NO.test(plain); };
+/** The last thing that counts in the chat: a try that did nothing ("ignored") does not hide the plan before it. */
+const lastOf = (rows: Json[]) => rows.find((row) => text(row.status) !== "ignored");
+const SOON = "(اتحفظ. الصفحات الثابتة على الموقع هتتحدث مع أول تحديث جاي.)";
 const planWaits = (row?: Json) => Boolean(row && text(row.status) === "awaiting" && Date.now() - Date.parse(text(row.created_at)) < CONFIRM_MINUTES * 60_000);
 
 /** The last few messages between them (a day at most), oldest first, and whether her last one was a plan that waits for his yes. */
 async function lastTurns(db: CommandDeps["db"], groupId: string) {
   const { data } = await db.from("wa_commands").select("id,log_id,created_at,command,reply,status").not("reply", "is", null).gte("created_at", new Date(Date.now() - DAY).toISOString()).order("id", { ascending: false }).limit(12);
-  const all = (data ?? []) as Json[], rows = all.slice(0, 8), [last] = await ofChat(db, all, groupId);
+  const all = (data ?? []) as Json[], rows = all.slice(0, 8), last = lastOf(groupId ? await ofChat(db, all, groupId) : all);
   return {
     past: rows.map((row) => ({ said: text(row.command).slice(0, 500), answer: text(row.reply).slice(0, 700) })).reverse(),
     lastSaid: Date.parse(text(rows[0]?.created_at)) || 0,
@@ -319,7 +335,7 @@ export async function talk(deps: CommandDeps, said: Said): Promise<"done" | "han
     const plain = looksLikeAnswer(said.body) ? await answersIn(db, said.body, items) : null;
     if (plain) return (await carryOut(deps, said, items, plain)) ? "done" : "handled";
     if (await oldNumbers(db, said.body)) { await say("الرقم ده خلص أو من رسالة قديمة، فمعملتش حاجة. تقصد أنهي واحدة؟"); return "handled"; }
-    if (isCommand(said.body)) return (await runCommand(deps, said, YES.test(said.body.replace(/^\s*claude\b/i, " ")))) ? "done" : "handled";
+    if (isCommand(said.body)) return (await runCommand(deps, said, saysYes(said.body))) ? "done" : "handled";
     if (said.body.length > TALK_MAX) return "content";
     const all = [...items, ...(await sentQuestions(db).catch(() => []))];
     const meant = await understand(deps, said, all, `log:${said.logId}`);
@@ -544,6 +560,8 @@ async function runCommand(deps: CommandDeps, input: Said, mayConfirm: boolean): 
   const { data: row } = await db.from("wa_commands").insert({ log_id: input.logId, sender: input.sender, command: input.body.slice(0, 4000) }).select("id").maybeSingle();
   const commandId = Number(row?.id || 0);
   const finish = async (values: Json) => { if (commandId) await db.from("wa_commands").update(values).eq("id", commandId); };
+  let giveBack: () => Promise<void> = async () => undefined, refused = false;
+  const calls = new Map<string, Call>();
   try {
     const s = await deps.settings();
     const mcpKey = text(s.wa_command_mcp_key);
@@ -557,8 +575,10 @@ async function runCommand(deps: CommandDeps, input: Said, mayConfirm: boolean): 
     const { data: history } = await db.from("wa_commands").select("id,log_id,created_at,command,reply,status,tools_used")
       .neq("id", commandId).not("reply", "is", null).order("id", { ascending: false }).limit(24);
     const past = (await ofChat(db, (history ?? []) as Json[], input.groupId)).slice(0, 6).reverse();
-    const last = past[past.length - 1];
+    const last = lastOf([...past].reverse()) as Json;
     const confirming = mayConfirm && planWaits(last);
+    // Nothing was done with his yes: the plan waits for him again.
+    giveBack = async () => { if (confirming) await db.from("wa_commands").update({ status: "awaiting" }).eq("id", last.id).eq("status", "done"); };
     // One yes, one run: the plan is taken before anything is done, so two yeses at once never do it twice.
     if (confirming) {
       const { data: taken } = await db.from("wa_commands").update({ status: "done" }).eq("id", last.id).eq("status", "awaiting").select("id");
@@ -587,7 +607,6 @@ async function runCommand(deps: CommandDeps, input: Said, mayConfirm: boolean): 
       configs: Object.fromEntries(openTools.map((name) => [name, { enabled: true }])) };
     const key = await deps.anthropicKey();
     const record = (await sentQuestions(db).catch(() => [])).map((item) => `- ${text(item.label)}`).join("\n") || "(nothing was sent to a developer's group in the last two days)";
-    const calls = new Map<string, Call>();
     let answer = "", stopped = "";
     let conversation = messages;
     // A long run can stop with "pause_turn": continue it a few times.
@@ -608,7 +627,7 @@ async function runCommand(deps: CommandDeps, input: Said, mayConfirm: boolean): 
       });
       const data = (await response.json().catch(() => ({}))) as Json;
       if (response.ok) await deps.logUsage?.(forced ? "wa_command_sonnet" : confirming ? "wa_command_change" : "wa_command_read", model, data.usage, `command:${commandId}`);
-      if (!response.ok) throw new Error(`claude_${response.status}:${text((data.error as Json | undefined)?.message).slice(0, 200)}`);
+      if (!response.ok) { refused = true; throw new Error(`claude_${response.status}:${text((data.error as Json | undefined)?.message).slice(0, 200)}`); }
       const content = (data.content as Json[]) ?? [];
       callsOf(content, calls);
       for (const block of content) if (block.type === "text") answer = text(block.text) || answer;
@@ -623,17 +642,23 @@ async function runCommand(deps: CommandDeps, input: Said, mayConfirm: boolean): 
     const { done, open } = proofOf([...calls.values()]), cut = !["end_turn", "stop_sequence", ""].includes(stopped) || !said;
     const note = open.length ? (done.length ? `⚠️ اتنفذ ${done.length} من ${done.length + open.length}، والباقي متأكدش إنه اتحفظ.` : "⚠️ التغيير متأكدش إنه اتحفظ، فاعتبره لسه متعملش.")
       : cut ? (done.length ? `⚠️ الرد وقف في النص. المؤكد إن ${done.length} اتحفظوا، والباقي متراجعش.` : "⚠️ الرد وقف في النص، ومفيش حاجة اتغيرت.")
+      : done.length && [...calls.values()].some((call) => call.name === "rebuild_site" && call.ok === false) ? SOON
       : confirming && !awaiting && !done.length ? "(مفيش حاجة اتغيرت على الموقع المرة دي.)" : "";
+    const fine = !note || note === SOON, idle = confirming && !awaiting && ![...calls.values()].some((call) => !READ_TOOLS.includes(call.name));
     const reply = [said || "ما عرفتش أوصل لرد. تقولهالي بشكل تاني؟", note].filter(Boolean).join("\n\n");
     await deps.sendToGroup(input.groupId, reply.slice(0, 60_000));
     const tools = [`model:${model}`, ...[...calls.values()].map((call) => call.ok === true ? call.name : `${call.name}:${call.ok === false ? "failed" : "no_result"}`), ...needs.map((name) => `plan:${name}`)];
-    await finish({ status: awaiting ? "awaiting" : note ? "error" : "done", reply, tools_used: tools, ...(note && !awaiting ? { error: open.length ? `not_saved:${[...new Set(open.map((call) => call.name))].join(",")}` : cut ? `stopped:${stopped || "no_text"}` : "no_change_made" } : {}) });
-    return !awaiting && !note;
+    await finish({ status: awaiting ? "awaiting" : idle ? "ignored" : fine ? "done" : "error", reply, tools_used: tools, ...(!fine && !awaiting ? { error: open.length ? `not_saved:${[...new Set(open.map((call) => call.name))].join(",")}` : cut ? `stopped:${stopped || "no_text"}` : "no_change_made" } : {}) });
+    if (idle) await giveBack();
+    return !awaiting && fine;
   } catch (error) {
     const message = text((error as Error)?.message || error).slice(0, 300);
     console.error("wa command", input.logId, message);
-    await deps.sendToGroup(input.groupId, "حصلت مشكلة وأنا بنفّذ الأمر. راجع الأدمن الأول قبل ما تبعته تاني، عشان لو كان جزء منه اتنفذ.").catch(() => undefined);
-    await finish({ status: "error", error: message });
+    // Claude did not take it, and no tool had run: nothing happened, and his plan still waits. After a timeout that is not known.
+    const clean = refused && !calls.size;
+    if (clean) await giveBack().catch(() => undefined);
+    await deps.sendToGroup(input.groupId, clean ? "Claude مردش دلوقتي، فمعملتش حاجة. ابعتها تاني كمان شوية." : "حصلت مشكلة وأنا بنفّذ الأمر. راجع الأدمن الأول قبل ما تبعته تاني، عشان لو كان جزء منه اتنفذ.").catch(() => undefined);
+    await finish({ status: clean ? "ignored" : "error", error: message, ...(clean ? { reply: "Claude مردش." } : {}) });
     return false;
   }
 }

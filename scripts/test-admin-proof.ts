@@ -1,7 +1,7 @@
 // The review of 2 January 2027: ✅ only when the tools say it is saved, one yes = one plan of one chat, and the newest cash discount wins.
 // Run: node --import tsx scripts/test-admin-proof.ts
 import assert from "node:assert/strict";
-import { proofOf, talk, type Call, type CommandDeps } from "../server/wa-direct/commands.ts";
+import { callsOf, proofOf, saysYes, talk, type Call, type CommandDeps } from "../server/wa-direct/commands.ts";
 import { cashChange, fileCash, type PaymentDeps } from "../server/wa-direct/payments.ts";
 
 type Json = Record<string, unknown>;
@@ -41,7 +41,8 @@ function scene(planChat = PRIVATE, tools: string[] = ["plan:offer_save"]) {
     return talk(deps, { logId, groupId, sender: "Ahmed", body, mediaUrl: "", fileName: "" });
   };
   const opened = (i = 0) => Object.keys((((runs[i].tools as Json[])[0]).configs) as Json);
-  return { rows, out, runs, say, opened };
+  const fail = () => { globalThis.fetch = (async () => new Response(JSON.stringify({ error: { message: "busy" } }), { status: 529 })) as unknown as typeof fetch; return talk(deps, { logId: 2, groupId: PRIVATE, sender: "Ahmed", body: "claude نفذ", mediaUrl: "", fileName: "" }); };
+  return { rows, out, runs, say, opened, fail };
 }
 const called = (id: string, name: string, input: Json = {}) => ({ type: "mcp_tool_use", id, name, input }), result = (id: string, bad = false) => ({ type: "mcp_tool_result", tool_use_id: id, is_error: bad, content: [] }), words = (value: string) => ({ type: "text", text: value });
 
@@ -64,7 +65,7 @@ const called = (id: string, name: string, input: Json = {}) => ({ type: "mcp_too
   const half = scene(); assert.equal(await half.say([called("a", "offer_save", { id: 1 }), result("a"), called("b", "offer_save", { id: 2 }), result("b", true), words("خلصت")]), "handled");
   assert.ok(half.out.at(-1)!.includes("اتنفذ 1 من 2"));
   const silent = scene(); assert.equal(await silent.say([called("a", "offer_save"), words("خلصت")]), "handled"); assert.deepEqual(silent.rows.wa_commands[1].tools_used.slice(1), ["offer_save:no_result"]);
-  const cut = scene(); assert.equal(await cut.say([], 2, PRIVATE, "max_tokens"), "handled"); assert.equal(cut.rows.wa_commands[1].status, "error");
+  const cut = scene(); assert.equal(await cut.say([], 2, PRIVATE, "max_tokens"), "handled"); assert.equal(cut.rows.wa_commands[1].status, "ignored"); assert.ok(cut.out.at(-1)!.includes("مفيش حاجة اتغيرت"));
   const none = scene(); assert.equal(await none.say([words("مقدرش أبعت الرسالة.")]), "handled"); assert.ok(none.out.at(-1)!.includes("مفيش حاجة اتغيرت"));
 }
 { // A second try that worked is a success; on another thing it is not.
@@ -97,6 +98,23 @@ const called = (id: string, name: string, input: Json = {}) => ({ type: "mcp_too
   assert.equal(await say([words("عندنا 3 عروض.")], 2, PRIVATE, "end_turn", "claude إيه العروض اللي عندنا؟"), "done");
   assert.ok(!opened().includes("offer_save") && !out.at(-1)!.includes("مفيش حاجة"));
   for (const yes of ["claude نفذ ١ و ٢ و ٤", "claude اه", "Claude ايوة اعمل كدة", "claude موافق"]) { const one = scene(); await one.say([called("a", "offer_save"), result("a"), words("اتعدل.")], 2, PRIVATE, "end_turn", yes); assert.ok(one.opened().includes("offer_save"), yes); }
+}
+{ // Found by the review of this very fix: the real shapes of the tools.
+  const offer = (name: string, ok: boolean): Call => ({ name: "offer_save", input: { fact: { project_name: name, kind: "offer" } }, ok }), photo = (url: string, ok: boolean): Call => ({ name: "project_image_upload", input: { project: "Kazumi", image_url: url }, ok });
+  assert.equal(proofOf([offer("Kazumi", false), offer("Sarai", true)]).open.length, 1); assert.equal(proofOf([offer("Kazumi", false), offer("Kazumi", true)]).open.length, 0);
+  assert.equal(proofOf([photo("1", false), photo("2", true)]).open.length, 1); assert.equal(proofOf([{ name: "offer_save", input: {}, ok: false }, { name: "offer_save", input: {}, ok: true }]).open.length, 1);
+  const zero = [...callsOf([called("a", "whatsapp_units_approve", { ids: [1, 2] }), { type: "mcp_tool_result", tool_use_id: "a", is_error: false, content: [words('{"ok":true,"approved":0,"skipped":[1,2]}')] }]).values()];
+  assert.equal(proofOf(zero).open.length, 1, "ok for nothing is nothing");
+  // The rebuild: too soon is no failure, and alone it is no change.
+  const soon = scene(); assert.equal(await soon.say([called("a", "offer_save"), result("a"), called("b", "rebuild_site"), result("b", true), words("اتعدل.")]), "done"); assert.ok(soon.out.at(-1)!.includes("اتحفظ"));
+  const only = scene(); assert.equal(await only.say([called("b", "rebuild_site"), result("b"), words("اتعدل.")]), "handled");
+  for (const yes of ["نفّذ", "اعملي", "اعمل", "اوكي", "أوكي", "يلا", "كملي", "اعتمدي", "نفذ ١ و ٢"]) assert.ok(saysYes(`claude ${yes}`), yes);
+  for (const no of ["مش موافق", "شوفي عروض Go Heliopolis", "لا بلاش", "استني متنفذيش", "إيه الأخبار"]) assert.ok(!saysYes(`claude ${no}`), no);
+  // Nothing came of his yes: the plan still waits. After a tool ran it does not.
+  const idle = scene(); await idle.say([words("ناقصني المنطقة.")]); assert.equal(idle.rows.wa_commands[0].status, "awaiting");
+  const down = scene(); await down.fail(); assert.equal(down.rows.wa_commands[0].status, "awaiting"); assert.ok(down.out.at(-1)!.includes("معملتش حاجة"));
+  for (const one of [idle, down]) { assert.equal(await one.say([called("a", "offer_save"), result("a"), words("اتعدل.")], 3), "done", "his next yes finds the plan"); assert.ok(one.opened(one.runs.length - 1).includes("offer_save")); }
+  const failed = scene(); await failed.say([called("a", "offer_save"), result("a", true), words("لأ")]); assert.equal(failed.rows.wa_commands[0].status, "done");
 }
 // ---------- the newest cash discount ----------
 const cash = (pct: number, until = "") => ({ project: "p", until, items: [{ pct, upto: false, scope: "", condition: "" }] });
