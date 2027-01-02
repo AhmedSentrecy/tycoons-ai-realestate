@@ -43,11 +43,11 @@ function scene(planChat = PRIVATE, tools: string[] = ["plan:offer_save"]) {
   const opened = (i = 0) => Object.keys((((runs[i].tools as Json[])[0]).configs) as Json);
   return { rows, out, runs, say, opened };
 }
-const use = (id: string, name: string, input: Json = {}) => ({ type: "mcp_tool_use", id, name, input }), result = (id: string, bad = false) => ({ type: "mcp_tool_result", tool_use_id: id, is_error: bad, content: [] }), words = (value: string) => ({ type: "text", text: value });
+const called = (id: string, name: string, input: Json = {}) => ({ type: "mcp_tool_use", id, name, input }), result = (id: string, bad = false) => ({ type: "mcp_tool_result", tool_use_id: id, is_error: bad, content: [] }), words = (value: string) => ({ type: "text", text: value });
 
 { // Saved: ✅, and only the tools of the plan were open.
   const { rows, say, opened, out } = scene();
-  assert.equal(await say([use("a", "offer_save"), result("a"), words("اتعدل.")]), "done");
+  assert.equal(await say([called("a", "offer_save"), result("a"), words("اتعدل.")]), "done");
   assert.equal(rows.wa_commands[1].status, "done"); assert.equal(rows.wa_commands[0].status, "done");
   assert.ok(opened().includes("offer_save") && opened().includes("rebuild_site") && opened().includes("offers_list"));
   assert.ok(!opened().includes("project_create") && !opened().includes("whatsapp_units_approve"), "nothing beyond the plan");
@@ -56,14 +56,14 @@ const use = (id: string, name: string, input: Json = {}) => ({ type: "mcp_tool_u
 { // The tool failed, whatever she says.
   for (const text of ["تعذر التنفيذ.", "اتعدل خلاص!"]) {
     const { rows, say, out } = scene();
-    assert.equal(await say([use("a", "offer_save"), result("a", true), words(text)]), "handled", "no ✅");
+    assert.equal(await say([called("a", "offer_save"), result("a", true), words(text)]), "handled", "no ✅");
     assert.equal(rows.wa_commands[1].status, "error"); assert.equal(rows.wa_commands[1].error, "not_saved:offer_save"); assert.ok(out.at(-1)!.includes("لسه متعملش"));
   }
 }
 { // Half of it, no answer from a tool, a stop in the middle, and nothing done at all (28 December: "مقدرش أبعت" got ✅).
-  const half = scene(); assert.equal(await half.say([use("a", "offer_save", { id: 1 }), result("a"), use("b", "offer_save", { id: 2 }), result("b", true), words("خلصت")]), "handled");
+  const half = scene(); assert.equal(await half.say([called("a", "offer_save", { id: 1 }), result("a"), called("b", "offer_save", { id: 2 }), result("b", true), words("خلصت")]), "handled");
   assert.ok(half.out.at(-1)!.includes("اتنفذ 1 من 2"));
-  const silent = scene(); assert.equal(await silent.say([use("a", "offer_save"), words("خلصت")]), "handled"); assert.deepEqual(silent.rows.wa_commands[1].tools_used.slice(1), ["offer_save:no_result"]);
+  const silent = scene(); assert.equal(await silent.say([called("a", "offer_save"), words("خلصت")]), "handled"); assert.deepEqual(silent.rows.wa_commands[1].tools_used.slice(1), ["offer_save:no_result"]);
   const cut = scene(); assert.equal(await cut.say([], 2, PRIVATE, "max_tokens"), "handled"); assert.equal(cut.rows.wa_commands[1].status, "error");
   const none = scene(); assert.equal(await none.say([words("مقدرش أبعت الرسالة.")]), "handled"); assert.ok(none.out.at(-1)!.includes("مفيش حاجة اتغيرت"));
 }
@@ -76,11 +76,11 @@ const use = (id: string, name: string, input: Json = {}) => ({ type: "mcp_tool_u
   const { rows, say, opened } = scene(GROUP);
   await say([words("تقصد إيه؟")]);
   assert.ok(!opened().includes("offer_save")); assert.equal(rows.wa_commands[0].status, "awaiting", "it still waits in its own chat");
-  assert.equal(await say([use("a", "offer_save"), result("a"), words("اتعدل.")], 4, GROUP), "done");
+  assert.equal(await say([called("a", "offer_save"), result("a"), words("اتعدل.")], 4, GROUP), "done");
 }
 { // Two yeses at once: one run.
   const { runs, say, out } = scene();
-  const both = await Promise.all([say([use("a", "offer_save"), result("a"), words("اتعدل.")], 2), say([use("a", "offer_save"), result("a"), words("اتعدل.")], 3)]);
+  const both = await Promise.all([say([called("a", "offer_save"), result("a"), words("اتعدل.")], 2), say([called("a", "offer_save"), result("a"), words("اتعدل.")], 3)]);
   assert.deepEqual(both.sort(), ["done", "handled"]);
   assert.equal(runs.filter((run) => JSON.stringify(run.tools).includes("offer_save")).length, 1, "carried out once"); void out;
 }
@@ -96,7 +96,7 @@ const use = (id: string, name: string, input: Json = {}) => ({ type: "mcp_tool_u
   const { say, opened, out } = scene();
   assert.equal(await say([words("عندنا 3 عروض.")], 2, PRIVATE, "end_turn", "claude إيه العروض اللي عندنا؟"), "done");
   assert.ok(!opened().includes("offer_save") && !out.at(-1)!.includes("مفيش حاجة"));
-  for (const yes of ["claude نفذ ١ و ٢ و ٤", "claude اه", "Claude ايوة اعمل كدة", "claude موافق"]) { const one = scene(); await one.say([use("a", "offer_save"), result("a"), words("اتعدل.")], 2, PRIVATE, "end_turn", yes); assert.ok(one.opened().includes("offer_save"), yes); }
+  for (const yes of ["claude نفذ ١ و ٢ و ٤", "claude اه", "Claude ايوة اعمل كدة", "claude موافق"]) { const one = scene(); await one.say([called("a", "offer_save"), result("a"), words("اتعدل.")], 2, PRIVATE, "end_turn", yes); assert.ok(one.opened().includes("offer_save"), yes); }
 }
 // ---------- the newest cash discount ----------
 const cash = (pct: number, until = "") => ({ project: "p", until, items: [{ pct, upto: false, scope: "", condition: "" }] });
