@@ -104,6 +104,8 @@ export function checkUnderstood(raw: Json, open: Open[], status = false): Unders
   if (status && kind === "status") {
     const topic = TOPICS.find((one) => one === text(raw.topic));
     if (!topic) throw new Error("talk_bad_answer");
+    // Unsure, or mixed with a decision: nothing is guessed, he is asked.
+    if (raw.sure !== true || (Array.isArray(raw.actions) && raw.actions.length)) return { kind: "chat", reply: reply || "تقصد الوضع عموماً، ولا سؤال من اللي فوق؟", answers: [], confirmsPlan: false };
     return { kind, topic, reply: "", answers: [], confirmsPlan: false };
   }
   if (!["actions", "chat", "request", "site_content", "message"].includes(kind)) throw new Error("talk_bad_answer");

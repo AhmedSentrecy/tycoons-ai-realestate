@@ -342,8 +342,8 @@ export async function talk(deps: CommandDeps, said: Said): Promise<"done" | "han
   };
   try {
     if (!said.body) return "content";
-    // The whole message is the question: it can be no answer and no command.
-    const topic = deps.status && !said.fileName ? asksStatus(said.body) : "";
+    // The whole message is the question, and a reply on nothing: it can be no answer and no command.
+    const topic = deps.status && !said.fileName && !said.quoted ? asksStatus(said.body) : "";
     if (topic) return await status(topic);
     const items = await openQuestions(db);
     // The plain ones ("نفذ 11", "لا 12") need no reading.

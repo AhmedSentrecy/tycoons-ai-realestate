@@ -12,7 +12,7 @@ export type Topic = (typeof TOPICS)[number];
 
 const plain = (body: string) => body.replace(/^\s*claude\b[\s,،:]*/i, "").replace(/[\u064b-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/[؟?!.،,]+/g, " ").replace(/\s+/g, " ").trim();
 const WHOLE: [Topic, RegExp][] = [
-  ["all", /^(?:ايه|اي|ما هو)?\s?(?:الوضع|الاخبار|اخبار الشغل|اخبار الدنيا)(?: ايه)?(?: النهارده| دلوقتي)?$/],
+  ["all", /^(?:(?:ايه|اي) (?:الوضع|الاخبار|اخبار الشغل|اخبار الدنيا)|(?:الوضع|الاخبار) ايه)(?: النهارده| دلوقتي)?$/],
   ["waiting", /^(?:هو )?(?:في )?(?:مين|حد)(?: (?:العملاء )?(?:اللي )?)?\s?مستني(?:ين|ه)?(?: (?:رد|ردنا|ردي|الرد))?(?: دلوقتي)?$/],
   ["sara", /^(?:هي |هو )?سار[اه] (?:شغاله|واقفه|شغاله ولا لا|شغاله ولا واقفه|عامله ايه|اخبارها ايه)(?: دلوقتي)?$/],
   ["mine", /^(?:ايه|في ايه|ايه اللي|في حاجه)\s?(?:اللي )?(?:مستنيني|مستنياني|مطلوب مني|مستني مني|واقف عليا)(?: دلوقتي)?$/],
@@ -38,16 +38,20 @@ export function whenSaid(at: unknown, now: Date): string {
   const hour = then.getUTCHours(), clock = `${hour % 12 || 12}:${String(then.getUTCMinutes()).padStart(2, "0")} ${hour < 12 ? "صباحاً" : "مساءً"}`;
   return days === 0 ? `النهارده ${clock}` : days === 1 ? `امبارح ${clock}` : `يوم ${then.getUTCDate()} ${MONTHS[then.getUTCMonth()]}`;
 }
+const latin = (value: string) => value.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+/** A phone number however it is spaced. A price (5,000,000) is none. */
+const PHONE = /(?:(?:\+|\b00)\d(?:[\s().-]*\d){7,}|(?<!\d)0?1[0125](?:[\s().-]*\d){8}(?!\d)|(?<!\d)(?:20|966|971|965|974|973|968|962)(?:[\s().-]*\d){8,10}(?!\d))/g;
 /** A client's own words in our line: one line, short, and never a phone number. */
 const safe = (value: unknown, max: number) => {
-  const all = text(value).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").replace(/(?:\+|00)?[\d٠-٩](?:[\s().-]*[\d٠-٩]){6,}/g, "").replace(/[*_~`]/g, "").replace(/\s+/g, " ").trim();
+  const all = latin(text(value)).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").replace(PHONE, "").replace(/[*_~`]/g, "").replace(/\s+/g, " ").trim();
   return all.length <= max ? all : `${all.slice(0, max).replace(/\s+\S*$/, "")}…`;
 };
-const who = (row: Json) => `${safe(row.name, 30) || "عميل من غير اسم"}${Number(row.number) > 0 ? ` (L-${String(row.number).padStart(5, "0")})` : ""}`;
+const who = (row: Json) => `${safe(row.name, 30).replace(/\d{7,}/g, "").trim() || "عميل من غير اسم"}${Number(row.number) > 0 ? ` (L-${String(row.number).padStart(5, "0")})` : ""}`;
 const count = (n: number, one: string, two: string, few: string, many: string) => (n === 1 ? one : n === 2 ? two : n <= 10 ? `${n} ${few}` : `${n} ${many}`);
 /** Somebody who offers us his own service. Said apart and never hidden: it is only how the words look. */
 const SELLS = /نتعاون|التعاون مع(?:كم| حضر)|بعرض (?:لحضرتك|عليك|عليكم)|(?:نحن|احنا|إحنا) شركة|خدماتنا|منتجاتنا|فروعنا|معاك(?:م)? من (?:منصة|شركة)|we offer|our services/i;
-const THANKS = /^(?:شكرا|شكراً|متشكر|تسلم|تمام|اوك|أوك|ok|okay|thanks|thank you|👍|🙏|❤️)(?: (?:جدا|جداً|ليك|لحضرتك|يا فندم|شكرا|شكراً))?[\s.!]*$/iu;
+/** Only a real thank you ends a chat. "تمام" or "ok" may be the yes to something we offered. */
+const THANKS = /^(?:(?:الف |ألف )?شكرا|شكراً|متشكر(?:ين)?|تسلم|thanks|thank you|🙏)(?: (?:جدا|جداً|جزيلا|جزيلاً|ليك|لحضرتك|يا فندم|شكرا|شكراً|so much|very much))?[\s.!🙏]*$/iu;
 
 export type Look = {
   /** null = the CRM did not answer. */ crm: Json | null;
@@ -55,20 +59,20 @@ export type Look = {
   now: Date;
 };
 
-function saraLines(sara: Json | null, now: Date, asked: boolean): { text: string; bad: boolean }[] {
-  if (!sara || !Date.parse(text(sara.seen_at))) return [{ bad: true, text: "سارة: مش عارفة حالتها، لابتوبها مبعتش حاجة للـ CRM." }];
-  if (now.getTime() - Date.parse(text(sara.seen_at)) > 5 * MINUTE) return [{ bad: true, text: `سارة: مش عارفة حالتها. لابتوبها مقفول أو من غير نت، وآخر مرة رد ${whenSaid(sara.seen_at, now)}.` }];
-  const out: { text: string; bad: boolean }[] = [];
+function saraLines(sara: Json | null, now: Date, asked: boolean): { text: string }[] {
+  if (!sara || !Date.parse(text(sara.seen_at))) return [{ text: "سارة: مش عارفة حالتها، لابتوبها مبعتش حاجة للـ CRM." }];
+  if (now.getTime() - Date.parse(text(sara.seen_at)) > 5 * MINUTE) return [{ text: `سارة: مش عارفة حالتها. لابتوبها مقفول أو من غير نت، وآخر مرة رد ${whenSaid(sara.seen_at, now)}.` }];
+  const out: { text: string }[] = [];
   const since = (at: unknown) => (Date.parse(text(at)) ? ` من ${whenSaid(at, now)}` : "");
-  if (sara.phone === false) out.push({ bad: true, text: `مكالمات سارة واقفة: الموبايل مش متوصل باللابتوب${since(sara.phone_since)}.` });
-  else if (sara.phone !== true) out.push({ bad: true, text: "موبايل سارة: مش عارفة متوصل ولا لأ." });
-  if (sara.inbound === false) out.push({ bad: !text(sara.stopped_at), text: text(sara.stopped_at) ? `سارة مش بترد على الوارد: اتوقفت من الـ CRM ${whenSaid(sara.stopped_at, now)}.` : `سارة مش بترد على الوارد${since(sara.inbound_since)}، ومحدش وقفها من الـ CRM.` });
-  else if (sara.inbound !== true) out.push({ bad: true, text: "استقبال المكالمات: مش عارفة شغال ولا لأ." });
+  if (sara.phone === false) out.push({ text: `مكالمات سارة واقفة: الموبايل مش متوصل باللابتوب${since(sara.phone_since)}.` });
+  else if (sara.phone !== true) out.push({ text: "موبايل سارة: مش عارفة متوصل ولا لأ." });
+  if (sara.inbound === false) out.push({ text: text(sara.stopped_at) ? `سارة مش بترد على الوارد: اتوقفت من الـ CRM ${whenSaid(sara.stopped_at, now)}.` : `سارة مش بترد على الوارد${since(sara.inbound_since)}، ومحدش وقفها من الـ CRM.` });
+  else if (sara.inbound !== true) out.push({ text: "استقبال المكالمات: مش عارفة شغال ولا لأ." });
   if (!asked) return out;
-  if (!out.length) out.push({ bad: false, text: "سارة شغالة: الموبايل متوصل وبترد على الوارد." });
-  out.push({ bad: false, text: sara.campaign === true ? (sara.paused ? "فيه حملة موقوفة مؤقتاً." : "فيه حملة شغالة دلوقتي.") : sara.campaign === false ? "مفيش حملة شغالة." : "الحملة: مش عارفة شغالة ولا لأ." });
-  if (Number.isFinite(Number(sara.calls ?? NaN))) out.push({ bad: false, text: `مكالمات النهارده: ${Number(sara.calls)}${Number.isFinite(Number(sara.answered ?? NaN)) ? `، اترد على ${Number(sara.answered)}` : ""}.` });
-  out.push({ bad: false, text: `آخر خبر من اللابتوب ${whenSaid(sara.seen_at, now)}.` });
+  if (!out.length) out.push({ text: "سارة شغالة: الموبايل متوصل وبترد على الوارد." });
+  out.push({ text: sara.campaign === true ? (sara.paused ? "فيه حملة موقوفة مؤقتاً." : "فيه حملة شغالة دلوقتي.") : sara.campaign === false ? "مفيش حملة شغالة." : "الحملة: مش عارفة شغالة ولا لأ." });
+  if (Number.isFinite(Number(sara.calls ?? NaN))) out.push({ text: `مكالمات النهارده: ${Number(sara.calls)}${Number.isFinite(Number(sara.answered ?? NaN)) ? `، اترد على ${Number(sara.answered)}` : ""}.` });
+  out.push({ text: `آخر خبر من اللابتوب ${whenSaid(sara.seen_at, now)}.` });
   return out;
 }
 
@@ -76,35 +80,48 @@ function saraLines(sara: Json | null, now: Date, asked: boolean): { text: string
 function waitLines(crm: Json, now: Date) {
   const rows = ((crm.waits ?? []) as Json[]).filter((row) => !THANKS.test(text(row.last)));
   const sellers = rows.filter((row) => SELLS.test(text(row.said)) && text(row.lead_type) !== "Customer");
-  const promises = ((crm.tasks ?? []) as Json[]).filter((row) => row.promise === true).sort((a, b) => text(b.created_at).localeCompare(text(a.created_at)));
+  const promises = ((crm.promises ?? []) as Json[]).slice().sort((a, b) => text(b.created_at).localeCompare(text(a.created_at)));
   const promised = new Set(promises.map((row) => text(row.chat)));
   const silent = rows.filter((row) => !sellers.includes(row) && !promised.has(text(row.chat))), quiet = new Map(rows.map((row) => [text(row.chat), row]));
   const asked = (item: unknown) => safe(/\(سأل: ([^)]*)\)?\s*$/.exec(text(item))?.[1] || text(item).replace(/^وعد للعميل:\s*/, ""), 60);
   const lines = [
-    ...promises.map((row) => `${who(row)}: اتوعد بحاجة ولسه${asked(row.item) ? ` («${asked(row.item)}»)` : ""}، من ${whenSaid(row.created_at, now)}${quiet.has(text(row.chat)) ? "، وكتب بعدها ومحدش رد" : ""}.`),
-    ...silent.map((row) => `${who(row)}: محدش رد عليه على الواتساب من ${whenSaid(row.at, now)}.`),
+    ...promises.map((row) => ({ who: who(row), line: `${who(row)}: اتوعد بحاجة ولسه${asked(row.item) ? ` («${asked(row.item)}»)` : ""}، من ${whenSaid(row.created_at, now)}${quiet.has(text(row.chat)) ? "، وكتب بعدها ومحدش رد" : ""}.` })),
+    ...silent.map((row) => ({ who: who(row), line: `${who(row)}: محدش رد عليه على الواتساب من ${whenSaid(row.at, now)}.` })),
   ];
-  return { lines, clients: promises.length + silent.length, sellers };
+  return { lines, sellers };
 }
-const more = (lines: string[], room: number) => (lines.length <= room ? lines : [...lines.slice(0, room - 1), `و${count(lines.length - room + 1, "واحد كمان", "اتنين كمان", "كمان", "كمان")}.`]);
-const sellersLine = (sellers: Json[]) => (sellers.length ? [`وفيه ${count(sellers.length, "واحد شكله بيعرض شغل مش عميل", "اتنين شكلهم بيعرضوا شغل مش عملاء", "شكلهم بيعرضوا شغل مش عملاء", "شكلهم بيعرضوا شغل مش عملاء")}: ${sellers.slice(0, 3).map(who).join("، ")}${sellers.length > 3 ? " وغيرهم" : ""}.`] : []);
+/** As many lines as there is room for. Who has no line of his own is still named, or counted. */
+function fit(lines: { who: string; line: string }[], room: number): string[] {
+  if (lines.length <= room) return lines.map((one) => one.line);
+  const rest = lines.slice(room - 1), extra = rest.length - 4;
+  return [...lines.slice(0, room - 1).map((one) => one.line), `ومستنيين كمان: ${rest.slice(0, 4).map((one) => one.who).join("، ")}${extra > 0 ? `، و${extra} غيرهم` : ""}.`];
+}
+const sellersLine = (sellers: Json[]) => {
+  if (!sellers.length) return [];
+  const names = `${sellers.slice(0, 3).map(who).join("، ")}${sellers.length > 3 ? ` و${sellers.length - 3} غيرهم` : ""}`;
+  return [sellers.length === 1 ? `وفيه واحد كتب وشكله بيعرض شغل مش عميل: ${names}.` : `وفيه ${sellers.length === 2 ? "اتنين كتبوا" : `${sellers.length} كتبوا`} وشكلهم بيعرضوا شغل مش عملاء: ${names}.`];
+};
 
-function mineLines(look: Look): string[] {
-  const out: string[] = [];
-  if (!look.items) out.push("أسئلتي ليك: مش عارفة دلوقتي، القراية فشلت.");
+/** What waits for him, in parts: each is a line when he asks about it, and all are one line in the whole picture. */
+function mineParts(look: Look): { part: string; line: string }[] {
+  const out: { part: string; line: string }[] = [];
+  if (!look.items) out.push({ part: "أسئلتي ليك مش عارفاها دلوقتي", line: "أسئلتي ليك: مش عارفة دلوقتي، القراية فشلت." });
   else {
     const of = (...kinds: string[]) => look.items!.filter((row) => kinds.includes(text(row.kind))).length;
     const drafts = of("ask"), lessons = of("lesson"), other = look.items.filter((row) => !["ask", "lesson", "filed", "filled", "sent"].includes(text(row.kind))).length;
-    if (drafts) out.push(`مستني منك «ابعت» على ${count(drafts, "رسالة واحدة لمطور", "رسالتين لمطورين", "رسايل لمطورين", "رسالة لمطورين")}.`);
-    if (other) out.push(`مستني ردك على ${count(other, "سؤال واحد مني", "سؤالين مني", "أسئلة مني", "سؤال مني")}.`);
-    if (lessons) out.push(`مستني رأيك في ${count(lessons, "درس واحد لسارة", "درسين لسارة", "دروس لسارة", "درس لسارة")}.`);
+    const add = (part: string, verb: string) => out.push({ part, line: `${verb} ${part}.` });
+    if (drafts) add(`«ابعت» على ${count(drafts, "رسالة واحدة لمطور", "رسالتين لمطورين", "رسايل لمطورين", "رسالة لمطورين")}`, "مستني منك");
+    if (other) add(`ردك على ${count(other, "سؤال واحد مني", "سؤالين مني", "أسئلة مني", "سؤال مني")}`, "مستني");
+    if (lessons) add(`رأيك في ${count(lessons, "درس واحد لسارة", "درسين لسارة", "دروس لسارة", "درس لسارة")}`, "مستني");
   }
-  if (!look.crm) return [...out, "المهام: مش عارفة دلوقتي، الـ CRM مردش."];
+  if (!look.crm) return [...out, { part: "المهام مش عارفاها، الـ CRM مردش", line: "المهام: مش عارفة دلوقتي، الـ CRM مردش." }];
   // A promise is told with its client, not twice.
-  const late = ((look.crm.tasks ?? []) as Json[]).filter((row) => row.promise !== true && Date.parse(text(row.due_at)) < look.now.getTime());
-  const say = (rows: Json[], whose: string) => rows.length && out.push(`${count(rows.length, "مهمة واحدة متأخرة", "مهمتين متأخرين", "مهام متأخرة", "مهمة متأخرة")} ${whose}، ${rows.length > 1 ? "أقدمهم" : "ميعادها"} ${whenSaid(rows[0].due_at, look.now)}: ${who(rows[0])}.`);
-  say(late.filter((row) => row.mine === true), "عليك");
-  say(late.filter((row) => row.mine !== true), "على الفريق");
+  for (const [key, whose] of [["late_mine", "عليك"], ["late_team", "على الفريق"]]) {
+    const late = look.crm[key] as Json | null, n = Number(late?.count) || 0;
+    if (!late || !n) continue;
+    const part = `${count(n, "مهمة واحدة متأخرة", "مهمتين متأخرين", "مهام متأخرة", "مهمة متأخرة")} ${whose}`;
+    out.push({ part, line: `${part}، ${n > 1 ? "أقدمهم" : "ميعادها"} ${whenSaid(late.due_at, look.now)}: ${who(late)}.` });
+  }
   return out;
 }
 
@@ -112,18 +129,17 @@ function mineLines(look: Look): string[] {
 export function sayStatus(topic: Topic, look: Look): string {
   if (topic === "money") return "الفلوس مش بتتكتب هنا. افتح Sara Accounts من الـ CRM.";
   if (topic === "act") return "لسه مقدرش أعمل ده من هنا، أنا بقول الوضع بس. المكالمات من تاب Sara في الـ CRM، والعميل من صفحته.";
-  const { crm, now } = look;
-  if (topic === "mine") return more(mineLines(look), LINES).join("\n") || "مفيش حاجة مستنياك دلوقتي.";
-  if (topic === "sara") return crm ? more(saraLines((crm.sara as Json | null) ?? null, now, true).map((line) => line.text), LINES).join("\n") : "مش عارفة حالة سارة دلوقتي: الـ CRM مردش.";
-  const waits = crm ? waitLines(crm, now) : null;
+  const { crm, now } = look, mine = mineParts(look);
+  if (topic === "mine") return mine.map((one) => one.line).join("\n") || "مفيش حاجة مستنياك دلوقتي.";
+  if (topic === "sara") return crm ? saraLines((crm.sara as Json | null) ?? null, now, true).map((line) => line.text).join("\n") : "مش عارفة حالة سارة دلوقتي: الـ CRM مردش.";
+  const waits = crm ? waitLines(crm, now) : null, sellers = sellersLine(waits?.sellers ?? []);
   if (topic === "waiting") {
     if (!waits) return "مش عارفة مين مستني دلوقتي: الـ CRM مردش.";
-    const tail = sellersLine(waits.sellers);
-    return [...(waits.lines.length ? more(waits.lines, LINES - tail.length) : ["مفيش عميل مستني رد في آخر 14 يوم."]), ...tail].join("\n");
+    return [...(waits.lines.length ? fit(waits.lines, LINES - sellers.length) : ["مفيش عميل مستني رد في آخر 14 يوم."]), ...sellers].join("\n");
   }
-  const mine = mineLines(look), sara = crm ? saraLines((crm.sara as Json | null) ?? null, now, false).filter((line) => line.bad).map((line) => line.text) : ["العملاء وسارة: مش عارفة دلوقتي، الـ CRM مردش."];
-  // The clients take what the others leave, two lines at least.
-  const rest = [...sara.slice(0, 2), ...mine], room = Math.max(2, LINES - rest.length);
-  const clients = waits ? more(waits.lines, room) : [];
-  return [...clients, ...rest].slice(0, LINES).join("\n") || "كله ماشي: مفيش عميل مستني، وسارة شغالة، ومفيش حاجة مستنياك.";
+  // At most two lines of Sara, one of his own and one of the sellers, so the clients always have two or more and nothing is cut off.
+  const sara = crm ? saraLines((crm.sara as Json | null) ?? null, now, false).map((line) => line.text) : ["العملاء وسارة: مش عارفة دلوقتي، الـ CRM مردش."];
+  const own = mine.length ? [`مستنيك: ${mine.map((one) => one.part).join("، و")}.`] : [], rest = [...sara, ...own, ...sellers];
+  const clients = waits ? fit(waits.lines, LINES - rest.length) : [];
+  return [...clients, ...rest].join("\n") || "كله ماشي: مفيش عميل مستني، وسارة شغالة، ومفيش حاجة مستنياك.";
 }
