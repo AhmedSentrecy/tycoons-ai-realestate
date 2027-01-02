@@ -4,6 +4,7 @@
 // than the list allows. A developer is written to only by send_draft, and only a draft he has already been shown: a new
 // message (kind "message", 29 Dec 2026) is a draft first, like every other.
 import type { Answer } from "./answers.ts";
+import { TOPICS, type Topic } from "./status.ts";
 
 type Json = Record<string, unknown>;
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim());
@@ -13,7 +14,7 @@ export const TALK_MODEL = "claude-sonnet-5-5";
 export const TALK_MAX = 700;
 
 export type Open = { n: number; kind: string; label: string; draft?: string; /** The groups a message may belong to. */ groups?: string; /** Minutes since she asked him, when it came up during the day. */ asked?: number };
-export type Understood = { kind: "actions" | "chat" | "request" | "site_content" | "message"; reply: string; answers: Answer[]; confirmsPlan: boolean; /** A new message he wants in a developer's group: only a draft comes of it. */ message?: { group: string; project: string; text: string } };
+export type Understood = { kind: "actions" | "chat" | "request" | "site_content" | "message" | "status"; /** For "status". */ topic?: Topic; reply: string; answers: Answer[]; confirmsPlan: boolean; /** A new message he wants in a developer's group: only a draft comes of it. */ message?: { group: string; project: string; text: string } };
 
 const ACTIONS = ["publish", "drop", "ask_developer", "rewrite_draft", "send_draft", "other_group", "belongs_to_project", "new_project", "all_projects", "attend", "remind", "write_delivery"] as const;
 export const TALK_SCHEMA = {
@@ -34,6 +35,12 @@ export const TALK_SCHEMA = {
     project: { type: "string" },
     message: { type: "string" },
   },
+};
+
+/** In his private chat, when «إيه الوضع؟» is open (status.ts). */
+export const TALK_STATUS_SCHEMA = {
+  ...TALK_SCHEMA, required: [...TALK_SCHEMA.required, "topic"],
+  properties: { ...TALK_SCHEMA.properties, kind: { type: "string", enum: [...TALK_SCHEMA.properties.kind.enum, "status"] }, topic: { type: "string", enum: ["", ...TOPICS] } },
 };
 
 export const TALK_SYSTEM = String.raw`You are «الأدمن», a woman who works for Ahmed, owner of Tycoons Investments (real-estate broker, Egypt). You follow the developers' WhatsApp groups for him. You and Ahmed are talking in his own WhatsApp group. He writes the way he speaks: Egyptian Arabic, Franco, half sentences, typos, Arabic or Latin digits, any word order. Work out what he means from the open questions and the last messages, as a smart colleague would. Return JSON only.
@@ -92,8 +99,13 @@ const ALLOWED: Record<string, string[]> = {
 };
 
 /** Claude's answer, held to the list: an unknown number, an action that does not fit its question or an unsure reading does nothing. */
-export function checkUnderstood(raw: Json, open: Open[]): Understood {
+export function checkUnderstood(raw: Json, open: Open[], status = false): Understood {
   const kind = text(raw.kind) as Understood["kind"], reply = text(raw.reply).replace(/<\/?[a-z][^<>]{0,40}>/gi, "").replace(/[\u200e\u200f]/g, "").trim().slice(0, 1200);
+  if (status && kind === "status") {
+    const topic = TOPICS.find((one) => one === text(raw.topic));
+    if (!topic) throw new Error("talk_bad_answer");
+    return { kind, topic, reply: "", answers: [], confirmsPlan: false };
+  }
   if (!["actions", "chat", "request", "site_content", "message"].includes(kind)) throw new Error("talk_bad_answer");
   if (kind === "message") return { kind, reply: "", answers: [], confirmsPlan: false, message: { group: text(raw.group).slice(0, 120), project: text(raw.project).slice(0, 80), text: text(raw.message).slice(0, 1500) } };
   if (kind !== "actions") return { kind, reply, answers: [], confirmsPlan: kind === "request" && raw.confirms_plan === true };

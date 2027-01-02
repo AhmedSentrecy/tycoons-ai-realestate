@@ -349,6 +349,12 @@ function siteKind(mime: string, fileName: string) {
   return kind === "other" ? "file" : kind;
 }
 
+async function ownerStatus(): Promise<Json> {
+  const { data, error } = await db.rpc("owner_status");
+  if (error || !data) throw new Error(`owner_status:${text(error?.message) || "empty"}`);
+  return data as Json;
+}
+
 /** Logs one site-group message and keeps its file in our storage for Claude's site task. */
 async function processSiteMessage(event: Json, mine = false) {
   const payload = (event.payload ?? {}) as Json;
@@ -376,9 +382,11 @@ async function processSiteMessage(event: Json, mine = false) {
   const his = mine || isOwner(senderNumbers(payload), (await settings()).wa_command_owner || "");
   // 👀 = she has seen it, ✅ = what he asked is finished. When WhatsApp does not take the reaction she writes "ثواني" as before.
   const seen = his && messageId ? await react(messageId, "👀") : false;
+  // «إيه الوضع؟» (status.ts): his own private chat only, never a group, and read only.
+  const status = mine && (await freshSetting("wa_owner_status")) === "on" ? ownerStatus : undefined;
   const handle = async (publicUrl: string, image: { mime: string; bytes: Uint8Array } | null) => {
     const heard = his ? await talk(
-      { db, settings, anthropicKey: siteAnthropicKey, sendToGroup: async (group, message) => { await sendGroupText(group, message); }, desk: deskDeps, logUsage: logClaudeUsage },
+      { db, settings, anthropicKey: siteAnthropicKey, sendToGroup: async (group, message) => { await sendGroupText(group, message); }, desk: deskDeps, logUsage: logClaudeUsage, status },
       { logId, groupId, sender: text(info.PushName) || senderNumbers(payload)[0] || "", body: text(payload.body), mediaUrl: publicUrl, fileName, quoted: text(((payload.replyTo ?? {}) as Json).body), seen },
     ) : "content";
     if (heard === "done") await react(messageId, "✅");
