@@ -58,7 +58,7 @@ function world() {
   const w = world(), rule = "متبعتيش للعميل لوكيشن المشروع غير لما يتأكد ميعاد.";
   w.teaches({ rule, channel: "shared", broke: 0 }); await w.say(rule, { kind: "teach" });
   assert.equal(w.lessons[0].channel, "shared"); assert.match(w.out[0], /سارة هتمشي عليها مع كل العملاء/);
-  w.teaches({ rule: "", channel: "admin", broke: 0 }); await w.say("الجو حلو", { kind: "teach" }); assert.match(w.out.at(-1)!, /مش قادرة أطلع منها قاعدة/);
+  w.teaches({ rule: "", channel: "admin", broke: 0 }); await w.say("الجو حلو", { kind: "teach" }); assert.match(w.out.at(-1)!, /مسجلتش حاجة/);
 }
 { // What the review found: a draft never teaches Sara about clients; a name never gets in; a rule taken back can come back; gone by its words on any day.
   const w = world(), rule = "متقوليش للمطور إن العميل مستعجل على الرد."; w.teaches({ rule, channel: "shared", broke: 0 }); w.ask(1, "العميل مستعجل، ممكن الرد؟");
@@ -70,6 +70,16 @@ function world() {
   // Not kept without a number he can undo it by.
   const from = w.db.from; w.db.from = (table: string) => { const q = from(table); if (table === "wa_review_items") q.insert = () => Promise.resolve({ error: { message: "down" } }); return q; };
   w.teaches({ rule: "اسألي عن الاستلام قبل أي حاجة تانية.", channel: "shared", broke: 0 }); await w.say("x y z", { kind: "teach" }); assert.equal(w.lessons.at(-1)!.status, "rejected"); assert.match(w.out.at(-1)!, /معرفتش أسجلها/);
+}
+{ // 2 January, 3:20 pm: "اه ضيفها" and "اعمليها قاعدة" mean what he said a minute before. A rule he adds to becomes one rule.
+  const w = world(), old = "متبعتيش لوكيشن غير بعد زوم ميتنج."; w.rows.wa_message_log.push({ id: 1, group_id: "a@lid" }, { id: 2, group_id: "g@g.us" });
+  w.teaches({ rule: old, channel: "shared", broke: 0 }); await w.say(old, { kind: "teach" });
+  await w.say("الزوم بيتطلب من العملاء الدولي بس", { kind: "chat", reply: "أضيفها على قاعدة اللوكيشن؟" });
+  w.rows.wa_commands.push({ id: 900, log_id: 2, created_at: new Date().toISOString(), command: "كلام جروب تاني", reply: "x" });
+  const whole = "متبعتيش لوكيشن غير بعد زوم ميتنج، والزوم للعملاء الدوليين بس."; w.teaches({ rule: whole, channel: "shared", broke: 0, remove: 1 });
+  await w.say("اه ضيفها", { kind: "teach" });
+  const seen = w.prompts.at(-1)!; assert.ok(seen.includes("الزوم بيتطلب من العملاء الدولي بس") && seen.includes("أضيفها على قاعدة اللوكيشن؟") && !seen.includes("كلام جروب تاني"));
+  assert.deepEqual(w.lessons.map((row) => [row.lesson, row.status]), [[old, "rejected"], [whole, "approved"]]);
 }
 { // A refusal with its reason teaches; "لا" alone does not. A failure to learn never touches the work. Off = as before.
   const w = world(); w.ask(1, "ممكن اللوكيشن على Google Maps؟"); await w.say("لا", { kind: "actions", actions: [{ n: 1, do: "drop", value: "" }] }); assert.equal(w.prompts.length, 0);

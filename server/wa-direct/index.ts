@@ -41,7 +41,7 @@ import { fileMessage, filePayments, type PaymentDeps } from "./payments.ts";
 import { answerPrivate, isPrivate, senderPhone } from "./private.ts";
 import { planNews, sortNews } from "./news.ts";
 import { addLessons, learn, lessonsDoor, LEARN_SCHEMA, LEARN_SYSTEM, type LearnDeps } from "./learn.ts";
-import { TEACH_SCHEMA, TEACH_SYSTEM } from "./teach.ts";
+import { teach, TEACH_SCHEMA, TEACH_SYSTEM, type Correction } from "./teach.ts";
 import { tellWaits, WAIT_SCHEMA, WAIT_SYSTEM } from "./waits.ts";
 
 type Json = Record<string, unknown>;
@@ -934,6 +934,10 @@ Deno.serve(async (req: Request) => {
       const items = Array.isArray(event.items) ? (event.items as Json[]) : [...(await openQuestions(db)), ...(await sentQuestions(db))];
       const deps = { db, settings, anthropicKey: siteAnthropicKey, sendToGroup: () => Promise.resolve(), logUsage: logClaudeUsage };
       return reply(await understand(deps, { body: text(event.message).slice(0, 700), fileName: "", quoted: text(event.quoted) }, items, "dry"));
+    }
+    if (text(event.action) === "teach_dry") {
+      // The rule she would take from his words: nothing is said or saved.
+      return reply(await teach({ db, read: readTeach }, { said: text(event.message).slice(0, 700), what: "He tells her how to work from now on.", chat: (Array.isArray(event.chat) ? event.chat : []).slice(-8) as Correction["chat"] }, true));
     }
     if (text(event.action) === "answer_again") {
       // A developer's answer that is already kept, read once more and told to Ahmed. Nothing goes to the developer.

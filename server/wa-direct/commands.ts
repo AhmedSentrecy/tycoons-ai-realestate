@@ -300,6 +300,12 @@ async function lastTurns(db: CommandDeps["db"], groupId: string) {
   };
 }
 
+/** The last three quarters of an hour of this chat: "اه ضيفها" means what was said there. */
+async function chatBefore(db: CommandDeps["db"], groupId: string): Promise<{ said: string; answer: string }[]> {
+  const { data } = await db.from("wa_commands").select("id,log_id,created_at,command,reply").gte("created_at", new Date(Date.now() - 45 * 60_000).toISOString()).order("id", { ascending: false }).limit(16);
+  return (await ofChat(db, (data ?? []) as Json[], groupId)).slice(0, 8).map((row) => ({ said: text(row.command), answer: text(row.reply) })).reverse();
+}
+
 /** What he means, read by Claude (understand.ts). Nothing is carried out here. */
 export async function understand(deps: CommandDeps, said: Pick<Said, "body" | "fileName" | "quoted"> & { groupId?: string }, items: Json[], ref = ""): Promise<Understood> {
   const { past, pendingPlan, lastSaid } = await lastTurns(deps.db, text(said.groupId)), open = openFor(items, lastSaid);
@@ -354,8 +360,8 @@ export async function talk(deps: CommandDeps, said: Said): Promise<"done" | "han
   /** What he corrected is learned after it is done, so a failure here never touches the work itself. */
   const learnFrom = async (correction: Correction, silent = true): Promise<void> => {
     if (!deps.teach) { if (!silent) await say("سمعتك، بس التعلم مقفول دلوقتي."); return; }
-    const { said: told, log } = await teach({ db, read: deps.teach }, correction).catch((error) => { console.error("teach", said.logId, text((error as Error)?.message).slice(0, 200)); return { said: silent ? "" : "معلش، معرفتش أسجلها دلوقتي. قولهالي تاني كمان شوية.", log: "teach:failed" }; });
-    const reply = told || (silent ? "" : "مش قادرة أطلع منها قاعدة أمشي عليها. قولهالي كده: لما يحصل كذا، اعملي كذا.");
+    const { said: told, log } = await teach({ db, read: deps.teach }, { ...correction, chat: await chatBefore(db, said.groupId).catch(() => []) }).catch((error) => { console.error("teach", said.logId, text((error as Error)?.message).slice(0, 200)); return { said: silent ? "" : "معلش، معرفتش أسجلها دلوقتي. قولهالي تاني كمان شوية.", log: "teach:failed" }; });
+    const reply = told || (silent ? "" : "مسجلتش حاجة من دي، لأني مش متأكدة أمشي على إيه. تقولهالي تاني في رسالة واحدة؟");
     if (reply) await deps.sendToGroup(said.groupId, reply).catch(() => undefined);
     await db.from("wa_commands").insert({ log_id: said.logId, sender: said.sender, command: said.body.slice(0, 4000), reply: reply || null, status: "done", tools_used: [log] });
   };
