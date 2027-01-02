@@ -91,6 +91,22 @@ async function lessonsBlock(now = Date.now()) {
   return lessons.text;
 }
 
+// No visitor data, cookies, key or client file crosses this boundary.
+async function guestMapInstruction() {
+  const offline = 'Google Maps: describe verified landmarks only. No pin, coordinates, link or promise.'
+  try {
+    const res = await fetch('https://crm.tycoons-inv.com/api/tycoons/brain/guest', {
+      signal: AbortSignal.timeout(900), redirect: 'error', cache: 'no-store'
+    })
+    if (!res.ok) return offline
+    const result = await res.json()
+    return result?.allowed === false && typeof result.instruction === 'string' &&
+      result.instruction.trim() && result.instruction.length <= 400 ? result.instruction : offline
+  } catch {
+    return offline
+  }
+}
+
 export async function handler(event) {
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 204, headers: corsHeaders('text/plain; charset=utf-8'), body: '' };
@@ -225,9 +241,10 @@ export async function handler(event) {
     strict: true
   };
 
+  const [mapInstruction, approvedLessons] = await Promise.all([guestMapInstruction(), lessonsBlock()])
   const session = {
     model: liveModel(),
-    instructions: [conversationInstructions, await lessonsBlock()].filter(Boolean).join('\n'),
+    instructions: [conversationInstructions, mapInstruction, approvedLessons].filter(Boolean).join('\n'),
     store: false,
     audio: {
       output: { voice: process.env.OPENAI_LIVE_VOICE || 'marin' }
@@ -236,7 +253,7 @@ export async function handler(event) {
       type: 'responses',
       responses: {
         model: backendModel(),
-        instructions: backendInstructions,
+        instructions: [backendInstructions, mapInstruction].join('\n'),
         tools: [searchTool, {
           type: 'function', name: 'prepare_lead_summary',
           description: 'Prepare an editable local contact and qualification summary. Does not save or send anything.',

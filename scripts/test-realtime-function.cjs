@@ -59,6 +59,11 @@ async function run() {
   let capturedUrl;
   let capturedOptions;
   global.fetch = async (url, options) => {
+    if (String(url).endsWith('/api/tycoons/brain/guest')) {
+      assert.equal(options.body, undefined);
+      assert.equal(options.headers, undefined);
+      return Response.json({ allowed: false, instruction: 'GUEST-MAP-DENY' });
+    }
     capturedUrl = url;
     capturedOptions = options;
     return {
@@ -96,6 +101,8 @@ async function run() {
   // Configuration regression checks, not a substitute for spoken conversation evals.
   const livePrompt = request.session.instructions;
   const backendPrompt = request.session.delegation.responses.instructions;
+  assert.match(livePrompt, /GUEST-MAP-DENY/);
+  assert.match(backendPrompt, /GUEST-MAP-DENY/);
   assert.match(livePrompt, /سارة من Tycoons Investments/);
   assert.match(livePrompt, /أنا سارة، مساعدة ذكاء اصطناعي/, 'asked, she says at once that she is an AI');
   assert.match(livePrompt, /عمرك ما تدّعي إنك إنسانة/);
@@ -135,12 +142,14 @@ async function run() {
   let door, started;
   const withDoor = (answer) => async (url, options) => {
     if (String(url).includes('/rpc/brain_lessons')) { door = { url, options }; return answer(); }
+    if (String(url).endsWith('/api/tycoons/brain/guest')) throw new Error('offline');
     started = JSON.parse(options.body).session.instructions;
     return answerLive(url, options);
   };
   const talk = async (answer, ip) => { handler = await loadHandler(); global.fetch = withDoor(answer); const done = await call(ip); return { done, started }; };
   const learned = await talk(async () => ({ ok: true, json: async () => [{ lesson: 'لو العميل سأل سؤالين، ردي على الاتنين.' }, { lesson: '' }] }), '3.3.3.3');
   assert.equal(learned.done.statusCode, 201);
+  assert.match(learned.started, /No pin, coordinates, link or promise/);
   assert.match(learned.started, /\n- لو العميل سأل سؤالين، ردي على الاتنين\.$/);
   assert.deepEqual(JSON.parse(door.options.body), { p: { op: 'list', status: ['approved'], channels: ['shared', 'website'] } });
   for (const broken of [async () => { throw new Error('timeout'); }, async () => ({ ok: false, status: 500 }), async () => ({ ok: true, json: async () => [] })]) {
