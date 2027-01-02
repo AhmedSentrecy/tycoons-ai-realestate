@@ -7,7 +7,7 @@ import { cairoNow } from "./when.ts";
 type Json = Record<string, unknown>;
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim());
 
-export const TOPICS = ["all", "waiting", "sara", "mine", "money", "act"] as const;
+export const TOPICS = ["all", "waiting", "sara", "mine", "learning", "money", "act"] as const;
 export type Topic = (typeof TOPICS)[number];
 
 const plain = (body: string) => body.replace(/^\s*claude\b[\s,،:]*/i, "").replace(/[\u064b-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/[؟?!.،,]+/g, " ").replace(/\s+/g, " ").trim();
@@ -16,6 +16,7 @@ const WHOLE: [Topic, RegExp][] = [
   ["waiting", /^(?:هو )?(?:في )?(?:مين|حد)(?: (?:العملاء )?(?:اللي )?)?\s?مستني(?:ين|ه)?(?: (?:رد|ردنا|ردي|الرد))?(?: دلوقتي)?$/],
   ["sara", /^(?:هي |هو )?سار[اه] (?:شغاله|واقفه|شغاله ولا لا|شغاله ولا واقفه|عامله ايه|اخبارها ايه)(?: دلوقتي)?$/],
   ["mine", /^(?:ايه|في ايه|ايه اللي|في حاجه)\s?(?:اللي )?(?:مستنيني|مستنياني|مطلوب مني|مستني مني|واقف عليا)(?: دلوقتي)?$/],
+  ["learning", /^(?:(?:انتي |انت |هي |سار[اه] )?(?:بتتعلمي|بتتعلم)(?: ولا لا| مني)?|(?:ايه اللي )?اتعلمتي ايه|اتعلمتي ايه مني|ايه اللي اتعلمتيه)(?: النهارده| الاسبوع ده)?$/],
 ];
 /** The question when it is the whole message and nothing else: no Claude, no cost. Anything more is left to Claude. */
 export const asksStatus = (body: string): Topic | "" => WHOLE.find(([, is]) => is.test(plain(body)))?.[0] ?? "";
@@ -23,7 +24,7 @@ export const asksStatus = (body: string): Topic | "" => WHOLE.find(([, is]) => i
 /** Added to what Claude reads only in his private chat, and only when the setting is on. */
 export const STATUS_RULES = String.raw`One more kind is open in this chat, which is his PRIVATE chat:
 - "status": he asks how his own work stands, and the system answers from the CRM. topic =
-  "all": the general state of things ("إيه الوضع", "طمنيني"). "waiting": which CLIENTS wait for an answer. "sara": whether Sara, who phones clients, works, her phone, her calls. "mine": what waits for HIM (your questions to him, drafts, late tasks).
+  "all": the general state of things ("إيه الوضع", "طمنيني"). "waiting": which CLIENTS wait for an answer. "sara": whether Sara, who phones clients, works, her phone, her calls. "mine": what waits for HIM (your questions to him, drafts, late tasks). "learning": whether she learns, what she learned from him.
   "money": his collections, commissions, salaries or accounts. "act": he asks for something to be DONE with Sara's calls or a client (stop or start the calls, call or write to a client, change a lead).
   A question about one project, offer, price, developer or group is never status: it is request or chat as above. An answer to an open question is never status. When he only says "اه" or "لا" it is never status.
   For "status", reply = "" and actions = []. For every other kind topic = "".`;
@@ -108,7 +109,7 @@ function mineParts(look: Look): { part: string; line: string }[] {
   if (!look.items) out.push({ part: "أسئلتي ليك مش عارفاها دلوقتي", line: "أسئلتي ليك: مش عارفة دلوقتي، القراية فشلت." });
   else {
     const of = (...kinds: string[]) => look.items!.filter((row) => kinds.includes(text(row.kind))).length;
-    const drafts = of("ask"), lessons = of("lesson"), other = look.items.filter((row) => !["ask", "act", "lesson", "filed", "filled", "sent"].includes(text(row.kind))).length;
+    const drafts = of("ask"), lessons = of("lesson"), other = look.items.filter((row) => !["ask", "act", "lesson", "taught", "filed", "filled", "sent"].includes(text(row.kind))).length;
     const add = (part: string, verb: string) => out.push({ part, line: `${verb} ${part}.` });
     if (drafts) add(`«ابعت» على ${count(drafts, "رسالة واحدة لمطور", "رسالتين لمطورين", "رسايل لمطورين", "رسالة لمطورين")}`, "مستني منك");
     if (other) add(`ردك على ${count(other, "سؤال واحد مني", "سؤالين مني", "أسئلة مني", "سؤال مني")}`, "مستني");
@@ -127,6 +128,7 @@ function mineParts(look: Look): { part: string; line: string }[] {
 
 /** The answer, in six lines at most, the most urgent first. What is fine is not told unless he asked about it. */
 export function sayStatus(topic: Topic, look: Look): string {
+  if (topic === "learning") return "مش عارفة أعدّ اللي اتعلمته دلوقتي.";
   if (topic === "money") return "الفلوس مش بتتكتب هنا. افتح Sara Accounts من الـ CRM.";
   if (topic === "act") return "لسه مقدرش أعمل ده من هنا، أنا بقول الوضع بس. المكالمات من تاب Sara في الـ CRM، والعميل من صفحته.";
   const { crm, now } = look, mine = mineParts(look);

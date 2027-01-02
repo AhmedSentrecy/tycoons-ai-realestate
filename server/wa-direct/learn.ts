@@ -8,6 +8,8 @@
 // lesson reaches the phone Sara the next morning, and the WhatsApp Sara with the next release of her rules, after its test.
 // A lesson is about how to talk and sell. Prices, discounts, payment and facts about projects are never learned from a chat.
 import { askAhmed, type DeskDeps } from "./desk.ts";
+import { sayLearning } from "./teach.ts";
+import { cairoNow } from "./when.ts";
 
 type Json = Record<string, unknown>;
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim());
@@ -72,6 +74,8 @@ export interface LearnDeps {
   desk: DeskDeps;
   /** "ask", "auto" or anything else = off. */
   mode: string;
+  /** Setting wa_teach: what she learns from Ahmed is told every Saturday (teach.ts). */
+  report?: boolean;
   read: (prompt: string) => Promise<Json>;
 }
 type Db = DeskDeps["db"] & { schema: (name: string) => DeskDeps["db"]; rpc: (name: string, args: Json) => PromiseLike<{ data: unknown; error: { message: string } | null }> };
@@ -154,6 +158,8 @@ export async function addLessons(deps: LearnDeps, raw: unknown, source: "night" 
 /** The night's reading. A quiet day costs nothing. */
 export async function learn(deps: LearnDeps): Promise<{ lessons: number; read: boolean }> {
   if (!["ask", "auto"].includes(deps.mode) || !deps.desk.mode) return { lessons: 0, read: false };
+  // Saturday: whether she learns, in numbers.
+  if (deps.report && cairoNow(deps.desk.now ?? new Date()).getUTCDay() === 6) await sayLearning(deps.desk.db, deps.desk.now).then((said) => deps.desk.send(deps.desk.boss || deps.desk.home, `*تعلّمي منك*\n${said}`)).catch((error) => console.error("learning report", text((error as Error)?.message)));
   // What he did not answer yesterday is asked once more, before anything new.
   const [waiting, { data: open }] = await Promise.all([lessonsDoor(deps.desk.db, { op: "list", status: ["proposed"] }), deps.desk.db.from("wa_review_items").select("args").eq("kind", "lesson").eq("status", "open").limit(100)]);
   const shown = new Set(((open ?? []) as Json[]).map((row) => Number((row.args as Json | null)?._lesson)));

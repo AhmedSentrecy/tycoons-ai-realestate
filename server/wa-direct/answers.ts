@@ -76,7 +76,7 @@ export function parseAnswers(body: string, open: { n: number; kind: string }[]):
       const action = run || (after && new RegExp(`^${YES}$`, "i").test(after[2])) ? "run" as const : "skip" as const;
       const all = (run ?? skip)?.[1];
       // What she already wrote (kind "filled") is never part of "all". "نفذ الكل" never speaks to a developer and never teaches Sara: a question, an appointment or a lesson takes its own yes.
-      const numbers = all ? [...kinds].filter(([, kind]) => !["filled", "filed"].includes(kind) && (action === "skip" || !["ask", "act", "meet", "missing", "lesson"].includes(kind))).map(([n]) => n) : numbersOf((run ?? skip)?.[2] ?? after![1]);
+      const numbers = all ? [...kinds].filter(([, kind]) => !["filled", "filed", "taught"].includes(kind) && (action === "skip" || !["ask", "act", "meet", "missing", "lesson"].includes(kind))).map(([n]) => n) : numbersOf((run ?? skip)?.[2] ?? after![1]);
       if (!numbers.length || !numbers.every((n) => kinds.has(n))) return null;
       for (const n of numbers) out.set(n, { n, do: action });
       continue;

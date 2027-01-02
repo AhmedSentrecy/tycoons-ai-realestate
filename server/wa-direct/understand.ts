@@ -15,13 +15,13 @@ export const TALK_MODEL = "claude-sonnet-5-5";
 export const TALK_MAX = 700;
 
 export type Open = { n: number; kind: string; label: string; draft?: string; /** The groups a message may belong to. */ groups?: string; /** Minutes since she asked him, when it came up during the day. */ asked?: number };
-export type Understood = { kind: "actions" | "chat" | "request" | "site_content" | "message" | "status" | "act"; /** For "status". */ topic?: Topic; /** For "act": only a plan comes of it. */ act?: Wanted; reply: string; answers: Answer[]; confirmsPlan: boolean; /** A new message he wants in a developer's group: only a draft comes of it. */ message?: { group: string; project: string; text: string } };
+export type Understood = { kind: "actions" | "chat" | "request" | "site_content" | "message" | "teach" | "status" | "act"; /** For "status". */ topic?: Topic; /** For "act": only a plan comes of it. */ act?: Wanted; reply: string; answers: Answer[]; confirmsPlan: boolean; /** A new message he wants in a developer's group: only a draft comes of it. */ message?: { group: string; project: string; text: string } };
 
 const ACTIONS = ["publish", "drop", "ask_developer", "rewrite_draft", "send_draft", "other_group", "belongs_to_project", "new_project", "all_projects", "attend", "remind", "write_delivery"] as const;
 export const TALK_SCHEMA = {
   type: "object", additionalProperties: false, required: ["kind", "sure", "confirms_plan", "actions", "reply", "group", "project", "message"],
   properties: {
-    kind: { type: "string", enum: ["actions", "chat", "request", "site_content", "message"] },
+    kind: { type: "string", enum: ["actions", "chat", "request", "site_content", "message", "teach"] },
     sure: { type: "boolean" },
     confirms_plan: { type: "boolean" },
     actions: {
@@ -62,11 +62,12 @@ kind:
   message = the full text to send. Words he dictates are kept exactly as they are. When he only says what to ask or tell, write it short and polite in Egyptian Arabic, the way one salesman writes to a developer's sales team: he speaks as "I" and to one person ("ممكن تبعتلي", "عندي عميل"), never "we" or a plural ("تبعتولنا", "عندنا", "عندكم"); project names and words like layouts, brochure and master plan in English letters. Never put in a client's name or number, or that a client asked, unless he dictates it. "" when he did not say what to write.
   project = the project it is about, as the site spells it when you know, else "".
 - "site_content": he posts material for the website (an offer, a price list, a photo caption, details of a project), and is not speaking to you.
+- "teach": he tells you or Sara how to work from now on, and it is not an answer to an open question: a standing rule ("متبعتيش لوكيشن غير لما ...", "لما عميل يسأل على ... قوليله ...", "بعد كده اسألي عن ... الأول"), or a complaint about how you did something that is already over ("انتي سألتي غلط، المفروض ..."). When he changes an open draft it is rewrite_draft, not teach: the system learns from that by itself.
 - "chat": a greeting, thanks, a question about you or how this works, or anything you can answer from what is in front of you.
 
 actions (n = the number of the open question):
 - publish: kind offer / units: put it on the website. Kind lesson (something Sara may learn): he approves it. "اعتمدهم" / "اه" about the lessons = publish for each lesson of that message.
-- drop: he does not want it, any kind. Kind filled / filed (you ALREADY wrote it): only when he asks to take back what was written ("رجعها", "امسحها"); a thank you or an "اه" there is chat. For a draft, "لا خلاص متبعتش" / "سيبك منها" is drop, and it is sure: dropping a draft harms nothing.
+- drop: he does not want it, any kind. Kind taught (a rule you learned from him): "شيلها", "مش دي القاعدة". Kind filled / filed (you ALREADY wrote it): only when he asks to take back what was written ("رجعها", "امسحها"); a thank you or an "اه" there is chat. For a draft, "لا خلاص متبعتش" / "سيبك منها" is drop, and it is sure: dropping a draft harms nothing.
 - ask_developer: kind missing / name / project / fill: he wants the developer asked. For missing / name / project you offered exactly that, so "اه", "اسألهم", "ماشي", "مش عارف" about it = ask_developer with value "". value = "" when he only says to ask, or names what the question already waits for (a missing delivery date: "اسأل عن الاستلام"), because a ready question exists for it. Only when he gives his own wording or asks about something more: the whole message to send, a complete polite question as he would write it to a developer's group, never a title or a topic.
 - rewrite_draft: kind ask: he wants the draft worded differently. value = the full new text. When he dictates the words, keep them exactly. When he only describes the change (shorter, in Franco, ask about the price too), write it that way. Franco is what Egyptians type: "Masa2 el kheir, momken me3ad estelam Scene 7?".
 - send_draft: kind ask: he approves the draft he was shown, as it is.
@@ -100,7 +101,7 @@ export function talkPrompt(input: { now: string; open: Open[]; past: { said: str
 }
 
 const ALLOWED: Record<string, string[]> = {
-  publish: ["offer", "units", "lesson", "act"], drop: ["act", "offer", "units", "lesson", "name", "project", "missing", "ask", "meet", "remind", "fill", "filled", "filed"], ask_developer: ["missing", "name", "project", "fill"], write_delivery: ["fill", "missing", "ask", "filled"], rewrite_draft: ["ask", "act"], send_draft: ["ask", "act"], other_group: ["ask", "sent"],
+  publish: ["offer", "units", "lesson", "act"], drop: ["act", "offer", "units", "lesson", "name", "project", "missing", "ask", "meet", "remind", "fill", "filled", "filed", "taught"], ask_developer: ["missing", "name", "project", "fill"], write_delivery: ["fill", "missing", "ask", "filled"], rewrite_draft: ["ask", "act"], send_draft: ["ask", "act"], other_group: ["ask", "sent"],
   belongs_to_project: ["name", "project"], new_project: ["name"], all_projects: ["project"], attend: ["meet"], remind: ["remind"],
 };
 
@@ -119,7 +120,7 @@ export function checkUnderstood(raw: Json, open: Open[], status = false, acts = 
     if (raw.sure !== true || !act) return { kind: "chat", reply: reply || "مش واضحة ليا. عايزني أعمل إيه، ولأنهي عميل؟", answers: [], confirmsPlan: false };
     return { kind, act, reply: "", answers: [], confirmsPlan: false };
   }
-  if (!["actions", "chat", "request", "site_content", "message"].includes(kind)) throw new Error("talk_bad_answer");
+  if (!["actions", "chat", "request", "site_content", "message", "teach"].includes(kind)) throw new Error("talk_bad_answer");
   if (kind === "message") return { kind, reply: "", answers: [], confirmsPlan: false, message: { group: text(raw.group).slice(0, 120), project: text(raw.project).slice(0, 80), text: text(raw.message).slice(0, 1500) } };
   if (kind !== "actions") return { kind, reply, answers: [], confirmsPlan: kind === "request" && raw.confirms_plan === true };
   const unclear: Understood = { kind: "chat", reply: reply || "مش متأكدة قصدك على أنهي واحدة فيهم. قولهالي تاني؟", answers: [], confirmsPlan: false };

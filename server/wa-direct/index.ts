@@ -41,6 +41,7 @@ import { fileMessage, filePayments, type PaymentDeps } from "./payments.ts";
 import { answerPrivate, isPrivate, senderPhone } from "./private.ts";
 import { planNews, sortNews } from "./news.ts";
 import { addLessons, learn, lessonsDoor, LEARN_SCHEMA, LEARN_SYSTEM, type LearnDeps } from "./learn.ts";
+import { TEACH_SCHEMA, TEACH_SYSTEM } from "./teach.ts";
 import { tellWaits, WAIT_SCHEMA, WAIT_SYSTEM } from "./waits.ts";
 
 type Json = Record<string, unknown>;
@@ -394,7 +395,7 @@ async function processSiteMessage(event: Json, mine = false) {
   const act = status && (await freshSetting("wa_owner_act")) === "on" ? ownerAct : undefined;
   const handle = async (publicUrl: string, image: { mime: string; bytes: Uint8Array } | null) => {
     const heard = his ? await talk(
-      { db, settings, anthropicKey: siteAnthropicKey, sendToGroup: async (group, message) => { await sendGroupText(group, message); }, desk: deskDeps, logUsage: logClaudeUsage, status, act },
+      { db, settings, anthropicKey: siteAnthropicKey, sendToGroup: async (group, message) => { await sendGroupText(group, message); }, desk: deskDeps, logUsage: logClaudeUsage, status, act, teach: (await freshSetting("wa_teach")) === "on" ? readTeach : undefined },
       { logId, groupId, sender: text(info.PushName) || senderNumbers(payload)[0] || "", body: text(payload.body), mediaUrl: publicUrl, fileName, quoted: text(((payload.replyTo ?? {}) as Json).body), seen, mine },
     ) : "content";
     if (heard === "done") await react(messageId, "✅");
@@ -502,6 +503,7 @@ async function readAs(prompt: string, how: { system: string; schema: unknown; so
   return JSON.parse(((data.content as Json[]) ?? []).filter((block) => block.type === "text").map((block) => text(block.text)).join("")) as Json;
 }
 
+const readTeach = (prompt: string) => readAs(prompt, { system: TEACH_SYSTEM, schema: TEACH_SCHEMA, source: "wa_teach", effort: "medium", timeoutMs: 45_000 });
 const readWait = (prompt: string) => readAs(prompt, { system: WAIT_SYSTEM, schema: WAIT_SCHEMA, source: "wa_client_wait", effort: "low", timeoutMs: 45_000 });
 /** After the payment drawer, which reads the offers first (news.ts). */
 const tidyNews = async () => {
@@ -512,7 +514,7 @@ const tidyNews = async () => {
       room: async () => !(await automationPaused()) && mayReadNow(await waSpentToday(), await freshSetting("wa_reader_daily_cap"), false), // new messages come first
     }); } catch (error) { console.error("admin news", text((error as Error)?.message)); return { error: 1 }; }
 };
-const learnDeps = async (): Promise<LearnDeps> => ({ desk: await deskDeps(), mode: await freshSetting("wa_learn"), read: (prompt) => readAs(prompt, { system: LEARN_SYSTEM, schema: LEARN_SCHEMA, source: "wa_learn", effort: "medium", timeoutMs: 100_000 }) });
+const learnDeps = async (): Promise<LearnDeps> => ({ desk: await deskDeps(), mode: await freshSetting("wa_learn"), report: (await freshSetting("wa_teach")) === "on", read: (prompt) => readAs(prompt, { system: LEARN_SYSTEM, schema: LEARN_SCHEMA, source: "wa_learn", effort: "medium", timeoutMs: 100_000 }) });
 
 /** What the Admin's desk needs (desk.ts). Off while «وقّف كل الأتمتة» is on, or without Ahmed's group. */
 async function deskDeps(): Promise<DeskDeps> {

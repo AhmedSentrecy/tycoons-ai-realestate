@@ -7,6 +7,7 @@ import { askAhmed, fill, type DeskDeps } from "./desk.ts";
 import { clearSeller, developerGroups, groupsFor, plainName, tellApart, unitsByGroup } from "./groups.ts";
 import { projectsNamed, type Project } from "./answers.ts";
 import { cairoNow, inWorkHours } from "./when.ts";
+import { rulesBlock } from "./teach.ts";
 
 type Json = Record<string, unknown>;
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim());
@@ -165,7 +166,7 @@ async function ourData(desk: DeskDeps, project: Project | undefined): Promise<st
 export async function tellWaits(deps: WaitDeps): Promise<number> {
   const { desk } = deps, now = desk.now ?? new Date();
   if (desk.mode !== "on" || !desk.boss) return 0;
-  let told = 0;
+  let told = 0, rules: string | null = null;
   for (const wait of (await waiting(desk, now)).slice(0, 5)) {
     // Claimed first, so two runs at once can never tell him twice.
     const { data: mine, error } = await desk.db.from("wa_client_alerts").upsert(wait.items.map((item) => ({ ref: wait.ref, item })), { onConflict: "ref,item", ignoreDuplicates: true }).select("item");
@@ -186,7 +187,7 @@ export async function tellWaits(deps: WaitDeps): Promise<number> {
       const said = ((chat ?? []) as Json[]).reverse().map((row) => `${text(row.sender_type) === "customer" ? "CLIENT" : "US"}: ${cut(row.content_text, 500) || `[${text(row.content_type)}]`}`).join("\n");
       let read: Read | null = null;
       try {
-        read = checkWait(await deps.read(`OUR DATA: ${await ourData(desk, find(wait.project))}\n\nWHAT SARA PROMISED OR LEFT:\n${wait.items.join("\n")}\n\nTHE CHAT, oldest first:\n${said}`), wait);
+        read = checkWait(await deps.read(`${(rules ??= await rulesBlock(desk.db)) ? `${rules}\n\n` : ""}OUR DATA: ${await ourData(desk, find(wait.project))}\n\nWHAT SARA PROMISED OR LEFT:\n${wait.items.join("\n")}\n\nTHE CHAT, oldest first:\n${said}`), wait);
       } catch (err) {
         console.error("client wait read", text((err as Error)?.message)); // he is told anyway, in the CRM's own words
       }
