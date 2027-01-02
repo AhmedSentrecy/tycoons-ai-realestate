@@ -193,6 +193,27 @@ const read = (prompt: string) => Promise.resolve(prompt.includes("بعرض لح�
   assert.equal(sent.length, 1, "told at once, once"); assert.equal(sent[0].to, "201002006693@c.us");
   assert.notEqual(rows.wa_admin_threads[0].state, "answered");
 }
+// ---------- he asked in private: the answer, and the file a minute later, come to him there (2 January 2027) ----------
+{
+  const { rows, sent, desk } = world(), me = "201002006693@c.us", ask = (args: Json) => ({ id: 7, kind: "question", state: "sent", group_id: "2@g.us", group_name: "modon", message_id: "true_2@g.us_Q7", body: "ممكن layout، واللوكيشن، ونظام السداد؟", answer: null, created_at: now.toISOString(), back: { kind: "own", args } });
+  const say = (payload: Json, at = now) => fromDeveloper({ ...desk, now: at }, { event: "message", payload: { from: "2@g.us", id: "false_2@g.us_IN7", body: "", ...payload } });
+  const pdf = { hasMedia: true, media: { mimetype: "application/pdf", filename: "145+38m.pdf" } };
+  rows.wa_admin_threads.push(ask({ _project: "Icon Garden", _private: true }));
+  assert.equal(await say({ body: "قفل الجنينه ممكن", replyTo: { id: "Q7" } }), "answer");
+  assert.equal(sent.at(-1)!.to, me); assert.match(sent.at(-1)!.body, /لو لسه ناقص حاجة/);
+  sent.length = 0;
+  assert.equal(await say(pdf), "answer"); assert.equal(sent.length, 1); assert.equal(sent[0].to, me); assert.match(sent[0].body, /بعت كمان.*\nملف: 145\+38m\.pdf/);
+  await say({ body: "اللوكيشن جنب الجامعة" }); assert.equal(sent.length, 2);
+  await say({ body: "ندعوكم لحضور event المشروع الجديد يوم الأحد 3 يناير الساعة 5 مساء" }).catch(() => ""); assert.ok(!/بعت كمان/.test(sent.at(-1)!.body) || sent.length === 2, "an invitation stays an invitation");
+  await say(pdf); await say(pdf); assert.equal(rows.wa_admin_threads.find((row) => row.id === 7)!.back!["after" as never], 3, "three times at most");
+  const later = world(); later.rows.wa_admin_threads.push({ ...ask({}), state: "answered", answer: "x", answered_at: now.toISOString() });
+  const late = (ms: number, payload: Json) => fromDeveloper({ ...later.desk, now: new Date(now.getTime() + ms) }, { event: "message", payload: { from: "2@g.us", id: "i", body: "", ...payload } });
+  assert.equal(await late(40 * 60_000, { body: "حد عنده عميل النهارده" }), ""); assert.equal(await late(4 * 3600_000, pdf), ""); assert.equal(later.sent.length, 0);
+  assert.equal(await late(40 * 60_000, pdf), "answer"); assert.equal(later.sent[0].to, "home@g.us", "asked in the group, told in the group");
+  // The file first, before a word.
+  const first = world(); first.rows.wa_admin_threads.push(ask({ _private: true }));
+  await fromDeveloper(first.desk, { event: "message", payload: { from: "2@g.us", id: "i", body: "", ...pdf } }); assert.match(first.sent[0].body, /بص عليه/); assert.equal(first.sent[0].to, me);
+}
 // ---------- an old question for the group still goes to the group ----------
 {
   const { rows, sent, desk } = world();

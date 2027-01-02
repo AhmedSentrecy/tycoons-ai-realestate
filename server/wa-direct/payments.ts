@@ -376,7 +376,7 @@ export async function fileCash(deps: PaymentDeps, item: Cash, statement: string,
   }).select("id"));
   if (change.replace.length) await rows(db.from("sales_facts").update({ status: "expired", updated_at: now }).in("id", change.replace).eq("status", "active").select("id"));
   const line = item.items.map((part) => `خصم الكاش ${part.upto ? "لحد " : ""}${part.pct}%${part.scope ? ` على ${part.scope}` : ""}${part.condition ? ` ${part.condition}` : ""}`).join("، و");
-  return { kind: "cash", project: item.project, name, line: `${line}${change.before.length ? ` (كان ${change.before.join("% و")}%)` : ""}`, fact: Number(added.id), replaced: change.replace };
+  return { kind: "cash", project: item.project, name, line: `${line}${change.before.length && change.before.join() !== [...new Set(item.items.map((part) => String(part.pct)))].join() ? ` (كان ${change.before.join("% و")}%)` : ""}`, fact: Number(added.id), replaced: change.replace };
 }
 
 /** "رجّعها": what was filed is taken back, and what it replaced stands again. */

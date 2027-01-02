@@ -263,7 +263,7 @@ const openFor = (items: Json[], lastSaid = 0): Open[] => items.map((row) => ({
   n: Number(row.n), kind: text(row.kind), label: text(row.label), ...(text(row.kind) === "ask" ? { draft: text((row.args as Json | null)?._text) } : {}),
 })).sort((a, b) => a.n - b.n);
 
-export type Said = { logId: number; groupId: string; sender: string; body: string; mediaUrl: string; fileName: string; quoted?: string; /** 👀 is on his message, so "ثواني" is not written. */ seen?: boolean };
+export type Said = { logId: number; groupId: string; sender: string; body: string; mediaUrl: string; fileName: string; quoted?: string; /** 👀 is on his message, so "ثواني" is not written. */ seen?: boolean; /** In his own private chat. */ mine?: boolean };
 
 /** His yes belongs to the chat it was asked in: a plan in the group is not approved from his private chat, and the other way round. */
 async function ofChat(db: CommandDeps["db"], rows: Json[], groupId: string): Promise<Json[]> {
@@ -358,7 +358,7 @@ export async function talk(deps: CommandDeps, said: Said): Promise<"done" | "han
     if (meant.kind === "status") return await status(meant.topic ?? "all");
     if (meant.kind === "message" && meant.message) {
       const desk = await deps.desk?.();
-      await say(desk?.mode ? await compose(desk, meant.message) : "الكلام مع المطورين مقفول دلوقتي.");
+      await say(desk?.mode ? await compose(desk, meant.message, Boolean(said.mine)) : "الكلام مع المطورين مقفول دلوقتي.");
       return "handled";
     }
     if (meant.kind === "request") return (await runCommand(deps, said, meant.confirmsPlan)) ? "done" : "handled";

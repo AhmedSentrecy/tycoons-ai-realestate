@@ -387,7 +387,7 @@ async function processSiteMessage(event: Json, mine = false) {
   const handle = async (publicUrl: string, image: { mime: string; bytes: Uint8Array } | null) => {
     const heard = his ? await talk(
       { db, settings, anthropicKey: siteAnthropicKey, sendToGroup: async (group, message) => { await sendGroupText(group, message); }, desk: deskDeps, logUsage: logClaudeUsage, status },
-      { logId, groupId, sender: text(info.PushName) || senderNumbers(payload)[0] || "", body: text(payload.body), mediaUrl: publicUrl, fileName, quoted: text(((payload.replyTo ?? {}) as Json).body), seen },
+      { logId, groupId, sender: text(info.PushName) || senderNumbers(payload)[0] || "", body: text(payload.body), mediaUrl: publicUrl, fileName, quoted: text(((payload.replyTo ?? {}) as Json).body), seen, mine },
     ) : "content";
     if (heard === "done") await react(messageId, "✅");
     if (heard === "content") return await readSiteMessage(logId, text(payload.body), image, fileName);

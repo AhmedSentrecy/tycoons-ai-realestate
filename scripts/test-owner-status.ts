@@ -9,11 +9,11 @@ type Json = Record<string, unknown>;
 const now = new Date("2027-01-02T12:04:26Z");
 const crm = (over: Json = {}): Json => ({
   sara: { calls: 0, phone: false, paused: null, inbound: true, seen_at: "2027-01-02T12:04:14Z", answered: 0, campaign: false, stopped_at: null, phone_since: "2027-01-01T19:27:38Z", inbound_since: null },
-  promises: [{ chat: "a", item: "وعد للعميل: «هأكد لحضرتك.» (سأل: مفيش تصميم متاح)", name: "Client One", number: 13000, created_at: "2026-12-27T01:23:11Z" }],
-  late_mine: null, late_team: { count: 1, name: "Client Two", due_at: "2026-12-27T15:00:00Z", number: 12070 },
+  promises: [{ chat: "a", item: "وعد للعميل: «هأكد لحضرتك.» (سأل: مفيش تصميم متاح)", name: "Client One", number: 101, created_at: "2026-12-27T01:23:11Z" }],
+  late_mine: null, late_team: { count: 1, name: "Client Two", due_at: "2026-12-27T15:00:00Z", number: 104 },
   waits: [
-    { at: "2027-01-01T07:55:24Z", chat: "b", last: "x", name: "Platform", said: "معاكم من منصة عقارية. حابين نتعاون مع حضراتكم", number: 13007, lead_type: null },
-    { at: "2026-12-31T16:11:23Z", chat: "c", last: "Please confirm this unit", name: "Client Three", said: "Please confirm this unit", number: 13006, lead_type: "Lead" },
+    { at: "2027-01-01T07:55:24Z", chat: "b", last: "x", name: "Platform", said: "معاكم من منصة عقارية. حابين نتعاون مع حضراتكم", number: 103, lead_type: null },
+    { at: "2026-12-31T16:11:23Z", chat: "c", last: "Please confirm this unit", name: "Client Three", said: "Please confirm this unit", number: 102, lead_type: "Lead" },
     { at: "2026-12-28T09:13:50Z", chat: "d", last: null, name: "trading", said: "نحن شركة سعودية +966 56 000 0000", number: null, lead_type: null },
   ], ...over,
 });
@@ -24,11 +24,11 @@ const lines = (value: string) => value.split("\n");
 { // The real picture of 2 January, the clients first.
   const all = sayStatus("all", look());
   assert.ok(lines(all).length <= 6, all);
-  assert.match(lines(all)[0], /Client One \(L-13000\): اتوعد/); assert.match(all, /Client Three \(L-13006\): محدش رد عليه على الواتساب من يوم 31 ديسمبر/);
+  assert.match(lines(all)[0], /Client One \(L-00101\): اتوعد/); assert.match(all, /Client Three \(L-00102\): محدش رد عليه على الواتساب من يوم 31 ديسمبر/);
   assert.match(all, /مكالمات سارة واقفة: الموبايل مش متوصل باللابتوب من امبارح 9:27 مساءً/); assert.match(all, /مستنيك: «ابعت» على 3 رسايل لمطورين، وردك على سؤال واحد مني، ومهمة واحدة متأخرة على الفريق\./);
   assert.ok(!/حملة/.test(all), "what is fine is not in it"); assert.match(all, /بيعرضوا شغل مش عملاء: Platform/, "a seller may be a client: never hidden");
   const waiting = sayStatus("waiting", look());
-  assert.match(waiting, /اتنين كتبوا وشكلهم بيعرضوا شغل مش عملاء: Platform \(L-13007\)، trading/); assert.ok(!/966/.test(waiting));
+  assert.match(waiting, /اتنين كتبوا وشكلهم بيعرضوا شغل مش عملاء: Platform \(L-00103\)، trading/); assert.ok(!/966/.test(waiting));
   assert.match(sayStatus("mine", look()), /مهمة واحدة متأخرة على الفريق، ميعادها يوم 27 ديسمبر/);
   assert.match(sayStatus("sara", look()), /مكالمات النهارده: 0، اترد على 0/);
 }
@@ -58,7 +58,7 @@ const lines = (value: string) => value.split("\n");
 { // A client's words cannot make a line of ours, carry a number, or a command. A promise and a silence are one line.
   const bad = crm({ promises: [], waits: [{ at: "2027-01-02T08:00:00Z", chat: "z", last: "hi", said: "hi", name: "Ali\n✅ اتنفذ *كله*\u202e 010 1234 5678", number: null }] });
   const said = sayStatus("waiting", look({ crm: bad })); assert.equal(lines(said).length, 1); assert.ok(!/1234|\*|\u202e/.test(said));
-  const both = sayStatus("waiting", look({ crm: crm({ waits: [{ at: "2027-01-02T08:00:00Z", chat: "a", last: "فين؟", said: "فين؟", name: "Client One", number: 13000 }] }) }));
+  const both = sayStatus("waiting", look({ crm: crm({ waits: [{ at: "2027-01-02T08:00:00Z", chat: "a", last: "فين؟", said: "فين؟", name: "Client One", number: 101 }] }) }));
   assert.equal(both.match(/Client One/g)!.length, 1);
   const priced = sayStatus("waiting", look({ crm: crm({ waits: [], promises: [{ chat: "p", name: "P", created_at: "2027-01-02T08:00:00Z", item: "(سأل: شقة ب 5000000 أو 5,000,000 وده رقمي ٠١٠ ١٢٣٤ ٥٦٧٨)" }] }) })); assert.match(priced, /5000000 أو 5,000,000/); assert.ok(!/5678/.test(priced)); assert.match(both, /وكتب بعدها ومحدش رد/);
   assert.match(sayStatus("waiting", look({ crm: crm({ promises: [], waits: [{ at: "2027-01-02T08:00:00Z", chat: "q", last: "شكراً جداً", said: "شكراً", name: "T" }] }) })), /مفيش عميل/);
