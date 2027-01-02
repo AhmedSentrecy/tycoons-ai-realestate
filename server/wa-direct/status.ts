@@ -108,7 +108,7 @@ function mineParts(look: Look): { part: string; line: string }[] {
   if (!look.items) out.push({ part: "أسئلتي ليك مش عارفاها دلوقتي", line: "أسئلتي ليك: مش عارفة دلوقتي، القراية فشلت." });
   else {
     const of = (...kinds: string[]) => look.items!.filter((row) => kinds.includes(text(row.kind))).length;
-    const drafts = of("ask"), lessons = of("lesson"), other = look.items.filter((row) => !["ask", "lesson", "filed", "filled", "sent"].includes(text(row.kind))).length;
+    const drafts = of("ask"), lessons = of("lesson"), other = look.items.filter((row) => !["ask", "act", "lesson", "filed", "filled", "sent"].includes(text(row.kind))).length;
     const add = (part: string, verb: string) => out.push({ part, line: `${verb} ${part}.` });
     if (drafts) add(`«ابعت» على ${count(drafts, "رسالة واحدة لمطور", "رسالتين لمطورين", "رسايل لمطورين", "رسالة لمطورين")}`, "مستني منك");
     if (other) add(`ردك على ${count(other, "سؤال واحد مني", "سؤالين مني", "أسئلة مني", "سؤال مني")}`, "مستني");

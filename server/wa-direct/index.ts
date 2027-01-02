@@ -349,6 +349,13 @@ function siteKind(mime: string, fileName: string) {
   return kind === "other" ? "file" : kind;
 }
 
+/** The one door to what he approved (act.ts). */
+async function ownerAct(p: Json): Promise<unknown> {
+  const { data, error } = await db.rpc("owner_act", { p });
+  if (error) throw new Error(`owner_act:${text(error.message)}`);
+  return data;
+}
+
 async function ownerStatus(): Promise<Json> {
   const { data, error } = await db.rpc("owner_status");
   if (error || !data) throw new Error(`owner_status:${text(error?.message) || "empty"}`);
@@ -384,9 +391,10 @@ async function processSiteMessage(event: Json, mine = false) {
   const seen = his && messageId ? await react(messageId, "👀") : false;
   // «إيه الوضع؟» (status.ts): his own private chat only, never a group, and read only.
   const status = mine && (await freshSetting("wa_owner_status")) === "on" ? ownerStatus : undefined;
+  const act = status && (await freshSetting("wa_owner_act")) === "on" ? ownerAct : undefined;
   const handle = async (publicUrl: string, image: { mime: string; bytes: Uint8Array } | null) => {
     const heard = his ? await talk(
-      { db, settings, anthropicKey: siteAnthropicKey, sendToGroup: async (group, message) => { await sendGroupText(group, message); }, desk: deskDeps, logUsage: logClaudeUsage, status },
+      { db, settings, anthropicKey: siteAnthropicKey, sendToGroup: async (group, message) => { await sendGroupText(group, message); }, desk: deskDeps, logUsage: logClaudeUsage, status, act },
       { logId, groupId, sender: text(info.PushName) || senderNumbers(payload)[0] || "", body: text(payload.body), mediaUrl: publicUrl, fileName, quoted: text(((payload.replyTo ?? {}) as Json).body), seen, mine },
     ) : "content";
     if (heard === "done") await react(messageId, "✅");

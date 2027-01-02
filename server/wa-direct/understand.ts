@@ -5,6 +5,7 @@
 // message (kind "message", 29 Dec 2026) is a draft first, like every other.
 import type { Answer } from "./answers.ts";
 import { TOPICS, type Topic } from "./status.ts";
+import { ACT_SCHEMA, checkWanted, type Wanted } from "./act.ts";
 
 type Json = Record<string, unknown>;
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim());
@@ -14,7 +15,7 @@ export const TALK_MODEL = "claude-sonnet-5-5";
 export const TALK_MAX = 700;
 
 export type Open = { n: number; kind: string; label: string; draft?: string; /** The groups a message may belong to. */ groups?: string; /** Minutes since she asked him, when it came up during the day. */ asked?: number };
-export type Understood = { kind: "actions" | "chat" | "request" | "site_content" | "message" | "status"; /** For "status". */ topic?: Topic; reply: string; answers: Answer[]; confirmsPlan: boolean; /** A new message he wants in a developer's group: only a draft comes of it. */ message?: { group: string; project: string; text: string } };
+export type Understood = { kind: "actions" | "chat" | "request" | "site_content" | "message" | "status" | "act"; /** For "status". */ topic?: Topic; /** For "act": only a plan comes of it. */ act?: Wanted; reply: string; answers: Answer[]; confirmsPlan: boolean; /** A new message he wants in a developer's group: only a draft comes of it. */ message?: { group: string; project: string; text: string } };
 
 const ACTIONS = ["publish", "drop", "ask_developer", "rewrite_draft", "send_draft", "other_group", "belongs_to_project", "new_project", "all_projects", "attend", "remind", "write_delivery"] as const;
 export const TALK_SCHEMA = {
@@ -41,6 +42,11 @@ export const TALK_SCHEMA = {
 export const TALK_STATUS_SCHEMA = {
   ...TALK_SCHEMA, required: [...TALK_SCHEMA.required, "topic"],
   properties: { ...TALK_SCHEMA.properties, kind: { type: "string", enum: [...TALK_SCHEMA.properties.kind.enum, "status"] }, topic: { type: "string", enum: ["", ...TOPICS] } },
+};
+/** The same, when she may also do things after his yes (act.ts). */
+export const TALK_ACT_SCHEMA = {
+  ...TALK_STATUS_SCHEMA, required: [...TALK_STATUS_SCHEMA.required, "act"],
+  properties: { ...TALK_STATUS_SCHEMA.properties, kind: { type: "string", enum: [...TALK_STATUS_SCHEMA.properties.kind.enum, "act"] }, act: ACT_SCHEMA },
 };
 
 export const TALK_SYSTEM = String.raw`You are «الأدمن», a woman who works for Ahmed, owner of Tycoons Investments (real-estate broker, Egypt). You follow the developers' WhatsApp groups for him. You and Ahmed are talking in his own WhatsApp group. He writes the way he speaks: Egyptian Arabic, Franco, half sentences, typos, Arabic or Latin digits, any word order. Work out what he means from the open questions and the last messages, as a smart colleague would. Return JSON only.
@@ -94,12 +100,12 @@ export function talkPrompt(input: { now: string; open: Open[]; past: { said: str
 }
 
 const ALLOWED: Record<string, string[]> = {
-  publish: ["offer", "units", "lesson"], drop: ["offer", "units", "lesson", "name", "project", "missing", "ask", "meet", "remind", "fill", "filled", "filed"], ask_developer: ["missing", "name", "project", "fill"], write_delivery: ["fill", "missing", "ask", "filled"], rewrite_draft: ["ask"], send_draft: ["ask"], other_group: ["ask", "sent"],
+  publish: ["offer", "units", "lesson", "act"], drop: ["act", "offer", "units", "lesson", "name", "project", "missing", "ask", "meet", "remind", "fill", "filled", "filed"], ask_developer: ["missing", "name", "project", "fill"], write_delivery: ["fill", "missing", "ask", "filled"], rewrite_draft: ["ask", "act"], send_draft: ["ask", "act"], other_group: ["ask", "sent"],
   belongs_to_project: ["name", "project"], new_project: ["name"], all_projects: ["project"], attend: ["meet"], remind: ["remind"],
 };
 
 /** Claude's answer, held to the list: an unknown number, an action that does not fit its question or an unsure reading does nothing. */
-export function checkUnderstood(raw: Json, open: Open[], status = false): Understood {
+export function checkUnderstood(raw: Json, open: Open[], status = false, acts = false): Understood {
   const kind = text(raw.kind) as Understood["kind"], reply = text(raw.reply).replace(/<\/?[a-z][^<>]{0,40}>/gi, "").replace(/[\u200e\u200f]/g, "").trim().slice(0, 1200);
   if (status && kind === "status") {
     const topic = TOPICS.find((one) => one === text(raw.topic));
@@ -107,6 +113,11 @@ export function checkUnderstood(raw: Json, open: Open[], status = false): Unders
     // Unsure, or mixed with a decision: nothing is guessed, he is asked.
     if (raw.sure !== true || (Array.isArray(raw.actions) && raw.actions.length)) return { kind: "chat", reply: reply || "تقصد الوضع عموماً، ولا سؤال من اللي فوق؟", answers: [], confirmsPlan: false };
     return { kind, topic, reply: "", answers: [], confirmsPlan: false };
+  }
+  if (acts && kind === "act") {
+    const act = checkWanted(raw.act);
+    if (raw.sure !== true || !act) return { kind: "chat", reply: reply || "مش واضحة ليا. عايزني أعمل إيه، ولأنهي عميل؟", answers: [], confirmsPlan: false };
+    return { kind, act, reply: "", answers: [], confirmsPlan: false };
   }
   if (!["actions", "chat", "request", "site_content", "message"].includes(kind)) throw new Error("talk_bad_answer");
   if (kind === "message") return { kind, reply: "", answers: [], confirmsPlan: false, message: { group: text(raw.group).slice(0, 120), project: text(raw.project).slice(0, 80), text: text(raw.message).slice(0, 1500) } };
