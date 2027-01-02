@@ -31,7 +31,9 @@ export type MorningInput = {
   prices: PriceChange[];
   /** Clients who left their number on the site and have not reached the CRM for over an hour. */
   leadsStuck: number;
-  /** What the payment drawer wrote by itself since the last message (wa-direct/payments.ts). */
+  /** The sorter (wa-direct/news.ts) is on: only these still need him, each with what is not clear about it. */
+  needs?: Map<number, string>;
+  /** What the payment drawer (wa-direct/payments.ts) and the sorter wrote by themselves since the last message. */
   filed?: { read: number; kind: string; project: string; name: string; line: string }[];
   /** The number of the first new question (desk.ts nextNumber); numbers still in use are jumped over. */
   from?: number;
@@ -148,7 +150,9 @@ export function buildMorning(input: MorningInput): { message: string; items: Num
     const site = siteName(row);
     if (site) {
       if (!["offer", "launch"].includes(row.update_type)) continue;
-      const item = offerItem(row, site);
+      if (input.needs && !input.needs.has(row.id)) continue;
+      const item = offerItem(row, site), unsure = input.needs?.get(row.id);
+      if (item && unsure) item.label = `${item.label} (${cut(unsure, 120)})`;
       if (!item) continue; // only a cash discount: never on the site
       const key = `${row.project_id}|${row.update_type}`;
       if (seen.has(key)) continue;
@@ -156,6 +160,7 @@ export function buildMorning(input: MorningInput): { message: string; items: Num
       if (!input.asked.has(refOf(row))) publish.push({ row, item });
       continue;
     }
+    if (input.needs && !input.needs.has(row.id)) continue;
     if (hasName(row)) {
       // A project we have no page for: one question per name, whatever came about it.
       const key = `name|${nameKey(row.project_name)}`;
@@ -193,7 +198,7 @@ export function buildMorning(input: MorningInput): { message: string; items: Num
 
   // ---------- what changed: one line per project, the most important news of the newest messages ----------
   const since = Date.parse(input.since);
-  const filed = (input.filed ?? []).slice(0, MAX_FILED), told = new Set((input.filed ?? []).map((row) => row.project));
+  const filed = (input.filed ?? []).slice(0, MAX_FILED), told = new Set((input.filed ?? []).filter((row) => row.kind !== "news").map((row) => row.project));
   const best = new Map<string, News>();
   for (const row of rows) {
     if (!(Date.parse(text(row.arrived) || row.message_date) > since)) continue;

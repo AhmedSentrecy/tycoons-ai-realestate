@@ -130,6 +130,25 @@ async function run() {
   assert.equal((await call('1.1.1.1')).statusCode, 429);
   assert.equal((await call('2.2.2.2')).statusCode, 201, 'another visitor still can');
 
+  // The lessons of the three channels: approved ones are read with the server's key, a slow or broken door never stops a call.
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-test';
+  let door, started;
+  const withDoor = (answer) => async (url, options) => {
+    if (String(url).includes('/rpc/brain_lessons')) { door = { url, options }; return answer(); }
+    started = JSON.parse(options.body).session.instructions;
+    return answerLive(url, options);
+  };
+  const talk = async (answer, ip) => { handler = await loadHandler(); global.fetch = withDoor(answer); const done = await call(ip); return { done, started }; };
+  const learned = await talk(async () => ({ ok: true, json: async () => [{ lesson: 'لو العميل سأل سؤالين، ردي على الاتنين.' }, { lesson: '' }] }), '3.3.3.3');
+  assert.equal(learned.done.statusCode, 201);
+  assert.match(learned.started, /\n- لو العميل سأل سؤالين، ردي على الاتنين\.$/);
+  assert.deepEqual(JSON.parse(door.options.body), { p: { op: 'list', status: ['approved'], channels: ['shared', 'website'] } });
+  for (const broken of [async () => { throw new Error('timeout'); }, async () => ({ ok: false, status: 500 }), async () => ({ ok: true, json: async () => [] })]) {
+    const quiet = await talk(broken, '4.4.4.4');
+    assert.equal(quiet.done.statusCode, 201);
+    assert.doesNotMatch(quiet.started, /دروس من مكالمات/);
+  }
+
   console.log('Realtime function tests passed');
 }
 

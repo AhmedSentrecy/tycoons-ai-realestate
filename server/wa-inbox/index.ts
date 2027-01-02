@@ -24,6 +24,7 @@ import { settleDuplicates } from "./duplicates.ts";
 import { buildMorning, type MorningInput, type Numbered } from "./morning.ts";
 import { cairoNow, isPast, sayTime } from "../wa-direct/when.ts";
 import { nextNumber } from "../wa-direct/desk.ts";
+import { needsHim, planNews } from "../wa-direct/news.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { canonicalDeveloper, cleanDeveloperName, developerKey, developersByProject, doubtsFor, findRaises, groupNameDeveloper, hotKind, HOT_UPDATE_TYPES, hasPlace, hasProjectName, isUnknownDeveloper, matchPhase, priceBand, priceDiff, projectKey, resolveDeveloper, type DeveloperRow, type Doubt, type PriceVerdict } from "./review.ts";
 import {
@@ -3503,6 +3504,20 @@ async function filedForMorning(now: Date): Promise<NonNullable<MorningInput["fil
   return ((data ?? []) as Json[]).flatMap((row) => ((row.filed as Json[] | null) ?? []).map((item) => ({ ...item, read: Number(row.id) }) as NonNullable<MorningInput["filed"]>[number]));
 }
 
+/** What the sorter did by itself and he was not told yet (wa-direct/news.ts), and which news still needs him. */
+async function newsForMorning(now: Date): Promise<{ filed: NonNullable<MorningInput["filed"]>; needs?: Map<number, string> }> {
+  if ((await setting("wa_news_auto")) !== "on") return { filed: [] };
+  const [{ data, error }, { plan, context }] = await Promise.all([
+    db.from("wa_news_log").select("id,project_id,line,projects(name)").in("action", ["published", "fact"]).is("told_at", null).is("undone_at", null).order("id").limit(50),
+    planNews(db, now),
+  ]);
+  fail(error);
+  return {
+    filed: ((data ?? []) as Json[]).map((row) => ({ read: Number(row.id), kind: "news", project: text(row.project_id), name: text((row.projects as Json | null)?.name), line: text(row.line) })),
+    needs: needsHim(plan, context),
+  };
+}
+
 /** What the Admin's desk adds to the message (wa-direct/desk.ts); undefined while it is off (setting wa_admin_ask). */
 async function deskForMorning(now: Date): Promise<MorningInput["desk"]> {
   if (!["on", "test"].includes(await setting("wa_admin_ask"))) return undefined;
@@ -3554,10 +3569,11 @@ async function morningMessage(dry = false, force = false) {
   // Never less than what came since the last message, never more than 3 days after a stop.
   const since = new Date(Math.max(Number.isFinite(last) ? Math.min(last, now.getTime()) : now.getTime() - DAY_MS, now.getTime() - 3 * DAY_MS)).toISOString();
   const recent = new Date(now.getTime() - 3 * DAY_MS).toISOString();
-  const [desk, filed, numbers, updates, asked, changes, stuck] = await Promise.all([
+  const [desk, paid, sorted, numbers, updates, asked, changes, stuck] = await Promise.all([
     // The message never waits on the desk: without it he still gets the news.
     deskForMorning(now).catch((error) => { console.error("morning desk", error); return undefined; }),
     filedForMorning(now).catch((error) => { console.error("morning filed", error); return []; }),
+    newsForMorning(now).catch((error) => { console.error("morning news", error); return { filed: [] } as Awaited<ReturnType<typeof newsForMorning>>; }),
     db.from("wa_review_items").select("id,n,kind,status").order("id", { ascending: false }).limit(200),
     readAll((from, to) => db.from("wa_project_updates").select(NEWS_COLUMNS).eq("status", "pending").gte("created_at", recent).order("id").range(from, to)),
     readAll((from, to) => db.from("wa_review_items").select("args").gte("created_at", new Date(now.getTime() - 14 * DAY_MS).toISOString()).order("id").range(from, to)),
@@ -3568,6 +3584,7 @@ async function morningMessage(dry = false, force = false) {
   ]);
   fail(stuck.error);
   fail(numbers.error);
+  const filed = [...paid, ...sorted.filed];
   const earlier = (numbers.data ?? []) as Json[];
   const projectIds = [...new Set([...updates, ...changes].map((row) => text(row.project_id)).filter(Boolean))];
   const projects = new Map<string, string>();
@@ -3605,7 +3622,9 @@ async function morningMessage(dry = false, force = false) {
   await updateReviewItems(earlier.filter((row) => text(row.status) === "open" && !CARRIED.includes(text(row.kind))).map((row) => Number(row.id)), { status: "expired" });
   // A message is told once all it filed is in this one; what did not fit comes tomorrow.
   const shown = morning.items.filter((item) => item.kind === "filed").length;
-  const later = new Set(filed.slice(shown).map((row) => row.read)), told = [...new Set(filed.slice(0, shown).map((row) => row.read))].filter((id) => !later.has(id));
+  const seen = (news: boolean, rows: typeof filed) => rows.filter((row) => (row.kind === "news") === news).map((row) => row.read);
+  const later = new Set(seen(false, filed.slice(shown))), told = [...new Set(seen(false, filed.slice(0, shown)))].filter((id) => !later.has(id)), news = seen(true, filed.slice(0, shown));
+  if (news.length) await db.from("wa_news_log").update({ told_at: now.toISOString() }).in("id", news);
   if (told.length) await db.from("wa_payment_reads").update({ told_at: now.toISOString() }).in("id", told);
   await setSetting(MORNING_KEY, now.toISOString());
   return { sent: true, items: morning.items.length };
