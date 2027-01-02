@@ -111,16 +111,23 @@ export function cashLine(name: string, developer: string, items: Cash["items"]):
   return `${name}${developer ? ` (${developer})` : ""}: ${parts.join("، و")}.`;
 }
 
-export type Fact = { id: number; statement: string; date: string; numbers: Json };
+export type Fact = { id: number; statement: string; date: string; numbers: Json; /** The moment of the developer's message, and its number: two messages of one day are told apart. */ at?: string; log?: number };
+/** Is what is written from a later message than this one? The moment decides, then the number of the message; by the day alone it is not known. */
+const laterThan = (fact: Fact, date: string, from?: { at: string; log: number }): boolean => {
+  if (fact.date !== date || !from) return fact.date > date;
+  const mine = Date.parse(from.at), its = Date.parse(fact.at ?? "");
+  if (Number.isFinite(mine) && Number.isFinite(its) && mine !== its) return its > mine;
+  return Boolean(fact.log && from.log && fact.log > from.log);
+};
 const percents = (value: string) => [...latin(value).matchAll(/(\d+(?:\.\d+)?)\s*%/g)].map((match) => Number(match[1]));
 /** "على الشقق", "على فيلات West Wood": it speaks of some units, not of the project. "على الدفع الكاش" does not. */
 const someUnits = (statement: string) => /على\s+(?!(?:ال)?(?:دفع|سداد|كاش)|\d)/.test(statement.replace(/^[^:]{2,120}:\s*/, ""));
 
 /**
  * What happens to the lines a project already has. Only lines that are a cash discount and nothing else are touched.
- * same = the discount is already there: only its date moves. old = a newer message is already written: nothing changes.
+ * same = the discount is already there: its date and its last day move. old = a newer message is already written: nothing changes.
  */
-export function cashChange(items: Cash["items"], date: string, facts: Fact[]): { action: "add" | "same" | "old"; replace: number[]; keep?: number; before: number[] } {
+export function cashChange(items: Cash["items"], date: string, facts: Fact[], from?: { at: string; log: number }): { action: "add" | "same" | "old"; replace: number[]; keep?: number; before: number[] } {
   const only = facts.filter((fact) => /كاش/.test(fact.statement) && percents(fact.statement).length && !publicText(fact.statement));
   // "لفترة محدودة" or "والسداد على سنتين" is still about the whole project; "على الوحدات الجاهزة" is not.
   const whole = items.every((item) => !item.scope && !/على (?!سن|\d|دفع)|وحدات|تشطيب|مرحلة/.test(item.condition)), scopes = items.map((item) => `${item.scope}|${item.condition}`).sort().join("#");
@@ -130,8 +137,7 @@ export function cashChange(items: Cash["items"], date: string, facts: Fact[]): {
   });
   // The project's own line, as new as this one, already gives this number: a part of the project adds nothing.
   if (!whole && only.some((fact) => fact.date >= date && !someUnits(fact.statement) && items.every((item) => percents(fact.statement).includes(item.pct)))) return { action: "old", replace: [], before: [] };
-  const newest = about.reduce((max, fact) => (fact.date > max ? fact.date : max), "");
-  if (newest > date) return { action: "old", replace: [], before: [] };
+  if (about.some((fact) => laterThan(fact, date, from))) return { action: "old", replace: [], before: [] };
   const wanted = items.map((item) => item.pct).sort().join("|");
   const same = about.find((fact) => percents(fact.statement).sort().join("|") === wanted && /لحد|يوصل|بيوصل/.test(fact.statement) === items.some((item) => item.upto));
   const others = about.filter((fact) => fact !== same).map((fact) => fact.id);
@@ -261,7 +267,7 @@ export async function fileMessage(deps: PaymentDeps, logId: number, dry = false)
     const at = project(item.project), statement = cashLine(text(at.name), oneLine(at.developer), item.items);
     if (item.until && item.until < now.toISOString().slice(0, 10)) { held.push("cash: ended"); continue; }
     if (publicText(statement)) { held.push(`cash: the website would show "${publicText(statement).slice(0, 80)}"`); continue; }
-    ready.push({ say: `${statement}${item.until ? ` Until ${item.until}.` : ""}`, run: () => fileCash(deps, item, statement, text(at.name), at, logId, day) });
+    ready.push({ say: `${statement}${item.until ? ` Until ${item.until}.` : ""}`, run: () => fileCash(deps, item, statement, text(at.name), at, logId, day, text(message.created_at)) });
   }
   // What is written already needs no second reading. The project's own plans of one place are one decision.
   const from = { id: logId, at: text(message.created_at) }, known = new Map<string, Known[]>();
@@ -350,20 +356,23 @@ async function siteNames(db: Db, projectId: string): Promise<Site> {
   return { phases: list("phase"), types: list("unit_type") };
 }
 
-async function fileCash(deps: PaymentDeps, item: Cash, statement: string, name: string, at: Json, logId: number, day: string): Promise<Filed | null> {
+export async function fileCash(deps: PaymentDeps, item: Cash, statement: string, name: string, at: Json, logId: number, day: string, sentAt: string): Promise<Filed | null> {
   const { db } = deps, now = (deps.now ?? new Date()).toISOString();
-  const facts = await rows(db.from("sales_facts").select("id,statement_ar,source_date,numbers").eq("project_id", item.project).eq("status", "active").in("category", ["offer", "urgency"]).limit(200));
-  const change = cashChange(item.items, day, facts.map((row) => ({ id: Number(row.id), statement: text(row.statement_ar), date: text(row.source_date), numbers: (row.numbers as Json | null) ?? {} })));
+  const facts = await rows(db.from("sales_facts").select("id,statement_ar,source_date,numbers,valid_until,note").eq("project_id", item.project).eq("status", "active").in("category", ["offer", "urgency"]).limit(200));
+  const change = cashChange(item.items, day, facts.map((row) => ({ id: Number(row.id), statement: text(row.statement_ar), date: text(row.source_date), numbers: (row.numbers as Json | null) ?? {}, at: text((row.numbers as Json | null)?.at), log: Number((row.numbers as Json | null)?.log) || Number(/رسالة (\d+)/.exec(text(row.note))?.[1]) || 0 })), { at: sentAt, log: logId });
   if (change.action === "old") return null;
   if (change.action === "same") {
-    // The same number again: only the date it was last said.
-    await rows(db.from("sales_facts").update({ source_date: day, updated_at: now }).eq("id", change.keep).select("id"));
+    // The same number again, from a newer message: its date, its source and its last day together. A message that names no
+    // last day leaves the one that is written. What was there is kept in numbers.was.
+    const had = facts.find((row) => Number(row.id) === change.keep)!, numbers = (had.numbers as Json | null) ?? {}, until = item.until || text(had.valid_until) || null;
+    const was = until !== (text(had.valid_until) || null) ? { was: [...(Array.isArray(numbers.was) ? numbers.was : []), { until: had.valid_until ?? null, source_date: had.source_date, note: had.note ?? null }].slice(-10) } : {};
+    await rows(db.from("sales_facts").update({ source_date: day, source_label: `حسب المطور، ${day}`, valid_until: until, numbers: { ...numbers, at: sentAt, log: logId, ...was }, updated_at: now }).eq("id", change.keep).select("id"));
     return null;
   }
   const [added] = await rows(db.from("sales_facts").insert({
     category: "offer", kind: "offer", project_id: item.project, project_name: name, developer: oneLine(at.developer) || null, statement_ar: statement, source_type: "whatsapp",
     source_label: `حسب المطور، ${day}`, source_date: day, valid_until: item.until || null, status: "active", note: `اتكتبت لوحدها من رسالة ${logId}`,
-    numbers: { cash_discount: item.items.map((part) => `${part.upto ? "up to " : ""}${part.pct}%`).join(" / "), scopes: item.items.map((part) => `${part.scope}|${part.condition}`).sort().join("#"), whole: item.items.every((part) => !part.scope && !/على (?!سن|\d|دفع)|وحدات|تشطيب|مرحلة/.test(part.condition)), auto: true },
+    numbers: { cash_discount: item.items.map((part) => `${part.upto ? "up to " : ""}${part.pct}%`).join(" / "), scopes: item.items.map((part) => `${part.scope}|${part.condition}`).sort().join("#"), whole: item.items.every((part) => !part.scope && !/على (?!سن|\d|دفع)|وحدات|تشطيب|مرحلة/.test(part.condition)), auto: true, at: sentAt, log: logId },
   }).select("id"));
   if (change.replace.length) await rows(db.from("sales_facts").update({ status: "expired", updated_at: now }).in("id", change.replace).eq("status", "active").select("id"));
   const line = item.items.map((part) => `خصم الكاش ${part.upto ? "لحد " : ""}${part.pct}%${part.scope ? ` على ${part.scope}` : ""}${part.condition ? ` ${part.condition}` : ""}`).join("، و");
