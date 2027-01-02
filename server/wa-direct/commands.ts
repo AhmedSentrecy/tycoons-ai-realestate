@@ -364,9 +364,9 @@ export async function talk(deps: CommandDeps, said: Said): Promise<"done" | "han
     for (const answer of answers) {
       const row = from.find((item) => Number(item.n) === answer.n), args = (row?.args as Json | null) ?? {}, before = text(args._text);
       if (!row || !["ask", "sent"].includes(text(row.kind)) || !before) continue;
-      if (answer.do === "draft") return { said: said.body, before, after: text(answer.value), what: `She drafted a question to the developer's group ${text(args._group_name)} and he changed its words.` };
-      if (answer.do === "group") return { said: said.body, before, what: `She chose the group ${text(args._group_name)} for this question and he says it belongs to another: ${text(answer.value) || "(not named)"}.` };
-      if (answer.do === "skip" && said.body.split(/\s+/).length >= 4) return { said: said.body, before, what: `She proposed to send this question to the developer's group ${text(args._group_name)} and he refused.` };
+      if (answer.do === "draft") return { said: said.body, before, after: text(answer.value), what: `She drafted a question to the developer's group ${text(args._group_name)} and he changed its words.`, draft: true };
+      if (answer.do === "group") return { said: said.body, before, what: `She chose the group ${text(args._group_name)} for this question and he says it belongs to another: ${text(answer.value) || "(not named)"}.`, draft: true };
+      if (answer.do === "skip" && said.body.split(/\s+/).length >= 4) return { said: said.body, before, what: `She proposed to send this question to the developer's group ${text(args._group_name)} and he refused.`, draft: true };
     }
     return null;
   };

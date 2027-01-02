@@ -1,4 +1,4 @@
--- NOT APPLIED. «إيه الوضع؟» (server/wa-direct/status.ts): one read-only look at the CRM for Ahmed's private chat with the Admin.
+-- Applied 2 January 2027. «إيه الوضع؟» (server/wa-direct/status.ts): one read-only look at the CRM for Ahmed's private chat with the Admin.
 -- It changes nothing (stable), returns no phone number and no money, and only the Edge Function's role may call it.
 create or replace function public.owner_status() returns jsonb
 language plpgsql stable security definer set search_path to '' as $f$

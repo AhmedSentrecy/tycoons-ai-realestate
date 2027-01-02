@@ -100,6 +100,8 @@ export interface WaitDeps {
   desk: DeskDeps;
   /** Claude reads one chat (index.ts). */
   read: (prompt: string) => Promise<Json>;
+  /** Setting wa_teach: his rules stand in front of her (teach.ts). */
+  rules?: boolean;
 }
 
 /** The chats that wait and were not told yet. */
@@ -187,7 +189,7 @@ export async function tellWaits(deps: WaitDeps): Promise<number> {
       const said = ((chat ?? []) as Json[]).reverse().map((row) => `${text(row.sender_type) === "customer" ? "CLIENT" : "US"}: ${cut(row.content_text, 500) || `[${text(row.content_type)}]`}`).join("\n");
       let read: Read | null = null;
       try {
-        read = checkWait(await deps.read(`${(rules ??= await rulesBlock(desk.db)) ? `${rules}\n\n` : ""}OUR DATA: ${await ourData(desk, find(wait.project))}\n\nWHAT SARA PROMISED OR LEFT:\n${wait.items.join("\n")}\n\nTHE CHAT, oldest first:\n${said}`), wait);
+        read = checkWait(await deps.read(`${(rules ??= deps.rules ? await rulesBlock(desk.db) : "") ? `${rules}\n\n` : ""}OUR DATA: ${await ourData(desk, find(wait.project))}\n\nWHAT SARA PROMISED OR LEFT:\n${wait.items.join("\n")}\n\nTHE CHAT, oldest first:\n${said}`), wait);
       } catch (err) {
         console.error("client wait read", text((err as Error)?.message)); // he is told anyway, in the CRM's own words
       }

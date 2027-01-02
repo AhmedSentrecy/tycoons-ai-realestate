@@ -972,7 +972,7 @@ Deno.serve(async (req: Request) => {
       // deno-lint-ignore no-explicit-any
       const background = (globalThis as any).EdgeRuntime;
       const reminders = deskDeps().then(nudge).catch((error) => { console.error("admin nudge", text((error as Error)?.message)); return 0; });
-      const waits = deskDeps().then((desk) => tellWaits({ desk, read: readWait })).catch((error) => { console.error("client waits", text((error as Error)?.message)); return 0; });
+      const waits = Promise.all([deskDeps(), freshSetting("wa_teach")]).then(([desk, rules]) => tellWaits({ desk, read: readWait, rules: rules === "on" })).catch((error) => { console.error("client waits", text((error as Error)?.message)); return 0; });
       const startedAt = Date.now();
       const job = Promise.all([drainWaiting().then(async (drained) => "paused" in drained ? drained : ({ ...drained, payments: await filePayments(paymentDeps(startedAt)).catch((error) => { console.error("admin payments", error); return { error: true }; }), news: await tidyNews() })), reminders, waits]).then(([drained]) => drained).catch((error) => { console.error("wa-direct drain", error); return { error: true }; });
       if (background?.waitUntil) {

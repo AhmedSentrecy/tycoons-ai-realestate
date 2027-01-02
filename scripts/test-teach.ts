@@ -22,11 +22,12 @@ function world() {
     return q;
   };
   const rpc = async (_: string, { p }: { p: Json }) => {
-    if (p.op === "list") return { data: [...lessons].reverse().filter((row) => (p.status as string[]).includes(String(row.status)) && (p.channels as string[]).includes(String(row.channel))), error: null };
-    if (p.op === "add") { const one = (p.lessons as Json[])[0], row = { id: lessons.length + 7, status: p.status, ...one }; lessons.push(row); return { data: [row], error: null }; }
+    if (p.op === "list") return { data: [...lessons].reverse().filter((row) => (p.status as string[]).includes(String(row.status)) && (!p.channels || (p.channels as string[]).includes(String(row.channel)))), error: null };
+    if (p.op === "add") { const one = (p.lessons as Json[])[0]; if (lessons.some((row) => row.lesson === one.lesson)) return { data: [], error: null }; const row = { id: lessons.length + 7, status: p.status, ...one }; lessons.push(row); return { data: [row], error: null }; }
     const row = lessons.find((one) => one.id === p.id); if (row) row.status = p.status; return { data: row ? [{ id: row.id }] : [], error: null };
   };
-  const db = { from, rpc }, out: string[] = [], prompts: string[] = [], bodies: Json[] = []; let heard: Json = {}, taught: Json = { rule: RULE, channel: "admin", broke: 0 };
+  const people = (table: string) => { const q: Json = {}; for (const f of ["select", "gte", "in"]) q[f] = () => q; q.limit = () => q; q.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: table === "conversations" ? [{ id: "c", contact_id: "k" }] : [{ name: "محمد سمير" }], error: null }).then(ok); return q; };
+  const db = { from, rpc, schema: () => ({ from: people }) }, out: string[] = [], prompts: string[] = [], bodies: Json[] = []; let heard: Json = {}, taught: Json = { rule: RULE, channel: "admin", broke: 0 };
   globalThis.fetch = (async (_: unknown, init: { body: string }) => { bodies.push(JSON.parse(init.body)); return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify({ sure: true, confirms_plan: false, actions: [], reply: "", ...heard }) }] })); }) as unknown as typeof fetch;
   const read = async (prompt: string) => { prompts.push(prompt); return taught; };
   const deps = { db, settings: async () => ({}), anthropicKey: async () => "k", sendToGroup: async (_: string, body: string) => { out.push(body); }, desk: async () => ({ db, mode: "on", home: "h@g.us", send: async () => "" }), teach: read } as unknown as CommandDeps;
@@ -58,6 +59,17 @@ function world() {
   w.teaches({ rule, channel: "shared", broke: 0 }); await w.say(rule, { kind: "teach" });
   assert.equal(w.lessons[0].channel, "shared"); assert.match(w.out[0], /سارة هتمشي عليها مع كل العملاء/);
   w.teaches({ rule: "", channel: "admin", broke: 0 }); await w.say("الجو حلو", { kind: "teach" }); assert.match(w.out.at(-1)!, /مش قادرة أطلع منها قاعدة/);
+}
+{ // What the review found: a draft never teaches Sara about clients; a name never gets in; a rule taken back can come back; gone by its words on any day.
+  const w = world(), rule = "متقوليش للمطور إن العميل مستعجل على الرد."; w.teaches({ rule, channel: "shared", broke: 0 }); w.ask(1, "العميل مستعجل، ممكن الرد؟");
+  await w.say("متقوليش إن العميل مستعجل", { kind: "actions", actions: [{ n: 1, do: "rewrite_draft", value: "ممكن الرد؟" }] }); assert.equal(w.lessons[0].channel, "admin"); assert.ok(!JSON.stringify(w.lessons).includes("متقوليش إن"));
+  w.teaches({ rule: "", channel: "admin", broke: 0, remove: 1 }); await w.say("شيلي القاعدة بتاعت مستعجل", { kind: "teach" }); assert.equal(w.lessons[0].status, "rejected"); assert.match(w.out.at(-1)!, /شلتها/);
+  w.teaches({ rule, channel: "admin", broke: 0 }); await w.say(rule, { kind: "teach" }); assert.equal(w.lessons[0].status, "approved"); assert.equal(w.lessons.length, 1);
+  w.teaches({ rule: "لما سمير يكتب ردي عليه بسرعة على طول.", channel: "shared", broke: 0 }); await w.say("سمير تردي عليه بسرعة", { kind: "teach" }); assert.equal(w.lessons.length, 1);
+  const calls = w.prompts.length; await w.say("العميل ده متبعتيلوش", { kind: "teach", sure: false }); assert.equal(w.prompts.length, calls); assert.match(w.out.at(-1)!, /الحالة دي بس/);
+  // Not kept without a number he can undo it by.
+  const from = w.db.from; w.db.from = (table: string) => { const q = from(table); if (table === "wa_review_items") q.insert = () => Promise.resolve({ error: { message: "down" } }); return q; };
+  w.teaches({ rule: "اسألي عن الاستلام قبل أي حاجة تانية.", channel: "shared", broke: 0 }); await w.say("x y z", { kind: "teach" }); assert.equal(w.lessons.at(-1)!.status, "rejected"); assert.match(w.out.at(-1)!, /معرفتش أسجلها/);
 }
 { // A refusal with its reason teaches; "لا" alone does not. A failure to learn never touches the work. Off = as before.
   const w = world(); w.ask(1, "ممكن اللوكيشن على Google Maps؟"); await w.say("لا", { kind: "actions", actions: [{ n: 1, do: "drop", value: "" }] }); assert.equal(w.prompts.length, 0);

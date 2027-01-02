@@ -62,7 +62,7 @@ kind:
   message = the full text to send. Words he dictates are kept exactly as they are. When he only says what to ask or tell, write it short and polite in Egyptian Arabic, the way one salesman writes to a developer's sales team: he speaks as "I" and to one person ("ممكن تبعتلي", "عندي عميل"), never "we" or a plural ("تبعتولنا", "عندنا", "عندكم"); project names and words like layouts, brochure and master plan in English letters. Never put in a client's name or number, or that a client asked, unless he dictates it. "" when he did not say what to write.
   project = the project it is about, as the site spells it when you know, else "".
 - "site_content": he posts material for the website (an offer, a price list, a photo caption, details of a project), and is not speaking to you.
-- "teach": he tells you or Sara how to work from now on, and it is not an answer to an open question: a standing rule ("متبعتيش لوكيشن غير لما ...", "لما عميل يسأل على ... قوليله ...", "بعد كده اسألي عن ... الأول"), or a complaint about how you did something that is already over ("انتي سألتي غلط، المفروض ..."). When he changes an open draft it is rewrite_draft, not teach: the system learns from that by itself.
+- "teach": he tells you or Sara how to work from now on, and it is not an answer to an open question: a standing rule ("متبعتيش لوكيشن غير لما ...", "لما عميل يسأل على ... قوليله ...", "بعد كده اسألي عن ... الأول"), or taking back a rule he gave you ("شيلي القاعدة بتاعت ..."), or a complaint about how you did something that is already over ("انتي سألتي غلط، المفروض ..."). When he changes an open draft it is rewrite_draft, not teach: the system learns from that by itself. A remark about one client or one project is not teach; when you cannot tell, sure = false and reply asks him whether it is for this case or from now on.
 - "chat": a greeting, thanks, a question about you or how this works, or anything you can answer from what is in front of you.
 
 actions (n = the number of the open question):
@@ -122,6 +122,7 @@ export function checkUnderstood(raw: Json, open: Open[], status = false, acts = 
   }
   if (!["actions", "chat", "request", "site_content", "message", "teach"].includes(kind)) throw new Error("talk_bad_answer");
   if (kind === "message") return { kind, reply: "", answers: [], confirmsPlan: false, message: { group: text(raw.group).slice(0, 120), project: text(raw.project).slice(0, 80), text: text(raw.message).slice(0, 1500) } };
+  if (kind === "teach" && raw.sure !== true) return { kind: "chat", reply: reply || "ده كلام عن الحالة دي بس، ولا أمشي عليه على طول؟", answers: [], confirmsPlan: false };
   if (kind !== "actions") return { kind, reply, answers: [], confirmsPlan: kind === "request" && raw.confirms_plan === true };
   const unclear: Understood = { kind: "chat", reply: reply || "مش متأكدة قصدك على أنهي واحدة فيهم. قولهالي تاني؟", answers: [], confirmsPlan: false };
   if (raw.sure !== true) return unclear;

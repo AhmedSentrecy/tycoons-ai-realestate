@@ -88,7 +88,7 @@ export async function lessonsDoor(db: DeskDeps["db"], ask: Json): Promise<Json[]
 }
 
 /** The words of the clients' names in these chats, in the ways they are written. */
-async function namesIn(db: DeskDeps["db"], chats: string[], leads: string[], more: string[] = []): Promise<string[]> {
+export async function namesIn(db: DeskDeps["db"], chats: string[], leads: string[], more: string[] = []): Promise<string[]> {
   const crm = (db as Db).schema("tycoons_crm");
   const { data: rows } = chats.length ? await crm.from("conversations").select("contact_id").in("id", chats) : { data: [] };
   const ids = ((rows ?? []) as Json[]).map((row) => text(row.contact_id)).filter(Boolean);
