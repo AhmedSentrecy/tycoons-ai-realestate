@@ -293,6 +293,10 @@ const DAY_MS = 86_400_000;
   await undoNews(db, entry(unclear.id), "Kazumi"); await undoNews(db, entry(phase.id), "Greens");
   const back = (id: number) => tables.wa_project_updates.find((row: Json) => row.id === id);
   assert.deepEqual([back(unclear.id).headline_ar, back(unclear.id).status, back(phase.id).project_id], ["عرض خاص على وحدات مختارة", "ignored", null]);
+  // Ten a day (Ahmed, 2 January 2027): about three cents each, and the developers' new messages share the same budget.
+  const many: Json = { ...tables, wa_project_updates: [waiting({ headline_ar: "عرض خاص على وحدات مختارة", message_log_id: 900 })], project_offers: [], wa_news_log: Array.from({ length: 10 }, (_, n) => ({ id: 5000 + n, update_id: 9000 + n, action: "looked", line: "drop", created_at: now.toISOString() })) };
+  const before = asked; await sortNews({ ...deps, desk: { ...deps.desk, db: world(many) as any } }); assert.equal(asked, before, "the eleventh waits for tomorrow");
+  many.wa_news_log.pop(); await sortNews({ ...deps, desk: { ...deps.desk, db: world(many) as any } }); assert.equal(asked, before + 1, "the tenth is read");
   // No room, or Claude down: nothing is marked, he is not asked yet.
   const t2: Json = { ...tables, wa_project_updates: [waiting({ headline_ar: "عرض خاص على وحدات مختارة", message_log_id: 900 })], wa_news_log: [], project_offers: [] };
   const quiet = { ...deps, desk: { ...deps.desk, db: world(t2) as any } };

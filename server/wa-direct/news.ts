@@ -261,7 +261,7 @@ export type NewsDeps = {
 };
 /** What a second look may settle. What is stopped, sold out, taken back or written by hand is his. */
 const LOOKS = ["project", "words", "condition", "last_day", "one_unit", "cash_words", "payment_doubt", "price_in_title"];
-const LOOKS_PER_RUN = 3, LOOKS_PER_DAY = 25, LOOK_DAYS = 14;
+const LOOKS_PER_RUN = 3, LOOKS_PER_DAY = 10, LOOK_DAYS = 14;
 export type Done = { id: number; project: string; verdict: Verdict };
 type Db = DeskDeps["db"];
 

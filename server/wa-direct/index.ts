@@ -493,7 +493,7 @@ const tidyNews = async () => {
     return await sortNews({
       desk: await deskDeps(), mode: await freshSetting("wa_news_auto"),
       look: async (message, prompt, ask) => await drawer.ask(message, prompt, ask, true, "wa_news_look"),
-      room: async () => !(await automationPaused()) && mayReadNow(await waSpentToday(), await freshSetting("wa_reader_daily_cap"), true),
+      room: async () => !(await automationPaused()) && mayReadNow(await waSpentToday(), await freshSetting("wa_reader_daily_cap"), false), // new messages come first
     }); } catch (error) { console.error("admin news", text((error as Error)?.message)); return { error: 1 }; }
 };
 const learnDeps = async (): Promise<LearnDeps> => ({ desk: await deskDeps(), mode: await freshSetting("wa_learn"), read: (prompt) => readAs(prompt, { system: LEARN_SYSTEM, schema: LEARN_SCHEMA, source: "wa_learn", effort: "medium", timeoutMs: 100_000 }) });
