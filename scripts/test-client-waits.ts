@@ -44,6 +44,7 @@ function world() {
     wa_client_alerts: [], wa_review_items: [], wa_admin_threads: [], media_admin_settings: [],
   };
   const like = (value: unknown, pattern: string) => new RegExp(`^${pattern.replace(/%/g, ".*")}$`, "i").test(String(value ?? ""));
+  const at = (row: Json, key: string) => { const [column, inner] = key.split("->>"); const value = inner ? (row[column] as Json | null)?.[inner] : row[column]; return inner && value != null ? String(value) : value; };
   const from = (prefix: string) => (table: string) => {
     const all = rows[prefix + table]; assert.ok(all, `table ${prefix}${table}`);
     const tests: ((row: Json) => boolean)[] = []; let act: Json = { do: "read" }, sort: [string, boolean] | null = null, max = 1e9, single = false;
@@ -59,7 +60,7 @@ function world() {
     };
     const q: Record<string, unknown> = {
       select: () => q, insert: (values: Json) => (act = { do: "insert", values }, q), upsert: (values: Json[]) => (act = { do: "upsert", values }, q), update: (values: Json) => (act = { do: "update", values }, q), delete: () => (act = { do: "delete" }, q),
-      eq: (k: string, v: unknown) => (tests.push((r) => r[k] === v), q), is: (k: string, v: unknown) => (tests.push((r) => (r[k] ?? null) === v), q), in: (k: string, v: unknown[]) => (tests.push((r) => v.includes(r[k])), q),
+      eq: (k: string, v: unknown) => (tests.push((r) => at(r, k) === v), q), is: (k: string, v: unknown) => (tests.push((r) => (at(r, k) ?? null) === v), q), in: (k: string, v: unknown[]) => (tests.push((r) => v.includes(r[k])), q),
       gte: (k: string, v: string) => (tests.push((r) => Date.parse(String(r[k])) >= Date.parse(v)), q), lte: (k: string, v: string) => (tests.push((r) => Date.parse(String(r[k])) <= Date.parse(v)), q),
       like: (k: string, v: string) => (tests.push((r) => like(r[k], v)), q), ilike: (k: string, v: string) => (tests.push((r) => like(r[k], v)), q),
       order: (k: string, o?: { ascending?: boolean }) => (sort = [k, o?.ascending !== false], q), limit: (n: number) => (max = n, q), maybeSingle: () => (single = true, q),
@@ -196,16 +197,19 @@ const read = (prompt: string) => Promise.resolve(prompt.includes("بعرض لح�
 // ---------- he asked in private: the answer, and the file a minute later, come to him there (2 January 2027) ----------
 {
   const { rows, sent, desk } = world(), me = "201002006693@c.us", ask = (args: Json) => ({ id: 7, kind: "question", state: "sent", group_id: "2@g.us", group_name: "modon", message_id: "true_2@g.us_Q7", body: "ممكن layout، واللوكيشن، ونظام السداد؟", answer: null, created_at: now.toISOString(), back: { kind: "own", args } });
-  const say = (payload: Json, at = now) => fromDeveloper({ ...desk, now: at }, { event: "message", payload: { from: "2@g.us", id: "false_2@g.us_IN7", body: "", ...payload } });
+  const say = (payload: Json, at = now) => fromDeveloper({ ...desk, now: at }, { event: "message", payload: { from: "2@g.us", id: "false_2@g.us_IN7", body: "", participant: "seif", ...payload } });
   const pdf = { hasMedia: true, media: { mimetype: "application/pdf", filename: "145+38m.pdf" } };
   rows.wa_admin_threads.push(ask({ _project: "Icon Garden", _private: true }));
   assert.equal(await say({ body: "قفل الجنينه ممكن", replyTo: { id: "Q7" } }), "answer");
   assert.equal(sent.at(-1)!.to, me); assert.match(sent.at(-1)!.body, /لو لسه ناقص حاجة/);
   sent.length = 0;
   assert.equal(await say(pdf), "answer"); assert.equal(sent.length, 1); assert.equal(sent[0].to, me); assert.match(sent[0].body, /بعت كمان.*\nملف: 145\+38m\.pdf/);
+  assert.equal(await say(pdf, new Date(now.getTime() + 5000)), "", "the rest of an album");
+  await say({ body: "حد عنده مفتاح المكتب", participant: "someone" }); assert.equal(sent.length, 1, "another broker in the group");
   await say({ body: "اللوكيشن جنب الجامعة" }); assert.equal(sent.length, 2);
   await say({ body: "ندعوكم لحضور event المشروع الجديد يوم الأحد 3 يناير الساعة 5 مساء" }).catch(() => ""); assert.ok(!/بعت كمان/.test(sent.at(-1)!.body) || sent.length === 2, "an invitation stays an invitation");
-  await say(pdf); await say(pdf); assert.equal(rows.wa_admin_threads.find((row) => row.id === 7)!.back!["after" as never], 3, "three times at most");
+  await say({ ...pdf, body: "ندعوكم لحضور event المشروع الجديد يوم الأحد 3 يناير الساعة 5 مساء" }).catch(() => ""); assert.ok(sent.filter((one) => /بعت كمان/.test(one.body)).length === 2, "a poster with an invitation too");
+  for (const minutes of [5, 10, 15]) await say(pdf, new Date(now.getTime() + minutes * 60_000)); assert.equal(rows.wa_admin_threads.find((row) => row.id === 7)!.back!["after" as never], 3, "three times at most");
   const later = world(); later.rows.wa_admin_threads.push({ ...ask({}), state: "answered", answer: "x", answered_at: now.toISOString() });
   const late = (ms: number, payload: Json) => fromDeveloper({ ...later.desk, now: new Date(now.getTime() + ms) }, { event: "message", payload: { from: "2@g.us", id: "i", body: "", ...payload } });
   assert.equal(await late(40 * 60_000, { body: "حد عنده عميل النهارده" }), ""); assert.equal(await late(4 * 3600_000, pdf), ""); assert.equal(later.sent.length, 0);

@@ -325,17 +325,18 @@ const severalThings = (question: string) => (question.match(/[،,]/g)?.length ??
  * him about). For three hours after the answer a file, a second reply on the question, or within half an hour a short
  * message, is told too. Three times at most, and an album of pictures is told once.
  */
-async function afterAnswer(deps: DeskDeps, groupId: string, said: { body: string; words: string; file: Json | null; quoted: string }, now: Date): Promise<boolean> {
-  if (said.file && /audio|sticker/i.test(text(said.file.mimetype))) return false;
+async function afterAnswer(deps: DeskDeps, groupId: string, said: { body: string; words: string; file: Json | null; quoted: string; from: string }, now: Date): Promise<boolean> {
+  if ((said.file && /audio|sticker/i.test(text(said.file.mimetype))) || (said.words && inviteIn(said.words, now))) return false;
   const { data } = await deps.db.from("wa_admin_threads").select("id,message_id,body,group_name,back,answer,answered_at").eq("group_id", groupId).eq("kind", "question").eq("state", "answered")
     .gte("answered_at", new Date(now.getTime() - 3 * 3600_000).toISOString()).order("id", { ascending: false }).limit(5);
   const rows = ((data ?? []) as Json[]).filter(wantsFile);
-  const talk = said.words.length > 0 && said.words.length <= 300 && !LISTING.test(said.words) && !GREETING.test(said.words) && !AVAILABLE.test(said.words) && !inviteIn(said.words, now);
-  const thread = said.quoted ? rows.find((row) => tail(text(row.message_id)) === said.quoted) : rows.find((row) => said.file || (talk && now.getTime() - Date.parse(text(row.answered_at)) <= 30 * 60_000));
+  const talk = said.words.length > 0 && said.words.length <= 300 && !LISTING.test(said.words) && !GREETING.test(said.words) && !AVAILABLE.test(said.words);
+  const thread = said.quoted ? rows.find((row) => tail(text(row.message_id)) === said.quoted) : rows.find((row) => said.file || (talk && said.from && text((row.back as Json | null)?.by) === said.from && now.getTime() - Date.parse(text(row.answered_at)) <= 30 * 60_000));
   const back = (thread?.back ?? {}) as Json, told = Number(back.after) || 0;
-  if (!thread || told >= 3) return false;
-  // Whoever writes it first tells it: the other pictures of the album find the answer changed.
-  const { data: mine } = await deps.db.from("wa_admin_threads").update({ answer: `${text(thread.answer)} / ${said.body}`.slice(0, 2000), back: { ...back, after: told + 1 } }).eq("id", thread.id).eq("answer", thread.answer).select("id");
+  // The other pictures of an album come within the same minute.
+  if (!thread || told >= 3 || (said.file && now.getTime() - Date.parse(text(back.after_at)) < 60_000)) return false;
+  // Whoever writes the count first tells it.
+  const { data: mine } = await deps.db.from("wa_admin_threads").update({ answer: `${text(thread.answer)} / ${said.body}`.slice(0, 2000), back: { ...back, after: told + 1, after_at: now.toISOString() } }).eq("id", thread.id)[told ? "eq" : "is"]("back->>after", told ? String(told) : null).select("id");
   if (!mine?.length) return false;
   const client = text(back.kind) === "client" ? `\nده عشان ${text(argsOf(thread)._client) || "العميل"} اللي مستني.` : "";
   await deps.send(toldAt(deps, thread), `*جروب ${text(thread.group_name)} بعت كمان* بعد ردهم على سؤالك\n${said.file ? `ملف${text(said.file.filename) ? `: ${cut(said.file.filename, 100)}` : " أو صورة"}${said.words ? `\n${cut(said.words, 300)}` : ""}\nهتلاقيه في الجروب نفسه.` : cut(said.words, 300)}${client}`);
@@ -349,7 +350,7 @@ export async function fromDeveloper(deps: DeskDeps, event: Json): Promise<"answe
   const file = payload.hasMedia === true || payload.media ? (payload.media ?? {}) as Json : null, isPdf = /pdf/i.test(text(file?.mimetype)) || /\.pdf$/i.test(text(file?.filename));
   const words = text(payload.body), body = words || (file ? `[ملف${text(file.filename) ? `: ${text(file.filename)}` : ""}]` : "");
   if (!on(deps) || text(event.event) !== "message" || payload.fromMe === true || !/@g\.us$/.test(groupId) || groupId === deps.home || !body || deps.isOwner?.(payload)) return "";
-  const sender = text(((payload._data as Json | undefined)?.Info as Json | undefined)?.PushName) || text(payload.notifyName);
+  const sender = text(((payload._data as Json | undefined)?.Info as Json | undefined)?.PushName) || text(payload.notifyName), from = text(payload.participant) || sender;
 
   // ---------- an answer to a question of ours ----------
   const since = new Date(now.getTime() - 3 * 86_400_000).toISOString();
@@ -382,7 +383,7 @@ export async function fromDeveloper(deps: DeskDeps, event: Json): Promise<"answe
     }
   }
   if (thread) {
-    const { data: mine } = await deps.db.from("wa_admin_threads").update({ state: "answered", answer: body.slice(0, 2000), answered_at: now.toISOString() }).eq("id", thread.id).in("state", ["sent", "nudged"]).select("id");
+    const { data: mine } = await deps.db.from("wa_admin_threads").update({ state: "answered", answer: body.slice(0, 2000), answered_at: now.toISOString(), back: { ...((thread.back as Json | null) ?? {}), by: from } }).eq("id", thread.id).in("state", ["sent", "nudged"]).select("id");
     if (!mine?.length) return "";
     // A thank you without a word.
     if (deps.mode === "on") await deps.react?.(text(payload.id), "👍");
@@ -395,7 +396,7 @@ export async function fromDeveloper(deps: DeskDeps, event: Json): Promise<"answe
     } else await deps.send(toldAt(deps, thread), text(back.kind) === "client" ? `${head}\n\nده عشان ${text(argsOf(thread)._client) || "العميل"} اللي مستني.${file ? " الملف في جروب المطور." : ""}` : `${head}${file ? "\n\nالملف في جروب المطور." : severalThings(text(thread.body)) ? "\n\nكنا سألنا عن أكتر من حاجة. لو لسه ناقص حاجة ومبعتوهاش، قولي أفكرهم." : ""}`);
     return "answer";
   }
-  if (await afterAnswer(deps, groupId, { body, words, file, quoted }, now)) return "answer";
+  if (await afterAnswer(deps, groupId, { body, words, file, quoted, from }, now)) return "answer";
 
   if (!words) return "";
 

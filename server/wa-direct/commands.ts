@@ -367,7 +367,9 @@ export async function talk(deps: CommandDeps, said: Said): Promise<"done" | "han
       return "handled";
     }
     if (meant.kind === "act" && meant.act && deps.act) {
-      await say(await planAct({ db, call: deps.act }, meant.act));
+      await deps.sendToGroup(said.groupId, await planAct({ db, call: deps.act }, meant.act));
+      // As with the status: a client's name and words stay out of the log that Claude reads. The open question holds them.
+      await db.from("wa_commands").insert({ log_id: said.logId, sender: said.sender, command: said.body.slice(0, 4000), reply: "(رديت عليه في طلب تنفيذ)", status: "done", tools_used: [`act:plan:${meant.act.do}`] });
       return "handled";
     }
     if (meant.kind === "request") return (await runCommand(deps, said, meant.confirmsPlan)) ? "done" : "handled";
@@ -392,8 +394,9 @@ async function carryOut(deps: CommandDeps, input: Said, items: Json[], answers: 
   if (toRun.length && !input.seen) await deps.sendToGroup(input.groupId, "بنفّذ دلوقتي…").catch(() => undefined);
   // Taken before a developer is spoken to, so the same answer handed over twice can never send twice.
   const take = async (row: Json) => {
-    const { data } = await db.from("wa_review_items").update({ status: "done", result: "taken", decided_at: new Date().toISOString() }).eq("id", row.id).eq("status", "open").select("id");
+    const { data } = await db.from("wa_review_items").update({ status: "done", result: "taken", decided_at: new Date().toISOString() }).eq("id", row.id).eq("status", "open").select("id,n,label,args,created_at");
     if (!data?.length) throw new Error("taken_already");
+    return (data as Json[])[0];
   };
   const reopen = (row: Json) => db.from("wa_review_items").update({ status: "open", result: null, decided_at: null }).eq("id", row.id);
   const close = (row: Json, status: string, result: string) => db.from("wa_review_items").update({ status, result, decided_at: new Date().toISOString() }).eq("id", row.id);
@@ -417,9 +420,10 @@ async function carryOut(deps: CommandDeps, input: Said, items: Json[], answers: 
         if (answer.do === "draft") { waits = true; lines.push(await rewordAct(door, row, answer.value)); continue; }
         if (answer.do !== "run") { waits = true; lines.push("قولي «اه» وأنفذها، أو قولي أغير إيه."); continue; }
         // Taken first and never given back: what may have been done is not done again. The CRM holds the same number to once.
-        await take(row);
+        // What is done is what the question holds at this moment, not the copy read when his message came.
+        const now = { ...row, ...(await take(row)) };
         tools.push(`act:${text(((row.args as Json)._act as Json)?.op)}`);
-        const { ok, said } = await runAct(door, row);
+        const { ok, said } = await runAct(door, now);
         await close(row, ok ? "done" : "failed", ok ? "ok" : said);
         if (!ok) waits = true;
         lines.push(said);
@@ -522,7 +526,7 @@ async function carryOut(deps: CommandDeps, input: Said, items: Json[], answers: 
   if (offerLive) lines.push("هتلاقيهم على https://tycoons-inv.com/offers-and-launches");
   const reply = lines.join("\n");
   await deps.sendToGroup(input.groupId, reply).catch(() => undefined);
-  if (logRow?.id) await db.from("wa_commands").update({ status: "done", reply, tools_used: ["review", ...tools] }).eq("id", logRow.id);
+  if (logRow?.id) await db.from("wa_commands").update({ status: "done", reply: answers.some((answer) => text(items.find((item) => Number(item.n) === answer.n)?.kind) === "act") ? "(رديت عليه في طلب تنفيذ)" : reply, tools_used: ["review", ...tools] }).eq("id", logRow.id);
   return !waits;
 }
 

@@ -10,9 +10,10 @@ const URL_ = "https://x.supabase.co/storage/v1/object/public/property-images/wa-
 const client = { lead: "l1", number: 102, name: "Client Three", chat: "c1", last_in: "2027-01-02T10:00:00.123456+00:00", open: true, promise: true };
 function scene(over: { found?: Json[]; see?: Json[]; begin?: Json | Error; act?: boolean } = {}) {
   const rows: Record<string, Json[]> = { wa_review_items: [], wa_commands: [], wa_message_log: [
-    { id: 1, created_at: new Date().toISOString(), group_name: "Icon / Tai", file_name: "145+38m b9.pdf", kind: "pdf", media_temp_url: URL_ },
-    { id: 2, created_at: new Date().toISOString(), group_name: "Icon / Tai", file_name: "", kind: "image", media_temp_url: URL_ },
-    { id: 3, created_at: new Date().toISOString(), group_name: "Other", file_name: "Icon.pdf", kind: "pdf", media_temp_url: "missing:x" }] };
+    { id: 1, created_at: new Date().toISOString(), group_id: "1@g.us", group_name: "Icon / Tai", file_name: "145+38m b9.pdf", kind: "pdf", media_temp_url: URL_ },
+    { id: 2, created_at: new Date().toISOString(), group_id: "1@g.us", group_name: "Icon / Tai", file_name: "", kind: "image", media_temp_url: URL_ },
+    { id: 3, created_at: new Date().toISOString(), group_id: "2@g.us", group_name: "Other", file_name: "Icon.pdf", kind: "pdf", media_temp_url: "missing:x" },
+    { id: 4, created_at: new Date().toISOString(), group_id: "home@g.us", status: "claude_site_command", group_name: "site", file_name: "Icon mine.pdf", kind: "pdf", media_temp_url: URL_ }] };
   const from = (table: string) => {
     const all = (rows[table] ??= []), tests: ((row: Json) => boolean)[] = []; let act = "read", values: Json = {}, single = false, down = false;
     const run = () => {
@@ -74,6 +75,13 @@ const did = (calls: Json[]) => calls.filter((call) => !["find", "see"].includes(
   await say("خليها أهلاً يا زياد", { kind: "actions", actions: [{ n, do: "rewrite_draft", value: "أهلاً يا زياد" }] }); assert.match(out.at(-1)!, /«أهلاً يا زياد»/); assert.equal(did(calls).length, 0);
   assert.equal(await say("اه", { kind: "actions", actions: [{ n, do: "send_draft", value: "" }] }), "done"); assert.equal(did(calls).length, 1); assert.equal(did(calls)[0].text, "أهلاً يا زياد");
   await say(`نفذ ${n}`); assert.equal(did(calls).length, 1);
+}
+{ // "لا، لخالد": only the newest plan can be approved. A change that came in between is what is sent. The log holds no client.
+  const { door, rows, say, calls } = scene(); await planAct(door, want({})); await planAct(door, want({ text: "تاني" }));
+  assert.deepEqual(rows.wa_review_items.map((row) => row.status), ["expired", "open"]);
+  const row = rows.wa_review_items[1]; await say("اه", { kind: "actions", actions: [{ n: row.n, do: "send_draft", value: "" }] });
+  assert.equal(did(calls).length, 1); assert.equal(did(calls)[0].text, "تاني"); assert.ok(!JSON.stringify(rows.wa_commands).includes("Client Three"));
+  const odd = scene({ see: [{ status: "sent", why: "save" }] }); await planAct(odd.door, want({})); const end = await runAct(odd.door, odd.rows.wa_review_items[0]); assert.ok(!end.ok); assert.match(end.said, /متبعتهاش تاني/);
 }
 { // "نفذ الكل" never reaches a client; an old plan is not done; with the setting off, or in the group, there is no such thing.
   assert.deepEqual(parseAnswers("نفذ الكل", [{ n: 1, kind: "offer" }, { n: 2, kind: "act" }]), [{ n: 1, do: "run" }]);

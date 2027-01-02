@@ -62,11 +62,11 @@ export function checkWanted(raw: unknown): Wanted | null {
 type File = { url: string; name: string; kind: "document" | "image"; group: string; at: string };
 /** The newest file of the last seven days whose name or group he named. */
 async function findFile(db: ActDeps["db"], said: string, now: Date): Promise<File | null> {
-  const { data, error } = await db.from("wa_message_log").select("id,created_at,group_name,file_name,kind,media_temp_url").in("kind", ["pdf", "image"]).gte("created_at", new Date(now.getTime() - 7 * 86_400_000).toISOString()).order("id", { ascending: false }).limit(1000);
+  const { data, error } = await db.from("wa_message_log").select("id,created_at,group_id,group_name,status,file_name,kind,media_temp_url").in("kind", ["pdf", "image"]).gte("created_at", new Date(now.getTime() - 7 * 86_400_000).toISOString()).order("id", { ascending: false }).limit(1000);
   if (error) throw new Error(text(error.message));
   const plain = (value: unknown) => text(value).toLowerCase().replace(/[أإآ]/g, "ا").replace(/[^a-z0-9\u0621-\u064a]+/g, " ").trim(), words = plain(said).split(" ").filter((word) => word.length >= 2);
   if (!words.length) return null;
-  const rows = ((data ?? []) as Json[]).filter((row) => /^https:\/\/[^/]+\/storage\/v1\/object\/public\/property-images\//.test(text(row.media_temp_url)) && /@g\.us|\S/.test(text(row.group_name)) && text(row.group_name) !== "خاص أحمد");
+  const rows = ((data ?? []) as Json[]).filter((row) => /^https:\/\/[^/]+\/storage\/v1\/object\/public\/property-images\//.test(text(row.media_temp_url)) && /@g\.us$/.test(text(row.group_id)) && !/^(?:claude_)?site_/.test(text(row.status)));
   const fits = (value: unknown) => { const all = ` ${plain(value)} `; return words.every((word) => all.includes(word)); };
   const row = rows.find((one) => fits(one.file_name)) ?? rows.find((one) => text(one.kind) === "pdf" && fits(one.group_name)) ?? rows.find((one) => fits(one.group_name)) ?? rows.find((one) => fits(`${text(one.file_name)} ${text(one.group_name)}`));
   return row ? { url: text(row.media_temp_url), name: text(row.file_name) || (text(row.kind) === "pdf" ? "file.pdf" : ""), kind: text(row.kind) === "pdf" ? "document" : "image", group: text(row.group_name), at: text(row.created_at) } : null;
@@ -77,7 +77,12 @@ const shownReply = (client: string, body: string, file?: Json | null) => `هبع
 /** The plan, shown to him with its number. Nothing is done here. */
 export async function planAct(deps: ActDeps, wanted: Wanted): Promise<string> {
   const now = deps.now ?? new Date();
-  const keep = (label: string, act: Json) => askAhmed({ db: deps.db, now } as DeskDeps, { kind: "act", tool: "owner", label: cut(label, 300), args: { _act: act } });
+  const keep = async (label: string, act: Json) => {
+    // One plan waits at a time: after "لا، لخالد" a yes can never reach the client of the plan before.
+    const { error } = await deps.db.from("wa_review_items").update({ status: "expired", result: "replaced", decided_at: now.toISOString() }).eq("kind", "act").eq("status", "open");
+    if (error) throw new Error(text(error.message));
+    return askAhmed({ db: deps.db, now } as DeskDeps, { kind: "act", tool: "owner", label: cut(label, 300), args: { _act: act } });
+  };
   if (SARA[wanted.do]) {
     const plan = SARA[wanted.do].plan;
     return `${plan}\n\nأعمل كده؟ (${await keep(plan, { op: "sara", name: wanted.do })})`;
@@ -149,7 +154,7 @@ export async function runAct(deps: ActDeps, row: Json): Promise<{ ok: boolean; s
   if (op === "reply") {
     for (let i = 0; i < 20; i++) {
       await wait(2000); await look();
-      if (text(seen.status) === "sent") return { ok: true, said: `✅ اتبعتت لـ ${text(act.name)}.` };
+      if (text(seen.status) === "sent") return text(seen.why) ? { ok: false, said: `الواتساب استلمها لـ ${text(act.name)} في الغالب، بس الـ CRM مسجلهاش صح. بص على المحادثة ومتبعتهاش تاني قبل ما تتأكد.` } : { ok: true, said: `✅ اتبعتت لـ ${text(act.name)}.` };
       if (text(seen.status) === "failed") return { ok: false, said: `الواتساب مبعتهاش لـ ${text(act.name)}. جرب من الـ CRM.` };
     }
     return { ok: false, said: `مش متأكدة إنها اتبعتت لـ ${text(act.name)}. بص على المحادثة في الـ CRM قبل ما تبعتها تاني.` };
