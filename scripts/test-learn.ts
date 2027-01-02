@@ -61,3 +61,9 @@ assert.equal(parseAnswers("نفذ الكل", [{ n: 1, kind: "offer" }, { n: 2, k
 }
 assert.equal(checkLessons([{ ...good, channel: "website" }]).length, 1);
 console.log("lessons: ok");
+{
+  // 2 January 2027: this one reached Ahmed although it goes against his own rule.
+  const one = (lesson: string) => checkLessons([{ channel: "whatsapp", happened: "العميل قال النوع بس", lesson }]).length;
+  assert.equal(one("لما العميل يقول نوع الوحدة بس، اسأل كمان عن عدد الغرف والميزانية قبل ما تعرض وحدة."), 0);
+  assert.equal(one("لو العميل قال نوع الوحدة بس، اسأليه عن عدد الغرف مع المنطقة."), 1);
+}

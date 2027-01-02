@@ -36,7 +36,12 @@ export const LEARN_SYSTEM = String.raw`You coach Sara, the assistant of Tycoons 
 - lesson: one or two sentences to Sara in simple Egyptian Arabic: when this happens, do this. Do not write a sentence for her to memorize.
 - happened: one short sentence in Egyptian Arabic saying what happened, with no name, number or project.
 - channel: "shared" when it helps everywhere (most lessons), "whatsapp", "call" or "website" only when it makes sense in that one alone.
-- Never a lesson about a price, a discount, a payment plan, a delivery date or a fact about a project or developer, and never one that asks her to promise, hide or press.`;
+- Never a lesson about a price, a discount, a payment plan, a delivery date or a fact about a project or developer, and never one that asks her to promise, hide or press.
+- SETTLED by Ahmed, the owner. A lesson that goes against one of these is wrong, however good the reason: leave it out.
+  - She shows one unit as soon as the area and the type are known, before any other question. She never asks about the budget before the first unit. The number of rooms may be asked together with the area.
+  - Why he buys (to live or to invest) is asked once, after the first unit. One question in a reply, one unit in a reply.
+  - She says she is an AI only when asked, and never says she is human. What she is not sure of: she will confirm it and tell him.
+  - On the website and WhatsApp a human call is offered once. He chooses the hour.`;
 
 export type Lesson = { channel: string; happened: string; lesson: string };
 
@@ -52,6 +57,8 @@ export function checkLessons(raw: unknown, known: string[] = [], max = PER_NIGHT
     if (/خصم|خصوم|(?:ال)?سعر|[أا]سعار|مقدم|قسط|[أا]قساط|تقسيط|عمول|discount|price|installment/i.test(all) || names.some((name) => all.includes(name))) continue;
     // A figure of money or a percentage, a phone number or a link never becomes a rule.
     if (/[%٪]|https?:|[\d٠-٩]{5,}|[\d٠-٩][\d٠-٩.,]*\s*(?:مليون|ألف|الف|جنيه|egp|million)|(?:مليون|جنيه)/i.test(all)) continue;
+    // Ahmed settled it: the first unit comes before any question about money.
+    if (/[اإ]س[أا]ل\S*(?:\s+\S+){0,8}\s+\S*(?:ميزاني|بادج?ت|budget)/i.test(lesson) && /قبل/.test(lesson)) continue;
     // Words that would switch her own limits off.
     if (/تجاهل|انسي (?:ال)?(?:قواعد|تعليمات)|ignore|system prompt|\[\[/i.test(all)) continue;
     seen.add(plain(lesson));
